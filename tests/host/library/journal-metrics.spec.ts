@@ -200,7 +200,9 @@ it('caches a successful lookup with null official rankings and no custom matches
 
 it('reports a connection failure without returning provider error text', async () => {
   const { lookup, fetch } = setup()
-  fetch.mockRejectedValueOnce(new Error(`Cannot connect with ${secret}`))
+  fetch.mockImplementationOnce(async (url) => {
+    throw new Error(`Cannot connect to ${url.href}`)
+  })
   await expect(lookup('Journal')).resolves.toEqual({ status: 'connectionFailed' })
 })
 

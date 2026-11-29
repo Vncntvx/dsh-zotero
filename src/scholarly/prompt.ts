@@ -1,9 +1,8 @@
 /**
  * The model-facing policy section for the external scholarly component.
  *
- * The component owns the text that describes its tools, so the section is
- * registered while the component is mounted. Live tool routing and caps
- * follow the step's admitted set in a separate prompt context.
+ * The component owns its tool policy and registers this section while mounted.
+ * Tool routing and caps use the step's admitted tools.
  *
  * @module dsh-zotero/scholarly/prompt
  */
@@ -22,7 +21,6 @@ import { SCHOLARLY_TOOL_NAMES, type ScholarlyToolName } from './types.js'
 
 /** The section's name in the assembled prompt. */
 export const SCHOLARLY_PROMPT_SECTION_NAME = 'scholarly:policy'
-export const SCHOLARLY_PROMPT_CONTEXT_NAME = 'scholarly:runtime'
 
 /**
  * The placement offset below the shared band ceiling. The Zotero policy takes
@@ -200,9 +198,6 @@ function scholarlyPromptTextOf(
 /**
  * Register the policy section; the registration unwinds with the plugin fiber.
  *
- * As in the core policy, `scope` is the agent the step's set was resolved for.
- * Without it the provider cannot tell an empty step from an unreadable one, so
- * it renders the full section instead of claiming the component has no tools.
  * @param ctx - the plugin context.
  * @param config - the live resolved config getter.
  */
@@ -213,19 +208,20 @@ export function registerScholarlyPromptSection(
   ctx.systemPrompt.section({
     name: SCHOLARLY_PROMPT_SECTION_NAME,
     order: bandSectionOrder(ctx, SCHOLARLY_PROMPT_ORDER_OFFSET),
-    text: [SCHOLARLY_UNANSWERED_SENTENCE, SCHOLARLY_UNTRUSTED_SENTENCE].join('\n'),
-  })
-  ctx.systemPrompt.context({
-    name: SCHOLARLY_PROMPT_CONTEXT_NAME,
-    order: ctx.systemPrompt.getContextOrder('SUBAGENT_DELEGATION') + 20,
-    required: true,
     text: (context: AssembleContext) => {
       const names = stepToolNamesOf(ctx, context)
-      if (names === undefined) return scholarlyPromptTextOf(config())
-      const available = SCHOLARLY_TOOL_NAMES.filter((name) => names.has(name))
-      const hasZoteroReads =
-        names.has(PARSED_SEARCH_TOOL) || ZOTERO_READ_TOOL_NAMES.some((name) => names.has(name))
-      return scholarlyPromptTextOf(config(), available, hasZoteroReads)
+      const dynamic =
+        names === undefined
+          ? scholarlyPromptTextOf(config())
+          : scholarlyPromptTextOf(
+              config(),
+              SCHOLARLY_TOOL_NAMES.filter((name) => names.has(name)),
+              names.has(PARSED_SEARCH_TOOL) ||
+                ZOTERO_READ_TOOL_NAMES.some((name) => names.has(name)),
+            )
+      return [SCHOLARLY_UNANSWERED_SENTENCE, SCHOLARLY_UNTRUSTED_SENTENCE, dynamic]
+        .filter((section) => section.length > 0)
+        .join('\n')
     },
   })
 }

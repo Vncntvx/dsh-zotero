@@ -5,6 +5,7 @@ import { ReaderBatchQuote } from '../../../src/client/reader/ReaderBatchQuote.ts
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { attachmentRef, itemRef } from '../../helpers/server/keys.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 
 const t = makeTranslate(readerEn)
 const source = {
@@ -69,6 +70,15 @@ it('quotes only the selected annotations and downgrades an unavailable page to a
       pages: [{ pageIndex: 0 }],
     },
     { sourceType: 'annotation', annotationRef: missing.ref, precision: 'document', pages: [] },
+  ])
+  const citation = {
+    attachmentRef: source.attachmentRef,
+    fingerprint: source.fingerprint,
+    title: source.title,
+  }
+  expect(citationsFromDraft(draft)).toEqual([
+    { ...citation, position: { pageIndex: 0, rects: [] } },
+    citation,
   ])
   expect(persistDraft).toHaveBeenCalledOnce()
   expect(screen.getByText(readerEn.quoteBatchAdded)).toBeTruthy()

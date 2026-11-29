@@ -7,6 +7,7 @@ import { readerAddress } from '../../../src/client/reader/address.ts'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { PdfExcerpt } from '../../../src/client/reader/pdf-excerpt.ts'
 import { deferred } from '../../helpers/sync.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { pdfRuntime, propsOf, REF, SESSION } from './support/reader-tab.ts'
 
 afterEach(cleanup)
@@ -318,6 +319,14 @@ it('quotes a Zotero annotation with its own ref, comment, and PDF region', async
     precision: 'region',
     pages: [{ pageIndex: 1, pageLabel: 'ii', rects }],
   })
+  expect(citationsFromDraft(draft)).toEqual([
+    {
+      attachmentRef: REF,
+      fingerprint: 'fingerprint',
+      title: readerZh.title,
+      position: { pageIndex: 1, rects },
+    },
+  ])
   expect(runtime.controls.readExcerpt).not.toHaveBeenCalled()
 })
 

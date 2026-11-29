@@ -641,7 +641,7 @@ function sidebarEnabledOf(
  *
  * The panel is session-scoped (the pane tab binds to one conversation), so the
  * injected face carries everything it reads: the wire calls, the shared
- * connectivity probe, and the right-sidebar opener for local-Document reading.
+ * connectivity probe, and the right-sidebar opener for local documents.
  * @param ctx - the browser plugin context.
  * @param surfaces - the shared facts every registration group reads.
  */

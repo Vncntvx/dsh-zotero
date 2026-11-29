@@ -425,6 +425,7 @@ export class JournalMetrics {
     try {
       const url = new URL(ENDPOINT)
       url.searchParams.set('publicationName', flight.publicationName)
+      // This URL contains a credential; do not log it or include it in errors.
       url.searchParams.set('secretKey', flight.identity.secret)
       const response = await this.deps.fetch(url, timeout.signal)
       flight.controller.signal.throwIfAborted()

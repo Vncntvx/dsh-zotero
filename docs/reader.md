@@ -6,7 +6,7 @@
 
 科研阅读器是可选组件 `dsh-zotero/reader`，默认关闭。启用后，宿主注册 `zotero.reader*` 端点，浏览器注册独立的右侧「文档阅读」标签页。打开标签页时加载 Reader UI；打开 PDF 时再加载 PDF 运行时和 Worker。两个包内 chunk 分别为 `client.reader-ui.js` 与 `client.reader-pdf.js`，启动包不包含 PDF.js。阅读位置、历史与翻译缓存只属于当前浏览器，Zotero 保存标注和笔记。
 
-PDF 运行时基于 PDF.js 6.3.289（Apache-2.0），使用公开的 `PDFViewer`、`EventBus`、`LinkService`、`FindController` 和 Worker。页面渲染在封闭的 Shadow DOM 中；宿主样式表与 `:focus-visible` 规则不能跨边界生效。构建在 PDF.js 样式表之后追加一段只引用 `--dsw-*` 别名的影子主题，为选区、查找命中、批注弹窗、焦点环和标注覆盖层取色。`tests/unit/tooling/reader-shadow-theme.spec.ts` 拒绝该段出现颜色字面量或私有色板。`scripts/build-client.mjs` 检查启动包、Reader UI 与 PDF 运行时的工厂；`npm run smoke:reader-pdf` 用合成 PDF 验证打包后的运行时和 Worker。
+PDF 运行时基于 PDF.js 6.3.289（Apache-2.0），使用公开的 `PDFViewer`、`EventBus`、`LinkService`、`FindController` 和 Worker。页面渲染在 `mode: 'open'` 的 shadow root 中；Shadow DOM 隔离页面样式与宿主样式表，包括宿主的 `:focus-visible` 规则。构建在 PDF.js 样式表之后追加一段只引用 `--dsw-*` 别名的影子主题，为选区、查找命中、批注弹窗、焦点环和标注覆盖层取色。`tests/unit/tooling/reader-shadow-theme.spec.ts` 拒绝该段出现颜色字面量或私有色板。`scripts/build-client.mjs` 检查启动包、Reader UI 与 PDF 运行时的工厂；`npm run smoke:reader-pdf` 用合成 PDF 验证打包后的运行时和 Worker。
 
 ## 文档类型与读取路径
 

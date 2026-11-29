@@ -58,7 +58,9 @@ npm run release:check        # full gate: format, strict harness, lint, build, p
 
 - Follow [tests/README.md](tests/README.md): one behavior per spec, no `.only`/`.skip`/`.todo`, synchronize on owned promises, and use the shared fixtures.
 - Commits: `<type>(<scope>): <emoji> <subject>`; lowercase type, imperative subject, one line.
+- Use `chore` for internal refactoring that preserves behavior.
 - Commit bodies: blank line after the subject, then a bullet list only. No introductory paragraph, prose block, heading, or restated subject; every body entry is a `- ` bullet stating what changed and why.
+- For a commit that fixes a user-reported issue, add a final bullet thanking the reporter by GitHub handle and naming the issue number and reported problem.
 - Never commit `dev.cordis.yml` or `dev-lib.cordis.yml`; edit the `.example` templates.
 
 ## Safety

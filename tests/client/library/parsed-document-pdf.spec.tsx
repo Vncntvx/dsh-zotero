@@ -12,6 +12,7 @@ import {
 import { parsedArtifactTabAddress } from '../../../src/client/parsed-tab.ts'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
 import { mockT } from '../helpers/mock-translate.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { deferred } from '../../helpers/sync.ts'
 
 const owned: Awaited<ReturnType<typeof parsedRuntime>>[] = []
@@ -193,6 +194,15 @@ it('quotes an equation with its verified artifact fingerprint and physical page'
     entryKind: 'equation',
     pages: [{ pageIndex: 2, artifactBox: box }],
   })
+  expect(citationsFromDraft(quote)).toEqual([
+    {
+      attachmentRef: sourceRef,
+      fingerprint: `sha256:${METADATA.fingerprint}`,
+      title: expect.stringContaining('t = 3'),
+      position: { pageIndex: 2, rects: [] },
+      artifactRegion: { pageIndex: 2, box },
+    },
+  ])
   expect(actions.persistDraft).toHaveBeenCalledOnce()
 })
 

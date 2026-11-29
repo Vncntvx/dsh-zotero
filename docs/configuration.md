@@ -212,6 +212,8 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表优先顺序和详情指标分别配置，保存后立即生效并复用已有结果。 旧版数组仍可读取。指标按体系迁入，通用评级进入两组，空组采用默认候选。原数组长度保留为展示上限，旧默认数组使用新的双预设默认值。候选 `jcr` 依次读取 `sci` 和 `ssci`。
 
+设置页在启用期刊指标前要求确认外发。直接设置 `library.journalMetricsEnabled: true` 可启用查询并跳过该确认。
+
 ## 文档解析组件配置 (`dsh-zotero/enrichment`)
 
 内容增强是独立的 DSH bundle 子组件，随包发布，默认关闭（`cordis.patch.yml` 包含 `- id: enrichment` / `name: dsh-zotero/enrichment` / `disabled: true`）。启用组件即接受 MinerU 文档外发，并提供三类能力：用户主动提交的文档解析、同源有效解析产物的只读复用、本地语义排序与模型管理。客户端在组件启用期间显示外发提醒；客户端观察到组件关闭后再次启用时重新披露。普通读取通过核心的只读 `FulltextEnhancer` 槽（`lookup` 按来源、`lookupArtifact` 按产物 id）复用有效产物，未命中时使用 Zotero 全文索引或本地 PDF 抽取。组件未启用时，两条读取链路沿用原路径。

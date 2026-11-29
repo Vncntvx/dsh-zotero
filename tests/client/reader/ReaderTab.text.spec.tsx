@@ -5,6 +5,7 @@ import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/Reader
 import { readerAddress } from '../../../src/client/reader/address.ts'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import { itemRef } from '../../helpers/server/keys.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
 import { propsOf, REF, SESSION } from './support/reader-tab.ts'
 import { createHash, webcrypto } from 'node:crypto'
@@ -120,8 +121,10 @@ it('finds text across inline markup and navigates matches in the attachment', as
 })
 
 it('quotes selected plain text using a UTF-16 range without a PDF page', async () => {
-  const { inputActions } = open('text', 'Result: 𝒳 and y')
-  const paragraph = await screen.findByText('Result: 𝒳 and y')
+  vi.stubGlobal('crypto', webcrypto)
+  const text = 'Result: 𝒳 and y'
+  const { inputActions } = open('text', text)
+  const paragraph = await screen.findByText(text)
   select(paragraph, 8, 10)
   const toolbar = screen.getByRole('group', { name: readerZh.documentSelection })
   fireEvent.click(within(toolbar).getByRole('button', { name: readerZh.quote }))
@@ -133,6 +136,15 @@ it('quotes selected plain text using a UTF-16 range without a PDF page', async (
     textRange: { start: 8, end: 10 },
     precision: 'text',
   })
+  expect(citationsFromDraft(draft)).toEqual([
+    {
+      attachmentRef: REF,
+      title: readerZh.title,
+      documentType: 'text',
+      fingerprint: `sha256:${createHash('sha256').update(text).digest('hex')}`,
+      textRange: { start: 8, end: 10 },
+    },
+  ])
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
 })
 

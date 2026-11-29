@@ -5,6 +5,7 @@ import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/Reader
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
 afterEach(() => {
@@ -65,6 +66,14 @@ it('stages a selection question with physical page, folio, and precise location 
     precision: 'region',
     pages: [{ pageIndex: 0, pageLabel: 'iv', rects: selection.pages[0]!.rects }],
   })
+  expect(citationsFromDraft(draft)).toEqual([
+    {
+      attachmentRef: REF,
+      fingerprint: 'fingerprint',
+      title: readerZh.title,
+      position: { pageIndex: 0, rects: selection.pages[0]!.rects },
+    },
+  ])
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
   expect(inputActions.submit).not.toHaveBeenCalled()
   expect(screen.queryByText(readerZh.quoteFailed)).toBeNull()

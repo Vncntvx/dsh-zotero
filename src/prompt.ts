@@ -4,10 +4,8 @@
  * fails closed, no invented page locators, absence is not evidence), and the
  * untrusted-data rule that keeps library content from acting as instructions.
  * Parameter-level detail lives in each tool's own description; this module
- * keeps only the cross-tool decisions, so the fixed per-turn cost stays small
- * and the two surfaces cannot drift. The invariant rules register once as a
- * fixed section; routing and caps render per assembly from the live config
- * and the step's admitted tools.
+ * keeps the cross-tool decisions. It renders invariant rules, routing, caps,
+ * and write policy from the live config and the step's admitted tools.
  * @module dsh-zotero/prompt
  */
 
@@ -25,7 +23,6 @@ import { bandSectionOrder, PROMPT_BAND_CEILING, PROMPT_BAND_FLOOR } from './prom
 import { stepToolNamesOf } from './step-tools.js'
 
 const ZOTERO_PROMPT_SECTION_NAME = 'zotero:policy'
-const ZOTERO_CONTEXT_NAME = 'zotero:runtime'
 
 /**
  * The next first-party placement above the guidance band: the order ceiling
@@ -454,26 +451,22 @@ function runtimeGuidanceOf(
   return [...readParagraphsOf(config, surface), writeGuidance].join('\n')
 }
 
-/** Register fixed policy and live capability guidance for the plugin fiber. */
+/** Register policy using the tool admission captured for each assembly. */
 export function registerPromptSection(ctx: Context, config: () => ResolvedConfig): void {
   ctx.systemPrompt.section({
     name: ZOTERO_PROMPT_SECTION_NAME,
     order: bandSectionOrder(ctx, ZOTERO_PROMPT_ORDER_OFFSET),
-    text: [
-      ZOTERO_CONSENT_SENTENCE,
-      ZOTERO_UNTRUSTED_SENTENCE,
-      CONNECTIVITY_POLICY_SENTENCE,
-      READ_EVIDENCE_SENTENCE,
-      'Use an available Zotero research skill when the user requests a multi-step research workflow. For a single lookup, read, or export, call the relevant tool directly. When a required source or corpus is unspecified, ask for it before beginning the workflow.',
-    ].join('\n'),
-  })
-  ctx.systemPrompt.context({
-    name: ZOTERO_CONTEXT_NAME,
-    order: ctx.systemPrompt.getContextOrder('SUBAGENT_DELEGATION') + 10,
-    required: true,
     text: (context: AssembleContext) => {
       const names = stepToolNamesOf(ctx, context)
-      return runtimeGuidanceOf(config(), names === undefined ? undefined : zoteroSurfaceOf(names))
+      const fixed = [
+        ZOTERO_CONSENT_SENTENCE,
+        ZOTERO_UNTRUSTED_SENTENCE,
+        CONNECTIVITY_POLICY_SENTENCE,
+        READ_EVIDENCE_SENTENCE,
+        'Use an available Zotero research skill when the user requests a multi-step research workflow. For a single lookup, read, or export, call the relevant tool directly. When a required source or corpus is unspecified, ask for it before beginning the workflow.',
+      ]
+      const surface = names === undefined ? undefined : zoteroSurfaceOf(names)
+      return [...fixed, runtimeGuidanceOf(config(), surface)].join('\n')
     },
   })
 }

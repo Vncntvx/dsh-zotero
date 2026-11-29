@@ -1,18 +1,14 @@
 /** Configuration for the optional Reader component. */
 import type { Volatile } from '@deepseek-ai/cordis'
-import { isVolatile } from '@deepseek-ai/cosmokit'
 import Schema from '@deepseek-ai/schemastery'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../constants.js'
-import { schemaChoices } from '../schema-helpers.js'
+import { currentVolatile, schemaChoices } from '../schema-helpers.js'
 
 const TRANSLATION_TARGETS = ['auto', ...ZOTERO_READER_TRANSLATION_LANGUAGES] as const
 export type ReaderTranslationTarget = (typeof TRANSLATION_TARGETS)[number]
 
-export interface ReaderConfig {
-  historyLimit?: Volatile<number>
-  persistReadingState?: Volatile<boolean>
-  defaultTranslationTarget?: Volatile<ReaderTranslationTarget>
-  captureWatermark?: Volatile<boolean>
+export type ReaderConfig = {
+  [K in keyof ResolvedReaderConfig]?: ResolvedReaderConfig[K] | Volatile<ResolvedReaderConfig[K]>
 }
 
 export const ReaderConfigSchema = Schema.object({
@@ -45,34 +41,10 @@ export interface ResolvedReaderConfig {
 }
 
 export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig {
-  const historyLimit = config.historyLimit
-  const persistReadingState = config.persistReadingState
-  const defaultTranslationTarget = config.defaultTranslationTarget
-  const captureWatermark = config.captureWatermark
   return {
-    historyLimit:
-      historyLimit === undefined
-        ? 50
-        : isVolatile(historyLimit)
-          ? historyLimit.get()
-          : historyLimit,
-    persistReadingState:
-      persistReadingState === undefined
-        ? true
-        : isVolatile(persistReadingState)
-          ? persistReadingState.get()
-          : persistReadingState,
-    defaultTranslationTarget:
-      defaultTranslationTarget === undefined
-        ? 'auto'
-        : isVolatile(defaultTranslationTarget)
-          ? defaultTranslationTarget.get()
-          : defaultTranslationTarget,
-    captureWatermark:
-      captureWatermark === undefined
-        ? false
-        : isVolatile(captureWatermark)
-          ? captureWatermark.get()
-          : captureWatermark,
+    historyLimit: currentVolatile(config.historyLimit) ?? 50,
+    persistReadingState: currentVolatile(config.persistReadingState) ?? true,
+    defaultTranslationTarget: currentVolatile(config.defaultTranslationTarget) ?? 'auto',
+    captureWatermark: currentVolatile(config.captureWatermark) ?? false,
   }
 }

@@ -6,6 +6,7 @@ import { readerEn } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { observable } from '../enrichment/support/parse-ports.ts'
 import { mockT } from '../helpers/mock-translate.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import {
   composer,
   documentRead,
@@ -93,6 +94,16 @@ it('sends only the selected parsed text on an explicit model request and quotes 
     sourceType: 'translation',
     translation: { target: 'de', engine: 'model' },
   })
+  expect(citationsFromDraft(draft)).toEqual([
+    {
+      artifactId: METADATA.artifactId,
+      attachmentRef: REF,
+      fingerprint: METADATA.fingerprint,
+      title: expect.any(String),
+      textRange: { start: 0, end: 'Selected passage'.length },
+      textPrefix: 'Selected passage',
+    },
+  ])
   expect(input.persistDraft).toHaveBeenCalledOnce()
 })
 

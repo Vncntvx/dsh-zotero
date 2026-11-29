@@ -17,7 +17,6 @@ import { renderPrompt, type PromptAssembly } from '@deepseek-ai/dsh-system-promp
 import ScholarlyService from '../../src/scholarly/index.js'
 import {
   SCHOLARLY_PROMPT_ORDER_OFFSET,
-  SCHOLARLY_PROMPT_CONTEXT_NAME,
   SCHOLARLY_PROMPT_SECTION_NAME,
   SCHOLARLY_ROUTE_SENTENCE,
   SCHOLARLY_ROUTE_TAIL,
@@ -44,7 +43,7 @@ function admitted(ctx: Context, agent: object, names: readonly string[]) {
 }
 
 function sectionOf(assembly: PromptAssembly): string {
-  return assembly.contexts.find((entry) => entry.name === SCHOLARLY_PROMPT_CONTEXT_NAME)?.text ?? ''
+  return assembly.sections.find((entry) => entry.name === SCHOLARLY_PROMPT_SECTION_NAME)?.text ?? ''
 }
 
 describe('the scholarly component prompt section', () => {
@@ -66,16 +65,17 @@ describe('the scholarly component prompt section', () => {
     const ctx = await bootScholarlyContext()
     await ctx.plugin(ScholarlyService, {})
     const assembly = await ctx.systemPrompt.assemble()
-    const section = assembly.sections.find((entry) => entry.name === SCHOLARLY_PROMPT_SECTION_NAME)
-    expect(section).toBeDefined()
+    expect(assembly.sections.some((entry) => entry.name === SCHOLARLY_PROMPT_SECTION_NAME)).toBe(
+      true,
+    )
 
     // The routing sentence is one exported constant, so a wording change
     // shows up here.
     expect(sectionOf(assembly)).toContain(SCHOLARLY_TOOL_ROUTING)
     expect(sectionOf(assembly)).toContain(SCHOLARLY_ROUTE_SENTENCE)
     expect(sectionOf(assembly)).toContain('Generic web access remains available')
-    expect(section!.text).toContain(SCHOLARLY_UNANSWERED_SENTENCE)
-    expect(section!.text).toContain(SCHOLARLY_UNTRUSTED_SENTENCE)
+    expect(sectionOf(assembly)).toContain(SCHOLARLY_UNANSWERED_SENTENCE)
+    expect(sectionOf(assembly)).toContain(SCHOLARLY_UNTRUSTED_SENTENCE)
     expect(sectionOf(assembly)).toContain(SCHOLARLY_SAVE_SENTENCE)
   })
 
@@ -83,7 +83,7 @@ describe('the scholarly component prompt section', () => {
     const ctx = await bootScholarlyContext()
     await ctx.plugin(ScholarlyService, {})
     const assembly = await ctx.systemPrompt.assemble()
-    const section = assembly.contexts.find((entry) => entry.name === SCHOLARLY_PROMPT_CONTEXT_NAME)
+    const section = assembly.sections.find((entry) => entry.name === SCHOLARLY_PROMPT_SECTION_NAME)
 
     expect(section!.text).toContain('at most 20 papers per search')
     expect(section!.text).toContain('at most 20 citation records')
@@ -104,8 +104,11 @@ describe('the scholarly component prompt section', () => {
       scope: agent,
     })
 
-    expect(renderPrompt(assembly)).toBe(renderPrompt(await ctx.systemPrompt.assemble()))
-    expect(sectionOf(assembly)).toBe('')
+    expect(sectionOf(assembly)).toContain(SCHOLARLY_UNANSWERED_SENTENCE)
+    expect(sectionOf(assembly)).toContain(SCHOLARLY_UNTRUSTED_SENTENCE)
+    expect(sectionOf(assembly)).not.toContain('Scholarly tools:')
+    expect(sectionOf(assembly)).not.toContain('scholarly_search')
+    expect(assembly.contexts.some(({ name }) => name.startsWith('scholarly:'))).toBe(false)
   })
 
   it('keeps admitted scholarly routes, the web_fetch ban, and their guidance', async () => {

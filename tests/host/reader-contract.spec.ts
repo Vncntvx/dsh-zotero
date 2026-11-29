@@ -63,6 +63,16 @@ describe('Reader contracts', () => {
     })
   })
 
+  it('preserves explicit Reader settings supplied without volatile wrappers', () => {
+    const settings = {
+      historyLimit: 12,
+      persistReadingState: false,
+      defaultTranslationTarget: 'ja',
+      captureWatermark: true,
+    } as const
+    expect(resolveReaderConfig(settings)).toEqual(settings)
+  })
+
   it('validates the default translation target against supported Reader languages', () => {
     expect(
       resolveReaderConfig(ReaderConfigSchema({ defaultTranslationTarget: 'fr' })),

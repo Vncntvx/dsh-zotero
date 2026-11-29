@@ -39,7 +39,7 @@ export const coverageThresholds = {
   // Before: 95 / 93.6 / 99 / 97. After (measured): 97.07 / 92.9 / 98.62 / 97.
   'src/client/components/**': { statements: 95, branches: 92.8, functions: 98.6, lines: 97 },
   // The Reader is a lazily loaded, optional surface. Its PDF runtime, capture,
-  // annotation and note paths are exercised, but the closed shadow-root and
+  // annotation and note paths are exercised, but the shadow-root and
   // browser-capability guards leave defensive arms uncovered. The module has
   // its own floor so those arms stay named instead of averaging into client.
   // Measured after the surface landed: 93.63 / 88.75 / 94.47 / 97.17.

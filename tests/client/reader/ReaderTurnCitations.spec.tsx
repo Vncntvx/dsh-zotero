@@ -3,7 +3,6 @@ import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ChatConversationViewNode,
   TurnTailChatData,
-  UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -11,7 +10,7 @@ import { ReaderTurnCitations } from '../../../src/client/reader/ReaderTurnCitati
 import { turnCitations } from '../../../src/client/reader/historical-citations.ts'
 import { readerShellEn } from '../../../src/client/reader/shell-locales.ts'
 import { deferred } from '../../helpers/sync.ts'
-import { chatOf } from '../helpers/sources-tab-harness.tsx'
+import { citationSnapshot } from '../helpers/reader-citations.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 import { ReaderNoteMutation } from '../../../src/client/reader/ReaderNote.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
@@ -36,23 +35,12 @@ const location = {
 const quoteOf = (value: object) => formatQuoteText(`Quoted passage\n\n${JSON.stringify(value)}`)
 
 function snapshot(text: string, tail?: TurnTailChatData) {
-  const user: UserMessageNode = {
-    kind: 'user',
-    source: null,
-    time: 0,
-    seq: 1,
-    content: [{ type: 'text', text }],
-  }
-  const chat = chatOf([
-    { kind: 'user', data: user, visibility: 'visible' } as ChatConversationViewNode,
-    ...(tail
+  return citationSnapshot(
+    text,
+    tail
       ? [{ kind: 'turn-tail', data: tail, visibility: 'visible' } as ChatConversationViewNode]
-      : []),
-  ])
-  return {
-    ...chat,
-    locations: { getTurn: (turn: number) => (turn === 1 ? chat.order : []), getStep: () => [] },
-  }
+      : [],
+  )
 }
 
 afterEach(() => {

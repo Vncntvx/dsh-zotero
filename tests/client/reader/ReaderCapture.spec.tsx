@@ -6,10 +6,12 @@ import { readerEn } from '../../../src/client/reader/locales.ts'
 import { attachmentRef, itemRef } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
+import { citationsFromDraft } from '../helpers/reader-citations.ts'
 
 const t = makeTranslate(readerEn)
 const source = {
-  attachmentRef: attachmentRef(),
+  attachmentRef: `${attachmentRef()}?server=capture-fixture`,
+  instanceId: 'capture-fixture',
   itemRef: itemRef(),
   libraryRef: 'zotero://user/0/',
   fingerprint: 'reader-fixture',
@@ -138,13 +140,16 @@ it('previews cached scan text only on request and identifies it in the quoted dr
   fireEvent.click(screen.getByRole('button', { name: readerEn.captureQuote }))
   const [draft] = input.insertQuote.mock.calls[0] ?? []
   expect(draft).toContain(text)
-  expect(JSON.parse(draft.split('\n\n').at(-1))).toEqual({
-    ...source,
+  expect(JSON.parse(draft.split('\n\n').at(-1))).toMatchObject({
     sourceType: 'screenshot',
-    pages: image.regions,
     textSource: 'cached-mineru',
     textIncomplete: true,
   })
+  const { attachmentRef, fingerprint, title } = source
+  const { pageIndex, rects } = image.regions[0]!
+  expect(citationsFromDraft(draft)).toEqual([
+    { attachmentRef, fingerprint, title, position: { pageIndex, rects } },
+  ])
 })
 
 it('aborts a cached text read when the capture closes', async () => {
