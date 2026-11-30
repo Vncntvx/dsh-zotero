@@ -1,7 +1,7 @@
 import { renderPrompt, type PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { admittedToolSet } from '../../helpers/tool-set.js'
+import { admittedStep } from '../../helpers/tool-set.js'
 import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
 import {
   PARSED_SEARCH_TOOL,
@@ -40,7 +40,7 @@ function admitted(host: HostLane, agent: object, names: readonly string[]) {
     if (definition === undefined) throw new Error(`tool ${name} not registered`)
     return definition
   })
-  return admittedToolSet(agent, definitions)
+  return admittedStep(agent, definitions)
 }
 
 function policyOf(assembly: PromptAssembly): string {
@@ -62,11 +62,11 @@ it('admits parsed search guidance in the assembled policy section', async () => 
   })
   const agent = {}
   const parsed = await lane.ctx.systemPrompt.assemble({
-    toolSet: admitted(lane, agent, [PARSED_SEARCH_TOOL]),
+    toolStep: admitted(lane, agent, [PARSED_SEARCH_TOOL]),
     scope: agent,
   })
   const ordinary = await lane.ctx.systemPrompt.assemble({
-    toolSet: admitted(lane, agent, ['zotero_search']),
+    toolStep: admitted(lane, agent, ['zotero_search']),
     scope: agent,
   })
   expect(policyOf(parsed)).toContain('Use zotero_search_parsed for lexical recall')
@@ -82,7 +82,7 @@ it('omits unadmitted component routes while retaining fixed policies', async () 
   try {
     const agent = {}
     const assembly = await host.ctx.systemPrompt.assemble({
-      toolSet: admittedToolSet(agent, []),
+      toolStep: admittedStep(agent, []),
       scope: agent,
     })
     const zotero = policyOf(assembly)
@@ -169,7 +169,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, []),
+      toolStep: admitted(on, agent, []),
       scope: agent,
     })
 
@@ -183,7 +183,7 @@ describe('the write policy prompt section', () => {
     const agent = {}
     const full = await on.ctx.systemPrompt.assemble()
     const readOnly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, ZOTERO_READ_TOOL_NAMES),
+      toolStep: admitted(on, agent, ZOTERO_READ_TOOL_NAMES),
       scope: agent,
     })
 
@@ -202,7 +202,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, [...ZOTERO_READ_TOOL_NAMES, ...ZOTERO_WRITE_TOOL_NAMES]),
+      toolStep: admitted(on, agent, [...ZOTERO_READ_TOOL_NAMES, ...ZOTERO_WRITE_TOOL_NAMES]),
       scope: agent,
     })
 
@@ -216,7 +216,7 @@ describe('the write policy prompt section', () => {
     const agent = {}
     const full = await off.ctx.systemPrompt.assemble()
     const readOnly = await off.ctx.systemPrompt.assemble({
-      toolSet: admitted(off, agent, ZOTERO_READ_TOOL_NAMES),
+      toolStep: admitted(off, agent, ZOTERO_READ_TOOL_NAMES),
       scope: agent,
     })
 
@@ -235,7 +235,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, ['zotero_create_note']),
+      toolStep: admitted(on, agent, ['zotero_create_note']),
       scope: agent,
     })
     const text = policyOf(assembly)
@@ -253,7 +253,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, ['zotero_search']),
+      toolStep: admitted(on, agent, ['zotero_search']),
       scope: agent,
     })
     const text = policyOf(assembly)
@@ -271,14 +271,14 @@ describe('the write policy prompt section', () => {
     const agent = {}
     const searchOnly = policyOf(
       await on.ctx.systemPrompt.assemble({
-        toolSet: admitted(on, agent, ['zotero_search']),
+        toolStep: admitted(on, agent, ['zotero_search']),
         scope: agent,
       }),
     )
     expect(searchOnly).not.toContain('mode="fulltext"')
     const withRetrieve = policyOf(
       await on.ctx.systemPrompt.assemble({
-        toolSet: admitted(on, agent, ['zotero_retrieve']),
+        toolStep: admitted(on, agent, ['zotero_retrieve']),
         scope: agent,
       }),
     )
@@ -290,7 +290,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, ['zotero_browse']),
+      toolStep: admitted(on, agent, ['zotero_browse']),
       scope: agent,
     })
     const text = policyOf(assembly)
@@ -305,7 +305,7 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const assembly = await on.ctx.systemPrompt.assemble({
-      toolSet: admittedToolSet(agent, [saveStub]),
+      toolStep: admittedStep(agent, [saveStub]),
       scope: agent,
     })
     const text = policyOf(assembly)
@@ -331,7 +331,7 @@ describe('the write policy prompt section', () => {
         throw new Error('cross-component tools not registered')
 
       const assembly = await on.ctx.systemPrompt.assemble({
-        toolSet: admittedToolSet(agent, [core, scholarly]),
+        toolStep: admittedStep(agent, [core, scholarly]),
         scope: agent,
       })
 
@@ -355,14 +355,29 @@ describe('the write policy prompt section', () => {
     const on = await setupHostLane({ writeEnabled: true })
     const agent = {}
     const full = await on.ctx.systemPrompt.assemble()
-    // A set captured for one agent reads as empty for every other scope, so an
+    // A step captured for one agent has no answer for any other scope, so an
     // assembly that names no scope must not be mistaken for an empty step.
     const noScope = await on.ctx.systemPrompt.assemble({
-      toolSet: admitted(on, agent, ZOTERO_READ_TOOL_NAMES),
+      toolStep: admitted(on, agent, ZOTERO_READ_TOOL_NAMES),
     })
 
     expect(policyOf(noScope)).toBe(policyOf(full))
     expect(policyOf(noScope)).toContain(WRITE_POLICY_SENTENCE)
+    await on.teardown()
+  })
+
+  it('keeps the full policy when the step belongs to another scope', async () => {
+    const on = await setupHostLane({ writeEnabled: true })
+    const agent = {}
+    const other = {}
+    const full = await on.ctx.systemPrompt.assemble()
+    const mismatch = await on.ctx.systemPrompt.assemble({
+      toolStep: admitted(on, agent, ZOTERO_READ_TOOL_NAMES),
+      scope: other,
+    })
+
+    expect(policyOf(mismatch)).toBe(policyOf(full))
+    expect(policyOf(mismatch)).toContain(WRITE_POLICY_SENTENCE)
     await on.teardown()
   })
 })

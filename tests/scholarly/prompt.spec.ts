@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { renderPrompt, type PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import ScholarlyService from '../../src/scholarly/index.js'
 import {
   SCHOLARLY_PROMPT_ORDER_OFFSET,
@@ -29,7 +30,7 @@ import {
 import { PROMPT_BAND_CEILING } from '../../src/prompt-band.js'
 import { bootScholarlyContext } from '../helpers/scholarly-runtime.js'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
-import { admittedToolSet } from '../helpers/tool-set.js'
+import { admittedStep } from '../helpers/tool-set.js'
 import { sectionPosition, withBandProbes } from '../helpers/prompt-band.js'
 
 /** The step's admission over the context's registered definitions. */
@@ -39,7 +40,7 @@ function admitted(ctx: Context, agent: object, names: readonly string[]) {
     if (definition === undefined) throw new Error(`tool ${name} not registered`)
     return definition
   })
-  return admittedToolSet(agent, definitions)
+  return admittedStep(agent, definitions)
 }
 
 function sectionOf(assembly: PromptAssembly): string {
@@ -100,7 +101,7 @@ describe('the scholarly component prompt section', () => {
     await ctx.plugin(ScholarlyService, {})
     const agent = {}
     const assembly = await ctx.systemPrompt.assemble({
-      toolSet: admitted(ctx, agent, []),
+      toolStep: admitted(ctx, agent, []),
       scope: agent,
     })
 
@@ -116,7 +117,7 @@ describe('the scholarly component prompt section', () => {
     await ctx.plugin(ScholarlyService, {})
     const agent = {}
     const assembly = await ctx.systemPrompt.assemble({
-      toolSet: admitted(ctx, agent, ['scholarly_search']),
+      toolStep: admitted(ctx, agent, ['scholarly_search']),
       scope: agent,
     })
     const text = sectionOf(assembly)
@@ -135,7 +136,7 @@ describe('the scholarly component prompt section', () => {
     await ctx.plugin(ScholarlyService, {})
     const agent = {}
     const assembly = await ctx.systemPrompt.assemble({
-      toolSet: admitted(ctx, agent, ['scholarly_citations']),
+      toolStep: admitted(ctx, agent, ['scholarly_citations']),
       scope: agent,
     })
     const text = sectionOf(assembly)
@@ -151,7 +152,15 @@ describe('the scholarly component prompt section', () => {
     await ctx.plugin(ScholarlyService, {})
     const agent = {}
     const assembly = await ctx.systemPrompt.assemble({
-      toolSet: admitted(ctx, agent, ['scholarly_save_to_zotero']),
+      toolStep: admittedStep(agent, [
+        defineTool({
+          name: 'scholarly_save_to_zotero',
+          description: 'Save a result to local Zotero.',
+          parameters: { title: { type: 'string', required: true } },
+          output: { schema: { type: 'string' }, render: () => [] },
+          execute: async () => 'ok',
+        }),
+      ]),
       scope: agent,
     })
     const text = sectionOf(assembly)
@@ -179,7 +188,7 @@ describe('the scholarly component prompt section', () => {
     // A set captured for one agent reads as empty for every other scope, so an
     // assembly that names no scope must not be mistaken for an empty step.
     const noScope = await ctx.systemPrompt.assemble({
-      toolSet: admitted(ctx, agent, ['scholarly_search']),
+      toolStep: admitted(ctx, agent, ['scholarly_search']),
     })
 
     expect(sectionOf(noScope)).toBe(sectionOf(full))

@@ -198,7 +198,7 @@ describe('research SOP contracts', () => {
       },
     )
     const ctx = lane.ctx
-    const registered = new Set(ctx.tools.definitions().map(({ name }) => name))
+    const registered = new Set(ctx.tools.getAll().map(({ name }) => name))
     const violations: string[] = []
     for (const sop of SOPS) {
       const text = modelFacingText(sop)
@@ -238,7 +238,7 @@ describe('research SOP contracts', () => {
       },
     )
     const definitions = new Map(
-      lane.ctx.tools.definitions().map((definition) => [definition.name, definition]),
+      lane.ctx.tools.getAll().map((definition) => [definition.name, definition]),
     )
     for (const file of ['tools.md', 'tools.en.md']) {
       const doc = readFileSync(new URL(`../../docs/${file}`, import.meta.url), 'utf8')

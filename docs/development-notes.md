@@ -2,9 +2,9 @@
 
 # 开发留意
 
-<!-- harness-reviewed: 0.2.3-alpha.2 -->
+<!-- harness-reviewed: 0.2.3-alpha.3 -->
 
-当前宿主契约复核：2026-11-23，pin `0.2.3-alpha.2`。本文只保留上游补丁；每条已对照当前实现与测试复核。
+当前宿主契约复核：2026-11-29，pin `0.2.3-alpha.3`。本文只保留上游补丁；每条已对照当前实现与测试复核。
 
 ## 定位
 
@@ -28,7 +28,7 @@
 
 ## DN-1：面板解析完成通知的抑制
 
-- **上游**：`@deepseek-ai/dsh-jobs` 与 `dsh-tool-jobs`（pin `0.2.3-alpha.2`）。
+- **上游**：`@deepseek-ai/dsh-jobs` 与 `dsh-tool-jobs`（pin `0.2.3-alpha.3`）。
 - **上游特性**：面板解析 job 通过 `ctx.jobs` 承载，结算后宿主向所属会话投递“后台任务状态更新”。
 - **上游缺陷**：通知只要求模型读取 job 输出；解析 job 的输出是回执（artifactId、字符数、有界 preview），没有正文或可读路径。空闲会话被 `followup` 唤醒，模型翻找主机文件并输出没人要求的报告。
 - **本地补丁**：`src/enrichment/parse-jobs.ts` 的 `EnrichmentParseJobs` 以 `owner` 注册 job、`toolCall` 留空，并重叠续挂 `ctx.jobs.wait`（`holdNotice`、`PARSE_NOTICE_WAIT_MS`、`PARSE_NOTICE_REARM_MS`）；结算被记为 `awaited`，tool-jobs 的投递条件跳过它。waiter 不消费输出、不取消 job、不删除结算记录。
@@ -64,7 +64,7 @@
 
 ## DN-9：上游「无会话面板」拒绝只是一句散文
 
-- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.2`）。
+- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.3`）。
 - **上游特性**：面板用 `openResource` 打开本地 PDF。
 - **上游缺陷**：本次会话没有挂载会话面时，上游直接 `throw new Error('sidebarRight: no session surface is mounted')`，没有错误码或可判别类型。
 - **本地补丁**：`NO_SESSION_SURFACE_REFUSAL` 子串常量，用 `includes` 匹配（上游带 `sidebarRight: ` 前缀）；其它失败保留原消息。
@@ -112,19 +112,19 @@
 
 ## DN-24：上游镜像、静态清单与搜索折叠复验
 
-- **上游**：Cordis 枚举、Typert 生成器、工具执行、Zotero 搜索内部。
-- **上游特性**：服务状态/日志枚举、Typert RPC、动态写工具注册、搜索折叠。
-- **上游缺陷**：const enum 没有运行时对象；Typert 生成器要求 monorepo；面板 `tools.execute` 不带 toolSet，`when` 不能替代注册生命周期；Zotero `normalizeForSearch` 是内部实现。
+- **上游**：Cordis 枚举、Typert 生成器、工具步骤声明、Zotero 搜索内部。
+- **上游特性**：服务状态/日志枚举、Typert RPC、步骤级工具声明、搜索折叠。
+- **上游缺陷**：const enum 没有运行时对象；Typert 生成器要求 monorepo；Zotero `normalizeForSearch` 是内部实现。
 - **本地补丁**：`src/fiber-state.ts` 的类型锚定数值镜像与穷举表；`src/typert.ts` 的严格 descriptor 表派生宿主/浏览器成员；动态写工具注册；`src/search-text.ts` 镜像与 `scripts/verify-zotero-search.mjs`。
 - **为什么是妥协**：镜像要随 pin/Zotero 升级复核；验证器以实际源为准，不能用镜像生成预期值。
-- **上游期望**：运行时枚举导出；独立仓库可用的 Typert 生成器；面板执行获得 toolSet；Zotero 提供稳定搜索契约。
-- **复核触发**：pin、枚举/日志变化、工具执行语义、生成器布局、Zotero 升级、`search-text.ts` 修改。
+- **上游期望**：运行时枚举导出；独立仓库可用的 Typert 生成器；Zotero 提供稳定搜索契约。
+- **复核触发**：pin、枚举/日志变化、工具步骤声明、生成器布局、Zotero 升级、`search-text.ts` 修改。
 - **验证**：`npm run typecheck`、`typert-parity`、Remote 契约与写策略测试、`verify-zotero-search.mjs`。
-- **后续处理**：出现运行时导出即删镜像；生成器支持独立仓库即迁移；获得 toolSet 后重评动态注册；搜索等值失败先核对源版本。
+- **后续处理**：出现运行时导出即删镜像；生成器支持独立仓库即迁移；搜索等值失败先核对源版本。
 
 ## DN-27：工具参数名在执行前封闭
 
-- **上游**：工具参数 DSL（pin `0.2.3-alpha.2`）。
+- **上游**：工具参数 DSL（pin `0.2.3-alpha.3`）。
 - **上游特性**：工具注册与参数验证。
 - **上游缺陷**：DSL 生成开放根对象，未知根参数会被接受。
 - **本地补丁**：统一构造器标 `additionalProperties: false`，发现未知根参数时调用宿主 `validateJsonSchemaValue` 并抛 `ToolArgsError`，在执行前拒绝；已声明字段仍由 `defineTool` 验证；唯一近似匹配覆盖缺失必填/可选参数，不猜歧义名称。
@@ -136,7 +136,7 @@
 
 ## DN-29：公开测试支持与注册表入口差异
 
-- **上游**：测试支持包（pin `0.2.3-alpha.2`）。
+- **上游**：测试支持包（pin `0.2.3-alpha.3`）。
 - **上游特性**：host lane 的 `executeModelToolFixture`、`TestClient`/`SlotTestRuntime`、发布入口。
 - **上游缺陷**：完整 runtime 根入口依赖加载器形式的 `/client` 产物；包内 Vitest 4 与仓库 Vitest 5 会分裂。
 - **本地补丁**：测试支持源码门禁的精确发布清单；`client-test-platform.mjs` 把类型路径映射到显式发布的生产源码，缺契约或文件即失败；Vitest 单实例；真实 `TestClient`/`SlotTestRuntime`；pin 脚本补齐 harness overrides。
@@ -184,7 +184,7 @@
 
 ## DN-50：会话批准与 Zotero 写入计划分开审阅
 
-- **上游**：`conversation.approval.detail` 与宿主审批命令（pin `0.2.3-alpha.2`）。
+- **上游**：`conversation.approval.detail` 与宿主审批命令（pin `0.2.3-alpha.3`）。
 - **上游特性**：宿主在对话中展示会话审批及调用详情。
 - **上游缺陷**：宿主审批命令占用唯一的 `conversation.approval.detail` 插槽，审批响应缺少承载完整计划反馈的字段。
 - **本地补丁**：通过会话审批后，用独立的 Zotero 计划卡收集确认或完整修改意见。
@@ -232,7 +232,7 @@
 
 ## DN-54：Harness 配置档的解析器在语义 Worker 内不可用
 
-- **上游**：Harness `0.2.3-alpha.2` 的配置档 ESM 解析器。
+- **上游**：Harness `0.2.3-alpha.3` 的配置档 ESM 解析器。
 - **上游特性**：已安装插件通过当前运行配置档解析声明的 Harness peer 依赖。
 - **上游缺陷**：该解析器运行在宿主内，语义 Worker 有独立的 ESM 解析器。打包后，Worker 在校验模型之前就因无法加载共享依赖而失败。
 - **本地补丁**：`src/enrichment/worker-bootstrap.ts` 将语义 Worker 的三个 Harness 依赖入口由宿主解析并传入。Worker 钩子只匹配插件目录内导入的这三个名称。

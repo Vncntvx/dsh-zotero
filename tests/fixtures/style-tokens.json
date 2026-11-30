@@ -1,6 +1,8 @@
 {
-  "harness": "0.2.3-alpha.2",
+  "harness": "0.2.3-alpha.3",
   "dsw": [
+    "--dsw-alias-appearance-selected-border",
+    "--dsw-alias-appearance-selected-fill",
     "--dsw-alias-bg-base",
     "--dsw-alias-bg-document-preview",
     "--dsw-alias-bg-document-selection",
@@ -15,6 +17,7 @@
     "--dsw-alias-bg-module-platform",
     "--dsw-alias-bg-multi-select",
     "--dsw-alias-bg-overlay",
+    "--dsw-alias-bg-presentation-stage",
     "--dsw-alias-bg-skeleton",
     "--dsw-alias-border-inverted",
     "--dsw-alias-border-inverted2",

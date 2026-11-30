@@ -2,9 +2,9 @@
 
 # Development Notes
 
-<!-- harness-reviewed: 0.2.3-alpha.2 -->
+<!-- harness-reviewed: 0.2.3-alpha.3 -->
 
-Current host contract review: 2026-11-23, pin `0.2.3-alpha.2`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
+Current host contract review: 2026-11-29, pin `0.2.3-alpha.3`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
 
 ## Position
 
@@ -28,7 +28,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-1: Suppressing panel parse completion notices
 
-- **Upstream**: `@deepseek-ai/dsh-jobs` and `dsh-tool-jobs` (pin `0.2.3-alpha.2`).
+- **Upstream**: `@deepseek-ai/dsh-jobs` and `dsh-tool-jobs` (pin `0.2.3-alpha.3`).
 - **Upstream feature**: a panel parse job runs through `ctx.jobs`, and settlement posts a background-job status notice to the owning session.
 - **Upstream defect**: the notice only asks the model to read the job output; a parse job's output is a receipt (artifactId, character count, bounded preview) with no body or readable path. An idle session is woken by `followup`, the model searches the host filesystem, and it produces an unsolicited report.
 - **Local patch**: `EnrichmentParseJobs` in `src/enrichment/parse-jobs.ts` registers the job with `owner`, leaves `toolCall` empty, and holds overlapping `ctx.jobs.wait` successors (`holdNotice`, `PARSE_NOTICE_WAIT_MS`, `PARSE_NOTICE_REARM_MS`); settlement is marked `awaited`, so the tool-jobs delivery condition skips it. The waiters consume no output, cancel no job, and remove no settlement record.
@@ -64,7 +64,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-9: The upstream "no session surface" refusal is prose only
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.2.3-alpha.2`).
+- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.2.3-alpha.3`).
 - **Upstream feature**: the panel opens a local PDF through `openResource`.
 - **Upstream defect**: when the session has no mounted surface, upstream throws `new Error('sidebarRight: no session surface is mounted')` with no error code or distinguishable type.
 - **Local patch**: a `NO_SESSION_SURFACE_REFUSAL` substring constant, matched with `includes` because upstream prefixes `sidebarRight: `; other failures keep their original message.
@@ -112,19 +112,19 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-24: Upstream mirrors, static lists, and search folding
 
-- **Upstream**: Cordis enums, the Typert generator, tool execution, and Zotero search internals.
-- **Upstream feature**: service state/log enums, Typert RPC, dynamic write-tool registration, and search folding.
-- **Upstream defect**: const enums have no runtime object; the Typert generator requires a monorepo layout; the panel's `tools.execute` carries no toolSet, so `when` cannot replace the registration lifecycle; Zotero's `normalizeForSearch` is an internal implementation.
+- **Upstream**: Cordis enums, the Typert generator, tool-step declarations, and Zotero search internals.
+- **Upstream feature**: service state/log enums, Typert RPC, step-level tool declarations, and search folding.
+- **Upstream defect**: const enums have no runtime object; the Typert generator requires a monorepo layout; Zotero's `normalizeForSearch` is an internal implementation.
 - **Local patch**: type-anchored numeric mirrors and exhaustive tables in `src/fiber-state.ts`; a strict descriptor table in `src/typert.ts` that derives host and browser members; dynamic write-tool registration; a `src/search-text.ts` mirror plus `scripts/verify-zotero-search.mjs`.
 - **Why this is a compromise**: the mirrors must be reviewed on every pin/Zotero upgrade; the verifier treats the real source as authority and never generates expectations from the mirror.
-- **Upstream expectation**: runtime enum exports; a Typert generator usable outside a monorepo; a toolSet for panel execution; a stable Zotero search contract.
-- **Review trigger**: pin, enum/log changes, tool execution semantics, generator layout, Zotero upgrade, or `search-text.ts` changes.
+- **Upstream expectation**: runtime enum exports; a Typert generator usable outside a monorepo; a stable Zotero search contract.
+- **Review trigger**: pin, enum/log changes, tool-step declarations, generator layout, Zotero upgrade, or `search-text.ts` changes.
 - **Verification**: `npm run typecheck`, `typert-parity`, remote contract and write-policy tests, `verify-zotero-search.mjs`.
-- **Follow-up**: delete a mirror when runtime exports appear; migrate when the generator supports a standalone repository; re-evaluate dynamic registration when a toolSet is available; on a search-equivalence failure, check the real source version first.
+- **Follow-up**: delete a mirror when runtime exports appear; migrate when the generator supports a standalone repository; on a search-equivalence failure, check the real source version first.
 
 ## DN-27: Tool parameter names are closed before execution
 
-- **Upstream**: the tool parameter DSL (pin `0.2.3-alpha.2`).
+- **Upstream**: the tool parameter DSL (pin `0.2.3-alpha.3`).
 - **Upstream feature**: tool registration and parameter validation.
 - **Upstream defect**: the DSL produces an open root object, so unknown root parameters are accepted.
 - **Local patch**: the shared constructor marks the public schema `additionalProperties: false` and, on an unknown root parameter, calls the host `validateJsonSchemaValue` and throws `ToolArgsError` before any tool executes; declared fields still go through `defineTool`; unique approximate matches cover missing required/optional names without guessing ambiguous ones.
@@ -136,7 +136,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-29: Public test support and registry entry differences
 
-- **Upstream**: test-support packages (pin `0.2.3-alpha.2`).
+- **Upstream**: test-support packages (pin `0.2.3-alpha.3`).
 - **Upstream feature**: host-lane `executeModelToolFixture`, `TestClient`/`SlotTestRuntime`, and published entries.
 - **Upstream defect**: the complete runtime root entry depends on loader-form `/client` artifacts; a package-internal Vitest 4 and the repository's Vitest 5 can split.
 - **Local patch**: an exact published-entry list in the test-support source gate; `client-test-platform.mjs` maps declared type paths to explicitly published production sources and fails on a missing contract or file; a single Vitest instance; real `TestClient`/`SlotTestRuntime`; the pin script fills harness overrides.
@@ -184,7 +184,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-50: Separate session approval and Zotero plan review
 
-- **Upstream**: `conversation.approval.detail` and the host approval command (pin `0.2.3-alpha.2`).
+- **Upstream**: `conversation.approval.detail` and the host approval command (pin `0.2.3-alpha.3`).
 - **Upstream feature**: the host shows session approval and invocation details in the conversation.
 - **Upstream defect**: the host approval command owns the single `conversation.approval.detail` slot, and its response lacks a field for full plan feedback.
 - **Local patch**: after session approval, a separate Zotero plan card collects confirmation or complete revision feedback.
@@ -232,7 +232,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-54: The Harness profile resolver does not reach the semantic Worker
 
-- **Upstream**: the profile ESM resolver in Harness `0.2.3-alpha.2`.
+- **Upstream**: the profile ESM resolver in Harness `0.2.3-alpha.3`.
 - **Upstream feature**: installed plugins resolve declared Harness peers through the active runtime profile.
 - **Upstream defect**: the resolver runs in the host realm. The semantic Worker starts with its own ESM resolver and fails to load shared imports in the packed plugin before it can verify the model bundle.
 - **Local patch**: `src/enrichment/worker-bootstrap.ts` passes host-resolved entry URLs for the semantic Worker's three Harness imports. The Worker hook handles those exact names for imports originating in the plugin directory.

@@ -22,8 +22,8 @@ import {
 useSubagentGuardLanes()
 
 describe('Zotero subagent write view and lifecycle', () => {
-  it('masks a late Scholarly save entry even with local writes disabled and follows remounts', async () => {
-    const setup = await setupLaneWithAgents()
+  it('masks a late Scholarly save entry on children and follows remounts', async () => {
+    const setup = await setupLaneWithAgents({ writeEnabled: true })
     const child = setup.spawn('scholarly-child', { origin: 'subagent' })
     const root = setup.spawn('scholarly-root')
     await created(setup.lane, child.agent)
@@ -131,7 +131,7 @@ describe('Zotero subagent write view and lifecycle', () => {
 
     await commitLive(setup.lane, { writeEnabled: true })
 
-    expect(setup.lane.ctx.tools.definitions().map(({ name }) => name)).toEqual(
+    expect(setup.lane.ctx.tools.getAll().map(({ name }) => name)).toEqual(
       expect.arrayContaining([...ZOTERO_WRITE_TOOL_NAMES]),
     )
     expectWriteToolsHidden(setup, child.agent)
@@ -172,7 +172,6 @@ describe('Zotero subagent write view and lifecycle', () => {
   it('releases every restriction when the service fiber is disposed', async () => {
     const setup = await setupLaneWithAgents()
     const child = setup.spawn('teardown', { origin: 'subagent', delegationDepth: 1 })
-    await created(setup.lane, child.agent)
 
     const releases: string[] = []
     const original = ToolsService.prototype.restrict
@@ -186,7 +185,7 @@ describe('Zotero subagent write view and lifecycle', () => {
         dispose()
       }
     })
-    await commitLive(setup.lane, { writeEnabled: true })
+    await created(setup.lane, child.agent)
     expect(releases).toHaveLength(0)
 
     await setup.lane.zoteroFiber.dispose()
@@ -194,14 +193,14 @@ describe('Zotero subagent write view and lifecycle', () => {
     expect(releases).toHaveLength(1)
   })
 
-  it('does not restrict when write capability is off at mount', async () => {
+  it('restricts a child even when write capability is off at mount', async () => {
     const setup = await setupLaneWithAgents()
     const child = setup.spawn('off', { origin: 'subagent', delegationDepth: 1 })
     const restrict = vi.spyOn(ToolsService.prototype, 'restrict')
 
     await created(setup.lane, child.agent)
 
-    expect(restrict).not.toHaveBeenCalled()
+    expect(restrict).toHaveBeenCalledOnce()
     expect(setup.lane.tool('zotero_create_note')).toBeUndefined()
   })
 })

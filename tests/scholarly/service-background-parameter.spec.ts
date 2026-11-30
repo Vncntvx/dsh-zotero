@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { ScholarlyService } from '../../src/scholarly/service.js'
 import { composeRealJobs } from '../helpers/real-jobs.ts'
 import { bootScholarlyContext } from '../helpers/scholarly-runtime.js'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 const owned: Context[] = []
 
@@ -24,7 +25,7 @@ const HEAVY_TOOLS = ['scholarly_search', 'scholarly_read', 'scholarly_verify'] a
 
 /** Whether each heavy tool's schema carries the parameter. */
 function declared(ctx: Context): boolean[] {
-  const schemas = ctx.tools.schemas()
+  const schemas = schemasOf(ctx.tools)
   return HEAVY_TOOLS.map((name) =>
     JSON.stringify(schemas.find((schema) => schema.name === name) ?? {}).includes(
       'run_in_background',
@@ -60,7 +61,7 @@ describe('scholarly background parameter', () => {
     // the tools from the registry.
     await jobs.fiber?.dispose()
     expect(declared(ctx)).toEqual([false, false, false])
-    expect(ctx.tools.schemas().map((schema) => schema.name)).toEqual(
+    expect(schemasOf(ctx.tools).map((schema) => schema.name)).toEqual(
       expect.arrayContaining([...HEAVY_TOOLS]),
     )
   })

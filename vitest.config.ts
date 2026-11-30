@@ -161,7 +161,6 @@ export default defineConfig({
         'src/scholarly/index.ts',
         'src/scholarly/types.ts',
         'src/client/css-modules.d.ts',
-        'src/client/react-dom.d.ts',
         'src/client/build-info-globals.d.ts',
         'src/client/plugin-slots.d.ts',
         'src/client/deliverables-turn-data.d.ts',

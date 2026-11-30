@@ -20,7 +20,7 @@
 
 ### 挂载、配置与卸载
 
-加载器把默认导出的 `ZoteroService` 与校验后的配置一同挂载；插件按请求访问网络，加载阶段不发起任何外部或本地请求。结构性配置变更在现有实例上重建 HTTP 客户端、Provider 与写工具集，触发条件是 `TRANSPORT_CONFIG_KEYS` 的六个键（`baseUrl`、`timeoutMs`、`maxResponseBytes`、`maxInFlightRequests`、`writeAuthorizeDeadlineMs`、`writeEnabled`）；其余限额由 Provider 实时读取，不触发重建。
+加载器把默认导出的 `ZoteroService` 与校验后的配置一同挂载；插件按请求访问网络，加载阶段不发起任何外部或本地请求。`TRANSPORT_CONFIG_KEYS` 的六个键（`baseUrl`、`timeoutMs`、`maxResponseBytes`、`maxInFlightRequests`、`writeAuthorizeDeadlineMs`、`writeEnabled`）任一变化时，结构性配置变更在现有实例上重建 HTTP 客户端、Provider 与写工具集；写工具集的增删随后经 `zotero/write-enabled` 事件通知依赖组件。其余限额由 Provider 实时读取，不触发重建。
 
 组件卸载时撤槽、停止新准入、终止自己启动的解析与下载作业并等待清理；已接纳的前台读取作用域排空后释放。本地终端子进程使用上游 `scrubbedParentEnv()`：它在删减凭据形状与 `DSH_*` 之后补回宿主代理变量，使子进程与宿主使用同一网络路径；调用方显式传入的环境表按同一规则处理，但不补代理。
 
@@ -35,6 +35,8 @@
 面板经 `ctx.zoteroLibrary` 调用 browse/collectionPath/search/item/childPage/export；`useLibraryFeed` 合并同请求并做短 TTL 缓存，按 `serverId` 重新键入，只缓存成功读取。模型工具经 Provider 读取搜索、条目、附件、批注、笔记与上下文；scope 名称与 item type 词汇由本地缓存目录解析；`trash` 只属于面板，模型工具 schema 不提供。
 
 Reader 从 Zotero 返回的附件确定父条目，并将已核验的文库及服务器身份带入父条目读取。Reader 通过核心读取父条目和限量子条目，即使 Library 已关闭。附件和笔记分别翻页。已加载的笔记可跨页批量选择，笔记写入后刷新列表。切换到同一条目的 PDF 时先重新解析本地文件，各附件保留各自的阅读状态和几何位置。`tests/host/reader-details.spec.ts` 验证群组文库读取、子条目分页和会话授权。`tests/client/reader/ReaderDetails.spec.tsx` 验证跨页批量引用笔记。
+
+Reader 按宿主分屏面板的实际宽度切换工具栏和侧栏。停靠侧栏改变 PDF 视口时，适应模式以已加载页面的最大相关尺寸重算统一缩放，手动缩放保留用户设定。浏览器 `smoke:web-composition` 拖动宿主分屏手柄，核对不同页尺寸的 PDF 完整容纳在视口中。
 
 Reader 在读取 Zotero 附件的一页原生标注前核查会话访问权限。响应保留附件的文库和实例、标注版本，以及已验证的 PDF 坐标。核心启用写入时，该端点仅对个人文库报告可写。`tests/host/reader-annotations.spec.ts` 使用模拟 Local API 验证分页、坐标、身份和权限拒绝。
 

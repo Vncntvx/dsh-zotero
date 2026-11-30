@@ -457,7 +457,7 @@ export function registerPromptSection(ctx: Context, config: () => ResolvedConfig
     name: ZOTERO_PROMPT_SECTION_NAME,
     order: bandSectionOrder(ctx, ZOTERO_PROMPT_ORDER_OFFSET),
     text: (context: AssembleContext) => {
-      const names = stepToolNamesOf(ctx, context)
+      const names = stepToolNamesOf(context)
       const fixed = [
         ZOTERO_CONSENT_SENTENCE,
         ZOTERO_UNTRUSTED_SENTENCE,

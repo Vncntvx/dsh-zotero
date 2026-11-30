@@ -33,6 +33,7 @@ import {
   createScholarlySearchTool,
 } from '../../src/scholarly/tools/index.js'
 import { SCHOLARLY_TOOL_NAMES } from '../helpers/tool-names.js'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 const { fetchStub } = vi.hoisted(() => ({
   fetchStub: vi.fn(
@@ -272,6 +273,7 @@ describe('ScholarlyService construction', () => {
     const ctx = await bootScholarlyContext()
 
     const service = new ScholarlyService(ctx)
+    await new Promise((resolve) => setTimeout(resolve, 0))
     // The factory's order is the contract; the registry's order is a
     // resolution artifact.
     expect(
@@ -287,8 +289,10 @@ describe('ScholarlyService construction', () => {
       'scholarly_verify',
       'scholarly_save_to_zotero',
     ])
-    const registered = ctx.tools.schemas().map((schema) => schema.name)
-    expect([...registered].sort()).toEqual([...SCHOLARLY_TOOL_NAMES].sort())
+    const registered = schemasOf(ctx.tools).map((schema) => schema.name)
+    expect([...registered].sort()).toEqual(
+      SCHOLARLY_TOOL_NAMES.filter((name) => name !== 'scholarly_save_to_zotero').sort(),
+    )
     expect(service.store).toBeDefined()
     expect(service.http).toBeDefined()
   })
@@ -300,14 +304,15 @@ describe('ScholarlyService construction', () => {
 
     const email = createVolatile<string>('a@example.com')
     new ScholarlyService(ctx, { email })
-    const registered = ctx.tools.schemas().map((schema) => schema.name)
-    expect(registered).toHaveLength(7)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const registered = schemasOf(ctx.tools).map((schema) => schema.name)
+    expect(registered).toHaveLength(6)
 
     // The component holds no listener for the loader's config event: it reads
     // the live values per call.
     writeVolatile(email, 'b@example.com')
-    expect(ctx.tools.schemas().map((schema) => schema.name)).toEqual(registered)
-    expect(new Set(registered).size).toBe(7)
+    expect(schemasOf(ctx.tools).map((schema) => schema.name)).toEqual(registered)
+    expect(new Set(registered).size).toBe(6)
   })
 
   it('resolves the in-library link to nothing when no Zotero service is composed', async () => {
@@ -380,37 +385,21 @@ describe('scholarly tool declarations', () => {
   })
 })
 
-describe('scholarly tool admission', () => {
-  it('admits the save tool only while writes are enabled', async () => {
+describe('scholarly save registration', () => {
+  it('registers the save tool only while the Zotero write surface is live', async () => {
     const ctx = await bootScholarlyContext()
-    let writeEnabled = false
-    ctx.provide('zotero', { writeEnabled: () => writeEnabled } as never)
+    let surface = false
+    ctx.provide('zotero', { writeSurfaceEnabled: () => surface } as never)
     new ScholarlyService(ctx)
-    const agent = {} as never
-    const admitted = async (): Promise<string[]> => {
-      const set = await ctx.tools.resolve({
-        agent,
-        modelSelection: { provider: 'test', model: 'test' } as never,
-        signal: new AbortController().signal,
-      })
-      try {
-        return [...set.view(agent).keys()]
-      } finally {
-        set.dispose()
-      }
-    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const names = (): string[] => schemasOf(ctx.tools).map((schema) => schema.name)
 
-    expect(await admitted()).not.toContain('scholarly_save_to_zotero')
-    writeEnabled = true
-    expect(await admitted()).toContain('scholarly_save_to_zotero')
-    writeEnabled = false
-    expect(await admitted()).not.toContain('scholarly_save_to_zotero')
-  })
-
-  it('keeps the save tool registered: admission is a step decision, not a registry edit', async () => {
-    const ctx = await bootScholarlyContext()
-    ctx.provide('zotero', { writeEnabled: () => false } as never)
-    new ScholarlyService(ctx)
-    expect(ctx.tools.schemas().map((schema) => schema.name)).toContain('scholarly_save_to_zotero')
+    expect(names()).not.toContain('scholarly_save_to_zotero')
+    surface = true
+    ctx.emit('zotero/write-enabled', true)
+    expect(names()).toContain('scholarly_save_to_zotero')
+    surface = false
+    ctx.emit('zotero/write-enabled', false)
+    expect(names()).not.toContain('scholarly_save_to_zotero')
   })
 })

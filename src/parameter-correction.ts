@@ -183,7 +183,7 @@ export function parameterCorrectionHint(tool: string, correction: ParameterCorre
  */
 export function parameterCorrectionListener(
   admitted: ReadonlySet<string>,
-  lookup: ParameterCorrectionLookup,
+  lookup: ParameterCorrectionLookup = (exec) => exec.definition,
 ): ParameterCorrectionListener {
   return async (exec, result, next) => {
     if (
@@ -218,10 +218,5 @@ export function parameterCorrectionListener(
  */
 export function installParameterCorrection(ctx: Context, names: readonly string[]): void {
   const admitted = new Set(names)
-  ctx.on(
-    'tools/post-execute',
-    parameterCorrectionListener(admitted, (exec) =>
-      ctx.tools.get(exec.name, exec.agent, exec.toolSet),
-    ),
-  )
+  ctx.on('tools/post-execute', parameterCorrectionListener(admitted))
 }

@@ -168,7 +168,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/scholarly/read/read-tools.spec.ts': 692,
   'tests/scholarly/resolution.spec.ts': 722,
   'tests/scholarly/search-tools.spec.ts': 613,
-  'tests/scholarly/service.spec.ts': 416,
+  'tests/scholarly/service.spec.ts': 405,
   'tests/scholarly/sources/sources-requests.spec.ts': 499,
   'tests/scholarly/sources/transport.spec.ts': 569,
   'tests/tools/batch-items.spec.ts': 641,
@@ -670,7 +670,11 @@ export function upstreamSourceImportsOf(source) {
  * `importOriginal` (a clipboard spy, a counting wrapper), but the module itself
  * stays real.
  */
-const PRIMITIVE_MODULES = ['@deepseek-ai/dsh-client-ui-primitives']
+const PRIMITIVE_ROOT = '@deepseek-ai/dsh-client-ui-primitives'
+const PRIMITIVE_MODULES = [PRIMITIVE_ROOT, `${PRIMITIVE_ROOT}/client`]
+/** @param {string} name @returns {string} the host root name for either spelling. */
+const primitiveRootOf = (name) =>
+  name.endsWith('/client') ? name.slice(0, -'/client'.length) : name
 const WHOLESALE_PRIMITIVE_MOCK = new RegExp(
   String.raw`vi\.mock\(\s*['"](${PRIMITIVE_MODULES.join('|')})['"]\s*,\s*(?:async\s+)?(?:function\s*)?\((?!\s*(?:importOriginal|importAct))`,
   'g',
@@ -779,7 +783,7 @@ export function wholesalePrimitiveMocksOf(source) {
     const method = node.callee.computed ? node.callee.property.value : node.callee.property.name
     if (!['mock', 'doMock'].includes(method)) return []
     const name = stringOf(node.arguments[0])
-    if (name !== '@deepseek-ai/dsh-client-ui-primitives') return []
+    if (name === undefined || primitiveRootOf(name) !== PRIMITIVE_ROOT) return []
     return partialFactory(node.arguments[1]) ? [] : [{ line: node.loc.start.line, module: name }]
   })
 }

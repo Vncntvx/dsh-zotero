@@ -112,7 +112,7 @@ import { ResultDelivery, type ToolWrapper } from './result-delivery.js'
 import { registerResultRoute } from './result-route.js'
 import { ZoteroJobRunner } from './job-runner.js'
 import { installToolDiagnostics } from './tool-diagnostics.js'
-import { createSubagentGuard, type SubagentGuard } from './subagent-guard.js'
+import { createSubagentGuard } from './subagent-guard.js'
 import { CORE_SOPS } from './skills/core.js'
 import { registerResearchSkills } from './skills/register.js'
 import type {
@@ -208,6 +208,11 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     zotero: ZoteroService
   }
+
+  interface Events {
+    /** The live write-tool registration state changed; listeners add or retire write-only tools. */
+    'zotero/write-enabled'(enabled: boolean): void
+  }
 }
 
 /** Runtime mirror of Cordis's `LoggerLevel`, anchored the same way as `fiber-state.ts`. */
@@ -291,12 +296,12 @@ export class ZoteroService extends Service {
   private installedEvidenceRanker: EvidenceRanker | undefined
   /** Disposers of the conditionally registered write tools, tracked for the writeEnabled flip. */
   private writeToolDisposes: Array<() => void> = []
+  /** Last write-tool registration state; `undefined` suppresses the constructor's initial emit. */
+  private lastWriteSurfaceActive: boolean | undefined
   /** The lifecycle-owned registrations for export and changes. */
   private readTools: ReadToolRegistration | undefined
   /** The live write authorizer; absent while writes are disabled. */
   private authorizer: WriteAuthorizer | undefined
-  /** Child-scope restrictions that follow the live write-tool registration set. */
-  private readonly subagentGuard: SubagentGuard
   /** Cached resolved config; invalidated on any loader/volatile-update. */
   private cachedConfig?: ResolvedConfig
   /**
@@ -310,7 +315,7 @@ export class ZoteroService extends Service {
 
   constructor(ctx: Context, config: Config | Options = {}) {
     super(ctx, 'zotero')
-    this.subagentGuard = createSubagentGuard(ctx, this.diagnostics)
+    createSubagentGuard(ctx, this.diagnostics)
     // Diagnostics come first: the exporter is a process-wide tap disposed
     // with this fiber, filtering this subtree's logger names into the ring.
     // Both spellings match: the explicit `zotero.*` names the seams choose,
@@ -361,12 +366,11 @@ export class ZoteroService extends Service {
     registerPromptSection(ctx, () => this.config)
     ctx.effect(
       () => () => {
-        this.subagentGuard.dispose()
         for (const dispose of this.writeToolDisposes) dispose()
         this.writeToolDisposes = []
         this.readTools?.dispose()
       },
-      'zotero: dynamic tools and subagent guard teardown',
+      'zotero: dynamic tools teardown',
     )
     installShellWriteApproval(ctx, () => this.config, this.diagnostics)
     installToolDiagnostics(ctx, this.diagnostics)
@@ -499,6 +503,16 @@ export class ZoteroService extends Service {
    */
   writeEnabled(): boolean {
     return this.config.writeEnabled
+  }
+
+  /**
+   * Whether the write tools are registered right now. Components that follow
+   * the registry read this: config intent can be true before the transport and
+   * registration exist.
+   * @returns whether the write-tool registrations are live.
+   */
+  writeSurfaceEnabled(): boolean {
+    return this.writeToolDisposes.length > 0
   }
 
   /**
@@ -661,7 +675,6 @@ export class ZoteroService extends Service {
     ) {
       for (const dispose of this.writeToolDisposes) dispose()
       this.writeToolDisposes = []
-      this.subagentGuard.refresh(this.writeToolDisposes.length > 0)
       return
     }
     if (enabled && this.writeToolDisposes.length === 0) {
@@ -670,7 +683,11 @@ export class ZoteroService extends Service {
       for (const dispose of this.writeToolDisposes) dispose()
       this.writeToolDisposes = []
     }
-    this.subagentGuard.refresh(this.writeToolDisposes.length > 0)
+    const active = this.writeToolDisposes.length > 0
+    if (this.lastWriteSurfaceActive !== undefined && this.lastWriteSurfaceActive !== active) {
+      this.ctx.emit('zotero/write-enabled', active)
+    }
+    this.lastWriteSurfaceActive = active
   }
 
   /**

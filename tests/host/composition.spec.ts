@@ -47,7 +47,12 @@ describe('the shipped bundle patch through a real Loader composition', () => {
     const names = lane.registeredToolNames()
     // Registration order is a dependency-resolution artifact, not a contract,
     // so the composition asserts the set the shared list declares.
-    expect([...names].sort()).toEqual([...ZOTERO_READ_TOOL_NAMES, ...SCHOLARLY_TOOL_NAMES].sort())
+    expect([...names].sort()).toEqual(
+      [
+        ...ZOTERO_READ_TOOL_NAMES,
+        ...SCHOLARLY_TOOL_NAMES.filter((name) => name !== 'scholarly_save_to_zotero'),
+      ].sort(),
+    )
     const assembly = await lane.context.systemPrompt.assemble()
     expect(assembly.sections.some((entry) => entry.name === 'zotero:policy')).toBe(true)
 
@@ -92,7 +97,7 @@ describe('the shipped bundle patch through a real Loader composition', () => {
 
   it('leaves the scholarly component off until its row is enabled', async () => {
     // The shipped patch carries the scholarly row disabled, so the component
-    // is not mounted: its service, its seven tools, and its prompt section are
+    // is not mounted: its service, its prompt section, and its read tools are
     // all absent.
     lane = await setupCompositionLane()
 
@@ -125,14 +130,14 @@ describe('the shipped bundle patch through a real Loader composition', () => {
     expect(lane.context.get('scholarly')).toBeInstanceOf(ScholarlyService)
     const names = lane.registeredToolNames()
     expect(names.filter((name) => name.startsWith('scholarly_')).sort()).toEqual(
-      [...SCHOLARLY_TOOL_NAMES].sort(),
+      SCHOLARLY_TOOL_NAMES.filter((name) => name !== 'scholarly_save_to_zotero').sort(),
     )
     const assembly = await lane.context.systemPrompt.assemble()
     expect(assembly.sections.some((entry) => entry.name === 'scholarly:policy')).toBe(true)
   })
 
   it('withdraws the scholarly tools when the component is unloaded', async () => {
-    // Unloading the component removes its seven tools and its prompt section,
+    // Unloading the component removes its tools and its prompt section,
     // while the local library keeps its own.
     lane = await setupCompositionLane([{ id: 'scholarly', disabled: false }])
 

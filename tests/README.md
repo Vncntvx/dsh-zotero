@@ -104,11 +104,11 @@ never in a file named after a number or a function.
   checks in their owning lanes. Behavioral acceptance remains in the matching
   local browse, write, and library test suites.
 - The subagent write policy in `src/subagent-guard.ts` is split by public
-  surface: `host/subagent-view.spec.ts` owns the scoped tool view and
-  restriction lifecycle, `host/subagent-guard.spec.ts` owns execution-time
-  denial and refresh failure containment, and both share the lane fixture in
-  `host/support/subagent-guard.ts`. The `tools/change` emit containment is
-  pinned by the guard spec's injected-restriction-failure case.
+  surface: `host/subagent-view.spec.ts` owns the scoped tool view and the
+  one-time restriction lifecycle, `host/subagent-guard.spec.ts` owns
+  late-registered write tools and execution-time denial, and both share the
+  lane fixture in `host/support/subagent-guard.ts`. The injected restriction
+  failure at `agent/created` is pinned by the guard spec.
 - Sources write receipts and export projections live in
   `src/client/sources/write-decoder.ts` and `src/sources/export-decoder.ts`;
   their pure behavior is covered by `client/sources/decoders-write.spec.ts` and
@@ -242,7 +242,7 @@ instead of reporting a mocked pass as live verification.
   and `expectApplied`.
 - `tests/helpers/sync.ts`: `deferred()` / `progress()` for tests that need to
   wait on the code rather than on a duration.
-- `tests/helpers/tool-set.ts`: `admittedToolSet`, one step admission over real
+- `tests/helpers/tool-set.ts`: `admittedStep`, one step admission over real
   definitions that honours the registry's scope rule, shared by the host and
   scholarly prompt specs.
 - `tests/helpers/fixtures-dir.ts`: the captured response bodies under

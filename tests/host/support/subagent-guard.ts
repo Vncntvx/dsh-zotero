@@ -66,7 +66,7 @@ export function mintFrom(base: Context): (id: string, patch?: HeaderPatch) => Sc
 }
 
 export function namesInView(setup: LaneFixture, agent: Agent): string[] {
-  return setup.lane.ctx.tools.definitions(agent).map(({ name }) => name)
+  return setup.lane.ctx.tools.getAll(agent).map(({ name }) => name)
 }
 
 export function expectWriteToolsHidden(setup: LaneFixture, agent: Agent): void {

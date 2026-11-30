@@ -68,15 +68,38 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /**
- * Whether the save tool can ever succeed in this composition: the local Zotero
- * component must be mounted and its live write capability must be on. The
- * condition reads live state on every step, so a settings flip applies without
- * re-registering anything.
- * @param host - the scholarly tool host whose optional link is read.
- * @returns whether the save tool may be admitted to a step.
+ * Register the save tool while the Zotero write surface is live. The
+ * registration follows `zotero/write-enabled`, so it retires when writes turn
+ * off and returns when they turn on.
+ *
+ * @param ctx - the component context.
+ * @param host - the scholarly tool host.
  */
-function canSaveScholarlyToZotero(host: Pick<ScholarlyToolHost, 'zoteroService'>): boolean {
-  return host.zoteroService?.()?.writeEnabled?.() === true
+function registerSaveTool(ctx: Context, host: ScholarlyToolHost): void {
+  const saveRegistration = ctx.inject(['zotero', 'tools'], (zctx) => {
+    let dispose: (() => void) | undefined
+    const reconcile = (enabled: boolean): void => {
+      if (enabled && dispose === undefined)
+        dispose = zctx.tools.register(createScholarlySaveToZoteroTool(host))
+      else if (!enabled && dispose !== undefined) {
+        dispose()
+        dispose = undefined
+      }
+    }
+    reconcile(zctx.zotero.writeSurfaceEnabled())
+    const off = zctx.on('zotero/write-enabled', reconcile)
+    return () => {
+      off()
+      dispose?.()
+      dispose = undefined
+    }
+  })
+  ctx.effect(
+    () => () => {
+      void saveRegistration.dispose()
+    },
+    'scholarly: save tool teardown',
+  )
 }
 
 export class ScholarlyService extends Service {
@@ -179,7 +202,6 @@ export class ScholarlyService extends Service {
     // "write capability is disabled", which invites the model to retry it.
     this.host = host
 
-    const canSave = (): boolean => canSaveScholarlyToZotero(host)
     // The four tools whose schema never carries `run_in_background`.
     for (const tool of [
       createScholarlyGetTool(host),
@@ -188,7 +210,7 @@ export class ScholarlyService extends Service {
     ]) {
       ctx.tools.register(tool)
     }
-    ctx.tools.register(createScholarlySaveToZoteroTool(host), { when: canSave })
+    registerSaveTool(ctx, host)
 
     // The three heavy tools advertise the parameter only while the deployment
     // can serve it; the registration follows both the jobs service and the

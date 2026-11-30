@@ -5,7 +5,9 @@
  * on two public harness surfaces:
  *
  * - `agent.ctx.tools.restrict({ deny })` removes the write tools from that
- *   agent's view, so schema presentation, lookup, and execution agree;
+ *   agent's view, so schema presentation, lookup, and execution agree. `deny`
+ *   accepts names before anything registers them, and the layer intersects at
+ *   read time, so a write tool registered after this call is still masked.
  * - a plugin-level `ctx.tools.guard()` denies a write call from a tracked
  *   child even when a caller supplies the tool name out of band. Guards are
  *   monotonic: no later listener can turn the denial back into permission.
@@ -13,25 +15,24 @@
  * Child identity comes from durable session lineage (`SessionHeader.origin`
  * or a positive `delegationDepth`), not `AgentRegistry.roots()`. Runtime
  * ownership is independent of session lineage, and a resumed fork can still
- * be a runtime root while remaining a child by lineage.
+ * be a runtime root while remaining a child by lineage. The restriction is
+ * installed once per child; a configuration flip does not rebuild it.
  *
- * The registry is resolved through `ctx.get('agents', false)` rather than an
- * `inject` declaration. The Zotero service must stay active in compositions
- * without an AgentRegistry (the host tool lanes and any non-agent profile),
- * and the guard must exist before the constructor's `reconcileWriteTools()`
- * call. A missing registry therefore means "no children to track", and the
- * lookup retries so a registry mounted after this service is still observed.
+ * The registry arrives through `ctx.inject(['agents'])`: the Zotero service
+ * stays active in compositions without an AgentRegistry, where no child can
+ * exist and the injection never fires. When the registry mounts late, the
+ * injection lists the agents that already exist and subscribes to later
+ * creations; its dispose unsubscribes and lifts every restriction it installed.
  *
  * @module dsh-zotero/subagent-guard
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
-import { LIBRARY_WRITE_TOOL_NAMES, SCHOLARLY_SAVE_TOOL_NAME } from './constants.js'
+import { LIBRARY_WRITE_TOOL_NAMES } from './constants.js'
 import type { DiagnosticsRecorder } from './diagnostics.js'
 import { errorMessageOf } from './errors.js'
-import { FIBER_STATE } from './fiber-state.js'
 
 /** The model-facing denial. One constant, so a wording change edits one place. */
 export const SUBAGENT_WRITE_DENIAL_REASON =
@@ -39,188 +40,92 @@ export const SUBAGENT_WRITE_DENIAL_REASON =
 
 const WRITE_NAME_SET: ReadonlySet<string> = new Set(LIBRARY_WRITE_TOOL_NAMES)
 
-interface ActiveRestriction {
-  readonly ctx: Context
-  names: string
-  dispose?: () => void
-  effectDispose?: () => void
-}
-
-/** The lifecycle operations ZoteroService needs when its write surface changes. */
-export interface SubagentGuard {
-  /** Apply the current write-capability state to every tracked child. */
-  refresh(writeEnabled: boolean): void
-  /** Lift every per-agent restriction owned by this guard. */
-  dispose(): void
-}
-
 /**
  * Track live child agents and keep Zotero's write surface out of their view.
+ *
+ * Installation and teardown belong to the service fiber: the injection runs
+ * only while an AgentRegistry is present, and both the restriction and the
+ * registry subscription are released when that injection disposes.
+ *
  * @param ctx - the Zotero service context.
  * @param diagnostics - the service's diagnostics recorder.
- * @returns refresh and teardown operations owned by ZoteroService.
  */
-export function createSubagentGuard(ctx: Context, diagnostics: DiagnosticsRecorder): SubagentGuard {
-  const active = new Map<Agent, ActiveRestriction>()
-  let registry: AgentRegistry | undefined
-  let writeEnabled = false
+export function createSubagentGuard(ctx: Context, diagnostics: DiagnosticsRecorder): void {
   let disposed = false
-
-  /** Resolve the registry lazily: a registry mounted after this service still counts. */
-  const agentRegistry = (): AgentRegistry | undefined => (registry ??= ctx.get('agents', false))
-
-  const isRestricted = (agent: Agent): boolean => {
-    const header = agent.session?.header
-    return header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0
-  }
-
-  /**
-   * One `view()` rebuild per refresh instead of one per write name per agent:
-   * `definitions()` resolves the same global `view().visible` that `get(name)`
-   * reads, so the registered-name set is identical for every tracked child.
-   */
-  const registeredGlobalNames = (): ReadonlySet<string> =>
-    new Set(ctx.tools.definitions().map(({ name }) => name))
-
-  /** restrict() rejects unknown names; observe global registrations before masking. */
-  const denyNamesOf = (registered: ReadonlySet<string>): readonly string[] =>
-    LIBRARY_WRITE_TOOL_NAMES.filter(
-      (name) => (writeEnabled || name === SCHOLARLY_SAVE_TOOL_NAME) && registered.has(name),
-    )
-
-  const apply = (restriction: ActiveRestriction, deny: readonly string[]): void => {
-    const names = deny.join(',')
-    if (names === restriction.names) return
-    const previousNames = restriction.names
-    // Set this before restrict/dispose emit tools/change, preventing recursion.
-    restriction.names = names
-    let dispose: (() => void) | undefined
-    try {
-      if (deny.length > 0) dispose = restriction.ctx.tools.restrict({ deny: [...deny] })
-    } catch (error) {
-      restriction.names = previousNames
-      throw error
-    }
-    const previous = restriction.dispose
-    restriction.dispose = dispose
-    previous?.()
-  }
-
-  const release = (restriction: ActiveRestriction): void => {
-    const effectDispose = restriction.effectDispose
-    restriction.effectDispose = undefined
-    effectDispose?.()
-    const dispose = restriction.dispose
-    restriction.dispose = undefined
-    restriction.names = ''
-    dispose?.()
-  }
-
-  const retire = (agent: Agent): void => {
-    const restriction = active.get(agent)
-    if (restriction === undefined) return
-    active.delete(agent)
-    release(restriction)
-  }
-
-  const track = (agent: Agent): void => {
-    if (disposed || active.has(agent) || !isRestricted(agent)) return
-    if (agentRegistry() === undefined) return
-
-    const restriction: ActiveRestriction = { ctx: agent.ctx, names: '' }
-    // A custom registry may omit `agent/disposed`; the agent's own scope
-    // unwind still retires the map entry, and the restriction unwinds with it.
-    restriction.effectDispose = agent.ctx.effect(
-      () => () => retire(agent),
-      'zotero: subagent guard retire',
-    )
-    active.set(agent, restriction)
-    apply(restriction, denyNamesOf(registeredGlobalNames()))
-  }
-
-  ctx.on('agent/created', ({ agent }) => {
-    track(agent)
-    return undefined
-  })
-  ctx.on('agent/disposed', ({ agent }) => {
-    retire(agent)
-  })
 
   // A denial that must hold regardless of listener order: the tool remains
   // callable by name, so the view-layer restriction alone cannot enforce it.
   const guardDispose = ctx.tools.guard((execution: Readonly<ToolExecution>) => {
-    if (disposed || !WRITE_NAME_SET.has(execution.name)) return undefined
+    if (disposed) return undefined
+    if (!WRITE_NAME_SET.has(execution.name)) return undefined
     const agent = execution.agent
     return agent !== undefined && isRestricted(agent) ? SUBAGENT_WRITE_DENIAL_REASON : undefined
   })
 
-  const refresh = (): void => {
-    if (
-      disposed ||
-      (ctx.fiber.state !== FIBER_STATE.ACTIVE && ctx.fiber.state !== FIBER_STATE.LOADING)
-    )
-      return
-    const deny = denyNamesOf(registeredGlobalNames())
-    const errors: unknown[] = []
-    for (const [agent, restriction] of active) {
+  const registryInjection = ctx.inject(['agents'], (actx) => {
+    const active = new Map<Agent, () => void>()
+
+    const release = (agent: Agent): void => {
+      const dispose = active.get(agent)
+      if (dispose === undefined) return
+      active.delete(agent)
+      dispose()
+    }
+
+    const install = (agent: Agent): void => {
+      if (disposed || active.has(agent) || !isRestricted(agent)) return
       try {
-        apply(restriction, deny)
+        const dispose = agent.ctx.tools.restrict({ deny: [...LIBRARY_WRITE_TOOL_NAMES] })
+        active.set(agent, dispose)
+        // A custom registry may omit `agent/disposed`; the agent's own scope
+        // unwind still retires the map entry and lifts the restriction.
+        agent.ctx.effect(() => () => release(agent), 'zotero: subagent guard retire')
       } catch (error) {
         diagnostics.sink.warn('subagent.restriction.failed', errorMessageOf(error), {
           agent: agent.id,
         })
-        errors.push(error)
       }
     }
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'zotero: subagent write restriction refresh failed')
-    }
-  }
 
-  /**
-   * `refresh()` must keep surfacing failures on the explicit config-commit path
-   * (`reconcileWriteTools` calls it directly). The event listener contains each
-   * failure instead, matching the harness `notifyChange()` listener discipline:
-   * an emit from an unrelated tool registration must not fail that registration.
-   */
-  const onToolsChange = (): void => {
-    try {
-      refresh()
-    } catch (error) {
-      diagnostics.sink.warn('subagent.refresh.failed', errorMessageOf(error))
-    }
-  }
-  // Also covers Scholarly mounting after existing children, and unloading it.
-  ctx.on('tools/change', onToolsChange)
+    for (const agent of actx.agents.list()) install(agent)
+    const offCreated = actx.on('agent/created', ({ agent }) => {
+      install(agent)
+      return undefined
+    })
+    const offDisposed = actx.on('agent/disposed', ({ agent }) => {
+      release(agent)
+    })
 
-  for (const agent of agentRegistry()?.list() ?? []) track(agent)
-
-  return {
-    refresh(next) {
-      writeEnabled = next
-      refresh()
-    },
-    dispose() {
-      if (disposed) return
-      disposed = true
-      const errors: unknown[] = []
-      try {
-        guardDispose()
-      } catch (error) {
-        errors.push(error)
-      }
-      const restrictions = [...active.values()]
+    return () => {
+      offCreated()
+      offDisposed()
+      const restrictions = [...active]
       active.clear()
-      for (const restriction of restrictions) {
+      for (const [agent, dispose] of restrictions) {
         try {
-          release(restriction)
+          dispose()
         } catch (error) {
-          errors.push(error)
+          diagnostics.sink.warn('subagent.restriction.failed', errorMessageOf(error), {
+            agent: agent.id,
+          })
         }
       }
-      if (errors.length > 0) {
-        throw new AggregateError(errors, 'zotero: subagent write restriction teardown failed')
-      }
+    }
+  })
+
+  ctx.effect(
+    () => () => {
+      if (disposed) return
+      disposed = true
+      guardDispose()
+      void registryInjection.dispose()
     },
-  }
+    'zotero: subagent guard teardown',
+  )
+}
+
+/** Whether durable session lineage marks the agent as a restricted child. */
+function isRestricted(agent: Agent): boolean {
+  const header = agent.session?.header
+  return header?.origin === 'subagent' || (header?.delegationDepth ?? 0) > 0
 }
