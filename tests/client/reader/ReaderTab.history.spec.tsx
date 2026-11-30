@@ -18,12 +18,12 @@ it('keeps the document details drawer when an open split view shrinks', async ()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
   const observe = vi.fn()
   const disconnect = vi.fn()
-  let resize = () => undefined as void
+  const observers: (() => void)[] = []
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(callback: () => void) {
-        resize = callback
+        observers.push(callback)
       }
       observe = observe
       disconnect = disconnect
@@ -39,14 +39,14 @@ it('keeps the document details drawer when an open split view shrinks', async ()
   expect(details.getAttribute('aria-expanded')).toBe('true')
 
   width = 560
-  act(resize)
+  act(() => observers.forEach((resize) => resize()))
   expect(outline.getAttribute('aria-expanded')).toBe('false')
   expect(details.getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(outline)
   expect(outline.getAttribute('aria-expanded')).toBe('true')
   expect(details.getAttribute('aria-expanded')).toBe('false')
   unmount()
-  expect(disconnect).toHaveBeenCalledOnce()
+  expect(disconnect).toHaveBeenCalledTimes(observe.mock.calls.length)
 })
 
 it('saves the initial page and accrues reading time only while the Reader tab is visible', async () => {

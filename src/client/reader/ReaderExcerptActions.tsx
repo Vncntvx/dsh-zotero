@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ZOTERO_READER_TRANSLATION_SOURCE_CHARS } from '../../constants.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { excerptPrefix } from './pdf-excerpt.ts'
@@ -16,7 +16,7 @@ export interface ReaderTextSelection {
 }
 
 interface Props extends PropsLocale<'zoteroReader'> {
-  readonly body: RefObject<HTMLDivElement>
+  readonly body: RefObject<HTMLDivElement | null>
   readonly title: string
   readonly tabSignal: AbortSignal
   readonly translate?: Parameters<typeof ReaderTranslation>[0]['modelTranslation']
@@ -44,21 +44,33 @@ export function ReaderExcerptActions({ t, body, title, tabSignal, translate, onQ
     'copied' | 'copyFailed' | 'quoteInsertFailed' | 'quoteBatchAdded'
   >()
   const cache = useRef(new Map<string, string>())
-  const selectedRange = useRef<Range>()
+  const selectedRange = useRef<Range | null>(null)
 
   useEffect(() => {
     const root = body.current
     if (!root || tabSignal.aborted) return
     const select = () => {
       if (tabSignal.aborted) return
-      selectedRange.current = undefined
+      const previous = selectedRange.current?.toString()
+      selectedRange.current = null
       const selection = root.ownerDocument.getSelection()
-      if (!selection?.rangeCount || selection.isCollapsed) return setSelected(undefined)
+      if (!selection?.rangeCount || selection.isCollapsed) {
+        setSelected(undefined)
+        setNotice(undefined)
+        return
+      }
       const range = selection.getRangeAt(0)
-      if (!root.contains(range.startContainer) || !root.contains(range.endContainer))
-        return setSelected(undefined)
+      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+        setSelected(undefined)
+        setNotice(undefined)
+        return
+      }
       const raw = range.toString()
-      if (!raw.trim()) return setSelected(undefined)
+      if (!raw.trim()) {
+        setSelected(undefined)
+        setNotice(undefined)
+        return
+      }
       const text = excerptPrefix(raw, ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
       const prefix = range.cloneRange()
       selectedRange.current = range.cloneRange()
@@ -72,7 +84,9 @@ export function ReaderExcerptActions({ t, body, title, tabSignal, translate, onQ
         bottom: box.bottom,
         above: window.innerHeight - box.bottom < 120,
       })
-      setNotice(undefined)
+      // A button click can move focus and re-announce the same range; only a
+      // genuinely different selection retires the action notice.
+      if (previous !== raw) setNotice(undefined)
     }
     root.ownerDocument.addEventListener('selectionchange', select)
     return () => root.ownerDocument.removeEventListener('selectionchange', select)
@@ -102,6 +116,7 @@ export function ReaderExcerptActions({ t, body, title, tabSignal, translate, onQ
           {selected.truncated && <p role="status">{t('quoteBatchTruncated')}</p>}
           <Button
             size="sm"
+            onMouseDown={(event) => event.preventDefault()}
             onClick={async () => {
               try {
                 const copied = await writeClipboard(selected.text)
@@ -114,7 +129,11 @@ export function ReaderExcerptActions({ t, body, title, tabSignal, translate, onQ
             {t('copy')}
           </Button>
           {quote && (
-            <Button size="sm" onClick={() => quote(selected)}>
+            <Button
+              size="sm"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => quote(selected)}
+            >
               {t('quote')}
             </Button>
           )}

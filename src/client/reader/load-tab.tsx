@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReaderTab } from './ReaderTab.tsx'
 import type { loadReaderTab } from './load-chunks.ts'
 import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'

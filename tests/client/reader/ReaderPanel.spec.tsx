@@ -82,6 +82,8 @@ it('ignores secondary pointers and commits no-op gestures', () => {
       clientY: 0,
     })
     fireEvent.pointerUp(separator, { pointerId: 3, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(separator, { pointerId: 9 })
+    fireEvent.keyDown(separator, { key: 'x' })
     expect(save).not.toHaveBeenCalled()
   } finally {
     vi.restoreAllMocks()
@@ -174,4 +176,19 @@ it('grows a right-pinned panel when its left edge moves left and clamps its widt
   } finally {
     vi.restoreAllMocks()
   }
+})
+
+it('marks a panel inert while a modal surface owns input', () => {
+  const rendered = render(
+    <ReaderPanel
+      t={makeTranslate(readerEn)}
+      side="left"
+      label={readerEn.outline}
+      save={vi.fn()}
+      inert
+    >
+      <p>Outline</p>
+    </ReaderPanel>,
+  )
+  expect(rendered.container.firstElementChild?.hasAttribute('inert')).toBe(true)
 })

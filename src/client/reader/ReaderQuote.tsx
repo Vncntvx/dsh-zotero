@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  type RefObject,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { Button, formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, MenuSurface, formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroAnnotationRowView } from '../../contract.ts'
 import type {
   EvidencePrecision,
@@ -61,6 +69,8 @@ const noSubscription = () => () => undefined
 
 interface ReaderQuoteProps extends PropsLocale<'zoteroReader'> {
   readonly source: PdfQuoteSource
+  readonly anchor?: HTMLButtonElement
+  readonly boundary?: RefObject<HTMLElement | null>
   readonly view: PdfView
   readonly outline: readonly PdfOutline[]
   readonly annotation?: ZoteroAnnotationRowView
@@ -75,6 +85,8 @@ interface ReaderQuoteProps extends PropsLocale<'zoteroReader'> {
 export function ReaderQuote({
   t,
   source,
+  anchor,
+  boundary,
   view,
   outline,
   annotation,
@@ -85,7 +97,74 @@ export function ReaderQuote({
   pageLabel,
   onClose,
 }: ReaderQuoteProps) {
-  useReturnFocus()
+  const popover = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  useReturnFocus(anchor)
+  useLayoutEffect(() => {
+    const panel = popover.current
+    const reader = boundary?.current
+    if (!anchor || !reader || !panel) return
+    const document = reader.ownerDocument
+    const place = () => {
+      if (!anchor.isConnected) {
+        close.current()
+        return
+      }
+      const bounds = reader.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      const trigger = anchor.getBoundingClientRect()
+      const x = Math.max(
+        8,
+        Math.min(
+          bounds.width - panel.offsetWidth - 8,
+          trigger.right - bounds.left - panel.offsetWidth,
+        ),
+      )
+      const below = bounds.bottom - trigger.bottom - 12
+      const above = trigger.top - bounds.top - 12
+      const useAbove = below < 180 && above > below
+      panel.style.setProperty(
+        '--reader-popover-height',
+        `${Math.max(0, useAbove ? above : below)}px`,
+      )
+      const y = useAbove
+        ? trigger.top - bounds.top - panel.offsetHeight - 4
+        : trigger.bottom - bounds.top + 4
+      panel.style.setProperty('--reader-popover-x', `${x}px`)
+      panel.style.setProperty('--reader-popover-y', `${y}px`)
+    }
+    const outside = (event: PointerEvent) => {
+      if (!event.composedPath().includes(anchor) && !event.composedPath().includes(panel))
+        close.current()
+    }
+    const keydown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.key !== 'Escape' ||
+        (!panel.contains(document.activeElement) && document.activeElement !== anchor)
+      )
+        return
+      event.preventDefault()
+      close.current()
+    }
+    place()
+    panel.focus({ preventScroll: true })
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : undefined
+    resize?.observe(reader)
+    resize?.observe(panel)
+    resize?.observe(anchor)
+    reader.addEventListener('scroll', place, true)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', keydown)
+    return () => {
+      resize?.disconnect()
+      reader.removeEventListener('scroll', place, true)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', keydown)
+    }
+  }, [anchor, boundary])
   const sections = useMemo(() => sectionsOf(outline, view.count), [outline, view.count])
   const [scope, setScope] = useState<QuoteScope>('document')
   const [startPage, setStartPage] = useState(String(view.page))
@@ -97,7 +176,7 @@ export function ReaderQuote({
   const [preview, setPreview] = useState<PdfExcerpt>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController | null>(null)
   const selected = useSyncExternalStore(
     review?.store.subscribe ?? noSubscription,
     () => (review && review.store.getSnapshot().get(review.sessionId)) ?? emptyReview,
@@ -160,7 +239,7 @@ export function ReaderQuote({
     } catch {
       if (!lifetime.aborted) setError(t('quoteReadFailed'))
     } finally {
-      request.current = undefined
+      request.current = null
       if (!lifetime.aborted) setPending(false)
     }
   }
@@ -324,10 +403,17 @@ export function ReaderQuote({
   }
 
   return (
-    <section
-      className={css.translation}
+    <MenuSurface
+      ref={popover}
+      role="dialog"
+      tabIndex={-1}
+      className={css.quotePopover}
       aria-label={t(annotation ? 'quoteAnnotation' : 'quoteDocument')}
     >
+      <header className={css.quoteSourceHeader}>
+        <span>{source.title}</span>
+        <span className={css.quoteSourceBadge}>{t('quoteAttachmentBadge')}</span>
+      </header>
       {!annotation && (
         <form
           onSubmit={(event) => {
@@ -496,7 +582,9 @@ export function ReaderQuote({
           </p>
           {truncatedNotice && <p role="status">{truncatedNotice}</p>}
           {emptyNotice && <p role="status">{emptyNotice}</p>}
-          <blockquote className={css.quoteText}>{text || citation}</blockquote>
+          <blockquote className={css.quoteText}>
+            {text || (annotation ? t('quoteAttachmentBadge') : source.title)}
+          </blockquote>
         </>
       )}
       <div className={css.controls}>
@@ -568,6 +656,6 @@ export function ReaderQuote({
           )}
         </section>
       )}
-    </section>
+    </MenuSurface>
   )
 }

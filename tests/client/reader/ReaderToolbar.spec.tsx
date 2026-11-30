@@ -25,8 +25,10 @@ it('uses physical page numbers for navigation and displays a differing printed l
   }
   const { rerender } = render(<ReaderToolbar {...props} />)
   const page = screen.getByRole('textbox', { name: readerEn.page })
-  expect(screen.getByText(t('pageLabel', { label: 'iv' }))).toBeTruthy()
-  expect(screen.getByText(t('currentSection', { title: 'Methods' }))).toBeTruthy()
+  expect(screen.getByText('p.iv').getAttribute('title')).toContain(t('pageLabel', { label: 'iv' }))
+  expect(screen.getByText('p.iv').getAttribute('title')).toContain(
+    t('currentSection', { title: 'Methods' }),
+  )
   fireEvent.change(page, { target: { value: '4' } })
   expect(props.onPageInput).toHaveBeenLastCalledWith('4')
   fireEvent.submit(page.closest('form')!)
@@ -97,7 +99,7 @@ it('announces PDF search progress, result counts, and misses', () => {
       {...props}
     />,
   )
-  expect(screen.getByRole('status').textContent).toBe(t('findNoResults'))
+  expect(screen.getByRole('status').textContent).toBe(t('findResults', { current: 0, total: 0 }))
 })
 
 it('marks the floating toolbar inert while region capture owns input', () => {
@@ -120,16 +122,12 @@ it('passes find direction and zoom factors through the floating controls', () =>
   expect(onZoom.mock.calls).toEqual([[1 / 1.2], [1.2]])
 })
 
-it('routes fit, rotation and Zotero actions through the overflow menu', async () => {
+it('exposes fit shortcuts and routes rotation and Zotero actions through the overflow menu', async () => {
   const { onFit, onRotate, onOpenZotero } = renderFloat()
   const more = screen.getByRole('button', { name: readerEn.toolbarMore })
-  for (const name of [
-    readerEn.fitWidth,
-    readerEn.fitPage,
-    readerEn.rotate,
-    readerEn.rotateCounterclockwise,
-    readerEn.zotero,
-  ]) {
+  fireEvent.click(screen.getByRole('button', { name: readerEn.fitWidth, pressed: true }))
+  fireEvent.click(screen.getByRole('button', { name: readerEn.fitPage, pressed: false }))
+  for (const name of [readerEn.rotate, readerEn.rotateCounterclockwise, readerEn.zotero]) {
     fireEvent.click(more)
     fireEvent.click(await screen.findByText(name))
   }
@@ -180,4 +178,86 @@ it('wakes the floating bar on pointer activity and closes its overflow menu on E
   expect(screen.getByRole('menu')).toBeTruthy()
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+it('opens compact PDF search with Ctrl+F, hides empty match navigation, and restores the trigger on Escape', () => {
+  const onCloseSearch = vi.fn()
+  render(
+    <section aria-label="Test PDF">
+      <div>
+        <ReaderFloatBar
+          t={t}
+          zoom={1}
+          fitMode="width"
+          query=""
+          onQuery={vi.fn()}
+          onFind={vi.fn()}
+          onCloseSearch={onCloseSearch}
+          onZoom={vi.fn()}
+          onFit={vi.fn()}
+          onRotate={vi.fn()}
+        />
+      </div>
+    </section>,
+  )
+  const reader = screen.getByRole('region', { name: 'Test PDF' })
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  fireEvent.keyDown(reader, { key: 'f', ctrlKey: true })
+  const find = screen.getByRole('searchbox', { name: readerEn.find })
+  expect(document.activeElement).toBe(find)
+  expect(screen.getByRole('status').textContent).toBe('0/0')
+  expect(screen.queryByRole('button', { name: readerEn.findNext })).toBeNull()
+  fireEvent.keyDown(find, { key: 'Escape' })
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: readerEn.find }))
+  expect(onCloseSearch).toHaveBeenCalledOnce()
+})
+
+it('leaves the compact find shortcut alone when an ancestor is inert', () => {
+  render(
+    <section aria-label="Inert PDF">
+      <div inert>
+        <ReaderFloatBar
+          t={t}
+          zoom={1}
+          fitMode="width"
+          query=""
+          onQuery={vi.fn()}
+          onFind={vi.fn()}
+          onZoom={vi.fn()}
+          onFit={vi.fn()}
+          onRotate={vi.fn()}
+        />
+      </div>
+    </section>,
+  )
+  const inert = screen.getByLabelText('Inert PDF').firstElementChild!
+  fireEvent.keyDown(inert, { key: 'f', ctrlKey: true })
+  expect(screen.queryByRole('searchbox')).toBeNull()
+})
+
+it('closes compact search on Escape without routing a find', () => {
+  const onFind = vi.fn()
+  const onQuery = vi.fn()
+  render(
+    <section aria-label="PDF">
+      <ReaderFloatBar
+        t={t}
+        zoom={1}
+        fitMode="width"
+        query="effect"
+        onQuery={onQuery}
+        onFind={onFind}
+        onZoom={vi.fn()}
+        onFit={vi.fn()}
+        onRotate={vi.fn()}
+      />
+    </section>,
+  )
+  const area = screen.getByLabelText('PDF')
+  fireEvent.keyDown(area, { key: 'f', ctrlKey: true })
+  const search = screen.getByRole('searchbox', { name: readerEn.find })
+  fireEvent.keyDown(search, { key: 'Escape' })
+  expect(onFind).not.toHaveBeenCalled()
+  expect(screen.queryByRole('searchbox')).toBeNull()
 })

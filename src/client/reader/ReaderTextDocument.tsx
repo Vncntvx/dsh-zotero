@@ -6,9 +6,9 @@ import {
   Input,
   MarkdownDelegateProvider,
   MarkdownText,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { remoteImageLinks } from '../remote-image-links.ts'

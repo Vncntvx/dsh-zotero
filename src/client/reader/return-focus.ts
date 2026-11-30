@@ -7,18 +7,20 @@
 
 import { useEffect, useRef } from 'react'
 
-export function useReturnFocus(): void {
+export function useReturnFocus(trigger?: HTMLElement): void {
   const previous = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    previous.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     return () => {
       const target = previous.current
       if (!target) return
       // The trigger may be inert or still unmounted in this commit; focus on
       // the next frame, once the panel that replaced it has gone.
       requestAnimationFrame(() => {
-        if (target.isConnected) target.focus()
+        if (target.isConnected && !target.closest('[hidden], [inert]'))
+          target.focus({ preventScroll: true })
       })
     }
-  }, [])
+  }, [trigger])
 }

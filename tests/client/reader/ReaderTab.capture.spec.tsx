@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import type { PdfCapture } from '../../../src/client/reader/pdf-capture.ts'
@@ -36,6 +36,7 @@ async function openCapture(image: PdfCapture, face: Partial<ReaderTabFace>) {
   vi.spyOn(dialog.firstElementChild!, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(10, 20, 100, 80),
   )
+  fireEvent.click(screen.getByRole('button', { name: t('captureRegionTitle') }))
   fireEvent.submit(screen.getByRole('form', { name: t('captureRegionTitle') }))
   await screen.findByRole('img', { name: t('capturePreview') })
   return { props, runtime, view }
@@ -78,7 +79,14 @@ it('cancels a capture jump when cache access is withdrawn and allows a new jump 
   const { props, runtime, view } = await openCapture(capture, { openParsedPassage })
   const region = { pageIndex: 0, box: [10, 10, 30, 30] } as const
   runtime.controls.artifactSelection.mockResolvedValue(region)
-  const jump = () => screen.getByRole<HTMLButtonElement>('button', { name: t('locateInParsed') })
+  const openActions = () =>
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: t('capture') })).getByRole('button', {
+        name: t('toolbarMore'),
+      }),
+    )
+  const jump = () => screen.getByRole<HTMLButtonElement>('menuitem', { name: t('locateInParsed') })
+  openActions()
   await act(async () => fireEvent.click(jump()))
   const firstSignal = openParsedPassage.mock.calls[0]![3]
   expect(firstSignal.aborted).toBe(false)
@@ -87,13 +95,17 @@ it('cancels a capture jump when cache access is withdrawn and allows a new jump 
     <ReaderTab {...props} useRemoteAccess={(method) => method !== 'zotero/documentArtifact'} />,
   )
   expect(firstSignal.aborted).toBe(true)
-  expect(screen.queryByRole('button', { name: t('locateInParsed') })).toBeNull()
+  openActions()
+  expect(screen.queryByRole('menuitem', { name: t('locateInParsed') })).toBeNull()
+  openActions()
   view.rerender(<ReaderTab {...props} />)
+  openActions()
   await act(async () => fireEvent.click(jump()))
   expect(openParsedPassage).toHaveBeenCalledTimes(2)
 
   await act(async () => stale.resolve(true))
   expect(screen.getByRole('img', { name: t('capturePreview') })).toBeTruthy()
+  openActions()
   expect(jump().disabled).toBe(true)
   await act(async () => current.resolve(true))
   expect(screen.queryByRole('dialog', { name: t('capture') })).toBeNull()

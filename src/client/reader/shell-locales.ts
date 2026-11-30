@@ -20,7 +20,7 @@ export const readerShellZh: typeof readerShellEn = {
   turnResultNoteUnavailable: '该引用没有可写入的 Zotero 父条目',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     zoteroReaderShell: keyof typeof readerShellEn
   }

@@ -175,6 +175,8 @@ it('validates a coordinate selection and previews it without a pointer drag', ()
   vi.spyOn(frame.firstElementChild!, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(10, 20, 100, 80),
   )
+  expect(screen.queryByRole('form', { name: readerEn.captureRegionTitle })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: readerEn.captureRegionTitle }))
   const form = screen.getByRole('form', { name: readerEn.captureRegionTitle })
   const width = screen.getByRole('spinbutton', { name: readerEn.captureWidth })
   fireEvent.change(width, { target: { value: '1' } })

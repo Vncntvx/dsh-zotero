@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroItemDetailView, ZoteroRemoteContract } from '../../contract.ts'
 import { LibraryCitationActions } from '../components/library/LibraryCitationActions.tsx'
 import {
@@ -26,13 +26,13 @@ export function ReaderCitationCopy({
   readonly tabSignal: AbortSignal
 }) {
   const preferences = useLibraryPreferenceSource(options.preferences)
-  const lifetime = useRef<AbortController>()
+  const lifetime = useRef<AbortController | null>(null)
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     lifetime.current = controller
     return () => {
-      lifetime.current = undefined
+      lifetime.current = null
       controller.abort()
     }
   }, [enabled, item.ref, tabSignal])

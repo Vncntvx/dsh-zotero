@@ -70,7 +70,6 @@ function prepare(
   }
   return { ...view, drag, onClose, frame, overlay }
 }
-
 it('clamps a backward drag to the page area and releases the confirmed preview on close', async () => {
   const create = vi.fn(() => 'blob:reader-capture')
   const revoke = vi.fn()
@@ -96,6 +95,10 @@ it('clamps a backward drag to the page area and releases the confirmed preview o
   expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:reader-capture')
 })
 
+async function captureAction(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.toolbarMore }))
+  return screen.findByRole<HTMLButtonElement>('menuitem', { name })
+}
 it('cancels parsed-region navigation when the capture preview closes', async () => {
   const answer = deferred<boolean>()
   const locate = vi
@@ -103,18 +106,18 @@ it('cancels parsed-region navigation when the capture preview closes', async () 
     .mockReturnValue(answer.promise)
   const { drag, unmount, onClose } = prepare(vi.fn().mockResolvedValue(image), undefined, locate)
   drag()
-  const open = await screen.findByRole('button', { name: readerEn.locateInParsed })
+  const open = await captureAction(readerEn.locateInParsed)
   fireEvent.click(open)
-  fireEvent.click(open)
+  const pendingOpen = await captureAction(readerEn.locateInParsed)
+  fireEvent.click(pendingOpen)
   expect(locate).toHaveBeenCalledExactlyOnceWith(image.regions, image.text, expect.any(AbortSignal))
-  expect(open.matches(':disabled')).toBe(true)
+  expect(pendingOpen.matches(':disabled')).toBe(true)
   const signal = locate.mock.calls[0]![2]
   unmount()
   expect(signal.aborted).toBe(true)
   await act(async () => answer.resolve(true))
   expect(onClose).not.toHaveBeenCalled()
 })
-
 it('previews cached scan text only on request and identifies it in the quoted draft', async () => {
   const text = 'Text recovered from the scan'
   const work = deferred<{ text: string; incomplete: boolean }>()
@@ -151,7 +154,6 @@ it('previews cached scan text only on request and identifies it in the quoted dr
     { attachmentRef, fingerprint, title, position: { pageIndex, rects } },
   ])
 })
-
 it('aborts a cached text read when the capture closes', async () => {
   const work = deferred<{ text: string; incomplete: boolean }>()
   const read = vi
@@ -169,7 +171,6 @@ it('aborts a cached text read when the capture closes', async () => {
   expect(read.mock.calls[0]![1].aborted).toBe(true)
   await act(async () => work.resolve({ text: 'Late OCR', incomplete: false }))
 })
-
 it('reports empty and failed cached text reads and permits retrying', async () => {
   vi.stubGlobal(
     'URL',
@@ -196,7 +197,6 @@ it('reports empty and failed cached text reads and permits retrying', async () =
   await screen.findByText(readerEn.captureParsedFailed)
   expect(read).toHaveBeenCalledTimes(2)
 })
-
 it('puts the region text and qualified source record in a draft for review', async () => {
   vi.stubGlobal(
     'URL',
@@ -280,15 +280,14 @@ it('copies the qualified region record and readable text through separate action
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
   const { drag } = prepare(vi.fn().mockResolvedValue(image))
   drag()
-
-  fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopySource }))
+  fireEvent.click(await captureAction(readerEn.captureCopySource))
   expect(await screen.findByText(readerEn.captureSourceCopied)).toBeTruthy()
   expect(JSON.parse(writeText.mock.calls[0]![0])).toEqual({
     ...source,
     sourceType: 'screenshot',
     pages: image.regions,
   })
-  fireEvent.click(screen.getByRole('button', { name: readerEn.captureCopyText }))
+  fireEvent.click(await captureAction(readerEn.captureCopyText))
   expect(await screen.findByText(readerEn.captureTextCopied)).toBeTruthy()
   expect(writeText.mock.calls[1]).toEqual([image.text])
 })
@@ -319,11 +318,11 @@ it('keeps an image-only preview downloadable after clipboard access is denied', 
   })
   const { drag } = prepare(vi.fn().mockResolvedValue({ ...image, text: '' }))
   drag()
-
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopyImage }))
   expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: readerEn.captureCopyText })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: readerEn.captureSave }))
+  const save = await captureAction(readerEn.captureSave)
+  expect(screen.queryByRole('menuitem', { name: readerEn.captureCopyText })).toBeNull()
+  fireEvent.click(save)
   expect(download).toHaveBeenCalledExactlyOnceWith(
     'zotero-pages-2.png',
     'blob:reader-download',
@@ -385,13 +384,13 @@ it('uses exact geometry and withholds incomplete region text when opening a cach
   const { drag, onClose } = prepare(capture, undefined, locate)
   drag()
   expect(await screen.findByText(readerEn.captureTextIncomplete)).toBeTruthy()
-  const open = screen.getByRole('button', { name: readerEn.locateInParsed })
-  fireEvent.click(open)
+  fireEvent.click(await captureAction(readerEn.locateInParsed))
   await screen.findByText(readerEn.parsedOpenFailed)
-  fireEvent.click(open)
+  fireEvent.click(await captureAction(readerEn.locateInParsed))
   await screen.findByText(readerEn.parsedMissing)
   expect(onClose).not.toHaveBeenCalled()
 
+  const open = await captureAction(readerEn.locateInParsed)
   await act(async () => fireEvent.click(open))
   expect(onClose).toHaveBeenCalledOnce()
   expect(locate.mock.calls.map(([regions, text]) => [regions, text])).toEqual(

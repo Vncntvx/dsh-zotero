@@ -80,13 +80,18 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
     }
     set currentScaleValue(value: string) {
       this.scaleValue = value
+      this.currentScale = Number(value)
       pdf.fit(value)
     }
     getPageView(index: number) {
       const page = this.pageViews.get(index)
       if (!page) return undefined
+      const sideways = this.pagesRotation % 180 !== 0
       return {
         ...page,
+        width: (sideways ? 100 : 160) * this.currentScale,
+        height: (sideways ? 160 : 100) * this.currentScale,
+        scale: this.currentScale,
         pdfPage: { view: [0, 0, 160, 100] },
         viewport: {
           width: 160,
@@ -118,6 +123,9 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
       this.currentScaleValue = String(this.currentScale)
       this.options.eventBus.dispatch('updateviewarea')
     }
+    update() {
+      this.options.eventBus.dispatch('updateviewarea')
+    }
   }
   return {
     EventBus,
@@ -146,6 +154,7 @@ beforeEach(() => {
   pdf.bus = undefined
   pdf.page.mockImplementation(async (number: number) => ({
     rotate: 0,
+    getTextContent: async () => ({ items: [] }),
     getViewport: () => ({
       width: 160,
       height: 100,

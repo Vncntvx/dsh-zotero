@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   Button,
   IconRefreshOutlineRegular,
+  isBehindModal,
   Pill,
   StateDot,
   Tooltip,
   writeClipboard,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -58,7 +59,7 @@ import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTransla
 import { ReaderTranslationTargetContext } from './translation-preferences.ts'
 import type { ReaderTranslationTarget } from '../../reader/config.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
-import { DRAWER_MAX_REM } from './layout.ts'
+import { DRAWER_BELOW_PX } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
 import { MAX_EXCERPT_PAGES, MAX_EXCERPT_RECTS } from './pdf-excerpt.ts'
 import type {
@@ -91,11 +92,29 @@ const evidenceStatusKey = {
   failed: 'evidenceFailed',
 } as const
 
+function annotationLabel(type: string) {
+  switch (type) {
+    case 'highlight':
+      return 'highlight'
+    case 'underline':
+      return 'underline'
+    case 'note':
+      return 'annotationNoteType'
+    case 'image':
+      return 'annotationImageType'
+    case 'text':
+      return 'annotationTextType'
+    case 'ink':
+      return 'annotationInkType'
+    default:
+      return 'annotationOtherType'
+  }
+}
+
 function usesPanelDrawers(node: HTMLElement | null) {
   const width = node?.clientWidth
   if (!width) return false
-  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-  return width <= DRAWER_MAX_REM * rem
+  return width < DRAWER_BELOW_PX
 }
 
 export interface ReaderTabFace {
@@ -322,10 +341,17 @@ function ReaderDocument({
   const [zoomFactor, setZoomFactor] = useState(1)
   const [fitMode, setFitMode] = useState<'width' | 'page' | 'free'>('width')
   const [selection, setSelection] = useState<PdfSelection>()
-  const parsedSelectionRequest = useRef<AbortController>()
+  const parsedSelectionRequest = useRef<AbortController | null>(null)
   const [locatingSelection, setLocatingSelection] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
-  const [quoteTarget, setQuoteTarget] = useState<{ annotationRef?: string }>()
+  const captureTrigger = useRef<HTMLButtonElement>(null)
+  const [quoteTarget, setQuoteTarget] = useState<{
+    anchor: HTMLButtonElement
+    annotationRef?: string
+  }>()
+  const panelTrigger = useRef<HTMLButtonElement>(null)
+  const lastPanel = useRef<'left' | 'right'>('right')
+  const [drawers, setDrawers] = useState(false)
   const [translation, setTranslation] = useState<PdfSelection>()
   const translationCache = useRef(new Map<string, string>())
   const [annotationDraft, setAnnotationDraft] = useState<{
@@ -344,6 +370,7 @@ function ReaderDocument({
   const [location, setLocation] = useState<Awaited<ReturnType<ReaderTabFace['resolve']>>>()
   const [outline, setOutline] = useState<readonly PdfOutline[]>([])
   const [outlineError, setOutlineError] = useState(false)
+  const [outlineReady, setOutlineReady] = useState(false)
   const panels = useRef<ReadingState['panels']>({ outline: false, info: false })
   const [panelState, setPanelState] = useState(panels.current)
   const outlineOpen = panelState.outline
@@ -364,7 +391,7 @@ function ReaderDocument({
   const deleteCancel = useRef<HTMLButtonElement>(null)
   const [annotationBusy, setAnnotationBusy] = useState(false)
   const [annotationNotice, setAnnotationNotice] = useState<{ message: string; warning: boolean }>()
-  const annotationWrite = useRef<AbortController | undefined>(undefined)
+  const annotationWrite = useRef<AbortController | null>(null)
   useEffect(() => {
     if (!annotationDelete) return
     deleteCancel.current?.focus()
@@ -373,7 +400,9 @@ function ReaderDocument({
   const updatePanels = useCallback((value: ReadingState['panels']) => {
     const next =
       value.outline && value.info && usesPanelDrawers(readerNode.current)
-        ? { ...value, outline: false }
+        ? lastPanel.current === 'left'
+          ? { ...value, info: false, infoTab: undefined }
+          : { ...value, outline: false }
         : value
     panels.current = next
     setPanelState(next)
@@ -381,12 +410,17 @@ function ReaderDocument({
   useEffect(() => {
     const node = readerNode.current
     if (!node || typeof ResizeObserver !== 'function') return
-    const observer = new ResizeObserver(() => {
-      if (panels.current.outline && panels.current.info && usesPanelDrawers(node)) {
+    const measure = () => {
+      if (!node.clientWidth) return
+      const overlay = usesPanelDrawers(node)
+      setDrawers(overlay)
+      if (panels.current.outline && panels.current.info && overlay) {
         updatePanels(panels.current)
         saveReadingState.current()
       }
-    })
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
     observer.observe(node)
     return () => observer.disconnect()
   }, [updatePanels])
@@ -407,7 +441,7 @@ function ReaderDocument({
     setLocatingSelection(false)
     return () => {
       parsedSelectionRequest.current?.abort()
-      parsedSelectionRequest.current = undefined
+      parsedSelectionRequest.current = null
     }
   }, [canReadParsed, openParsedPassage, selectionRange, tabSignal])
   const canReadDetails = useRemoteAccess('zotero/readerDetails')
@@ -453,6 +487,7 @@ function ReaderDocument({
     setPasswordRequest(undefined)
     setOutline([])
     setOutlineError(false)
+    setOutlineReady(false)
     setSelection(undefined)
     setCaptureOpen(false)
     setTranslation(undefined)
@@ -582,9 +617,15 @@ function ReaderDocument({
         if (pendingView) reportPage(pendingView)
         try {
           const items = await mounted.getOutline()
-          if (!signal.aborted) setOutline(items)
+          if (!signal.aborted) {
+            setOutline(items)
+            setOutlineReady(true)
+          }
         } catch {
-          if (!signal.aborted) setOutlineError(true)
+          if (!signal.aborted) {
+            setOutlineError(true)
+            setOutlineReady(true)
+          }
         }
       }
     })().catch((cause: unknown) => {
@@ -697,7 +738,7 @@ function ReaderDocument({
     } catch {
       if (!signal.aborted) setActionNotice(t('parsedOpenFailed'))
     } finally {
-      if (parsedSelectionRequest.current === controller) parsedSelectionRequest.current = undefined
+      if (parsedSelectionRequest.current === controller) parsedSelectionRequest.current = null
       if (!signal.aborted) setLocatingSelection(false)
     }
   }
@@ -804,7 +845,7 @@ function ReaderDocument({
     } catch (cause) {
       if (!signal.aborted) onError(cause)
     } finally {
-      annotationWrite.current = undefined
+      annotationWrite.current = null
       if (!signal.aborted) setAnnotationBusy(false)
     }
   }
@@ -990,7 +1031,13 @@ function ReaderDocument({
     return true
   }
 
+  const restorePanelTrigger = () => {
+    if (panelTrigger.current?.isConnected && !isBehindModal(panelTrigger.current)) {
+      panelTrigger.current.focus({ preventScroll: true })
+    }
+  }
   const toggleOutline = () => {
+    lastPanel.current = 'left'
     const open = !outlineOpen
     const collapse = open && usesPanelDrawers(readerNode.current)
     updatePanels({
@@ -1002,6 +1049,7 @@ function ReaderDocument({
   }
 
   const toggleRightPanel = (panel: NonNullable<ReadingState['panels']['infoTab']>) => {
+    lastPanel.current = 'right'
     const next = rightPanel === panel ? undefined : panel
     updatePanels({
       ...panels.current,
@@ -1013,12 +1061,48 @@ function ReaderDocument({
 
   // Selection actions take the page edge away from the text they act on.
   const actionsSide = selection?.nearBottom ? 'top' : 'bottom'
+  const closeDrawer = () => {
+    if (outlineOpen) toggleOutline()
+    else if (rightPanel) toggleRightPanel(rightPanel)
+    restorePanelTrigger()
+  }
+  const activeDrawer =
+    drawers &&
+    (outlineOpen ||
+      (annotationsOpen && canReadAnnotations) ||
+      (rightPanel === 'details' && canReadDetails))
+  const closeCapture = () => {
+    setCaptureOpen(false)
+    requestAnimationFrame(() => {
+      if (captureTrigger.current?.isConnected && !isBehindModal(captureTrigger.current))
+        captureTrigger.current.focus({ preventScroll: true })
+    })
+  }
   const quotedAnnotation = quoteTarget?.annotationRef
     ? annotationRows.find(({ ref }) => ref === quoteTarget.annotationRef)
     : undefined
 
   return (
-    <section className={css.reader} ref={readerNode} aria-label={t('title')}>
+    <section
+      className={css.reader}
+      ref={readerNode}
+      aria-label={t('title')}
+      onKeyDown={(event) => {
+        if (
+          activeDrawer &&
+          !quoteTarget &&
+          !captureOpen &&
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          !isBehindModal(readerNode.current)
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          closeDrawer()
+        }
+      }}
+    >
       {view && (
         <ReaderToolbar
           t={t}
@@ -1027,17 +1111,33 @@ function ReaderDocument({
           onPageInput={setPageInput}
           onGoTo={(page) => controls.current?.goTo(page)}
           outlineOpen={outlineOpen}
-          onToggleOutline={toggleOutline}
-          onCapture={() => setCaptureOpen(true)}
+          onToggleOutline={(event) => {
+            panelTrigger.current = event.currentTarget
+            toggleOutline()
+          }}
+          capture={{
+            open: captureOpen,
+            toggle: (event) => {
+              captureTrigger.current = event.currentTarget
+              setQuoteTarget(undefined)
+              if (activeDrawer) {
+                if (outlineOpen) toggleOutline()
+                else if (rightPanel) toggleRightPanel(rightPanel)
+              }
+              setCaptureOpen(true)
+            },
+          }}
           inert={captureOpen}
           quote={
             inputActions
               ? {
                   open: Boolean(quoteTarget && !quoteTarget.annotationRef),
-                  toggle: () =>
+                  toggle: (event) => {
+                    const anchor = event.currentTarget
                     setQuoteTarget((current) =>
-                      current && !current.annotationRef ? undefined : {},
-                    ),
+                      current && !current.annotationRef ? undefined : { anchor },
+                    )
+                  },
                 }
               : undefined
           }
@@ -1045,13 +1145,22 @@ function ReaderDocument({
             canReadAnnotations
               ? {
                   open: annotationsOpen,
-                  toggle: () => toggleRightPanel('annotations'),
+                  toggle: (event) => {
+                    panelTrigger.current = event.currentTarget
+                    toggleRightPanel('annotations')
+                  },
                 }
               : undefined
           }
           details={
             canReadDetails
-              ? { open: rightPanel === 'details', toggle: () => toggleRightPanel('details') }
+              ? {
+                  open: rightPanel === 'details',
+                  toggle: (event) => {
+                    panelTrigger.current = event.currentTarget
+                    toggleRightPanel('details')
+                  },
+                }
               : undefined
           }
         />
@@ -1066,6 +1175,8 @@ function ReaderDocument({
             key={`${view.fingerprint}:${quotedAnnotation?.ref ?? ''}:${quotedAnnotation?.version ?? ''}`}
             t={t}
             source={pdfSource}
+            anchor={quoteTarget.anchor}
+            boundary={readerNode}
             view={view}
             outline={outline}
             annotation={quotedAnnotation}
@@ -1270,10 +1381,18 @@ function ReaderDocument({
         </p>
       )}
       <div className={css.body}>
+        {activeDrawer && (
+          <div className={css.drawerMask} aria-hidden="true" onClick={closeDrawer} />
+        )}
         {view && outlineOpen && (
           <ReaderPanel
             t={t}
             side="left"
+            drawer={drawers}
+            onClose={() => {
+              toggleOutline()
+              restorePanelTrigger()
+            }}
             label={t('outline')}
             layout={panelState.outlineLayout}
             inert={captureOpen}
@@ -1285,28 +1404,46 @@ function ReaderDocument({
             <nav aria-label={t('outline')}>
               {outlineError ? (
                 <p role="alert">{t('outlineFailed')}</p>
+              ) : !outlineReady ? (
+                <p className={css.empty} role="status">
+                  {t('outlineDetecting')}
+                </p>
               ) : outline.length === 0 ? (
                 <p className={css.empty}>{t('outlineEmpty')}</p>
               ) : (
-                <OutlineEntries
-                  items={outline}
-                  activeId={view.sectionId}
-                  navigate={(destination) => {
-                    void controls.current
-                      ?.goToOutline(destination)
-                      .catch(() => setOutlineError(true))
-                  }}
-                />
+                <>
+                  {outline.some((entry) => entry.generated) && (
+                    <p className={css.status} role="status">
+                      {t('outlineGenerated')}
+                    </p>
+                  )}
+                  <OutlineEntries
+                    items={outline}
+                    activeId={view.sectionId}
+                    navigate={(entry) => {
+                      if (entry.generated && entry.pageIndex !== undefined) {
+                        controls.current?.goTo(entry.pageIndex + 1)
+                        return
+                      }
+                      if (entry.destination !== null) {
+                        void controls.current
+                          ?.goToOutline(entry.destination)
+                          .catch(() => setOutlineError(true))
+                      }
+                    }}
+                  />
+                </>
               )}
             </nav>
           </ReaderPanel>
         )}
         <div className={css.pageArea}>
-          <div className={css.surface} ref={host} {...(captureOpen ? { inert: '' } : {})} />
-          {view && !selection && (
+          <div className={css.surface} ref={host} inert={captureOpen || activeDrawer} />
+          {view && (
             <ReaderFloatBar
               t={t}
-              inert={captureOpen}
+              inert={captureOpen || Boolean(activeDrawer) || Boolean(quoteTarget)}
+              obscured={Boolean(selection)}
               zoom={zoomFactor}
               fitMode={fitMode}
               query={query}
@@ -1322,6 +1459,11 @@ function ReaderDocument({
                 }
                 setFindStatus({ state: 'pending', current: 0, total: 0 })
                 controls.current?.find(query, backwards)
+              }}
+              onCloseSearch={() => {
+                setQuery('')
+                setFindStatus(undefined)
+                controls.current?.closeFind()
               }}
               onZoom={(factor) => controls.current?.zoom(factor)}
               onFit={(mode) => controls.current?.fit(mode)}
@@ -1498,7 +1640,7 @@ function ReaderDocument({
               locateInParsed={openParsedPassage && canReadParsed ? locateInParsed : undefined}
               readParsedText={readParsedText && canReadParsed ? readCaptureText : undefined}
               inputActions={inputActions}
-              onClose={() => setCaptureOpen(false)}
+              onClose={closeCapture}
             />
           )}
         </div>
@@ -1508,6 +1650,11 @@ function ReaderDocument({
             <ReaderPanel
               t={t}
               side="right"
+              drawer={drawers}
+              onClose={() => {
+                if (rightPanel) toggleRightPanel(rightPanel)
+                restorePanelTrigger()
+              }}
               label={t(rightPanel === 'details' ? 'details' : 'annotations')}
               layout={panelState.infoLayout}
               inert={captureOpen}
@@ -1592,7 +1739,7 @@ function ReaderDocument({
                           aria-pressed={annotationFilter === type}
                           onClick={() => setAnnotationFilter(type)}
                         >
-                          {type}
+                          {t(annotationLabel(type))}
                         </Pill>
                       ),
                     )}
@@ -1635,9 +1782,7 @@ function ReaderDocument({
                             setAnnotationChoices([])
                           }}
                         >
-                          {row.text
-                            ? row.text.slice(0, 80)
-                            : t(row.type === 'underline' ? 'underline' : 'highlight')}
+                          {row.text ? row.text.slice(0, 80) : t(annotationLabel(row.type))}
                         </Button>
                       ))}
                     </div>
@@ -1692,28 +1837,36 @@ function ReaderDocument({
                           ) : (
                             <span>{t('annotationUnlocated')}</span>
                           )}
-                          {(row.type === 'highlight' || row.type === 'underline') && (
-                            <span className={css.controls}>
-                              <span
-                                className={css.annotationColorSwatch}
-                                style={{ backgroundColor: annotationColorOf(row.color) }}
-                                aria-hidden="true"
-                              />
-                              {t(row.type)}
-                            </span>
+                          <span className={css.controls}>
+                            <span
+                              className={css.annotationColorSwatch}
+                              style={{ backgroundColor: annotationColorOf(row.color) }}
+                              aria-hidden="true"
+                            />
+                            {t(annotationLabel(row.type))}
+                          </span>
+                          {row.text && (
+                            <blockquote className={css.annotationOriginal}>{row.text}</blockquote>
                           )}
-                          {row.text && <blockquote>{row.text}</blockquote>}
-                          {row.comment && <p>{row.comment}</p>}
+                          {row.comment && <p className={css.annotationComment}>{row.comment}</p>}
                           {inputActions && (row.text || row.comment) && (
                             <Button
                               size="sm"
-                              onClick={() => setQuoteTarget({ annotationRef: row.ref })}
+                              variant="outline"
+                              onClick={(event) =>
+                                setQuoteTarget({
+                                  anchor: event.currentTarget,
+                                  annotationRef: row.ref,
+                                })
+                              }
                             >
                               {t('quoteAnnotation')}
                             </Button>
                           )}
                           {row.tags?.length ? (
-                            <p>{t('annotationTags', { tags: row.tags.join(', ') })}</p>
+                            <p className={css.annotationTags}>
+                              {t('annotationTags', { tags: row.tags.join(', ') })}
+                            </p>
                           ) : null}
                           {versionedTextAnnotation &&
                             canEditAnnotations &&
@@ -1809,7 +1962,7 @@ function OutlineEntries({
 }: {
   readonly items: readonly PdfOutline[]
   readonly activeId?: string
-  readonly navigate: (destination: NonNullable<PdfOutline['destination']>) => void
+  readonly navigate: (entry: PdfOutline) => void
 }) {
   return (
     <ul className={css.outlineEntries}>
@@ -1817,7 +1970,7 @@ function OutlineEntries({
         const { title, destination, children } = item
         return (
           <li key={item.id} className={item.id === activeId ? css.currentOutlineEntry : undefined}>
-            {destination === null ? (
+            {destination === null && !item.generated ? (
               <span className={css.outlineLabel} title={title}>
                 {title}
               </span>
@@ -1827,7 +1980,7 @@ function OutlineEntries({
                 className={css.outlineEntry}
                 title={title}
                 aria-current={item.id === activeId ? 'location' : undefined}
-                onClick={() => navigate(destination)}
+                onClick={() => navigate(item)}
               >
                 <span className={css.outlineLabel}>{title}</span>
               </Button>

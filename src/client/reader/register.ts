@@ -338,7 +338,10 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination,
               params: {
-                title: location.title,
+                title:
+                  location.title.trim() && (!pdf || !/^pdf$/i.test(location.title.trim()))
+                    ? location.title.trim()
+                    : location.path.split(/[\\/]/).pop() || t('title'),
                 ...(evidence === undefined
                   ? {}
                   : 'artifactRegion' in evidence

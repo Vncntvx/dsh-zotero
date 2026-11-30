@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   InjectFace,
   PropsLocale,
   PropsRuntime,
   TranslateNS,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import {
   turnCitations,
@@ -62,10 +62,10 @@ export function ReaderTurnCitations({
     (snapshot) => turnCitations(snapshot, turn.turn),
     (a, b) => a.length === b.length && a.every((entry, index) => entry === b[index]),
   )
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
-  const noteRequest = useRef<AbortController>()
+  const noteRequest = useRef<AbortController | null>(null)
   const [note, setNote] = useState<{
     readonly editor: ResultNoteEditor
     readonly markdown: string
@@ -78,7 +78,7 @@ export function ReaderTurnCitations({
     setFailed(false)
     return () => {
       request.current?.abort()
-      request.current = undefined
+      request.current = null
     }
   }, [canResolve, canRead, canReadNote, canReadParsed, sessionId, turn.turn])
   useEffect(() => {
@@ -87,7 +87,7 @@ export function ReaderTurnCitations({
     setNoteMessage(undefined)
     return () => {
       noteRequest.current?.abort()
-      noteRequest.current = undefined
+      noteRequest.current = null
     }
   }, [canResolve, canReadDetails, canWriteNote, sessionId, turn.turn, seq])
 
@@ -115,7 +115,7 @@ export function ReaderTurnCitations({
       if (!controller.signal.aborted) setFailed(true)
     } finally {
       if (request.current === controller) {
-        request.current = undefined
+        request.current = null
         setPending(false)
       }
     }
@@ -142,12 +142,12 @@ export function ReaderTurnCitations({
       if (!controller.signal.aborted) setNoteMessage(t('turnResultNoteUnavailable'))
     } finally {
       if (!controller.signal.aborted) setPreparingNote(false)
-      if (!prepared && noteRequest.current === controller) noteRequest.current = undefined
+      if (!prepared && noteRequest.current === controller) noteRequest.current = null
     }
   }
   const closeNote = () => {
     noteRequest.current?.abort()
-    noteRequest.current = undefined
+    noteRequest.current = null
     setNote(undefined)
   }
   return (

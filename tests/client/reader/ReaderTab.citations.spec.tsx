@@ -28,7 +28,7 @@ async function openReader(
 
 async function citePdf() {
   fireEvent.click(await screen.findByRole('button', { name: readerZh.quoteDocument }))
-  return within(screen.getByRole('region', { name: readerZh.quoteDocument }))
+  return within(screen.getByRole('dialog', { name: readerZh.quoteDocument }))
 }
 
 it('adds a document reference without extracting page text or submitting the draft', async () => {
@@ -307,8 +307,13 @@ it('quotes a Zotero annotation with its own ref, comment, and PDF region', async
   })
   const actions = await openReader(runtime, { annotations })
   fireEvent.click(await screen.findByRole('button', { name: readerZh.annotations }))
-  fireEvent.click(await screen.findByRole('button', { name: readerZh.quoteAnnotation }))
-  const panel = within(screen.getByRole('region', { name: readerZh.quoteAnnotation }))
+  fireEvent.click(
+    await within(screen.getByRole('complementary', { name: readerZh.annotations })).findByRole(
+      'button',
+      { name: readerZh.quoteAnnotation },
+    ),
+  )
+  const panel = within(screen.getByRole('dialog', { name: readerZh.quoteAnnotation }))
   fireEvent.click(panel.getByRole('button', { name: readerZh.quoteAddDraft }))
   const [draft, { body }] = actions.insertQuote.mock.calls[0]!
   expect(body).toBe('Marked passage\n\n标注评论：Reader comment')

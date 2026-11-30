@@ -890,12 +890,16 @@ async function verifyBrowser(port, cookie) {
     const welcome = page.getByRole('button', { name: 'Continue', exact: true })
     const onboarding = page.getByRole('dialog', { name: 'Get started', exact: true })
     const panel = page.getByRole('button', { name: 'Literature panel', exact: true })
+    const dismissOnboarding = async () => {
+      const close = onboarding.getByRole('button', { name: 'Close', exact: true })
+      if ((await close.count()) === 0) return
+      await close.first().click({ force: true })
+      await onboarding.waitFor({ state: 'hidden', timeout: 15_000 })
+    }
     try {
       await welcome.click({ timeout: 15_000 })
       await onboarding.or(panel).first().waitFor({ timeout: 15_000 })
-      if (await onboarding.isVisible()) {
-        await onboarding.getByRole('button', { name: 'Close', exact: true }).click()
-      }
+      await dismissOnboarding()
       await panel.waitFor({ timeout: 15_000 })
     } catch (error) {
       const body = await page
@@ -949,11 +953,27 @@ async function verifyBrowser(port, cookie) {
       }
     }
     await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-    await page
+    // The first session can finish loading after the settings page opens and
+    // mounts the Get-started step. Retry around that modal instead of assuming
+    // it is already on screen when the plugin card appears.
+    const view = page
       .locator('[data-plugin-package="dsh-zotero"]')
       .getByRole('button', { name: /^View / })
-      .click()
-    await page.locator('[data-plugin-detail="dsh-zotero"]').waitFor()
+    const detail = page.locator('[data-plugin-detail="dsh-zotero"]')
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await dismissOnboarding()
+      await view.evaluate((button) => {
+        if (button instanceof HTMLElement) button.click()
+      })
+      try {
+        await detail.waitFor({ timeout: 1_000 })
+        break
+      } catch {
+        await page.waitForTimeout(500)
+      }
+    }
+    await dismissOnboarding()
+    await detail.waitFor()
     if (
       await page
         .getByRole('tabpanel', { name: 'General', exact: true })
@@ -1008,10 +1028,16 @@ async function verifyBrowser(port, cookie) {
       await onboarding.getByRole('button', { name: 'Close', exact: true }).click()
     }
     await plugins.click()
+    await page.waitForTimeout(1_000)
+    await dismissOnboarding()
     await page
       .locator('[data-plugin-package="dsh-zotero"]')
       .getByRole('button', { name: /^View / })
-      .click()
+      .evaluate((button) => {
+        if (button instanceof HTMLElement) button.click()
+      })
+    await page.locator('[data-plugin-detail="dsh-zotero"]').waitFor()
+    await dismissOnboarding()
     await page
       .locator('[data-zotero-config-page]')
       .getByRole('tab', { name: 'Library', exact: true })
@@ -1306,9 +1332,7 @@ async function verifyReaderSnapshot(page, title) {
     await selectReaderText(document.getByRole('heading', { name: 'Captured methods', exact: true }))
     await document.getByRole('button', { name: 'Create excerpt image', exact: true }).click()
     await verifyExcerptImage(capture)
-    await capture
-      .getByRole('button', { name: 'Quote source and text in chat', exact: true })
-      .click()
+    await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
     await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
     console.log(
       'browser reader ok: snapshot excerpt supports Escape and quotes its original text range',
@@ -1401,6 +1425,7 @@ async function reviewReaderWrite(page, title, target) {
 
 /** @param {import('playwright').Page} page @param {string} fixtureTitle */
 async function verifyReaderFlow(page, fixtureTitle) {
+  await page.setViewportSize({ width: 1800, height: 900 })
   const library = page.getByRole('button', { name: 'Literature panel', exact: true })
   const libraryTab = page.getByRole('tab', { name: 'Literature panel', exact: true })
   const item = page.getByText(fixtureTitle, { exact: true }).filter({ visible: true }).first()
@@ -1470,32 +1495,123 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await theme('light')
   console.log('browser reader ok: light and dark host palettes retain the PDF paper color')
   const outlineToggle = reader.getByRole('button', { name: 'Outline', exact: true })
-  const originalViewport = page.viewportSize()
-  if (originalViewport && originalViewport.width > 1_000) {
-    const fullscreen = page.getByRole('button', { name: 'Fullscreen', exact: true })
-    const enteredFullscreen = await fullscreen.isVisible()
-    if (enteredFullscreen) await fullscreen.click()
-    const detailsToggle = reader.getByRole('button', { name: 'Document details', exact: true })
+  const detailsToggle = reader.getByRole('button', { name: 'Document details', exact: true })
+  const toolbar = reader.getByRole('toolbar', { name: 'Document navigation' })
+  const hud = reader.getByRole('toolbar', { name: 'Reading controls' })
+  const handle = page.locator('[data-side="rightbar"]:visible')
+  const pageInput = toolbar.getByRole('textbox', { name: 'Physical page' })
+  const settleWidth = async (/** @type {number} */ width) => {
+    const box = await handle.boundingBox()
+    const current = await reader.boundingBox()
+    if (!box || !current) throw new Error('Reader split handle is unavailable')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + current.width - width, y, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForFunction((target) => {
+      const region = document.querySelector('section[aria-label="Zotero Reader"]')
+      return region && Math.abs(region.getBoundingClientRect().width - target) <= 2
+    }, width)
+  }
+  for (const width of [300, 320, 560, 960]) {
+    await settleWidth(width)
+    const singleRow = await toolbar.evaluate((node) => {
+      const bounds = node.getBoundingClientRect()
+      return (
+        node.scrollWidth <= node.clientWidth + 1 &&
+        Array.from(node.querySelectorAll('button, input')).every((control) => {
+          const rect = control.getBoundingClientRect()
+          return (
+            rect.left >= bounds.left &&
+            rect.right <= bounds.right &&
+            rect.top >= bounds.top &&
+            rect.bottom <= bounds.bottom
+          )
+        })
+      )
+    })
+    if (!singleRow) throw new Error(`Reader toolbar overflows at ${width}px`)
+    await pageInput.focus()
+    await page.keyboard.press('ControlOrMeta+F')
+    const search = hud.getByRole('searchbox', { name: 'Find in PDF' })
+    await search.and(page.locator(':focus')).waitFor()
+    await hud.getByText('0/0', { exact: true }).waitFor()
+    const hudBox = await hud.boundingBox()
+    const readerBox = await reader.boundingBox()
+    if (
+      !hudBox ||
+      !readerBox ||
+      hudBox.x < readerBox.x + 8 ||
+      hudBox.x + hudBox.width > readerBox.x + readerBox.width - 8
+    )
+      throw new Error(`Reader search HUD overflows at ${width}px`)
+    await search.press('Escape')
+    await search.waitFor({ state: 'hidden' })
     await outlineToggle.click()
     await detailsToggle.click()
-    await reader.getByRole('button', { name: 'Outline', expanded: true, exact: true }).waitFor()
-    await page.setViewportSize({ ...originalViewport, width: 720 })
-    await reader.getByRole('button', { name: 'Outline', expanded: false, exact: true }).waitFor()
-    await reader
-      .getByRole('button', { name: 'Document details', expanded: true, exact: true })
-      .waitFor()
-    await outlineToggle.press('Enter')
-    await reader
-      .getByRole('button', { name: 'Document details', expanded: false, exact: true })
-      .waitFor()
-    await outlineToggle.click()
-    await page.setViewportSize(originalViewport)
-    if (enteredFullscreen)
-      await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click()
+    const docked = width >= 896
+    const outlineState = reader.getByRole('button', {
+      name: 'Outline',
+      exact: true,
+      expanded: docked,
+    })
+    await outlineState.waitFor()
+    if (docked) {
+      await reader.getByRole('separator', { name: 'Resize Outline', exact: true }).waitFor()
+      await reader
+        .getByRole('separator', { name: 'Resize Document details', exact: true })
+        .waitFor()
+    }
+    const paperGeometry = () =>
+      firstCanvas.evaluate((node) => {
+        const viewport = node.closest('.pdfViewer')?.parentElement
+        if (!viewport || !viewport.clientWidth) return undefined
+        const paper = node.getBoundingClientRect()
+        const frame = viewport.getBoundingClientRect()
+        return {
+          left: paper.left - frame.left,
+          right: paper.right - frame.right,
+          width: viewport.clientWidth,
+          scroll: viewport.scrollWidth,
+          scrollLeft: viewport.scrollLeft,
+          scale: viewport.querySelector('.pdfViewer')?.getAttribute('style'),
+        }
+      })
+    /** @param {Awaited<ReturnType<typeof paperGeometry>>} geometry */
+    const fits = (geometry) =>
+      geometry &&
+      geometry.left >= -1 &&
+      geometry.right <= 1 &&
+      geometry.scroll <= geometry.width + 1
+    let geometry = await paperGeometry()
+    for (let attempt = 0; attempt < 15 && !fits(geometry); attempt++) {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)))
+      geometry = await paperGeometry()
+    }
+    if (!fits(geometry))
+      throw new Error(`Fitted PDF overflows at ${width}px: ${JSON.stringify(geometry)}`)
+    if (docked) {
+      await outlineToggle.click()
+      await detailsToggle.click()
+    } else {
+      await page.keyboard.press('Escape')
+      await reader
+        .getByRole('button', { name: 'Document details', exact: true, expanded: false })
+        .waitFor()
+    }
     console.log(
-      'browser reader ok: narrow layout keeps one drawer open and supports keyboard switching',
+      `browser reader ok: ${width}px toolbar, search HUD, fit scale and ${docked ? 'docked panels' : 'drawers'}`,
     )
   }
+  await pageInput.focus()
+  await page.mouse.move(20, 20)
+  await page.waitForFunction(() => {
+    const toolbar = document.querySelector('[role="toolbar"][aria-label="Reading controls"]')
+    return toolbar && getComputedStyle(toolbar).opacity === '0'
+  })
+  console.log('browser reader ok: PDF HUD fades after idle')
   await outlineToggle.click()
   await reader.getByRole('button', { name: 'Float Outline', exact: true }).click()
   const resizeOutline = reader.getByRole('separator', { name: 'Resize Outline', exact: true })
@@ -1515,25 +1631,68 @@ async function verifyReaderFlow(page, fixtureTitle) {
   )
     throw new Error('Floating outline did not move and resize in the Reader')
   await outlineToggle.click()
+  await settleWidth(320)
+  const quoteButton = toolbar.getByRole('button', { name: 'Add to chat', exact: true })
+  await quoteButton.click()
+  const narrowQuote = reader.getByRole('dialog', { name: 'Add to chat', exact: true })
+  await narrowQuote.getByText('Zotero attachment', { exact: true }).waitFor()
+  const quoteBox = await narrowQuote.boundingBox()
+  const readerBox = await reader.boundingBox()
+  if (
+    !quoteBox ||
+    !readerBox ||
+    quoteBox.x < readerBox.x ||
+    quoteBox.x + quoteBox.width > readerBox.x + readerBox.width ||
+    (await narrowQuote.innerText()).includes('zotero://')
+  )
+    throw new Error('The 320px quote popover must stay in bounds and hide the internal URI')
+  await page.keyboard.press('Escape')
+  await narrowQuote.waitFor({ state: 'hidden' })
+  await quoteButton.and(page.locator(':focus')).waitFor()
   const captureButton = reader.getByRole('button', { name: 'Capture region', exact: true })
   await captureButton.press('Enter')
   const capture = reader.getByRole('dialog', { name: 'Capture region', exact: true })
   const coordinateForm = capture.getByRole('form', { name: 'Capture by coordinates' })
+  await coordinateForm.waitFor({ state: 'hidden' })
+  await capture.getByRole('button', { name: 'Capture by coordinates' }).press('Enter')
   const leftField = coordinateForm.getByRole('spinbutton', { name: 'Left (%)', exact: true })
+  await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await leftField.and(page.locator(':focus')).waitFor()
   await coordinateForm.getByRole('spinbutton', { name: 'Height (%)', exact: true }).fill('20')
   await coordinateForm.getByRole('button', { name: 'Preview region', exact: true }).press('Enter')
-  await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
+  const preview = capture.getByRole('img', { name: 'PDF capture preview', exact: true })
+  await preview.waitFor()
+  const contained = await preview.evaluate((image) => {
+    const card = image.parentElement
+    const mask = card?.previousElementSibling
+    if (!card || !mask) return false
+    const frame = mask.getBoundingClientRect()
+    const bounds = card.getBoundingClientRect()
+    const footer = card.querySelector('button[aria-label="More document actions"]')?.parentElement
+    return (
+      frame.left < bounds.left &&
+      bounds.right < frame.right &&
+      frame.top < bounds.top &&
+      bounds.bottom < frame.bottom &&
+      !!footer &&
+      footer.scrollWidth <= footer.clientWidth + 1 &&
+      getComputedStyle(mask).backgroundColor.startsWith('rgba(') &&
+      getComputedStyle(card).boxShadow !== 'none'
+    )
+  })
+  if (!contained) throw new Error('The 320px capture preview requires a shaded, contained card')
+  await reader.screenshot({ path: join(HOME, 'reader-capture-320.png') })
   await page.keyboard.press('Escape')
   await capture.waitFor({ state: 'hidden' })
   await captureButton.and(page.locator(':focus')).waitFor()
-  console.log('browser reader ok: keyboard coordinate capture and Escape restore focus')
+  console.log(
+    'browser reader ok: 320px quote popover and dimmed capture preview stay within the pane',
+  )
 
+  await settleWidth(960)
   await captureButton.click()
-  await capture
-    .getByRole('checkbox', { name: 'Print source title and page labels below the image' })
-    .check()
+  await capture.getByRole('checkbox', { name: 'Include source footer' }).check()
   const pageBox = await reader.locator('.page[data-page-number="1"] canvas').first().boundingBox()
   const captureBox = await capture.boundingBox()
   if (!pageBox || !captureBox) throw new Error('PDF capture target has no visible bounds')
@@ -1544,7 +1703,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await page.mouse.move(left + 100, top + 45, { steps: 4 })
   await page.mouse.up()
   await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
-  await capture.getByRole('button', { name: 'Copy PNG', exact: true }).click()
+  await capture.getByRole('button', { name: 'Copy image', exact: true }).click()
   await capture.getByText('PNG copied. Paste it into the Composer to attach it.').waitFor()
   const signature = await page.evaluate(async () => {
     for (const item of await navigator.clipboard.read()) {
@@ -1557,9 +1716,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   if (signature.join() !== '137,80,78,71,13,10,26,10')
     throw new Error('Reader clipboard does not contain a PNG')
   if (READER_CAPTURE_IMAGE)
-    await capture
-      .getByRole('button', { name: 'Quote source and text in chat', exact: true })
-      .click()
+    await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
   await capture.press('Escape')
   console.log('browser reader ok: confirmed PDF capture writes a real PNG to the clipboard')
   if (READER_CAPTURE_IMAGE) {
@@ -1708,7 +1865,10 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
     await selectFirst()
   }
-  await reader.getByRole('button', { name: 'Quote in chat', exact: true }).click()
+  await reader
+    .getByRole('group', { name: 'Selection actions' })
+    .getByRole('button', { name: 'Quote in chat', exact: true })
+    .click()
   await page.locator('[data-composer-quote]').getByText(excerpt, { exact: true }).waitFor()
   console.log('browser reader ok: PDF excerpt in the Composer draft')
   await reader.getByRole('button', { name: 'Next page', exact: true }).click()
@@ -1719,8 +1879,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
     .first()
   await secondText.waitFor()
   const pageExcerpt = (await secondText.innerText()).trim()
-  await reader.getByRole('button', { name: 'Cite PDF', exact: true }).click()
-  const citation = reader.getByRole('region', { name: 'Cite PDF', exact: true })
+  await reader.getByRole('button', { name: 'Add to chat', exact: true }).click()
+  const citation = reader.getByRole('dialog', { name: 'Add to chat', exact: true })
   await citation.getByRole('combobox', { name: 'Citation scope' }).selectOption('pages')
   await citation.getByRole('spinbutton', { name: 'First physical page' }).fill('2')
   await citation.getByRole('spinbutton', { name: 'Last physical page' }).fill('2')
@@ -1761,7 +1921,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
   console.log(
     'browser reader ok: Floating outline moves, resizes, and restores with the attachment',
   )
-  await reader.getByRole('button', { name: 'Previous page', exact: true }).click()
+  await pageInput.fill('1')
+  await pageInput.press('Enter')
   await reader.getByRole('form', { name: /^Page 1 of \d+$/ }).waitFor()
   if (READER_SIBLING_PDF_TITLE !== undefined) {
     const originalTabId = await reader.evaluate((surface) =>
@@ -1848,7 +2009,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   }
   await page.getByRole('button', { name: /· page 2$/ }).click()
   await secondPage.waitFor()
-  await reader.getByRole('button', { name: 'Cite PDF', exact: true }).click()
+  await reader.getByRole('button', { name: 'Add to chat', exact: true }).click()
   await citation.getByRole('combobox', { name: 'Citation scope' }).selectOption('characters')
   await citation.getByRole('button', { name: 'Preview excerpt' }).click()
   const extracted = citation.getByRole('textbox', {
@@ -1870,6 +2031,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
 
   if (READER_PARSED_FIXTURE_DIR !== undefined) {
     await reader.locator('.page canvas').first().waitFor()
+    if ((await detailsToggle.getAttribute('aria-expanded')) === 'true') await detailsToggle.click()
     if (!(await secondPage.isVisible()))
       await reader.getByRole('button', { name: 'Next page', exact: true }).click()
     await secondText.evaluate((span) => {
@@ -1899,7 +2061,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).click()
     const excerpt = page.getByRole('region', { name: 'Create excerpt image', exact: true })
     await verifyExcerptImage(excerpt)
-    await excerpt.getByRole('button', { name: 'Quote source and text in chat' }).click()
+    await excerpt.getByRole('button', { name: 'Add to chat', exact: true }).click()
     await page.locator('[data-composer-quote]').getByText(pageExcerpt, { exact: true }).waitFor()
     await excerpt.getByRole('button', { name: 'Cancel', exact: true }).click()
     await excerpt.waitFor({ state: 'hidden' })
@@ -1961,7 +2123,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
       await page.mouse.move(right, bottom, { steps: 4 })
       await page.mouse.up()
       await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
-      await capture.getByRole('button', { name: 'Locate in parsed document', exact: true }).click()
+      await capture.getByRole('button', { name: 'More document actions' }).click()
+      await page.getByRole('menuitem', { name: 'Locate in parsed document', exact: true }).click()
       await figure.getByText('Synthetic figure region', { exact: false }).waitFor()
       await page
         .getByText('Matched the highlighted entry using its stored page coordinates.')
@@ -1996,14 +2159,12 @@ async function verifyReaderFlow(page, fixtureTitle) {
         })
         await page.mouse.up()
         await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
-        if (await capture.getByText('Text in this region', { exact: true }).count())
+        if (await capture.locator('details p').count())
           throw new Error('Cached region fixture must have no native PDF text in its crop')
         await capture.getByRole('button', { name: 'Read cached region text', exact: true }).click()
         const text = 'Synthetic scan transcription'
         await capture.locator('details[open]').getByText(text, { exact: true }).waitFor()
-        await capture
-          .getByRole('button', { name: 'Quote source and text in chat', exact: true })
-          .click()
+        await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
         await page.locator('[data-composer-quote]').getByText(text).waitFor()
         await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
         await page.getByRole('button', { name: 'Send message', exact: true }).click()

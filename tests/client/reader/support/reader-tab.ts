@@ -39,6 +39,7 @@ export function pdfRuntime(
     fit: vi.fn(),
     rotate: vi.fn(),
     find: vi.fn(),
+    closeFind: vi.fn(),
     capture: vi.fn(),
     readExcerpt: vi.fn<Awaited<ReturnType<typeof mountPdfRuntime>>['readExcerpt']>(),
     pageLabel: vi.fn((pageIndex: number) => String(pageIndex + 1)),

@@ -58,20 +58,26 @@ it('refits width and page modes on resize and disconnects its observer on dispos
   const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
   const visual = host.shadowRoot!.querySelector('[tabindex="0"]')!
   let width = 300
+  let height = 150
   Object.defineProperty(visual, 'clientWidth', { get: () => width })
+  Object.defineProperty(visual, 'clientHeight', { get: () => height })
+  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
   expect(observe).toHaveBeenCalledExactlyOnceWith(visual)
   pdf.fit.mockClear()
   resize!()
   resize!()
-  expect(pdf.fit).toHaveBeenCalledExactlyOnceWith('page-width')
+  await frame()
+  expect(pdf.fit).toHaveBeenCalledExactlyOnceWith('1.625')
   controls.fit('page-fit')
-  width = 400
+  height = 160
   resize!()
-  expect(pdf.fit.mock.calls).toEqual([['page-width'], ['page-fit'], ['page-fit']])
+  await frame()
+  expect(pdf.fit.mock.calls).toEqual([['1.625'], ['1.45'], ['1.55']])
   controls.zoom(1.2)
   pdf.fit.mockClear()
   width = 500
   resize!()
+  await frame()
   expect(pdf.fit).not.toHaveBeenCalled()
   await controls.dispose()
   expect(disconnect).toHaveBeenCalledOnce()

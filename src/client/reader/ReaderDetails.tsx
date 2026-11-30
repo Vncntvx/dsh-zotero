@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { Button, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   ZoteroAttachmentRowView,
@@ -97,7 +97,7 @@ export function ReaderDetails({
   const [creatingNote, setCreatingNote] = useState(false)
   const [noteStatus, setNoteStatus] = useState<string>()
   const [abstractStatus, setAbstractStatus] = useState<'abstractQuoteAdded' | 'quoteInsertFailed'>()
-  const switchScope = useRef<AbortController>()
+  const switchScope = useRef<AbortController | null>(null)
   useEffect(() => () => switchScope.current?.abort(), [])
 
   useEffect(() => {
@@ -161,7 +161,7 @@ export function ReaderDetails({
     } catch {
       if (!signal.aborted) setSwitchError(attachment.title)
     } finally {
-      switchScope.current = undefined
+      switchScope.current = null
       if (!signal.aborted) setSwitching(false)
     }
   }

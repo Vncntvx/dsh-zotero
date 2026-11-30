@@ -38,7 +38,7 @@
 }
 
 .readerPanel {
-  --reader-panel-width: min(36%, var(--reader-panel-size, 18rem));
+  --reader-panel-width: min(30%, var(--reader-panel-size, 18rem));
   position: relative;
   display: flex;
   flex: 0 0 auto;
@@ -69,7 +69,7 @@
 /* A floating panel is the host's raised panel, not a docked strip cut out of
  * the frame: R28, layer-2 fill, and the elevation's own hairline instead of a
  * neutral side border. Docked panels keep the edge that joins the page. */
-.readerPanel[data-floating='true'] {
+.readerPanel[data-floating='true']:not([data-drawer='true']) {
   --reader-panel-height: min(80%, 36rem);
   position: absolute;
   left: calc((100% - var(--reader-panel-width)) * var(--reader-panel-x));
@@ -205,16 +205,18 @@
 /* Below a full-size surface the panels stop splitting the width: two 288px
  * rails next to a 650px pane would leave the page under 384px, so they float
  * over it and keep their own share. */
-@container reader (max-width: 60rem) {
+@container reader (width < 896px) {
   .readerPanel {
     --reader-panel-width: min(80%, var(--reader-panel-size, 18rem));
   }
 
-  .readerPanel[data-floating='false'] {
+  .readerPanel[data-drawer='true'] {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    z-index: 3;
+    inset-block-start: 0;
+    height: auto;
+    z-index: 6;
     border: 0;
     border-radius: var(--dsw-radius-panel);
     background: var(--dsw-alias-bg-layer-2);
@@ -222,7 +224,7 @@
     overflow: hidden;
   }
 
-  .readerPanel[data-side='right'][data-floating='false'] {
+  .readerPanel[data-side='right'][data-drawer='true'] {
     inset-inline-start: auto;
     inset-inline-end: 0;
   }
@@ -256,6 +258,26 @@
 .annotationRow {
   padding-block: 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.annotationOriginal {
+  border-inline-start: 0.5px solid var(--dsw-alias-border-l3);
+  padding-inline-start: 8px;
+}
+
+.annotationComment,
+.annotationTags {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.annotationTags {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
 }
 
 .annotationRow[data-selected] {
@@ -344,32 +366,46 @@
   margin: 0;
 }
 
-/* One host-styled control row: groups sit on the 4/8 rhythm and dividers carry
- * the only separators. Nothing inside a group shrinks — a short container wraps
- * whole groups onto a second row instead of squeezing labels into vertical
- * text. Only the two input seats give up width. */
+/* The host owns the tab strip. Only the controls below it respond to Reader width. */
 .toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  row-gap: 4px;
-  min-height: 38px;
-  padding: 4px 12px;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 4px;
+  flex: 0 0 38px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline: 8px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .group,
-.toolbarEnd {
+.toolbarStart,
+.toolbarEnd,
+.viewportControls {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
+  gap: 2px;
   min-width: 0;
 }
 
-.toolbarEnd {
-  margin-inline-start: auto;
+.group,
+.toolbarEnd,
+.viewportControls {
+  flex: none;
+}
+
+.primaryToolbarAction,
+.secondaryToolbarAction {
+  white-space: nowrap;
+  flex: none;
+}
+
+.toolbar button[aria-expanded='true'],
+.floatBar button[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
 }
 
 /* A 0.5px border snaps to the device grid; a 0.5px filled box would not. */
@@ -421,41 +457,74 @@
 }
 
 .findSeat {
-  width: 200px;
-  min-width: 96px;
+  width: 12rem;
+  min-width: 0;
   height: 28px;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+}
+
+.findStatus,
+.printedLabel {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
 }
 
 .findStatus {
-  flex: none;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-
-.sectionBar {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  padding: 4px 12px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-}
-
-.sectionTitle {
-  min-width: 0;
+  max-inline-size: 6em;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: none;
 }
 
-.sectionLabel {
-  flex: none;
-  white-space: nowrap;
+.printedLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 5em;
+  margin-inline-start: 4px;
+}
+
+.drawerMask,
+.captureBackdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-mask-1);
+}
+
+.drawerMask {
+  z-index: 5;
+}
+
+.quotePopover {
+  position: absolute;
+  z-index: 8;
+  inset-inline-start: var(--reader-popover-x, 8px);
+  inset-block-start: var(--reader-popover-y, 38px);
+  box-sizing: border-box;
+  inline-size: min(26rem, calc(100% - 16px));
+  max-block-size: var(--reader-popover-height, calc(100% - 46px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.quoteSourceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-block-end: 8px;
+  font: var(--dsw-font-s-strong-14);
+  overflow-wrap: anywhere;
+}
+
+.quoteSourceBadge {
+  font: var(--dsw-font-xxs-12);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-secondary);
+  padding-inline: 4px;
 }
 
 /* The floating reading bar keeps the host zoom panel's geometry and its
@@ -469,8 +538,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - 16px);
-  padding: 5px 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px;
   border: 0;
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-layer-1);
@@ -484,8 +554,13 @@
     transform 160ms cubic-bezier(0.4, 0, 1, 1);
 }
 
+.floatBar[hidden],
+.floatBar[inert] {
+  display: none;
+}
+
 .floatVisible,
-.floatBar:focus-within {
+.floatBar:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
   transform: translate(-50%, 0) scale(1);
@@ -655,6 +730,17 @@
   overflow-wrap: anywhere;
 }
 
+.translationText > div {
+  padding-inline-start: 8px;
+  border-inline-start: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.translationText > div + div {
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
 .quoteSection {
   flex: 1 1 10rem;
   min-width: 0;
@@ -677,11 +763,65 @@
   overflow: hidden;
 }
 
+.capture[data-preview='true'] {
+  align-items: center;
+  padding: 12px;
+}
+
+.captureControls {
+  position: relative;
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 16px);
+  margin-block-start: 8px;
+  padding: 4px 6px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
+  font: var(--dsw-font-xxs-12);
+}
+
+.captureControlRow,
+.captureHeader,
+.captureFooter {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.captureControlRow {
+  white-space: nowrap;
+}
+
+.captureHeader {
+  justify-content: space-between;
+}
+
+.captureHeader h2 {
+  margin: 0;
+  font: var(--dsw-font-s-strong-14);
+}
+
+.captureFooter {
+  justify-content: flex-end;
+  margin-block-start: 8px;
+}
+
+.captureFooter button {
+  white-space: nowrap;
+}
+
+.captureHint {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
 .captureSurface {
   position: absolute;
   inset: 0;
   touch-action: none;
   cursor: crosshair;
+  background: var(--dsw-alias-bg-mask-2);
 }
 
 .captureRegion {
@@ -694,20 +834,24 @@
  * hairline, R16 for a card rather than the panel radius. */
 .capturePanel {
   position: relative;
+  box-sizing: border-box;
   background: var(--dsw-alias-bg-layer-2);
   border: 0;
   border-radius: var(--dsw-radius-lg);
   box-shadow: var(--dsw-elevation-prominent);
-  max-width: 100%;
+  width: min(100%, 34rem);
   max-height: 100%;
-  padding: 8px;
+  padding: 10px;
+  overscroll-behavior: contain;
   overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .capturePreview {
   display: block;
   max-width: 100%;
-  max-height: 55vh;
+  max-height: 46vh;
+  margin-inline: auto;
   object-fit: contain;
 }
 
@@ -718,7 +862,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  min-width: min(100%, 20rem);
+  padding: 4px;
+  min-width: 0;
 }
 
 .captureLegend {
@@ -729,7 +874,7 @@
 
 .captureFields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
@@ -845,18 +990,58 @@ textarea.field {
   padding: 0;
 }
 
-/* Narrow containers keep one organized row: the search seat gives up width and
- * the remaining meta text goes, so the row wraps only as whole groups. */
-@container reader (max-width: 40rem) {
-  .toolbar {
-    padding: 4px 8px;
+@container reader (width < 896px) {
+  .secondaryToolbarAction.secondaryToolbarAction {
+    inline-size: 28px;
   }
 
-  .findSeat {
-    width: 132px;
-  }
-
-  .meta {
+  .secondaryToolbarAction > span:last-child {
     display: none;
+  }
+}
+
+@container reader (max-width: 480px) {
+  .primaryToolbarAction.primaryToolbarAction,
+  .captureCopyImage.captureCopyImage {
+    inline-size: 28px;
+  }
+
+  .primaryToolbarAction > span:last-child,
+  .captureCopyImage > span:last-child,
+  .printedLabel,
+  .floatSearching .viewportControls {
+    display: none;
+  }
+
+  .floatSearching {
+    inline-size: min(19rem, calc(100% - 24px));
+  }
+
+  .findForm {
+    flex: 1;
+  }
+
+  .captureControlRow {
+    gap: 2px;
+  }
+
+  .captureControlRow > span:first-child {
+    white-space: normal;
+  }
+
+  .captureFooter {
+    flex-wrap: wrap;
+  }
+
+  .captureFooter > :first-child {
+    flex: 1 0 100%;
+  }
+
+  .toolbar {
+    padding-inline: 4px;
+  }
+
+  .pageSeat {
+    inline-size: 2rem;
   }
 }

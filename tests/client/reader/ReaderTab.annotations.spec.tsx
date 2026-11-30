@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { ZOTERO_WRITE_APPROVAL_UNAVAILABLE } from '../../../src/error-codes.ts'
@@ -97,11 +97,13 @@ it('retries the failed annotation page in place and reconciles overlapping rows'
     expect.objectContaining({ sessionId: SESSION, ref: REF, offset: 1 }),
     expect.objectContaining({ sessionId: SESSION, ref: REF, offset: 1 }),
   ])
-  expect(runtime.controls.setAnnotations).toHaveBeenLastCalledWith([updated, second])
+  await vi.waitFor(() =>
+    expect(runtime.controls.setAnnotations).toHaveBeenLastCalledWith([updated, second]),
+  )
 
   const types = within(panel.getByRole('group', { name: t('filter') }))
-  fireEvent.click(types.getByRole('button', { name: 'underline' }))
-  expect(types.getByRole('button', { name: 'underline', pressed: true })).toBeTruthy()
+  fireEvent.click(types.getByRole('button', { name: t('underline') }))
+  expect(types.getByRole('button', { name: t('underline'), pressed: true })).toBeTruthy()
   expect(panel.queryByText('First updated')).toBeNull()
   expect(runtime.controls.setAnnotations).toHaveBeenLastCalledWith([second])
 
@@ -236,7 +238,7 @@ it('reconciles an unverified deletion by refreshing the annotation list without 
   fireEvent.click(screen.getByRole('button', { name: t('annotationDeleteConfirm') }))
 
   expect((await screen.findByText(message)).getAttribute('role')).toBe('status')
-  expect(screen.queryByText(row.text)).toBeNull()
+  await waitFor(() => expect(screen.queryByText(row.text)).toBeNull())
   expect(screen.queryByRole('button', { name: t('annotationDeleteConfirm') })).toBeNull()
   expect(deleteAnnotation).toHaveBeenCalledExactlyOnceWith(
     { sessionId: SESSION, ref, expectedVersion: row.version },

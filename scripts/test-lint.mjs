@@ -122,6 +122,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/library/journal-metrics.spec.tsx': 433,
   'tests/client/library/remote-contract-library.spec.ts': 503,
   'tests/client/open/PdfReadButton.spec.tsx': 463,
+  'tests/client/reader/pdf-runtime.spec.ts': 432,
   'tests/client/settings/scholarly-form.spec.tsx': 435,
   'tests/client/settings/ZoteroSettingsSection.spec.tsx': 516,
   'tests/client/slot-crash-intake.spec.ts': 444,

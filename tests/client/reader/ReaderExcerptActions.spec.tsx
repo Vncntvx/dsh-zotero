@@ -13,8 +13,9 @@ const { writeClipboard } = vi.hoisted(() => ({
   writeClipboard: vi.fn<(text: string) => Promise<boolean>>(),
 }))
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>()
   return { ...actual, writeClipboard }
 })
 
@@ -59,7 +60,10 @@ it('copies and cites the selected UTF-16 range', async () => {
   const source = screen.getByText('A 𝒳 result')
   select(source, 2, 4)
 
-  fireEvent.click(screen.getByRole('button', { name: readerEn.copy }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: readerEn.copy }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
   await screen.findByText(readerEn.copied)
   expect(writeClipboard).toHaveBeenCalledExactlyOnceWith('𝒳')
 
@@ -190,4 +194,20 @@ it('reports a refused clipboard write and ignores blank or aborted selections', 
   owner.abort()
   select(screen.getByText('Selection'), 0, 9)
   expect(screen.queryByRole('group', { name: readerEn.documentSelection })).toBeNull()
+})
+
+it('keeps the selection while pressing each action button', () => {
+  open('Keep this selection')
+  select(screen.getByText('Keep this selection'), 0, 18)
+  for (const name of [readerEn.copy, readerEn.quote, readerEn.documentCapture]) {
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name }))).toBe(false)
+  }
+})
+
+it('reports a rejected clipboard write', async () => {
+  writeClipboard.mockRejectedValueOnce(new Error('denied'))
+  open('Rejected selection')
+  select(screen.getByText('Rejected selection'), 0, 18)
+  fireEvent.click(screen.getByRole('button', { name: readerEn.copy }))
+  expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
 })

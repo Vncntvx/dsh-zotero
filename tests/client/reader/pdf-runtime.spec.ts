@@ -354,6 +354,54 @@ it('treats a successful outline response with no bookmarks as an empty outline',
   await controls.dispose()
 })
 
+it('builds a page-level outline from locally extracted headings when bookmarks are absent', async () => {
+  pdf.page.mockImplementation(async (number: number) => ({
+    rotate: 0,
+    getTextContent: async () => ({
+      items:
+        number === 1
+          ? [
+              {
+                str: '1 INTRODUCTION',
+                transform: [1, 0, 0, 15, 0, 20],
+                fontName: 'Helvetica-Bold',
+                hasEOL: true,
+              },
+            ]
+          : [
+              {
+                str: '1.1 Research questions',
+                transform: [1, 0, 0, 13, 0, 20],
+                fontName: 'Helvetica-Bold',
+                hasEOL: true,
+              },
+            ],
+    }),
+    getViewport: () => ({
+      width: 160,
+      height: 100,
+      convertToViewportPoint: (x: number, y: number) => [x, 100 - y],
+      convertToPdfPoint: (x: number, y: number) => [x, 100 - y],
+    }),
+    streamTextContent: () => new ReadableStream({ start: (controller) => controller.close() }),
+  }))
+  const documentRef = { ...(await pdf.load().promise), getOutline: async () => null }
+  pdf.load.mockReturnValueOnce({ destroy: pdf.destroy, promise: Promise.resolve(documentRef) })
+  const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
+
+  await expect(controls.getOutline()).resolves.toMatchObject([
+    {
+      title: 'INTRODUCTION',
+      pageIndex: 0,
+      generated: true,
+      children: [{ title: 'Research questions', pageIndex: 1, generated: true }],
+    },
+  ])
+  controls.goTo(2)
+  expect(sawPage.mock.lastCall?.[0].sectionTitle).toBe('Research questions')
+  await controls.dispose()
+})
+
 it('keeps malformed bookmark destinations out of the current section and bounds nesting', async () => {
   const nested = (level: number): unknown[] =>
     level > 24 ? [] : [{ title: `Level ${level}`, dest: null, items: nested(level + 1) }]

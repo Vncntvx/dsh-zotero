@@ -5,7 +5,7 @@
  * @module tests/client/reader/ReaderTab.session
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
@@ -40,7 +40,7 @@ describe('ReaderTab session identity', () => {
     expect(read.mock.calls[0]?.[0]).toBe(SESSION)
   })
 
-  it('keeps the printed folio on the context line and the page count compact', async () => {
+  it('keeps the printed folio and the physical page count in the toolbar', async () => {
     // The top bar is steered by the physical page alone; a journal folio is
     // citation context and sits with the section instead of widening the bar.
     const runtime = pdfRuntime(undefined, {
@@ -56,10 +56,9 @@ describe('ReaderTab session identity', () => {
       screen.getByRole('form', { name: t('pagePosition', { page: 4, count: 21 }) }),
     ).toBeTruthy()
     expect(screen.getByText(t('pageCount', { count: 21 }))).toBeTruthy()
-    expect(screen.getByText(t('currentSection', { title: 'Introduction' }))).toBeTruthy()
-    expect(
-      screen.getByText(t('pageLabel', { label: '190' })).closest('[role="toolbar"]'),
-    ).toBeNull()
+    const printed = screen.getByText('p.190')
+    expect(printed.closest('[role="toolbar"]')).toBeTruthy()
+    expect(printed.getAttribute('title')).toContain(t('currentSection', { title: 'Introduction' }))
   })
 
   it('filters annotation rows by their normalized Zotero color', async () => {
@@ -336,7 +335,12 @@ describe('ReaderTab session identity', () => {
       const props = propsOf({ load: async () => runtime })
       render(<ReaderTab {...({ ...props, inputActions } as typeof props)} />)
       await screen.findByRole('textbox', { name: readerZh.page })
-      fireEvent.click(await screen.findByRole('button', { name: readerZh.quote }))
+      fireEvent.click(
+        await within(await screen.findByRole('group', { name: readerZh.selection })).findByRole(
+          'button',
+          { name: readerZh.quote },
+        ),
+      )
       const [draft, quote] = inputActions.insertQuote.mock.calls[0]!
       expect(draft).toContain(`${REF} · 物理页 3`)
       expect(quote.body).toBe(text)

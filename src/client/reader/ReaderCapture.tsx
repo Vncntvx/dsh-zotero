@@ -1,12 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  Button,
+  Checkbox,
+  IconCloseOutlineRegular,
+  IconCopyOutlineRegular,
+  IconEllipsisOutlineMedium,
+  IconPaperPlaneOutlineRegular,
+  Menu,
+  Tooltip,
+  useModalLayer,
+  writeClipboard,
+  type MenuEntry,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ZoteroArtifactRegionTextView } from '../../contract.ts'
 import type { PdfPageRegion, PdfQuoteSource, PdfRect } from '../../reader/evidence.ts'
 import { downloadBlob } from '../download.ts'
 import type { PdfCapture } from './pdf-capture.ts'
-import { useReturnFocus } from './return-focus.ts'
+import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
 
 const FAILURE_NOTICES = new Set([
@@ -67,13 +79,16 @@ export function ReaderCapture({
   readParsedText,
   onClose,
 }: ReaderCaptureProps) {
-  useReturnFocus()
+  const hintId = useId()
   const surface = useRef<HTMLDivElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointer: number; x: number; y: number }>()
-  const request = useRef<AbortController>()
-  const parsedRequest = useRef<AbortController>()
-  const locateRequest = useRef<AbortController>()
+  const drag = useRef<{ pointer: number; x: number; y: number } | null>(null)
+  const request = useRef<AbortController | null>(null)
+  const parsedRequest = useRef<AbortController | null>(null)
+  const locateRequest = useRef<AbortController | null>(null)
+  const [advanced, setAdvanced] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  useModalLayer(surface, true, onClose)
   const [region, setRegion] = useState<PdfRect>()
   const [preview, setPreview] = useState<PdfCapture>()
   const [url, setUrl] = useState<string>()
@@ -99,7 +114,6 @@ export function ReaderCapture({
   >()
 
   useEffect(() => {
-    surface.current?.focus()
     return () => request.current?.abort()
   }, [])
   useEffect(() => {
@@ -114,7 +128,7 @@ export function ReaderCapture({
     setLocating(false)
     return () => {
       locateRequest.current?.abort()
-      locateRequest.current = undefined
+      locateRequest.current = null
     }
   }, [canLocateInParsed, tabSignal])
   const canReadParsedText = readParsedText !== undefined
@@ -123,7 +137,7 @@ export function ReaderCapture({
     setParsedText(undefined)
     return () => {
       parsedRequest.current?.abort()
-      parsedRequest.current = undefined
+      parsedRequest.current = null
     }
   }, [canReadParsedText, tabSignal])
 
@@ -143,7 +157,7 @@ export function ReaderCapture({
       if (!signal.aborted) setNotice('captureParsedFailed')
     } finally {
       if (parsedRequest.current === controller) {
-        parsedRequest.current = undefined
+        parsedRequest.current = null
         setParsedPending(false)
       }
     }
@@ -166,7 +180,7 @@ export function ReaderCapture({
     } catch {
       if (!scope.aborted) setNotice('captureFailed')
     } finally {
-      request.current = undefined
+      request.current = null
       if (!scope.aborted) {
         setPending(false)
         setRegion(undefined)
@@ -247,6 +261,42 @@ export function ReaderCapture({
     setNotice('captureQuoteAdded')
   }
 
+  const openParsed = async () => {
+    if (!locateInParsed || !preview) return
+
+    if (locateRequest.current || tabSignal.aborted) return
+    const controller = new AbortController()
+    locateRequest.current = controller
+    const signal = AbortSignal.any([tabSignal, controller.signal])
+    setLocating(true)
+    setNotice(undefined)
+    try {
+      const opened = await locateInParsed(
+        preview.regions,
+        preview.textIncomplete ? undefined : preview.text,
+        signal,
+      )
+      if (signal.aborted) return
+      if (opened) onClose()
+      else setNotice('parsedMissing')
+    } catch {
+      if (!signal.aborted) setNotice('parsedOpenFailed')
+    } finally {
+      if (locateRequest.current === controller) {
+        locateRequest.current = null
+        setLocating(false)
+      }
+    }
+  }
+  const actions: MenuEntry[] = [
+    { id: 'download', label: t('captureSave') },
+    ...(excerptText ? [{ id: 'copy-text', label: t('captureCopyText') }] : []),
+    { id: 'copy-source', label: t('captureCopySource') },
+    ...(locateInParsed && preview?.regions.length === 1
+      ? [{ id: 'locate', label: t('locateInParsed'), disabled: locating }]
+      : []),
+  ]
+
   return (
     <div
       ref={surface}
@@ -255,35 +305,16 @@ export function ReaderCapture({
       aria-modal="true"
       aria-label={t('capture')}
       tabIndex={-1}
+      data-preview={Boolean(preview)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (advanced && !preview && event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault()
-          onClose()
-          return
-        }
-        if (event.key !== 'Tab') return
-        const items = [
-          ...event.currentTarget.querySelectorAll<HTMLElement>(
-            'button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
-          ),
-        ].filter((item) => !item.hasAttribute('disabled'))
-        if (items.length === 0) {
-          event.preventDefault()
-          surface.current?.focus()
-          return
-        }
-        const first = items[0]!
-        const last = items.at(-1)!
-        const active = document.activeElement
-        if (event.shiftKey && (active === first || active === surface.current)) {
-          event.preventDefault()
-          last.focus()
-        } else if (!event.shiftKey && (active === last || active === surface.current)) {
-          event.preventDefault()
-          first.focus()
+          setAdvanced(false)
+          surface.current?.querySelector<HTMLElement>('[data-capture-advanced]')?.focus()
         }
       }}
     >
+      {preview && <div className={css.captureBackdrop} aria-hidden="true" onClick={onClose} />}
       {!preview && (
         <div
           ref={overlay}
@@ -303,7 +334,7 @@ export function ReaderCapture({
           onPointerUp={(event) => {
             const start = drag.current
             if (start?.pointer !== event.pointerId) return
-            drag.current = undefined
+            drag.current = null
             const selected = regionOf(
               start,
               inside(event.currentTarget, event.clientX, event.clientY),
@@ -313,7 +344,7 @@ export function ReaderCapture({
           }}
           onLostPointerCapture={() => {
             if (!drag.current) return
-            drag.current = undefined
+            drag.current = null
             setRegion(undefined)
           }}
         >
@@ -331,160 +362,187 @@ export function ReaderCapture({
           )}
         </div>
       )}
-      <div className={css.capturePanel}>
+      <div className={preview ? css.capturePanel : css.captureControls}>
         {preview && url ? (
           <>
-            <p>
+            <header className={css.captureHeader}>
+              <h2>{t('capturePreview')}</h2>
+              <Tooltip portal label={t('cancel')}>
+                <IconButton
+                  icon={<IconCloseOutlineRegular size={14} />}
+                  aria-label={t('closeCapture')}
+                  onClick={onClose}
+                />
+              </Tooltip>
+            </header>
+            <p className={css.detailsText}>
               {source.title} · {t('selectionPages', { pages })}
             </p>
             <img className={css.capturePreview} src={url} alt={t('capturePreview')} />
-            {excerptText && (
-              <details className={css.disclosure} open={extracted ? true : undefined}>
+            {(excerptText || (canReadParsedText && (preview.textIncomplete || !preview.text))) && (
+              <details
+                className={css.disclosure}
+                open={extracted || (!excerptText && canReadParsedText) ? true : undefined}
+              >
                 <summary>{t(extracted ? 'captureParsedText' : 'captureText')}</summary>
-                <p className={css.detailsText}>{excerptText}</p>
+                {excerptText && <p className={css.detailsText}>{excerptText}</p>}
+                {canReadParsedText && !extracted && (preview.textIncomplete || !preview.text) && (
+                  <Button
+                    size="sm"
+                    disabled={parsedPending}
+                    onClick={() => void extractParsedText()}
+                  >
+                    {t(parsedPending ? 'captureParsedLoading' : 'captureExtractParsed')}
+                  </Button>
+                )}
               </details>
             )}
             {incomplete && <p>{t('captureTextIncomplete')}</p>}
-            <div className={css.controls}>
-              <Button size="sm" variant="outline" onClick={onClose}>
-                {t('cancel')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  downloadBlob(
-                    preview.png,
-                    `zotero-pages-${pageNumbers.join('-')}.png`,
-                    'image/png',
-                  )
-                }
-              >
-                {t('captureSave')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => copy(JSON.stringify(sourceRecord, null, 2), 'captureSourceCopied')}
-              >
-                {t('captureCopySource')}
-              </Button>
-              {clipboard && (
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    try {
-                      await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
-                      if (!tabSignal.aborted) setNotice('captureImageCopied')
-                    } catch {
-                      if (!tabSignal.aborted) setNotice('copyFailed')
-                    }
-                  }}
-                >
-                  {t('captureCopyImage')}
-                </Button>
-              )}
-              {excerptText && (
-                <Button size="sm" onClick={() => copy(excerptText, 'captureTextCopied')}>
-                  {t('captureCopyText')}
-                </Button>
-              )}
-              {canReadParsedText && !extracted && (preview.textIncomplete || !preview.text) && (
-                <Button size="sm" disabled={parsedPending} onClick={() => void extractParsedText()}>
-                  {t(parsedPending ? 'captureParsedLoading' : 'captureExtractParsed')}
-                </Button>
-              )}
-              {locateInParsed && preview.regions.length === 1 && (
-                <Button
-                  size="sm"
-                  disabled={locating}
-                  onClick={async () => {
-                    if (locateRequest.current || tabSignal.aborted) return
-                    const controller = new AbortController()
-                    locateRequest.current = controller
-                    const signal = AbortSignal.any([tabSignal, controller.signal])
-                    setLocating(true)
-                    setNotice(undefined)
-                    try {
-                      const opened = await locateInParsed(
-                        preview.regions,
-                        preview.textIncomplete ? undefined : preview.text,
-                        signal,
-                      )
-                      if (signal.aborted) return
-                      if (opened) onClose()
-                      else setNotice('parsedMissing')
-                    } catch {
-                      if (!signal.aborted) setNotice('parsedOpenFailed')
-                    } finally {
-                      if (locateRequest.current === controller) {
-                        locateRequest.current = undefined
-                        setLocating(false)
-                      }
-                    }
-                  }}
-                >
-                  {t('locateInParsed')}
-                </Button>
-              )}
+            {inputActions && (
+              <p id={hintId} className={css.captureHint}>
+                {t('captureDraftHint')}
+              </p>
+            )}
+            <div className={css.captureFooter}>
               {inputActions && (
-                <Button size="sm" variant="primary" onClick={quoteCapture}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  aria-describedby={hintId}
+                  icon={<IconPaperPlaneOutlineRegular size={14} />}
+                  onClick={quoteCapture}
+                >
                   {t('captureQuote')}
                 </Button>
               )}
+              <Button size="sm" variant="outline" onClick={onClose}>
+                {t('cancel')}
+              </Button>
+              {clipboard && (
+                <Tooltip portal label={t('captureCopyImage')}>
+                  <Button
+                    className={css.captureCopyImage}
+                    size="sm"
+                    variant="outline"
+                    icon={<IconCopyOutlineRegular size={14} />}
+                    aria-label={t('captureCopyImage')}
+                    onClick={async () => {
+                      try {
+                        await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
+                        if (!tabSignal.aborted) setNotice('captureImageCopied')
+                      } catch {
+                        if (!tabSignal.aborted) setNotice('copyFailed')
+                      }
+                    }}
+                  >
+                    <span>{t('captureCopyImage')}</span>
+                  </Button>
+                </Tooltip>
+              )}
+              <Menu
+                open={actionsOpen}
+                align="end"
+                side="top"
+                autoFocus
+                portal
+                anchor={
+                  <Tooltip portal label={t('toolbarMore')}>
+                    <IconButton
+                      icon={<IconEllipsisOutlineMedium size={14} />}
+                      aria-label={t('toolbarMore')}
+                      aria-expanded={actionsOpen}
+                      onClick={() => setActionsOpen(!actionsOpen)}
+                    />
+                  </Tooltip>
+                }
+                items={actions}
+                onClose={() => setActionsOpen(false)}
+                onSelect={(id) => {
+                  setActionsOpen(false)
+                  if (id === 'download')
+                    downloadBlob(
+                      preview.png,
+                      `zotero-pages-${pageNumbers.join('-')}.png`,
+                      'image/png',
+                    )
+                  else if (id === 'copy-text' && excerptText) copy(excerptText, 'captureTextCopied')
+                  else if (id === 'copy-source')
+                    copy(JSON.stringify(sourceRecord, null, 2), 'captureSourceCopied')
+                  else if (id === 'locate') void openParsed()
+                }}
+              />
             </div>
           </>
         ) : (
           <>
-            <p role="status">{t(pending ? 'capturePending' : 'captureInstructions')}</p>
-            <form
-              className={css.captureForm}
-              aria-label={t('captureRegionTitle')}
-              onSubmit={(event) => {
-                event.preventDefault()
-                captureFromFields()
-              }}
-            >
-              <p className={css.captureLegend}>{t('captureRegionTitle')}</p>
-              <div className={css.captureFields}>
-                {(['left', 'top', 'width', 'height'] as const).map((field) => (
-                  <label className={css.fieldLabel} key={field}>
-                    {t(
-                      field === 'left'
-                        ? 'captureLeft'
-                        : field === 'top'
-                          ? 'captureTop'
-                          : field === 'width'
-                            ? 'captureWidth'
-                            : 'captureHeight',
-                    )}
-                    <input
-                      className={css.field}
-                      type="number"
-                      required
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={percent[field]}
-                      disabled={pending}
-                      onChange={(event) =>
-                        setPercent((current) => ({ ...current, [field]: event.target.value }))
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              <Button size="sm" variant="primary" type="submit" disabled={pending}>
-                {t('captureApply')}
-              </Button>
-            </form>
-            <Checkbox
-              checked={includeSource}
-              disabled={pending}
-              label={t('captureIncludeSource')}
-              onChange={setIncludeSource}
-            />
-            <Button size="sm" variant="outline" onClick={onClose}>
-              {t('cancel')}
-            </Button>
+            <div className={css.captureControlRow}>
+              <span role="status">{t(pending ? 'capturePending' : 'captureInstructions')}</span>
+              <Checkbox
+                checked={includeSource}
+                disabled={pending}
+                label={t('captureIncludeSource')}
+                onChange={setIncludeSource}
+              />
+              <Tooltip portal label={t('captureRegionTitle')}>
+                <IconButton
+                  icon={<IconEllipsisOutlineMedium size={14} />}
+                  aria-label={t('captureRegionTitle')}
+                  aria-expanded={advanced}
+                  data-capture-advanced
+                  onClick={() => setAdvanced(!advanced)}
+                />
+              </Tooltip>
+              <Tooltip portal label={t('cancel')}>
+                <IconButton
+                  icon={<IconCloseOutlineRegular size={14} />}
+                  aria-label={t('closeCapture')}
+                  onClick={onClose}
+                />
+              </Tooltip>
+            </div>
+            {advanced && (
+              <form
+                className={css.captureForm}
+                aria-label={t('captureRegionTitle')}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  captureFromFields()
+                }}
+              >
+                <p className={css.captureLegend}>{t('captureRegionTitle')}</p>
+                <div className={css.captureFields}>
+                  {(['left', 'top', 'width', 'height'] as const).map((field) => (
+                    <label className={css.fieldLabel} key={field}>
+                      {t(
+                        field === 'left'
+                          ? 'captureLeft'
+                          : field === 'top'
+                            ? 'captureTop'
+                            : field === 'width'
+                              ? 'captureWidth'
+                              : 'captureHeight',
+                      )}
+                      <input
+                        className={css.field}
+                        type="number"
+                        required
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={percent[field]}
+                        disabled={pending}
+                        onChange={(event) =>
+                          setPercent((current) => ({ ...current, [field]: event.target.value }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <Button size="sm" variant="primary" type="submit" disabled={pending}>
+                  {t('captureApply')}
+                </Button>
+              </form>
+            )}
           </>
         )}
         {notice && <p role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}>{t(notice)}</p>}

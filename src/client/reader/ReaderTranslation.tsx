@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ZOTERO_READER_TRANSLATION_LANGUAGES as LANGUAGE_CODES,
   ZOTERO_READER_TRANSLATION_RESULT_CHARS,
@@ -59,7 +59,7 @@ export function ReaderTranslation({
   const [notice, setNotice] = useState<
     'translationFailed' | 'translationCopied' | 'translationCopyFailed' | 'quoteFailed'
   >()
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
   const languages = new Intl.DisplayNames([navigator.language], { type: 'language' })
   const provider = browserTranslationProvider()
@@ -112,7 +112,7 @@ export function ReaderTranslation({
     } catch {
       if (!scope.aborted) setNotice('translationFailed')
     } finally {
-      request.current = undefined
+      request.current = null
       setDownloadProgress(undefined)
       if (!scope.aborted) setPending(false)
     }

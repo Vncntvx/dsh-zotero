@@ -124,7 +124,11 @@ it('shows the missing or failed cache response while leaving the original PDF se
   )
   await act(async () => fireEvent.click(locate))
   expect(screen.getByText(readerZh.parsedOpenFailed)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: readerZh.quote }))
+  fireEvent.click(
+    within(screen.getByRole('group', { name: readerZh.selection })).getByRole('button', {
+      name: readerZh.quote,
+    }),
+  )
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
 })
 

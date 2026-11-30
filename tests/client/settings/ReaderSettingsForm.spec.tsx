@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import { SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { afterEach, expect, it } from 'vitest'
 import { ReaderSettingsForm } from '../../../src/client/ReaderSettingsForm.tsx'
 import { formLabels } from '../../../src/client/ZoteroSettingsSection.tsx'

@@ -1,8 +1,8 @@
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroReaderNoteView, ZoteroReaderWriteNoteRequest } from '../../contract.ts'
@@ -301,14 +301,14 @@ function ReaderNoteImage({
 }) {
   const [status, setStatus] = useState<'pending' | 'failed'>()
   const [url, setUrl] = useState<string>()
-  const request = useRef<AbortController>()
-  const objectUrl = useRef<string>()
+  const request = useRef<AbortController | null>(null)
+  const objectUrl = useRef<string | null>(null)
   useEffect(() => {
     const dispose = () => {
       request.current?.abort()
       if (objectUrl.current) {
         URL.revokeObjectURL(objectUrl.current)
-        objectUrl.current = undefined
+        objectUrl.current = null
       }
     }
     tabSignal.addEventListener('abort', dispose, { once: true })
@@ -325,7 +325,7 @@ function ReaderNoteImage({
         alt={alt || t('noteLoadImage')}
         onError={() => {
           URL.revokeObjectURL(url)
-          objectUrl.current = undefined
+          objectUrl.current = null
           setUrl(undefined)
           setStatus('failed')
         }}
@@ -350,7 +350,7 @@ function ReaderNoteImage({
           } catch {
             if (!controller.signal.aborted) setStatus('failed')
           } finally {
-            request.current = undefined
+            request.current = null
           }
         }}
       >
@@ -389,7 +389,7 @@ export function ReaderNoteMutation({
   initialMarkdown?: string
   origin?: string
 }) {
-  const active = useRef<AbortController>()
+  const active = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [locked, setLocked] = useState(false)
   const [error, setError] = useState<string>()
@@ -504,7 +504,7 @@ export function ReaderNoteMutation({
         finishDraft(draft)
       } else setLocked(true)
     } finally {
-      active.current = undefined
+      active.current = null
       if (!writeSignal.aborted) setPending(false)
     }
   }

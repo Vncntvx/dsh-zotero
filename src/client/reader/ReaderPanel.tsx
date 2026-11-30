@@ -1,11 +1,19 @@
-import { useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import {
   IconDragHandleOutlineRegular,
+  IconCloseOutlineRegular,
   IconPinFillRegular,
   IconPinOutlineRegular,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReaderPanelLayout } from '../../reader/reading-state.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
@@ -20,6 +28,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   /** Hide the panel from focus and pointer input while a modal overlay owns the page. */
   readonly inert?: boolean
   readonly children: ReactNode
+  readonly drawer?: boolean
+  readonly onClose?: () => void
 }
 
 function fraction(distance: number, available: number) {
@@ -41,6 +51,8 @@ export function ReaderPanel({
   save,
   action,
   inert = false,
+  drawer = false,
+  onClose,
   children,
 }: Props) {
   const panel = useRef<HTMLDivElement>(null)
@@ -52,8 +64,11 @@ export function ReaderPanel({
     box: DOMRect
     bounds: DOMRect
     layout: ReaderPanelLayout
-  }>()
+  } | null>(null)
   const [preview, setPreview] = useState<ReaderPanelLayout>()
+  useEffect(() => {
+    if (drawer) panel.current?.querySelector<HTMLElement>('[data-drawer-close]')?.focus()
+  }, [drawer, label])
   const current = preview ?? layout
   const floating = current.pinned === false
   const style = {
@@ -113,13 +128,13 @@ export function ReaderPanel({
     onPointerUp(event) {
       const start = gesture.current
       if (start?.id !== event.pointerId) return
-      gesture.current = undefined
+      gesture.current = null
       setPreview(undefined)
       if (event.clientX !== start.x || event.clientY !== start.y)
         save(adjusted(start, start.mode, event.clientX - start.x, event.clientY - start.y))
     },
     onLostPointerCapture() {
-      gesture.current = undefined
+      gesture.current = null
       setPreview(undefined)
     },
     onKeyDown(event) {
@@ -137,25 +152,32 @@ export function ReaderPanel({
       className={css.readerPanel}
       data-side={side}
       data-floating={floating}
+      data-drawer={drawer}
       style={style}
-      {...(inert ? { inert: '' } : {})}
+      {...(inert ? { inert: true } : {})}
     >
       <div className={css.readerPanelContent}>
         <div className={css.panelHeader}>
           <span className={css.panelTitle}>{label}</span>
           <div className={css.panelActions}>
             {action}
-            <Tooltip portal label={t(floating ? 'panelPin' : 'panelFloat', { panel: label })}>
-              <IconButton
-                shape="square"
-                icon={
-                  floating ? <IconPinFillRegular size={14} /> : <IconPinOutlineRegular size={14} />
-                }
-                aria-label={t(floating ? 'panelPin' : 'panelFloat', { panel: label })}
-                onClick={() => save({ ...layout, pinned: floating })}
-              />
-            </Tooltip>
-            {floating ? (
+            {!drawer && (
+              <Tooltip portal label={t(floating ? 'panelPin' : 'panelFloat', { panel: label })}>
+                <IconButton
+                  shape="square"
+                  icon={
+                    floating ? (
+                      <IconPinFillRegular size={14} />
+                    ) : (
+                      <IconPinOutlineRegular size={14} />
+                    )
+                  }
+                  aria-label={t(floating ? 'panelPin' : 'panelFloat', { panel: label })}
+                  onClick={() => save({ ...layout, pinned: floating })}
+                />
+              </Tooltip>
+            )}
+            {floating && !drawer ? (
               <Tooltip portal label={t('panelMove', { panel: label })}>
                 <IconButton
                   shape="square"
@@ -166,21 +188,33 @@ export function ReaderPanel({
                 />
               </Tooltip>
             ) : null}
+            {onClose && (
+              <Tooltip portal label={t('closePanel', { panel: label })}>
+                <IconButton
+                  icon={<IconCloseOutlineRegular size={14} />}
+                  aria-label={t('closePanel', { panel: label })}
+                  data-drawer-close
+                  onClick={onClose}
+                />
+              </Tooltip>
+            )}
           </div>
         </div>
         {children}
       </div>
-      <div
-        role="separator"
-        aria-label={t('panelResize', { panel: label })}
-        aria-orientation="vertical"
-        aria-valuemin={160}
-        aria-valuemax={560}
-        aria-valuenow={current.width ?? 288}
-        className={css.panelResize}
-        tabIndex={0}
-        {...handle('size')}
-      />
+      {!drawer && (
+        <div
+          role="separator"
+          aria-label={t('panelResize', { panel: label })}
+          aria-orientation="vertical"
+          aria-valuemin={160}
+          aria-valuemax={560}
+          aria-valuenow={current.width ?? 288}
+          className={css.panelResize}
+          tabIndex={0}
+          {...handle('size')}
+        />
+      )}
     </div>
   )
 }

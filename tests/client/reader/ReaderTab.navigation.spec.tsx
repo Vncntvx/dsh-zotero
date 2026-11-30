@@ -71,6 +71,7 @@ it('retries after a failed file read and sends page, outline, find, and zoom con
   fireEvent.click(await screen.findByRole('button', { name: 'Design', current: 'location' }))
   expect(runtime.controls.goToOutline).toHaveBeenCalledExactlyOnceWith('section-2')
 
+  fireEvent.click(screen.getByRole('button', { name: readerZh.find }))
   const find = screen.getByRole('searchbox', { name: readerZh.find })
   fireEvent.change(find, { target: { value: ' outcomes ' } })
   fireEvent.click(screen.getByRole('button', { name: readerZh.findPrevious }))
@@ -87,10 +88,9 @@ it('fits and rotates the current PDF while an unavailable outline destination le
   runtime.controls.goToOutline.mockRejectedValueOnce(new Error('Missing PDF destination'))
   render(<ReaderTab {...propsOf({ load: async () => runtime })} />)
   const more = await screen.findByRole('button', { name: readerZh.toolbarMore })
-  for (const action of [readerZh.fitPage, readerZh.rotateCounterclockwise]) {
-    fireEvent.click(more)
-    fireEvent.click(await screen.findByRole('menuitem', { name: action }))
-  }
+  fireEvent.click(screen.getByRole('button', { name: readerZh.fitPage }))
+  fireEvent.click(more)
+  fireEvent.click(await screen.findByRole('menuitem', { name: readerZh.rotateCounterclockwise }))
   expect(runtime.controls.fit).toHaveBeenCalledExactlyOnceWith('page-fit')
   expect(runtime.controls.rotate).toHaveBeenCalledExactlyOnceWith(-1)
 
@@ -99,6 +99,29 @@ it('fits and rotates the current PDF while an unavailable outline destination le
   await screen.findByText(readerZh.outlineFailed)
   fireEvent.click(screen.getByRole('button', { name: readerZh.next }))
   expect(runtime.controls.goTo).toHaveBeenLastCalledWith(2)
+})
+
+it('labels generated headings and navigates to their physical pages', async () => {
+  const runtime = pdfRuntime(undefined, { count: 3 })
+  runtime.controls.getOutline.mockResolvedValue([
+    {
+      id: 'detected-2-0',
+      title: 'Introduction',
+      destination: null,
+      pageIndex: 1,
+      generated: true,
+      children: [],
+    },
+  ])
+  render(<ReaderTab {...propsOf({ load: async () => runtime })} />)
+
+  fireEvent.click(await screen.findByRole('button', { name: readerZh.outline }))
+  expect((await screen.findByText(readerZh.outlineGenerated)).textContent).toBe(
+    readerZh.outlineGenerated,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Introduction' }))
+  expect(runtime.controls.goTo).toHaveBeenCalledExactlyOnceWith(2)
+  expect(runtime.controls.goToOutline).not.toHaveBeenCalled()
 })
 
 it('opens the resolved local file in native preview after a viewer failure', async () => {

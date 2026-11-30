@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroReaderAnnotationsView } from '../../contract.ts'
 import type { PdfPageRegion } from '../../reader/evidence.ts'
 import { ZOTERO_CHILD_PAGE_ROWS } from '../../constants.ts'

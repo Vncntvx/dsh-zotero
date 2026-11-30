@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ChatConversationViewNode,
   TurnTailChatData,

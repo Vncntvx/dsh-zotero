@@ -33,6 +33,7 @@ import {
   type PdfEvidenceMatch,
 } from './pdf-evidence.ts'
 import { excerptPrefix, MAX_EXCERPT_TEXT, readPdfExcerpt } from './pdf-excerpt.ts'
+import { detectPdfOutline, type PdfOutlineTextPage } from './pdf-outline-detection.ts'
 
 type PdfPosition = Pick<ReadingState, 'pageIndex' | 'pageOffset' | 'zoom' | 'fitMode' | 'rotation'>
 
@@ -41,7 +42,88 @@ export interface PdfOutline {
   readonly title: string
   readonly destination: string | unknown[] | null
   readonly pageIndex?: number
+  readonly generated?: boolean
   readonly children: readonly PdfOutline[]
+}
+
+const MAX_OUTLINE_SCAN_PAGES = 120
+const MAX_OUTLINE_TEXT_ITEMS_PER_PAGE = 3_000
+
+async function detectedOutline(
+  pdf: Awaited<ReturnType<typeof getDocument>['promise']>,
+  signal: AbortSignal,
+): Promise<readonly PdfOutline[]> {
+  const pages: PdfOutlineTextPage[] = []
+  const pageCount = Math.min(pdf.numPages, MAX_OUTLINE_SCAN_PAGES)
+  for (let number = 1; number <= pageCount; number++) {
+    signal.throwIfAborted()
+    const page = await raceWithSignal(pdf.getPage(number), signal)
+    const content = await raceWithSignal(page.getTextContent(), signal)
+    const lines: { text: string; fontSize: number; fontName: string }[] = []
+    let line = ''
+    let baseline: number | undefined
+    let fontSize = 0
+    let fontName = ''
+    const finishLine = () => {
+      if (line.trim()) lines.push({ text: line.trim(), fontSize, fontName })
+      line = ''
+      baseline = undefined
+      fontSize = 0
+      fontName = ''
+    }
+    for (const item of content.items.slice(0, MAX_OUTLINE_TEXT_ITEMS_PER_PAGE)) {
+      if (!('str' in item)) continue
+      const y = item.transform[5]!
+      const size = Math.abs(item.transform[3]!)
+      if (baseline !== undefined && Math.abs(y - baseline) > Math.max(2, size * 0.22)) finishLine()
+      if (line && !line.endsWith(' ') && item.str && !/^[,.;:!?)]/.test(item.str)) line += ' '
+      line += item.str
+      baseline ??= y
+      fontSize = Math.max(fontSize, size)
+      if (item.fontName) fontName = item.fontName
+      if (item.hasEOL) finishLine()
+    }
+    finishLine()
+    pages.push({ pageIndex: number - 1, lines })
+  }
+  const detected = detectPdfOutline(pages)
+  const roots: {
+    id: string
+    title: string
+    destination: null
+    pageIndex: number
+    generated: true
+    children: PdfOutline[]
+    number?: string
+  }[] = []
+  const parents: { level: number; number?: string; entry: (typeof roots)[number] }[] = []
+  for (const item of detected) {
+    const entry = {
+      id: item.id,
+      title: item.title,
+      destination: null,
+      pageIndex: item.pageIndex,
+      generated: true as const,
+      children: [] as PdfOutline[],
+      ...(item.number ? { number: item.number } : {}),
+    }
+    while (parents.length) {
+      const parent = parents.at(-1)!
+      if (
+        parent.level < item.level &&
+        item.number !== undefined &&
+        parent.number !== undefined &&
+        item.number.startsWith(`${parent.number}.`)
+      )
+        break
+      parents.pop()
+    }
+    const parent = parents.at(-1)
+    if (parent) parent.entry.children.push(entry)
+    else roots.push(entry)
+    parents.push({ level: item.level, number: item.number, entry })
+  }
+  return roots
 }
 
 async function outlinePageIndex(
@@ -256,7 +338,7 @@ export async function mountPdf(
     })
     void outlineReady.catch(() => undefined)
     const eventBus = new EventBus()
-    const linkService = new PDFLinkService({ eventBus })
+    const linkService = new PDFLinkService({ eventBus, ignoreDestinationZoom: true })
     linkService.externalLinkEnabled = false
     const findController = new PDFFindController({ eventBus, linkService })
     const reportFindStatus = (event: {
@@ -304,21 +386,53 @@ export async function mountPdf(
     const fingerprint =
       (await Promise.race([digest, failed])) ??
       `pdfjs:${pdf.fingerprints.filter(Boolean).join(':')}`
-    // PDFViewer follows its container's height but never its width, so a panel
-    // toggle or a sidebar drag leaves a fit mode at the old scale and the page
-    // hangs out of the viewport. Re-apply the fit mode when the width changes.
-    let fittedWidth = 0
-    const refit = () => {
-      const width = container.clientWidth
-      if (width === 0 || width === fittedWidth) return
-      fittedWidth = width
-      const value = viewer.currentScaleValue
-      if (value === 'page-width' || value === 'page-fit') viewer.currentScaleValue = value
+    let zoomMode: 'fit-width' | 'fit-page' | 'manual' = 'fit-width'
+    let widestPage = 0
+    let tallestPage = 0
+    const measurePage = (index: number) => {
+      const page = viewer.getPageView(index) as PDFPageView | undefined
+      if (!page?.pdfPage) return
+      const sideways = viewer.pagesRotation % 180 !== 0
+      const width = (sideways ? page.height : page.width) / page.scale
+      const height = (sideways ? page.width : page.height) / page.scale
+      widestPage = Math.max(widestPage, width)
+      tallestPage = Math.max(tallestPage, height)
     }
-    // jsdom has no ResizeObserver; the behaviour is exercised by the browser smoke.
+    const applyFit = () => {
+      if (zoomMode === 'manual' || !widestPage || !tallestPage) return
+      const { clientWidth, clientHeight } = container
+      if (clientWidth <= 40 || clientHeight <= 5) return
+      const sideways = viewer.pagesRotation % 180 !== 0
+      // PDF.js uses one zoom for all pages. Fit the largest dimensions so
+      // a wider page elsewhere in the scroll area cannot overflow the pane.
+      const widthScale = (clientWidth - 40) / (sideways ? tallestPage : widestPage)
+      const heightScale = (clientHeight - 5) / (sideways ? widestPage : tallestPage)
+      const scale = zoomMode === 'fit-page' ? Math.min(widthScale, heightScale) : widthScale
+      if (Math.abs(viewer.currentScale - scale) > 0.0001) {
+        const page = (viewer.getPageView(viewer.currentPageNumber - 1) as PDFPageView | undefined)
+          ?.div
+        const viewportTop = container.getBoundingClientRect().top
+        const before = page?.getBoundingClientRect()
+        viewer.currentScaleValue = String(scale)
+        if (page && before && before.height > 0) {
+          const after = page.getBoundingClientRect()
+          const fraction = (viewportTop - before.top) / before.height
+          container.scrollTop += after.top - viewportTop + fraction * after.height
+        }
+      }
+      if (container.scrollLeft) container.scrollLeft = 0
+    }
+    let refitFrame = 0
+    const refit = () => {
+      cancelAnimationFrame(refitFrame)
+      refitFrame = requestAnimationFrame(applyFit)
+    }
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(refit) : undefined
     resized?.observe(container)
-    stopRefit = () => resized?.disconnect()
+    stopRefit = () => {
+      resized?.disconnect()
+      cancelAnimationFrame(refitFrame)
+    }
     // PDFViewer uses null to cancel every page task and reset the view.
     detachViewer = () => viewer.setDocument(null!)
     const updatePage = () => {
@@ -340,6 +454,7 @@ export async function mountPdf(
         viewer.currentPageNumber = page
     }
     const zoom = (factor: number, origin?: number[]) => {
+      zoomMode = 'manual'
       const scale = Math.min(4, Math.max(0.25, viewer.currentScale * factor))
       viewer.updateScale({ scaleFactor: scale / viewer.currentScale, origin })
     }
@@ -711,54 +826,74 @@ export async function mountPdf(
       'pagerendered',
       (event: { pageNumber: number }) => {
         paintOverlays(event.pageNumber)
+        measurePage(event.pageNumber - 1)
+        if (zoomMode !== 'manual') refit()
       },
       { signal: lifetime.signal },
     )
     eventBus.on('rotationchanging', repaintOverlays, { signal: lifetime.signal })
+    eventBus.on('rotationchanging', refit, { signal: lifetime.signal })
     eventBus.on(
-      'pagesinit',
+      'pagesloaded',
       () => {
-        const position = preferences?.restore(fingerprint)
-        if (position) viewer.pagesRotation = position.rotation
-        viewer.currentScaleValue =
-          position?.fitMode === 'free'
-            ? String(position.zoom)
-            : position?.fitMode === 'page'
-              ? 'page-fit'
-              : 'page-width'
-        if (position) {
-          goTo(position.pageIndex + 1)
-          const page = pageElement(viewer.currentPageNumber)
-          if (page) container.scrollTop += page.clientHeight * position.pageOffset
-        }
-        const reportPosition = () => {
-          const pageIndex = viewer.currentPageNumber - 1
-          const page = pageElement(pageIndex + 1)
-          const offset =
-            page && page.clientHeight > 0
-              ? (container.getBoundingClientRect().top - page.getBoundingClientRect().top) /
-                page.clientHeight
-              : 0
-          preferences?.onPosition({
-            pageIndex,
-            pageOffset: Math.min(1, Math.max(0, offset)),
-            zoom: viewer.currentScale,
-            fitMode:
-              viewer.currentScaleValue === 'page-width'
-                ? 'width'
-                : viewer.currentScaleValue === 'page-fit'
-                  ? 'page'
-                  : 'free',
-            rotation: viewer.pagesRotation as PdfPosition['rotation'],
-          })
-        }
-        eventBus.on('updateviewarea', reportPosition, { signal: lifetime.signal })
-        updatePage()
-        reportPosition()
-        initialize()
+        for (let index = 0; index < pdf.numPages; index++) measurePage(index)
+        refit()
       },
-      { once: true, signal: lifetime.signal },
+      { signal: lifetime.signal },
     )
+    const restorePosition = async () => {
+      const position = preferences?.restore(fingerprint)
+      if (position && position.pageIndex > 0) {
+        const target = viewer.getPageView(position.pageIndex) as PDFPageView | undefined
+        if (target && !target.pdfPage) {
+          // An unloaded page inherits page one's dimensions. Materialize
+          // the saved page before scrolling so that offset can be reached.
+          const page = await pdf.getPage(position.pageIndex + 1).catch(() => undefined)
+          lifetime.signal.throwIfAborted()
+          if (page && !target.pdfPage) target.setPdfPage(page)
+        }
+        measurePage(position.pageIndex)
+      }
+      if (position) viewer.pagesRotation = position.rotation
+      zoomMode =
+        position?.fitMode === 'free'
+          ? 'manual'
+          : position?.fitMode === 'page'
+            ? 'fit-page'
+            : 'fit-width'
+      measurePage(0)
+      if (zoomMode === 'manual' && position) viewer.currentScaleValue = String(position.zoom)
+      else applyFit()
+      if (position) {
+        goTo(position.pageIndex + 1)
+        const page = pageElement(viewer.currentPageNumber)
+        if (page) container.scrollTop += page.clientHeight * position.pageOffset
+      }
+      const reportPosition = () => {
+        const pageIndex = viewer.currentPageNumber - 1
+        const page = pageElement(pageIndex + 1)
+        const offset =
+          page && page.clientHeight > 0
+            ? (container.getBoundingClientRect().top - page.getBoundingClientRect().top) /
+              page.clientHeight
+            : 0
+        preferences?.onPosition({
+          pageIndex,
+          pageOffset: Math.min(1, Math.max(0, offset)),
+          zoom: viewer.currentScale,
+          fitMode: zoomMode === 'fit-width' ? 'width' : zoomMode === 'fit-page' ? 'page' : 'free',
+          rotation: viewer.pagesRotation as PdfPosition['rotation'],
+        })
+      }
+      eventBus.on('updateviewarea', reportPosition, { signal: lifetime.signal })
+      updatePage()
+      reportPosition()
+      initialize()
+    }
+    eventBus.on('pagesinit', () => void restorePosition().catch(rejectFailure), {
+      once: true,
+      signal: lifetime.signal,
+    })
     eventBus.on('pagechanging', updatePage, { signal: lifetime.signal })
     linkService.setDocument(pdf)
     linkService.setViewer(viewer)
@@ -884,19 +1019,26 @@ export async function mountPdf(
         if (box[0] < box[2] && box[1] < box[3]) return { pageIndex, box }
       },
       getOutline: async () => {
-        const items = await outlineReady
+        let items = await outlineReady
+        if (items.length === 0) {
+          items = await detectedOutline(pdf, lifetime.signal)
+          outline = items
+        }
         updatePage()
         return items
       },
       goToOutline: async (destination: NonNullable<PdfOutline['destination']>) =>
         await linkService.goToDestination(destination),
       fit: (mode: 'page-width' | 'page-fit') => {
-        viewer.currentScaleValue = mode
+        zoomMode = mode === 'page-width' ? 'fit-width' : 'fit-page'
+        applyFit()
+        viewer.update()
       },
       zoom,
       rotate: (step: 1 | -1 = 1) => {
         viewer.pagesRotation = (((viewer.pagesRotation + 90 * step) % 360) + 360) % 360
       },
+      closeFind: () => eventBus.dispatch('findbarclose', { source: viewer }),
       find: (query: string, backwards: boolean) => {
         eventBus.dispatch('find', {
           source: viewer,
