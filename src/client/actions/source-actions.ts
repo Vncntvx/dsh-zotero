@@ -5,7 +5,7 @@
  * @module dsh-zotero/client/actions/source-actions
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The ask-about prefill for one item's ref. */
 export function askDraftOf(ref: string, t: TranslateNS<'zotero'>): string {

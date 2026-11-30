@@ -1,5 +1,5 @@
 /** File results are read by persisted event coordinates before copying or downloading. */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useCompleteResult } from '../components/useCompleteResult.ts'
 import { metaOf } from '../../sources/presenters.js'
 import { CopyButton } from '../components/CopyButton.tsx'
@@ -7,7 +7,7 @@ import { downloadBlob } from '../download.ts'
 import { RESULT_PREVIEW_CHARS, fileNameForFormat, mimeOf } from '../export-formats.ts'
 import css from './toolviews.module.css'
 import noticeCss from '../components/notice.module.css'
-import { Button, CodeBlock } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, CodeBlock } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 type Props = PropsRuntime<'tool.call.toolview'> & PropsLocale<'zotero'>
 export function FileResultView(props: Props) {

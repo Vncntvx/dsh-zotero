@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE } from './library-model.ts'
 import { messageOf } from '../../error-text.ts'

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { formatDiagnosis } from './plugin/diagnosis.ts'
 import css from './DiagnosisBox.module.css'
 

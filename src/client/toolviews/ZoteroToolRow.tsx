@@ -12,9 +12,9 @@ import {
   DisclosureRow,
   IconInspectOutlineRegular,
   TextShimmer,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   PreparingToolCall,
   StartedToolCall,

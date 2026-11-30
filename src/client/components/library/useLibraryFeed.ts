@@ -236,8 +236,8 @@ export function useLibraryFeed(
   }, [selectedRef, memory])
   const selectedRefRef = useRef(selectedRef)
   selectedRefRef.current = selectedRef
-  const restoredServer = useRef<string>()
-  const restoredSession = useRef<string>()
+  const restoredServer = useRef<string | null>(null)
+  const restoredSession = useRef<string | null>(null)
   const viewIdentity = librarySessionKeyOf(serverId, sessionId)
   const persistence = useMemo(
     () => ({ viewIdentity, query: '', state: undefined as LibraryStoredState | undefined }),
@@ -245,7 +245,7 @@ export function useLibraryFeed(
   )
   persistence.query = q
   /** The exact state last written, keyed by instance so a switch re-persists. */
-  const lastPersisted = useRef<{ serverId: string; serialized: string }>()
+  const lastPersisted = useRef<{ serverId: string; serialized: string } | null>(null)
   const [hydratedView, setHydratedView] = useState<string>()
   const active = enabled && serverId !== undefined && hydratedView === viewIdentity
 
@@ -336,7 +336,7 @@ export function useLibraryFeed(
     )
       return
     setStorageError(undefined)
-    lastPersisted.current = undefined
+    lastPersisted.current = null
     let saved = memory?.resetPending ? undefined : memory?.snapshot
     if (!saved && !memory?.resetPending && preferences.reopenBehavior === 'restore') {
       try {
@@ -351,8 +351,7 @@ export function useLibraryFeed(
         memory.childPages = { ref: saved.selectedRef, offsets: saved.childPages }
       memory.resetPending = false
     }
-    const changedInstance =
-      restoredServer.current !== undefined && restoredServer.current !== serverId
+    const changedInstance = restoredServer.current !== null && restoredServer.current !== serverId
     restoredServer.current = serverId
     restoredSession.current = sessionId
     // Re-key the shared plane before any lane re-reads: a changed instance
@@ -887,7 +886,7 @@ export function useLibraryFeed(
       memory.scroll = {}
       memory.disclosure = undefined
     }
-    lastPersisted.current = undefined
+    lastPersisted.current = null
     try {
       if (serverId) clearLibraryState(serverId, sessionId)
       setStorageError(undefined)

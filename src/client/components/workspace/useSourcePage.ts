@@ -91,10 +91,10 @@ export function useSourcePage(
   const key = JSON.stringify([sessionId, target, currentServerId, offset, options.revision])
   const [state, setState] = useState<PagerState>(EMPTY_STATE)
   const [click, setClick] = useState(0)
-  const revisionRef = useRef<number>()
+  const revisionRef = useRef<number | undefined>(undefined)
   const pagesRef = useRef<readonly ZoteroSourcePageResultView[]>([])
   /** The abort of the one in-flight request; the identity change owns it. */
-  const inflightRef = useRef<AbortController>()
+  const inflightRef = useRef<AbortController | null>(null)
   const current = state.key === key ? state : EMPTY_STATE
   const pages = current.pages
   // The rows the caller shows once the accepted pages are appended: the last
@@ -135,7 +135,7 @@ export function useSourcePage(
   }
   useEffect(() => {
     inflightRef.current?.abort()
-    inflightRef.current = undefined
+    inflightRef.current = null
     if (!enabled || call === undefined || sessionId === undefined || (click === 0 && !eager)) return
     const controller = new AbortController()
     inflightRef.current = controller
@@ -172,7 +172,7 @@ export function useSourcePage(
         if (result.value.sessionId !== sessionId) {
           throw new LibraryFailure('libraryErrorForeignSession')
         }
-        inflightRef.current = undefined
+        inflightRef.current = null
         setState((previous) =>
           previous.key === key
             ? {
@@ -187,7 +187,7 @@ export function useSourcePage(
         )
       } catch (error) {
         if (controller.signal.aborted) return
-        inflightRef.current = undefined
+        inflightRef.current = null
         setState((previous) =>
           previous.key === key
             ? { ...previous, key, loading: false, error: laneFailureOf(error), attempt: click }
@@ -197,7 +197,7 @@ export function useSourcePage(
     })()
     return () => {
       controller.abort()
-      if (inflightRef.current === controller) inflightRef.current = undefined
+      if (inflightRef.current === controller) inflightRef.current = null
     }
     // The refs carry the settled state, so the cycle stays click-driven.
     // eslint-disable-next-line react-hooks/exhaustive-deps

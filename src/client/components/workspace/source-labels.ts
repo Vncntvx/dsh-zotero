@@ -8,7 +8,7 @@
  * @module dsh-zotero/client/components/workspace/source-labels
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SearchOccurrence } from '../../../sources/model.js'
 
 /** The display label of one search mode. */

@@ -8,7 +8,7 @@
  * @module dsh-zotero/client/components/workspace/ExportsPage
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SourceWorkspace } from '../../../sources/model.js'
 import { operationsNoteOf } from '../operations.ts'
 import { ExportSections } from '../ExportSections.tsx'

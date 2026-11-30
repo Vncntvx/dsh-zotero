@@ -2,8 +2,8 @@ import { ToolItemRow } from './ToolItemRow.tsx'
 /** Compact card for local reference reconciliation results. */
 
 import { useMemo } from 'react'
-import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   argsViewOf,
   errorSummaryOf,

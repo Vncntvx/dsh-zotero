@@ -26,8 +26,8 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ZOTERO_REMOTE_PACKAGE,
   type ZoteroDiagnosticEntry,

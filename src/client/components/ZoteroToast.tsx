@@ -9,13 +9,13 @@
  */
 
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   HostObservable,
   InjectFace,
   PropsLocale,
   PropsRuntime,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroProtocolNotice, ZoteroSurfaceNotice } from '../actions/client-face.ts'
 
 /** Props of the `shell.overlay` entry: the notice hook, its dismissal, and copy. */

@@ -14,8 +14,9 @@ import { sourceOf, workspaceOf } from '../helpers/source-fixtures.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 
 const { writeClipboard } = vi.hoisted(() => ({ writeClipboard: vi.fn(async () => true) }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>()
   return { ...actual, writeClipboard }
 })
 

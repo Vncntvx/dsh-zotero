@@ -5,7 +5,7 @@ import { useEffect } from 'react'
  * @module dsh-zotero/client/components/deliverables/DeliverableZoteroAction
  */
 
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { shallowEqual } from '@deepseek-ai/dsh-client-store'
 import { isBibliographyDeliverable, type DeliverableFileMeta } from '../../bibliography.ts'

@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { IJobs } from '@deepseek-ai/dsh-api-job-controller/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ENRICHMENT_DEFAULTS,
   ENRICHMENT_DOCUMENT_LIMITS,
@@ -357,11 +357,14 @@ export function useDocumentParseSurface(
     }),
     [deployment, sessionAllowed, readAllowed, startAllowed, cancelAllowed],
   )
-  const scope = useRef<{
-    port: typeof port
-    sessionId: string
-    source: ReturnType<typeof capabilitySource>
-  }>()
+  const scope = useRef<
+    | {
+        port: typeof port
+        sessionId: string
+        source: ReturnType<typeof capabilitySource>
+      }
+    | undefined
+  >(undefined)
   if (
     scope.current === undefined ||
     scope.current.port !== port ||

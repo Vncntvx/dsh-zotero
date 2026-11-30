@@ -7,7 +7,7 @@
  * @module dsh-zotero/client/write-label
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /**
  * Format write capability state into a user-facing localized string.

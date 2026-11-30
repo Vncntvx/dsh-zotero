@@ -31,7 +31,7 @@ import {
   type SettingsFieldState,
   type SettingsFormActions,
   type SettingsFormShell,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { booleanFieldSpec } from './helpers/settings-fields.ts'
 import type { NamespaceStatus } from './helpers/namespace-status.ts'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'

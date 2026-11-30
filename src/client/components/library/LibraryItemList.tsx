@@ -10,7 +10,7 @@ import preferenceCss from '../../library-settings.module.css'
  */
 
 import clsx from 'clsx'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UseContextMenu } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
@@ -18,7 +18,7 @@ import {
   IconWorkspaceTreeOutlineMedium,
   relativeTime,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconButton } from '../IconButton.tsx'
 import { formatCreatorsList } from '../../../creators.ts'
 import { isPdfContentType } from '../../../media-types.ts'

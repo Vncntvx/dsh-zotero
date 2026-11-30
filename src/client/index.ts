@@ -63,7 +63,7 @@ import {
   IconCopyOutlineRegular,
   IconPlusOutlineRegular,
   writeClipboard,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZoteroSettingsSection } from './ZoteroSettingsSection.tsx'
 import { ScholarlySettingsSection } from './ScholarlySettingsSection.tsx'
 import { EnrichmentSettingsSection } from './EnrichmentSettingsSection.tsx'

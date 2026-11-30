@@ -17,12 +17,12 @@ import {
   CodeBlock,
   DisclosureRow,
   IconChevronDownOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { bibTexKeysOf, citeCommandOf } from '../../sources/bibtex.js'
 import type { ExportArtifact } from '../../sources/model.js'
 import { downloadBlob } from '../download.ts'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CopyButton } from './CopyButton.tsx'
 import noticeCss from './notice.module.css'
 import css from './cards.module.css'

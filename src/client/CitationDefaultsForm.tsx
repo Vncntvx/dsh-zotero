@@ -1,5 +1,5 @@
 /** Direct CSL editing in both Literature panel settings entrances. */
-import { SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   CITATION_FIELD_KEYS,
   type CitationCardState,

@@ -10,8 +10,8 @@
 
 import { memo, useCallback, useMemo } from 'react'
 import clsx from 'clsx'
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { joinNonEmpty } from '../../../sources/presenters.js'
 import type { SourceItem } from '../../../sources/model.js'
 import { hasIssue } from '../../sources/selectors.ts'

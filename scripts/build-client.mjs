@@ -47,6 +47,7 @@ import { buildReaderPdf } from './build-reader-pdf.mjs'
 import {
   createClientAuthorityPlugin,
   isInlineSafeHarness,
+  coversClientSpecifier,
   CLIENT_EXTERNALS as EXTERNALS,
 } from './client-graph-authority.mjs'
 
@@ -166,13 +167,16 @@ const harnessPurityPlugin = {
     })
     build.onResolve({ filter: /^@deepseek-ai\// }, (args) => {
       harnessSpecifiers.add(args.path)
+      // The host loader serves a plugin package through either its root row or
+      // the `/client` subpath its own bundle emits; both stay external.
+      if (coversClientSpecifier(args.path)) return { path: args.path, external: true }
       // Undefined defers to esbuild's own resolution, which applies `external`.
       return undefined
     })
     build.onEnd((result) => {
       if (result.errors.length > 0) return
       const offenders = [...harnessSpecifiers].filter(
-        (specifier) => !EXTERNALS.includes(specifier) && !isInlineSafeHarness(specifier),
+        (specifier) => !coversClientSpecifier(specifier) && !isInlineSafeHarness(specifier),
       )
       if (offenders.length > 0) {
         return {
@@ -207,6 +211,7 @@ function platformModuleTable() {
   const table = {}
   for (const specifier of EXTERNALS) {
     if (!specifier.startsWith('@deepseek-ai/')) table[specifier] = require(specifier)
+    table[`${specifier}/client`] = table[specifier] ?? {}
   }
   return table
 }
@@ -269,7 +274,7 @@ function verifyBundleSource(source, bundlePath, chunk) {
     // the same runtime dependency boundary as the host.
     const platform = platformModuleTable()
     const exported = handoff.factory((specifier) => {
-      if (EXTERNALS.includes(specifier)) return platform[specifier] ?? {}
+      if (coversClientSpecifier(specifier)) return platform[specifier] ?? {}
       throw new Error(`bundle required non-external ${specifier} at load time`)
     })
     if (chunk === READER_UI_CHUNK && typeof exported?.ReaderTab !== 'function') {

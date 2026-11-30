@@ -4,8 +4,8 @@ import {
   IconStopFillRegular,
   StateDot,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ZoteroDocumentMaintenanceRemote,
   ZoteroParsedIndexStatusView,
@@ -42,7 +42,7 @@ export function ParsedIndexStatus({
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const requestedJob = useRef<string>()
+  const requestedJob = useRef<string | null>(null)
   useEffect(() => {
     if (!connected) return
     const abort = new AbortController()
@@ -79,7 +79,7 @@ export function ParsedIndexStatus({
   const active = !!progress || waiting || stopping
   useEffect(() => {
     if (!rebuild || rebuild.jobId !== requestedJob.current || active) return
-    requestedJob.current = undefined
+    requestedJob.current = null
     if (rebuild.state === 'completed') notify(t('indexRebuilt'), 'success')
     if (rebuild.state === 'cancelled') notify(t('indexCancelled'))
   }, [active, notify, rebuild, t])

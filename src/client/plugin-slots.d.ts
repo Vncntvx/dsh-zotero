@@ -37,7 +37,7 @@ import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type { ZoteroClientFace } from './actions/client-face.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface GlobalStandardProps {
     /** The browser half's shared Remote face, provided once by the root fiber. */
     useZoteroClient: () => ZoteroClientFace

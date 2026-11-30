@@ -1,6 +1,6 @@
 /** A host Button whose block size follows multiline content; host size owns padding and type. */
 import { forwardRef, type ComponentProps } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Feature classes carry layout; this adapter owns the single intrinsic-size override. */
 export const ContentButton = forwardRef<

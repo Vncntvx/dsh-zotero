@@ -21,7 +21,7 @@ import {
   SettingsSecretField,
   SettingsValueField,
   type SettingsFormActions,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { BooleanField } from './fields.tsx'
 import type { ZoteroLocaleKey } from './locales.ts'
 import {

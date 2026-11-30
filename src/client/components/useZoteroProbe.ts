@@ -50,11 +50,9 @@ function probeStateOf(status: ZoteroStatusView): ZoteroProbeState {
  * - An in-flight guard, so rapid clicks never stack probes. It is the only
  *   concurrency mechanism here: a second call returns before it can start, so
  *   there is never a second response to race the first.
- * - Unmount safety, so an asynchronous probe resolution never calls setState on
- *   an unmounted component. This one cannot be pinned by a test: React 18
- *   removed the setState-on-unmounted warning, so a late resolution is
- *   unobservable from outside the component. The guard is kept because it is
- *   right, not because a spec proves it.
+ * - Unmount safety, so a late probe resolution leaves state untouched. No spec
+ *   covers it: React 18 and later do not warn about a setState on an unmounted
+ *   component, so the skip is unobservable from outside.
  * - Full ZoteroStatusView data preservation so all telemetry fields can update live.
  */
 export function useZoteroProbe(

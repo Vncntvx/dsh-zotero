@@ -112,7 +112,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
   const [locatedRef, setLocatedRef] = useState<string>()
   const state = useRef(new Map<string, NavigationLane<Row>>())
   const epoch = useRef(navigationEpoch())
-  const location = useRef<AbortController>()
+  const location = useRef<AbortController | null>(null)
   const recheckLeaves = useRef(new Set<string>())
   const open = useRef(expanded)
   open.current = expanded
@@ -121,7 +121,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
   const restoreCounts = useRef<Readonly<Record<string, number>>>({})
   const cancelLocate = useCallback(() => {
     location.current?.abort()
-    location.current = undefined
+    location.current = null
   }, [])
   const resetEpoch = useCallback(() => {
     const previous = epoch.current
@@ -414,7 +414,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     } catch (error) {
       if (valid()) setLocateError(laneFailureOf(error))
     } finally {
-      if (location.current === controller) location.current = undefined
+      if (location.current === controller) location.current = null
     }
   }, [active, selection, face, library, load, keyOf, setExpanded, updateSelection, cancelLocate])
   const locateRef = useRef(locate)

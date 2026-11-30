@@ -10,7 +10,7 @@
 
 import { useState, type ReactNode } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import { Button, RiskConfirmation } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, RiskConfirmation } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from '../locales.ts'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../../contract.ts'
 import { useZoteroProbe } from './useZoteroProbe.ts'

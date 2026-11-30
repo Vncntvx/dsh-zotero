@@ -5,7 +5,7 @@
  * @module dsh-zotero/client/components/document/BibliographyLibraryButton
  */
 
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZoteroLibraryIcon } from '../library/ZoteroLibraryIcon.tsx'
 
 interface BibliographyLibraryButtonProps {

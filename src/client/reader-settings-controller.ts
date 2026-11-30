@@ -5,7 +5,7 @@ import {
   type SettingsFieldState,
   type SettingsFormActions,
   type SettingsFormShell,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { asFormScope } from './helpers/form-scope.ts'

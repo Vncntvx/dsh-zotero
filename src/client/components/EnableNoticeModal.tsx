@@ -11,7 +11,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './EnableNoticeModal.module.css'
 
 /** Props of the disclosure modal. */

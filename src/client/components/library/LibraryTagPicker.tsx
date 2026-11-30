@@ -9,14 +9,14 @@ import {
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button,
   IconCheckOutlineRegular,
   IconSearchOutlineMedium,
   Input,
   Pill,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SupportedLocalLibrary } from '../../../contract.ts'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE, type LibraryFilters as Filters } from './library-model.ts'
@@ -43,7 +43,7 @@ export function LibraryTagPicker(props: TagPickerProps): ReactNode {
   const { t, library } = props
   const id = useId()
   const divider = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointerId: number; y: number; height: number }>()
+  const drag = useRef<{ pointerId: number; y: number; height: number } | null>(null)
   const [preferredHeight, setPreferredHeight] = useState(DEFAULT_HEIGHT)
   const [maxHeight, setMaxHeight] = useState<number>()
   const minHeight = Math.min(MIN_HEIGHT, maxHeight ?? MIN_HEIGHT)
@@ -77,7 +77,7 @@ export function LibraryTagPicker(props: TagPickerProps): ReactNode {
         aria-valuenow={height}
         tabIndex={0}
         onPointerDown={(event) => {
-          if (event.button !== 0 || drag.current !== undefined) return
+          if (event.button !== 0 || drag.current !== null) return
           event.preventDefault()
           event.currentTarget.focus()
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -89,7 +89,7 @@ export function LibraryTagPicker(props: TagPickerProps): ReactNode {
           setPreferredHeight(clamp(origin.height + origin.y - event.clientY))
         }}
         onLostPointerCapture={() => {
-          drag.current = undefined
+          drag.current = null
         }}
         onKeyDown={(event) => {
           let next: number | undefined
@@ -122,7 +122,7 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<string>()
   const [retry, setRetry] = useState(0)
-  const requestAbort = useRef<AbortController>()
+  const requestAbort = useRef<AbortController | null>(null)
   const optionsRef = useRef<HTMLUListElement>(null)
   const [activeTag, setActiveTag] = useState<string>()
   const typeAhead = useRef({ text: '', at: 0 })

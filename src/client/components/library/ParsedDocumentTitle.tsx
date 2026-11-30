@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { parseParsedTabAddress } from '../../parsed-tab.ts'
 import { useParsedTitleMeta, type ParsedDocuments } from '../../parsed-documents.ts'

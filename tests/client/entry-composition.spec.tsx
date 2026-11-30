@@ -7,7 +7,7 @@ import { remoteDefaultResponses } from '@deepseek-ai/dsh-client-test-runtime/src
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { expect, it } from 'vitest'
 import * as feature from '../../src/client/index.ts'
 import { fakeWorld } from './helpers/apply-world.ts'

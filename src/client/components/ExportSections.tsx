@@ -12,7 +12,7 @@
  */
 
 import { useMemo } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ExportArtifact } from '../../sources/model.js'
 import { downloadBlob } from '../download.ts'
 import { exportSectionsOf, type ExportSection } from '../sources/selectors.ts'
@@ -27,7 +27,7 @@ import {
 import { ExportCard } from './ExportCard.tsx'
 import { ExportDocumentRow } from './ExportDocumentRow.tsx'
 import css from './cards.module.css'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 interface ExportSectionsProps {
   readonly exports: readonly ExportArtifact[]

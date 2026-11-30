@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SourceItem } from '../../../sources/model.js'
 import { sourceExportsOf, sourceFileBackedArtifactsOf } from '../../sources/selectors.ts'
 import { ExportCard } from '../ExportCard.tsx'

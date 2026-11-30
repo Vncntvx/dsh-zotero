@@ -1,6 +1,9 @@
 /** Visible settings for Reader history and attachment-scoped reading state. */
 import type { ReactNode } from 'react'
-import { SettingsValueField, type SettingsFormActions } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  SettingsValueField,
+  type SettingsFormActions,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import { BooleanField } from './fields.tsx'
 import type { ReaderCardState } from './reader-settings-controller.ts'

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Filter controls commit coherent queries and render the panel's type vocabulary. */
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ZoteroLibraryBrowseResultView } from '../../../src/contract.ts'
 import { LibraryFilters } from '../../../src/client/components/library/LibraryFilters.tsx'
@@ -148,7 +148,9 @@ describe('library filter controls', () => {
     click(zh.libraryYearLabel)
     for (const year of ['2', '20', '202', '2020']) editYear('from', year)
     expect(change).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(300)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
     expect(change).toHaveBeenCalledTimes(1)
     expect(change).toHaveBeenLastCalledWith({ yearFrom: 2020, yearTo: undefined })
     fireEvent.keyDown(editYear('to', '2019'), { key: 'Enter' })
@@ -171,7 +173,9 @@ describe('library filter controls', () => {
     click(zh.libraryFilterTypes)
     fireEvent.click(within(screen.getByRole('menu')).getByText(zh.libraryItemTypeBook))
     expect(change).toHaveBeenLastCalledWith({ itemTypes: ['book'] })
-    await vi.advanceTimersByTimeAsync(300)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
     expect(change).toHaveBeenLastCalledWith({ itemTypes: ['book'], yearFrom: 2020 })
   })
 
@@ -180,7 +184,9 @@ describe('library filter controls', () => {
     const { change } = mountFilters()
     click(zh.libraryYearLabel)
     editYear('from', '1.5')
-    await vi.advanceTimersByTimeAsync(300)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
     expect(screen.getByRole('alert').textContent).toBe(zh.libraryYearNumberInvalid)
     fireEvent.blur(editYear('from', '-1'))
     fireEvent.keyDown(editYear('from', '10000'), { key: 'Enter' })

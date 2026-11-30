@@ -1,12 +1,12 @@
 /** Published tool evidence and explicit references in the finalized turn answer. */
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ChatSnapshot,
   ToolChatData,
   TurnTailChatData,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { artifactIdOf } from '../../contract.js'
 import { refFieldsOf } from '../../ref-grammar.js'
 import { evidenceItemsOf, metaOf, textArg } from '../../sources/presenters.js'

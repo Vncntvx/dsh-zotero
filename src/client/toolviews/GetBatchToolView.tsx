@@ -2,8 +2,8 @@ import { ToolItemRow } from './ToolItemRow.tsx'
 /** Compact per-ref result card for `zotero_get_batch`. */
 
 import { useMemo } from 'react'
-import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   argsViewOf,
   errorSummaryOf,

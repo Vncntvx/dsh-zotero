@@ -67,10 +67,15 @@ it('retains manual selections across pages and retries an ambiguous submit with 
   const first = await ui.findByRole<HTMLInputElement>('checkbox', { name: 'PDF 1' })
   expect(first.checked).toBe(true)
   fireEvent.click(ui.getByRole('button', { name: en.batchReview }))
+  await ui.findByRole('button', { name: 'Submit 2 PDFs to MinerU' }, { timeout: 5_000 })
   fireEvent.click(ui.getByRole('button', { name: en.batchBack }))
   await ui.findByRole('checkbox', { name: 'PDF 1' })
   fireEvent.click(ui.getByRole('button', { name: en.batchReview }))
-  const submit = ui.getByRole('button', { name: 'Submit 2 PDFs to MinerU' })
+  const submit = await ui.findByRole(
+    'button',
+    { name: 'Submit 2 PDFs to MinerU' },
+    { timeout: 5_000 },
+  )
   fireEvent.click(submit)
   await ui.findByRole('alert')
   fireEvent.click(submit)

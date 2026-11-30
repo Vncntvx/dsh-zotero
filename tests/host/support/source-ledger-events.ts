@@ -5,7 +5,7 @@ import { SessionSeq, type SessionEvent, type SessionEventMap } from '@deepseek-a
 import type {
   PtcDispatchStartEventData,
   PtcDispatchEventData,
-} from '@deepseek-ai/dsh-tool-executor-ptc/types'
+} from '@deepseek-ai/dsh-tool-registry-ptc/types'
 
 type Position = { turn?: number; step?: number }
 type Call = Omit<SessionEventMap['tool/call'], 'turn' | 'step' | 'callId'> &

@@ -8,8 +8,8 @@ import {
   Menu,
   Modal,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type {
   SupportedLocalLibrary,
@@ -58,7 +58,7 @@ export function BatchParseDialog({
   const [library, setLibrary] = useState<Library>()
   const [libraryMenu, setLibraryMenu] = useState(false)
   const [catalog, setCatalog] = useState<Catalog>()
-  const catalogId = useRef<string>()
+  const catalogId = useRef<string | undefined>(undefined)
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const [selection, setSelection] = useState({ all: false, refs: new Set<string>() })
@@ -68,7 +68,7 @@ export function BatchParseDialog({
   const [formError, setError] = useState<string>()
   const [choosingAgain, setChoosingAgain] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const request = useRef<ZoteroStartBatchParseRequestView>()
+  const request = useRef<ZoteroStartBatchParseRequestView | null>(null)
   const rows = useRef<HTMLUListElement>(null)
   const { batch, offset: failureOffset } = status
   const error = formError ?? status.error
@@ -152,7 +152,7 @@ export function BatchParseDialog({
     setQuery('')
     setOffset(0)
     clearSelection()
-    request.current = undefined
+    request.current = null
   }
   const toggle = (ref: string, checked: boolean) =>
     setSelection((previous) => {
@@ -173,7 +173,7 @@ export function BatchParseDialog({
     setError(undefined)
     try {
       status.accept(typedRemoteResult(await remote.startBatchParse(request.current)))
-      request.current = undefined
+      request.current = null
       setReview(false)
       setChoosingAgain(false)
     } catch (cause) {

@@ -17,7 +17,7 @@ export function useBatchParseStatus(
   const [error, setError] = useState<string>()
   const [offset, setOffset] = useState(0)
   const [epoch, setEpoch] = useState(0)
-  const reading = useRef<AbortController>()
+  const reading = useRef<AbortController | null>(null)
   useEffect(() => {
     if (!enabled || !remote) return
     const abort = new AbortController()

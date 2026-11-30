@@ -42,7 +42,7 @@ export interface ParsedDocumentResource {
   readonly document?: PreparedParsedDocument
   readonly progress: ParsedDocumentProgress
 }
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface ResourceProtocolMap {
     'zotero-parsed': ParsedDocumentResource
   }

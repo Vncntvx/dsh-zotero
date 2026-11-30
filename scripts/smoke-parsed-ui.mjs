@@ -53,7 +53,7 @@ const bundle = await build({
     contents: `
 import {createElement, useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ICON_SYMBOLS, __$dsh_client_module_manifest as primitivesModule} from '@deepseek-ai/dsh-client-ui-primitives';
+import {ICON_SYMBOLS, __$dsh_client_module_manifest as primitivesModule} from '@deepseek-ai/dsh-client-ui-primitives/client';
 // The fixture imports the primitive library directly, outside the host renderer.
 for (const [path, stylesheet] of Object.entries(primitivesModule.meta().stylesheets)) {
   const tag = document.createElement('style');

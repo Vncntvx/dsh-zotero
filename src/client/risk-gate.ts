@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react'
-import type { RiskConfirmationProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { RiskConfirmationProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 
 /** Dialog copy a gated toggle supplies; mirrors the primitive's labels. */

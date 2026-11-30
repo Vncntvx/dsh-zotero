@@ -15,7 +15,7 @@ import {
   type Rect,
   type Virtualizer,
 } from '@tanstack/react-virtual'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   IconChevronRightOutlineMedium,
   IconDeliverDocMedium,
@@ -25,7 +25,7 @@ import {
   IconUserOutlineMedium,
   Tag,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FlatCollectionRow, LibraryLaneState, LibrarySelection } from './library-model.ts'
 import { lanePageOf } from './library-model.ts'
 import { IconButton } from '../IconButton.tsx'
@@ -196,7 +196,7 @@ function LibraryTreeBody({
   const selectionKey = 'ref' in selection ? identityOf(selection.ref) : undefined
   const [focused, setFocused] = useState<string>()
   const buttons = useRef(new Map<string, HTMLButtonElement>())
-  const pendingFocus = useRef<string>()
+  const pendingFocus = useRef<string | null>(null)
   const treeItems = treeVirtualizer.getVirtualItems()
   const focus = useCallback(
     (ref: string | undefined) => {
@@ -209,7 +209,7 @@ function LibraryTreeBody({
       // catch-up for a row the scroll or a later expansion has not mounted yet.
       const button = buttons.current.get(ref)
       if (button !== undefined) {
-        pendingFocus.current = undefined
+        pendingFocus.current = null
         button.focus()
       }
     },
@@ -222,15 +222,15 @@ function LibraryTreeBody({
 
   useEffect(() => {
     const ref = pendingFocus.current
-    if (ref === undefined) return
+    if (ref === null) return
     if (!flatTree.some(({ row }) => row.ref === ref)) {
       // The target left the tree (collapsed, removed): nothing left to catch.
-      pendingFocus.current = undefined
+      pendingFocus.current = null
       return
     }
     const button = buttons.current.get(ref)
     if (button === undefined) return
-    pendingFocus.current = undefined
+    pendingFocus.current = null
     button.focus()
     // `treeItems` is the render-scope virtual items, so this effect re-runs
     // exactly when the mounted range changes.

@@ -3,8 +3,8 @@
  * @module dsh-zotero/client/components/workspace/SourcePageControls
  */
 
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SourcePager } from './useSourcePage.ts'
 import css from './workspace.module.css'
 import noticeCss from '../notice.module.css'

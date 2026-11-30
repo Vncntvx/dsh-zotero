@@ -6,7 +6,7 @@
  * @module dsh-zotero/client/components/document/DocumentOpenLibraryAction
  */
 
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BibliographyAction } from './BibliographyAction.tsx'
 
 export interface DocumentOpenLibraryActionProps

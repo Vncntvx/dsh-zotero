@@ -7,7 +7,7 @@ import {
   IconDeliverDocRegular,
   IconRefreshOutlineRegular,
   IconStopFillRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   DocumentParseController,
   documentParseProgress,

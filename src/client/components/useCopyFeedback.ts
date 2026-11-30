@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** How long a `done` phase stays visible before the lane returns to `idle`. */
 export const COPY_FEEDBACK_MS = 1500
@@ -65,7 +65,7 @@ export function useCopyFeedback(subjectKey?: unknown, contentKey?: unknown): Cop
   // Monotonic click identity: only the newest attempt may settle the lane, and
   // a reset or unmount invalidates every attempt that started before it.
   const epoch = useRef(0)
-  const timer = useRef<number | undefined>(undefined)
+  const timer = useRef<number | null>(null)
   // The latest reported phase, read by the content effect without subscribing
   // it to every transition of the lane. Synced after commit, never during a
   // render that React may discard.
@@ -75,9 +75,9 @@ export function useCopyFeedback(subjectKey?: unknown, contentKey?: unknown): Cop
   }, [state.phase])
 
   const clearTimer = useCallback((): void => {
-    if (timer.current !== undefined) {
+    if (timer.current !== null) {
       window.clearTimeout(timer.current)
-      timer.current = undefined
+      timer.current = null
     }
   }, [])
 
@@ -139,7 +139,7 @@ export function useCopyFeedback(subjectKey?: unknown, contentKey?: unknown): Cop
         }
         setState({ phase: 'done', error: undefined })
         timer.current = window.setTimeout(() => {
-          timer.current = undefined
+          timer.current = null
           // The window belongs to this attempt; a newer click already reset
           // the lane and this late arm must not.
           if (epoch.current !== mine) return

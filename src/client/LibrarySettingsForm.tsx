@@ -6,7 +6,7 @@ import {
   IconInfoOutlineRegular,
   Tag,
   type SettingsFormActions,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   LIBRARY_CHOICES,
   LIBRARY_DEFAULTS,
@@ -16,7 +16,7 @@ import {
 } from '../library-preferences.ts'
 import type { ZoteroLocaleKey } from './locales.ts'
 import type { ZoteroJournalMetricsRefreshView } from '../contract.ts'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BooleanField, ChoiceField as ChoiceFieldBase, SecretField } from './fields.tsx'
 import { JOURNAL_METRIC_DETAIL_FIELDS, journalMetricDetailFieldsOf } from '../journal-metrics.ts'
 import { JournalMetricListSettings } from './JournalMetricListSettings.tsx'

@@ -4,9 +4,9 @@
  */
 
 import { useState } from 'react'
-import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import noticeCss from '../notice.module.css'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroClientFace } from '../../actions/client-face.ts'
 import { LIBRARY_TAB_KIND } from '../../library-tab.ts'
 

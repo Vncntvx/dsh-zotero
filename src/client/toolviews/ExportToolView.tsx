@@ -6,8 +6,12 @@ import { ToolItemRow } from './ToolItemRow.tsx'
  */
 
 import { useMemo } from 'react'
-import { CodeBlock, IconCopyOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  CodeBlock,
+  IconCopyOutlineRegular,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { exportMetaOf } from '../../sources/export-decoder.js'
 import { jobArmOf, jobSummaryKeyOf } from '../sources/sync-decoder.ts'
 import { ZoteroLocateActions } from '../components/open/ZoteroLocateActions.tsx'
@@ -28,7 +32,7 @@ import { RunningNotice, ZoteroToolRow } from './ZoteroToolRow.tsx'
 import { CitationKeyConflictNotice } from '../components/CitationKeyConflictNotice.tsx'
 import css from './toolviews.module.css'
 import linkCss from '../components/link.module.css'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 type ExportToolViewProps = PropsRuntime<'tool.call.toolview', 'zotero_export'> &
   PropsLocale<'zotero'>

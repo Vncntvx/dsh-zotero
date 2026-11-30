@@ -15,7 +15,7 @@
 
 import { type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCopyFeedback } from './useCopyFeedback.ts'
 import linkCss from './link.module.css'
 import tipCss from './tip.module.css'

@@ -8,8 +8,8 @@ import {
   Input,
   Pill,
   StateDot,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ResponsiveActionButton } from '../../components/ResponsiveActionButton.tsx'
 import { IconButton } from '../../components/IconButton.tsx'
 import { FILTERS, FILTER_LABELS, type StateFilter } from './types.ts'

@@ -29,8 +29,9 @@ var counterRef: { renders: () => number } | undefined
 // its own memo boundary: the wrapper bails out exactly when the real component
 // would, so the count measures the memo bails this spec is about while every
 // rendered row is the real one.
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>()
   const { memo, createElement } = await import('react')
   let renders = 0
   const Counted = memo(function Counted(props: Record<string, unknown>) {

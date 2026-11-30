@@ -19,8 +19,8 @@ import {
   MarkdownText,
   TextShimmer,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -309,7 +309,7 @@ function ParsedDocumentView(
   const documentRef = useRef<HTMLDivElement>(null)
   const markdownRef = useRef<HTMLDivElement>(null)
   const escape = useRef(new AbortController())
-  const pdfJump = useRef<AbortController>()
+  const pdfJump = useRef<AbortController | null>(null)
   const pdfAccessAllowed = resolveAllowed && bytesAllowed
   const titleId = useId()
   const copy = useCopyFeedback(address)
@@ -358,7 +358,7 @@ function ParsedDocumentView(
     locate?: (quote: string) => void
     excerpt?: (selection: object, kind: ParsedExcerpt['kind']) => void
     canTranslate?: boolean
-  }>()
+  } | null>(null)
   useEffect(
     () =>
       contextMenus.register({
@@ -985,7 +985,7 @@ function ParsedMarkdown({
   labels,
 }: {
   document: PreparedParsedDocument
-  labels: import('@deepseek-ai/dsh-client-ui-primitives').MarkdownLabels
+  labels: import('@deepseek-ai/dsh-client-ui-primitives/client').MarkdownLabels
 }) {
   const display = useMemo(() => parsedDisplayMarkdown(document.text), [document.text])
   const pathImages = useMemo(

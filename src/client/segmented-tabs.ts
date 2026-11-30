@@ -8,7 +8,7 @@
  * @module dsh-zotero/client/segmented-tabs
  */
 
-import type { SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /**
  * Map a non-empty tuple of entries to a same-length tuple of tabs.

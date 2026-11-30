@@ -1,8 +1,8 @@
 /** Explicit recovery for URL PDF tabs after their temporary bytes expire. */
 import { useState } from 'react'
-import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import noticeCss from '../notice.module.css'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 export function ZoteroPdfRecoveryMenu(props: {
   tab: { id: string; contentId?: string }

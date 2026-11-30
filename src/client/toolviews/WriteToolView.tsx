@@ -17,8 +17,8 @@ import {
   IconTrashOutlineRegular,
   Tag,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ArgsView } from '../../sources/block-types.js'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { selectUrlOf } from '../actions/open-zotero.ts'

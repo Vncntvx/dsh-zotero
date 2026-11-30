@@ -5,8 +5,8 @@
  * @module dsh-zotero/client/components/workspace/WorkspaceEmptyState
  */
 
-import { IconBrowseOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconBrowseOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './workspace.module.css'
 
 interface WorkspaceEmptyStateProps {

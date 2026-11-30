@@ -13,8 +13,8 @@ import {
   IconTrashOutlineRegular,
   StateDot,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {
   ZoteroListParsedDocumentsResultView,
@@ -135,7 +135,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     if (batch !== undefined && !batchIsActive(batch)) batchStatus.refresh()
     setBatchOpen(true)
   }
-  const settledBatch = useRef<string>()
+  const settledBatch = useRef<string | null>(null)
   useEffect(() => {
     if (batch && !batchIsActive(batch) && settledBatch.current !== batch.operationId) {
       settledBatch.current = batch.operationId
@@ -143,8 +143,8 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     }
   }, [batch, refresh])
   /** Aborts on unmount, like every other owned read. */
-  const discardAbort = useRef<AbortController>()
-  const moreAbort = useRef<AbortController>()
+  const discardAbort = useRef<AbortController | null>(null)
+  const moreAbort = useRef<AbortController | null>(null)
   const listGeneration = useRef(0)
 
   // Clear confirmation modal when tab is hidden or unmounted
@@ -208,7 +208,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   useEffect(() => {
     const generation = ++listGeneration.current
     moreAbort.current?.abort()
-    moreAbort.current = undefined
+    moreAbort.current = null
     setLoadingMore(false)
     const abort = new AbortController()
     loadFirst(abort.signal)
@@ -249,7 +249,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     } catch (cause) {
       if (!abort.signal.aborted && generation === listGeneration.current) setError(messageOf(cause))
     } finally {
-      if (moreAbort.current === abort) moreAbort.current = undefined
+      if (moreAbort.current === abort) moreAbort.current = null
       if (!abort.signal.aborted && generation === listGeneration.current) setLoadingMore(false)
     }
   }
@@ -271,7 +271,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
    * page that no longer holds anything.
    */
   const discardRows = async (ids: readonly string[], loaded: number) => {
-    if (discardAbort.current !== undefined) return
+    if (discardAbort.current !== null) return
     const generation = listGeneration.current
     const abort = new AbortController()
     discardAbort.current = abort
@@ -317,7 +317,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     } catch (cause) {
       if (!abort.signal.aborted && generation === listGeneration.current) setError(messageOf(cause))
     } finally {
-      discardAbort.current = undefined
+      discardAbort.current = null
       if (!abort.signal.aborted && generation === listGeneration.current) {
         setBusy(false)
         setProgress(undefined)

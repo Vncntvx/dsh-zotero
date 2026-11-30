@@ -8,7 +8,7 @@
  * @module dsh-zotero/client/evidence-labels
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import type { EvidenceMatchKind } from '../evidence-item.js'
 import type { SourceAvailabilityEntry, SourceCoverage } from '../sources/model.js'

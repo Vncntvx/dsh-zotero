@@ -6,8 +6,8 @@ import { ToolItemRow } from './ToolItemRow.tsx'
  */
 
 import { useMemo, type ReactNode } from 'react'
-import { IconDeliverDocRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconDeliverDocRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { getMetaOf, type ChildCountView, type ChildPreviewView } from '../../sources/decoders.js'
 import { PdfReadButton } from '../components/open/PdfReadButton.tsx'
 import { ZoteroLocateActions } from '../components/open/ZoteroLocateActions.tsx'

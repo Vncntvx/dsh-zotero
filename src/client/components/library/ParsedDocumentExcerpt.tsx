@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TextRange } from '../../../reader/evidence.ts'
 import { ReaderExcerptCapture } from '../../reader/ReaderExcerptCapture.tsx'

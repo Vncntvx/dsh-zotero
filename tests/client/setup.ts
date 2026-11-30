@@ -14,6 +14,10 @@
 
 import { beforeEach, vi } from 'vitest'
 
+// React 19's `act` only flushes work while this flag is on; the jsdom lane
+// renders React components, so every spec needs the test environment declared.
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 /**
  * jsdom has no clipboard at all. The real `writeClipboard` primitive prefers
  * `navigator.clipboard.writeText` and only falls back to `execCommand` (which
@@ -31,6 +35,9 @@ if (typeof window !== 'undefined') {
 
 if (typeof window !== 'undefined') {
   beforeEach(() => {
+    // Specs share one jsdom on the isolated:false lane; an unfinished range
+    // from a previous file would replay selectionchange in the next one.
+    window.getSelection()?.removeAllRanges()
     clipboardWrites.mockClear()
     clipboardWrites.mockImplementation(async () => {})
   })

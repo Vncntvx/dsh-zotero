@@ -3,7 +3,7 @@
  * @module dsh-zotero/client/export-formats
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { formatTime } from '../sources/presenters.js'
 import type { ExportArtifact } from '../sources/model.js'
 

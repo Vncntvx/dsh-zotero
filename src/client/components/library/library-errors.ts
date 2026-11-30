@@ -12,7 +12,7 @@
  * @module dsh-zotero/client/components/library/library-errors
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { messageOf } from '../../error-text.ts'
 
 /** The locale keys a client-authored navigation failure can name. */

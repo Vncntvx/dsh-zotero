@@ -24,8 +24,9 @@ import { deferred } from '../../helpers/sync.ts'
 const { writeClipboard } = vi.hoisted(() => ({
   writeClipboard: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>()
   return { ...actual, writeClipboard }
 })
 

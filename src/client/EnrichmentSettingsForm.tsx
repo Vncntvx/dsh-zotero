@@ -21,7 +21,7 @@ import {
   Button,
   type SegmentedControlOption,
   type SettingsFormActions,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import { ENRICHMENT_MODE_CHOICES, ENRICHMENT_DEFAULTS } from '../enrichment-preferences.ts'
 import {
@@ -209,7 +209,7 @@ export function EnrichmentSettingsForm({
   // visibilitychange event. One in-flight read at a time keeps the cadence from
   // overlapping itself, and the controller owns the AbortSignal per operation.
   const inFlight = useRef(false)
-  const controllerRef = useRef<AbortController | undefined>(undefined)
+  const controllerRef = useRef<AbortController | null>(null)
   const disposedRef = useRef(false)
 
   useEffect(() => {
@@ -231,7 +231,7 @@ export function EnrichmentSettingsForm({
     if (available) refresh()
     if (!downloading || !available) {
       controllerRef.current?.abort()
-      controllerRef.current = undefined
+      controllerRef.current = null
       return
     }
     const controller = new AbortController()
@@ -249,7 +249,7 @@ export function EnrichmentSettingsForm({
     return () => {
       disposedRef.current = true
       controller.abort()
-      if (controllerRef.current === controller) controllerRef.current = undefined
+      if (controllerRef.current === controller) controllerRef.current = null
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }

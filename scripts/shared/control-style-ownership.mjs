@@ -50,7 +50,8 @@ export function controlStyleViolations(codeSources, styles) {
             posix.normalize(posix.join(posix.dirname(file), node.source.value)),
           )
         if (
-          (node.source.value === '@deepseek-ai/dsh-client-ui-primitives' &&
+          ((node.source.value === '@deepseek-ai/dsh-client-ui-primitives' ||
+            node.source.value === '@deepseek-ai/dsh-client-ui-primitives/client') &&
             spec.imported?.name === 'Button') ||
           /\/(?:IconButton|ContentButton|ResponsiveActionButton)\.tsx$/.test(node.source.value)
         )

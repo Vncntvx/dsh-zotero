@@ -7,7 +7,7 @@
  * @module dsh-zotero/client/composed-settings
  */
 
-import type { SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** One form a composed tab includes. */
 export interface ComposedSettingsPart {

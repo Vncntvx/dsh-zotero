@@ -13,7 +13,7 @@ import {
   type FunctionComponent,
   type ReactNode,
 } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { FileResultView } from './FileResultView.tsx'
 import { metaOf } from '../../sources/presenters.js'
 import { messageOf } from '../error-text.ts'

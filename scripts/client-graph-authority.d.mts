@@ -89,3 +89,9 @@ export declare function createClientAuthorityPlugin(): ClientAuthorityPlugin
 
 /** Compare complete regular-expression semantics against an immutable pin source. */
 export declare function clientMirrorProblems(source: string): string[]
+
+/** Strip a trailing `/client` entry suffix from a package specifier. */
+export declare function stripClientSuffix(spec: string): string
+
+/** Whether the host platform table serves a root or `/client` specifier. */
+export declare function coversClientSpecifier(name: string): boolean

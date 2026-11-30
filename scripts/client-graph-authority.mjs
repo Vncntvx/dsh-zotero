@@ -26,6 +26,29 @@ export const CLIENT_EXTERNALS = [
 ]
 
 /**
+ * Normalize a module specifier onto the graph row that owns it: a plugin
+ * bundle is its package's client half, so `<name>/client` and the bare name
+ * resolve to the same exports.
+ * @param spec {string} module specifier.
+ * @returns {string} the specifier with one trailing `/client` removed.
+ */
+export function stripClientSuffix(spec) {
+  return spec.endsWith('/client') ? spec.slice(0, -'/client'.length) : spec
+}
+
+/**
+ * Whether the pinned host loader serves a client specifier, in either spelling.
+ * Externals stay keyed by root name (PLATFORM_MODULES uses root names); this
+ * predicate is the one place that also accepts the `/client` subpath bundles
+ * actually emit.
+ * @param name {string} module specifier.
+ * @returns {boolean} true when the host table serves it.
+ */
+export function coversClientSpecifier(name) {
+  return CLIENT_EXTERNALS.includes(name) || CLIENT_EXTERNALS.includes(stripClientSuffix(name))
+}
+
+/**
  * Compare declared externals with the pinned host's actual PLATFORM_MODULES literal.
  * @param source {string} the pinned host platform module source.
  * @param externals {string[]} the client externals the host table must serve.
@@ -194,7 +217,7 @@ export function packageNameOf(key) {
  * mirror from the new tag; never copy them from the working tree.
  */
 export const INLINE_SAFE =
-  /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+  /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
 export const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 export const VENDORED_LIBRARY =
   /^@deepseek-ai\/(?:(?:cosmokit|schemastery)(?:\/|$)|cordis-plugin-timer$)/

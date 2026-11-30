@@ -5,7 +5,7 @@
  * @module dsh-zotero/client/helpers/settings-fields
  */
 
-import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /**
  * A boolean field: the draft is the literal 'true'/'false' text a toggle

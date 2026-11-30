@@ -5,7 +5,7 @@
 
 import { vi } from 'vitest'
 import type { UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallPhaseProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { ZoteroClientFace } from '../../../src/client/actions/client-face.ts'
 import { mockT } from './mock-translate.ts'

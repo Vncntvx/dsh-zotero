@@ -5,8 +5,8 @@ import type {
   UserTextRule,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { refFieldsOf, REF_PATTERN } from '../ref-grammar.js'
 import { ZOTERO_REMOTE_PACKAGE } from '../contract.js'
 import { selectUrlOf } from './actions/open-zotero.ts'

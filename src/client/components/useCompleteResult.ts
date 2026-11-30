@@ -44,7 +44,7 @@ interface CompleteResultReader {
  */
 export function useCompleteResult(options: CompleteResultOptions): CompleteResultReader {
   const { sessionId, coordinates, requireExportText, failureMessage } = options
-  const active = useRef<AbortController>()
+  const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
   const [state, setState] = useState<CompleteResultState>({})
   const seq = coordinates?.seq

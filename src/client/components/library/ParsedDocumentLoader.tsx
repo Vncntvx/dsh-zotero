@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './parsed-document.module.css'
 import type { ParsedDocumentTabProps } from './ParsedDocumentTab.tsx'
 import { loadParsedDocument } from './load-parsed-document.ts'

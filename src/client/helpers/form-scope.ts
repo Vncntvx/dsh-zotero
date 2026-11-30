@@ -7,7 +7,7 @@
  */
 
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 /**

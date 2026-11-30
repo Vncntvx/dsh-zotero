@@ -6,7 +6,7 @@
  * @module dsh-zotero/client/helpers/credential-reference
  */
 
-import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** A POSIX-style environment-variable name, mirroring the host's grammar. */
 export const CREDENTIAL_REFERENCE = /^[A-Za-z_][A-Za-z0-9_]*$/

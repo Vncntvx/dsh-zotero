@@ -6,7 +6,7 @@
  * @module dsh-zotero/client/components/operations
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { joinNonEmpty } from '../../sources/presenters.js'
 import type { OperationFacts } from '../../sources/model.js'
 

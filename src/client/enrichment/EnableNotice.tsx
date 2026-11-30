@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { EnableNoticeModal } from '../components/EnableNoticeModal.tsx'
 import type { EnableNoticeFace } from '../enable-notice.ts'
 

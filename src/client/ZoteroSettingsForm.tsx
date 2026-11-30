@@ -16,7 +16,10 @@
  */
 
 import type { ReactNode } from 'react'
-import { SettingsValueField, type SettingsFormActions } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  SettingsValueField,
+  type SettingsFormActions,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { BooleanField } from './fields.tsx'
 import { writeRiskCopy } from './risk-gate.ts'
 import {

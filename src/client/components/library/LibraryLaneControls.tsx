@@ -1,8 +1,8 @@
 /** Continuous navigation prefix controls; item and inspector pagers are separate. */
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { lanePageOf, type LibraryLaneState } from './library-model.ts'
 import { ListingPager } from './ListingPager.tsx'
 import type { ListingStatus } from './library-feed-types.ts'
