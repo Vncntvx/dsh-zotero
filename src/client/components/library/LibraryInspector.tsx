@@ -2,9 +2,9 @@ import { useLibraryPreferences, useLibraryScroll } from '../../library-preferenc
 import type { LibrarySection } from '../../../library-preferences.ts'
 /**
  * The library panel's inspector for the selected row: an eyebrow, title,
- * creators, and origin head with the action row (read, copy, ask,
- * add-to-chat), followed by the abstract, attachments, the info table with
- * journal metrics, collection/tag chips, notes, and annotations. The chat
+ * creators, origin, and journal metrics above the action row (read, copy,
+ * ask, add-to-chat), followed by the abstract, attachments, info table,
+ * collection/tag chips, notes, and annotations. The chat
  * actions ride the session-scope input face, so they render only where a
  * composer is reachable (the right sidebar tab); the main panel stays read-only.
  * @module dsh-zotero/client/components/library/LibraryInspector
@@ -14,7 +14,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
 import type { ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   Button,
@@ -30,7 +30,7 @@ import {
   Tag,
   Tooltip,
   type FileTypeKind,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   ZoteroAnnotationRowView,
@@ -61,7 +61,7 @@ import noticeCss from '../notice.module.css'
 import tipCss from '../tip.module.css'
 import css from './library.module.css'
 import { laneTextOf } from './library-errors.ts'
-import { journalMetricDetailRows } from './JournalMetrics.tsx'
+import { JournalMetricBadges, journalMetricIssueRow } from './JournalMetrics.tsx'
 import type { useJournalMetrics } from './useJournalMetrics.ts'
 
 /** The browser face the parsed-artifact actions need: the session, its read, and the tab opener. */
@@ -364,7 +364,7 @@ function OpenNoteButton({
   readonly title: string
   readonly open: OpenNote
 }) {
-  const request = useRef<AbortController>()
+  const request = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => () => request.current?.abort(), [noteRef])
@@ -387,7 +387,7 @@ function OpenNoteButton({
           } catch {
             if (!controller.signal.aborted) setFailed(true)
           } finally {
-            if (request.current === controller) request.current = undefined
+            if (request.current === controller) request.current = null
             if (!controller.signal.aborted) setPending(false)
           }
         }}
@@ -625,7 +625,7 @@ function LibraryInspectorBody({
   const [askPicking, setAskPicking] = useState(false)
   const [askBusy, setAskBusy] = useState(false)
   const [askError, setAskError] = useState<string>()
-  const askAbort = useRef<AbortController>()
+  const askAbort = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
       askAbort.current?.abort()
@@ -672,22 +672,25 @@ function LibraryInspectorBody({
   }
   const detail = inspector.detail
   const metricFields = preferences.preferences?.journalMetricDetailFields
-  const journalRows =
+  const journalResult =
     journalMetrics &&
     detail.itemType === 'journalArticle' &&
     detail.publicationTitle &&
     metricFields?.length
-      ? journalMetricDetailRows({
+      ? journalMetrics.forJournal(detail.publicationTitle)
+      : undefined
+  const journalIssue =
+    journalResult && journalMetrics
+      ? journalMetricIssueRow({
           t,
-          result: journalMetrics.forJournal(detail.publicationTitle),
-          fields: metricFields,
+          result: journalResult,
           retry: journalMetrics.retry,
           retrying: journalMetrics.retrying,
           Row: MetaRow,
         })
       : null
   const creators = formatCreatorsList(detail.creators)
-  const origin = [detail.venue, detail.date].filter(Boolean).join(' · ')
+  const origin = [detail.venue || detail.publicationTitle, detail.date].filter(Boolean).join(' · ')
   const pdfs = pdfAttachmentsOf(detail)
   const openUrl = selectUrlOf(detail.ref)
   const parseFace =
@@ -782,7 +785,7 @@ function LibraryInspectorBody({
     } catch (cause) {
       if (!abort.signal.aborted) setAskError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      if (askAbort.current === abort) askAbort.current = undefined
+      if (askAbort.current === abort) askAbort.current = null
       if (!abort.signal.aborted) setAskBusy(false)
     }
   }
@@ -821,6 +824,14 @@ function LibraryInspectorBody({
         <h3 className={css.inspectorTitle}>{detail.title}</h3>
         {creators !== '' && <p className={css.inspectorCreators}>{creators}</p>}
         {origin !== '' && <p className={css.inspectorOrigin}>{origin}</p>}
+        {journalResult?.status === 'ready' && metricFields && (
+          <JournalMetricBadges
+            key={detail.ref}
+            t={t}
+            result={journalResult}
+            fields={metricFields}
+          />
+        )}
         <div className={css.inspectorActions}>
           {detail.itemType === 'note' && openNote && (
             <OpenNoteButton t={t} noteRef={detail.ref} title={detail.title} open={openNote} />
@@ -921,10 +932,10 @@ function LibraryInspectorBody({
         detail.doi !== undefined ||
         detail.url !== undefined ||
         detail.extra !== undefined ||
-        journalRows) && (
+        journalIssue) && (
         <section className={css.section} aria-label={t('libraryInfoTitle')}>
           <h4 className={css.sectionTitle}>{t('libraryInfoTitle')}</h4>
-          <dl className={clsx(css.metaTable, journalRows && css.metaTableWithMetrics)}>
+          <dl className={clsx(css.metaTable, journalIssue && css.metaTableWithMetrics)}>
             {detail.venue !== undefined && (
               <MetaRow label={t('libraryMetaVenue')} value={detail.venue} />
             )}
@@ -954,7 +965,7 @@ function LibraryInspectorBody({
             {detail.extra !== undefined && (
               <MetaRow label={t('libraryMetaExtra')} value={detail.extra} />
             )}
-            {journalRows}
+            {journalIssue}
           </dl>
         </section>
       )}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button,
   IconChevronDownOutlineRegular,
@@ -7,7 +7,7 @@ import {
   IconCloseOutlineRegular,
   Menu,
   MenuItemButton,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   JOURNAL_METRIC_LIST_CANDIDATES,
   JOURNAL_METRIC_LIST_LIMITS,

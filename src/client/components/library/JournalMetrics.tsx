@@ -1,6 +1,10 @@
-import { IconRefreshOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconRefreshOutlineRegular,
+  Tag,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComponentType, ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroJournalMetricsView } from '../../../contract.ts'
 import {
   journalMetricListValues,
@@ -16,6 +20,16 @@ import { IconButton } from '../IconButton.tsx'
 import css from './library.module.css'
 
 type T = TranslateNS<'zotero'>
+
+const METRIC_PALETTES = ['blue', 'green', 'amber', 'violet', 'red', 'deepseek'] as const
+const METRIC_PALETTE_CLASSES = [
+  css.journalBadgeBlue,
+  css.journalBadgeGreen,
+  css.journalBadgeAmber,
+  css.journalBadgeViolet,
+  css.journalBadgeRed,
+  css.journalBadgeDeepseek,
+]
 
 export function JournalMetricsSummary({
   t,
@@ -45,31 +59,108 @@ export function JournalMetricsSummary({
   )
 }
 
-export function journalMetricDetailRows({
-  t,
-  result,
-  fields,
-  retry,
-  retrying,
-  Row,
-}: {
+type MetricResultProps = {
   t: T
   result?: ZoteroJournalMetricsView
-  fields: readonly JournalMetricDetailField[]
   retry: () => void
   retrying: boolean
   Row: ComponentType<{ label: string; value: ReactNode; actions?: ReactNode }>
-}) {
+}
+
+function journalMetricValues(
+  result: ZoteroJournalMetricsView | undefined,
+  fields: readonly JournalMetricDetailField[],
+) {
   const ready = result?.status === 'ready' ? result : undefined
-  const status = ready ? ready.refreshFailure : result?.status
   const byField = new Map(ready?.official.map(({ field, value }) => [field, value]))
   const official = fields.flatMap((field) => {
-    const value = field === 'custom' ? undefined : byField.get(field)
+    if (field === 'custom') return []
+    const value = byField.get(field)
     return value === undefined ? [] : [{ field, value }]
   })
   const custom = fields.includes('custom') ? (ready?.custom ?? []) : []
-  const issue = status && status !== 'disabled' && status !== 'ready' ? status : undefined
-  const canRetry = issue !== undefined && issue !== 'credential' && issue !== 'requestRejected'
+  return { official, custom }
+}
+
+export function JournalMetricBadges({
+  t,
+  result,
+  fields,
+}: Pick<MetricResultProps, 't' | 'result'> & { fields: readonly JournalMetricDetailField[] }) {
+  const { official, custom } = journalMetricValues(result, fields)
+  const badges = [
+    ...official.map(({ field, value }) => ({
+      key: field,
+      label: journalMetricLabel(field, t),
+      short: field === 'ajg' ? 'ABS' : journalMetricSummaryLabel(field, t),
+      value,
+    })),
+    ...custom.map(({ id, label, value }) => ({
+      key: `custom:${id}`,
+      label,
+      short: label,
+      value,
+    })),
+  ].map(({ key, label, short, value }, index) => (
+    <Tooltip
+      key={key}
+      label={label === value ? value : `${label} · ${value}`}
+      side="top"
+      delayMs={500}
+      portal
+    >
+      <span className={css.journalBadgeSeat} tabIndex={0} aria-description={label}>
+        <Tag
+          tone="neutral"
+          className={`${css.journalBadge} ${METRIC_PALETTE_CLASSES[index % METRIC_PALETTES.length]}`}
+        >
+          <span className={css.journalBadgeText}>
+            {short === value ? short : `${short} ${value}`}
+          </span>
+        </Tag>
+      </span>
+    </Tooltip>
+  ))
+  if (!badges.length) return null
+  return (
+    <div className={css.journalBadges} role="group" aria-label={t('journalMetrics')}>
+      <div className={css.journalBadgeFlow}>{badges}</div>
+    </div>
+  )
+}
+
+export function journalMetricIssueRow({ t, result, retry, retrying, Row }: MetricResultProps) {
+  const issue = result?.status === 'ready' ? result.refreshFailure : result?.status
+  if (!issue || issue === 'disabled') return null
+  const canRetry = issue !== 'credential' && issue !== 'requestRejected'
+  return (
+    <Row
+      label={t('journalMetrics')}
+      value={<span role="status">{t(journalMetricFailureLabels[issue])}</span>}
+      actions={
+        canRetry ? (
+          <Tooltip label={t('journalMetricsRetry')} side="bottom" delayMs={500} portal>
+            <IconButton
+              size="sm"
+              icon={<IconRefreshOutlineRegular size={12} />}
+              aria-label={t('journalMetricsRetry')}
+              disabled={retrying}
+              onClick={retry}
+            />
+          </Tooltip>
+        ) : undefined
+      }
+    />
+  )
+}
+
+export function journalMetricDetailRows({
+  fields,
+  ...props
+}: MetricResultProps & { fields: readonly JournalMetricDetailField[] }) {
+  const { t, result, Row } = props
+  const { official, custom } = journalMetricValues(result, fields)
+  const issue = journalMetricIssueRow(props)
   if (!official.length && !custom.length && !issue) return null
   return (
     <>
@@ -79,25 +170,7 @@ export function journalMetricDetailRows({
       {custom.map(({ id, label, value }) => (
         <Row key={`custom:${id}`} label={label} value={value} />
       ))}
-      {issue && (
-        <Row
-          label={t('journalMetrics')}
-          value={<span role="status">{t(journalMetricFailureLabels[issue])}</span>}
-          actions={
-            canRetry ? (
-              <Tooltip label={t('journalMetricsRetry')} side="bottom" delayMs={500} portal>
-                <IconButton
-                  size="sm"
-                  icon={<IconRefreshOutlineRegular size={12} />}
-                  aria-label={t('journalMetricsRetry')}
-                  disabled={retrying}
-                  onClick={retry}
-                />
-              </Tooltip>
-            ) : undefined
-          }
-        />
-      )}
+      {issue}
     </>
   )
 }

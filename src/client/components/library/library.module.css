@@ -1121,6 +1121,102 @@
   white-space: nowrap;
 }
 
+.journalBadges {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.journalBadgeFlow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.journalBadgeSeat {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.journalBadge {
+  box-sizing: border-box;
+  min-height: 20px;
+  max-width: 100%;
+}
+
+.journalBadgeBlue[data-tone='neutral'] {
+  background: var(--dsw-static-blue-50);
+  color: var(--dsw-static-blue-800);
+}
+
+.journalBadgeGreen[data-tone='neutral'] {
+  background: var(--dsw-static-green-100);
+  color: var(--dsw-static-green-900);
+}
+
+.journalBadgeAmber[data-tone='neutral'] {
+  background: var(--dsw-static-amber-100);
+  color: var(--dsw-static-amber-900);
+}
+
+.journalBadgeViolet[data-tone='neutral'] {
+  background: var(--dsw-static-neutral-bluish-100);
+  color: var(--dsw-static-violet-600);
+}
+
+.journalBadgeRed[data-tone='neutral'] {
+  background: var(--dsw-static-red-100);
+  color: var(--dsw-static-red-900);
+}
+
+.journalBadgeDeepseek[data-tone='neutral'] {
+  background: var(--dsw-static-deepseek-50);
+  color: var(--dsw-static-deepseek-800);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeBlue[data-tone='neutral'] {
+  background: var(--dsw-static-blue-950);
+  color: var(--dsw-static-blue-100);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeGreen[data-tone='neutral'] {
+  background: var(--dsw-static-green-900);
+  color: var(--dsw-static-green-100);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeAmber[data-tone='neutral'] {
+  background: var(--dsw-static-amber-900);
+  color: var(--dsw-static-amber-100);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeViolet[data-tone='neutral'] {
+  background: var(--dsw-static-neutral-bluish-800);
+  color: var(--dsw-static-violet-400);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeRed[data-tone='neutral'] {
+  background: var(--dsw-static-red-900);
+  color: var(--dsw-static-red-100);
+}
+
+:global(body[data-ds-dark-theme]) .journalBadgeDeepseek[data-tone='neutral'] {
+  background: var(--dsw-static-deepseek-900);
+  color: var(--dsw-static-deepseek-100);
+}
+
+.journalBadgeText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.journalBadges + .inspectorActions,
+.inspectorCompact .journalBadges + .inspectorActions {
+  margin-top: 13px;
+}
+
 /* The expand/collapse controls are host Buttons; this is their seat. */
 .toggleSeat {
   align-self: flex-start;

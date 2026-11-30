@@ -13,15 +13,15 @@ import { useLibraryPreferences } from '../../library-preferences.tsx'
  * @module dsh-zotero/client/components/library/LibraryCitationActions
  */
 
-import { useEffect, useState } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { useEffect, useRef, useState } from 'react'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button,
   IconChevronDownOutlineRegular,
   IconCopyOutlineRegular,
   Menu,
   MenuItemButton,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ZoteroItemDetailView,
   ZoteroLibraryExportFormatView,
@@ -132,7 +132,10 @@ export function LibraryCitationActions({
     (format !== 'itemInfo' && wireUnavailable) ||
     ((format === 'citation' || format === 'bibliography') && citationPending === true)
 
+  const lastDetailRef = useRef(detail.ref)
   useEffect(() => {
+    if (lastDetailRef.current === detail.ref) return
+    lastDetailRef.current = detail.ref
     setMenuOpen(false)
     setAction(undefined)
   }, [detail.ref])

@@ -22,6 +22,12 @@ const metrics = {
   ],
   custom: [{ id: '1', label: 'DUFE', value: 'A' }],
 } as const
+const duplicateLabelMetrics = {
+  status: 'ready',
+  fetchedAt: Date.UTC(2024, 0, 1),
+  official: [{ field: 'ft50', value: 'FT50' }],
+  custom: [],
+} as const
 const fixtures = () => ({
   search: vi.fn(async () => ({
     ok: true,
@@ -39,6 +45,7 @@ const fixtures = () => ({
       ...ITEM_DETAIL,
       itemType: 'journalArticle',
       date: '2020-11',
+      venue: journal,
       publicationTitle: journal as string | undefined,
     },
   })),
@@ -47,7 +54,7 @@ const fixtures = () => ({
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-it('updates list and information metrics independently without new queries', async () => {
+it('updates list and header metrics independently and wraps every selected metric without another query', async () => {
   const key = deferred<Awaited<ReturnType<ZoteroRemoteContract['journalMetrics']>>>()
   const read = vi.fn<ZoteroRemoteContract['journalMetrics']>(() => key.promise)
   const settings = fakeScope({ value: { journalMetricsEnabled: true } })
@@ -63,35 +70,64 @@ it('updates list and information metrics independently without new queries', asy
   expect(screen.getAllByText('JCR Q1')).toHaveLength(2)
   fireEvent.click(title)
   const info = await screen.findByRole('region', { name: zh.libraryInfoTitle })
-  const details = within(info)
-  expect(details.queryByText('DUFE')).toBeNull()
-  expect(details.queryByText('CCF')).toBeNull()
-  expect(details.getByText(zh['journalMetric.sciif']).closest('dl')).toBe(
-    details.getByText(zh.libraryMetaDate).closest('dl'),
-  )
-  expect(details.queryByText(zh.journalMetrics)).toBeNull()
+  const header = await screen.findByRole('group', { name: zh.journalMetrics })
+  expect(header.previousElementSibling?.textContent).toBe(`${journal} · 2020-11`)
+  expect(within(header).getAllByText(/^(JCR Q1|IF 5\.2)$/u)).toHaveLength(2)
+  expect(within(info).queryByText('IF 5.2')).toBeNull()
+  expect(within(header).getByText('IF 5.2')).toBeTruthy()
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   act(() =>
     settings.publish({ value: { journalMetricsEnabled: true, journalMetricListOrder: ['ccf'] } }),
   )
   expect(screen.getAllByText('CCF B')).toHaveLength(2)
-  expect(screen.queryByText('JCR Q1')).toBeNull()
+  expect(screen.getAllByText('JCR Q1')).toHaveLength(1)
   act(() =>
     settings.publish({
       value: {
         journalMetricsEnabled: true,
         journalMetricListOrder: ['ccf'],
-        journalMetricDetailFields: ['custom', 'ccf', 'sci'],
+        journalMetricDetailFields: ['custom', 'ccf', 'sci', 'sciif'],
       },
     }),
   )
-  const terms = details.getAllByRole('term').map((term) => term.textContent)
-  expect(terms.slice(-3)).toEqual([zh['journalMetric.sci'], zh['journalMetric.ccf'], 'DUFE'])
-  expect(details.queryByText(zh['journalMetric.sciif'])).toBeNull()
-  expect(screen.getAllByText('CCF B')).toHaveLength(2)
+  expect(within(header).getByText('DUFE A')).toBeTruthy()
+  expect(within(header).queryAllByRole('button')).toHaveLength(0)
+  expect(within(header).getAllByText(/^(JCR Q1|IF 5\.2|CCF B|DUFE A)$/u)).toHaveLength(4)
+  expect(
+    [...header.querySelectorAll('[data-tone]')].map((tag) =>
+      ['Blue', 'Green', 'Amber', 'Violet'].find((tone) =>
+        tag.classList.contains(libraryCss[`journalBadge${tone}`]),
+      ),
+    ),
+  ).toEqual(['Blue', 'Green', 'Amber', 'Violet'])
   expect(read).toHaveBeenCalledTimes(2)
   view.unmount()
   source.dispose()
+})
+
+it('shows an identical metric short label and value only once', async () => {
+  const read = vi.fn<ZoteroRemoteContract['journalMetrics']>(async () => ({
+    ok: true,
+    value: duplicateLabelMetrics,
+  }))
+  const source = createLibraryPreferenceSource(
+    fakeScope({ value: { journalMetricsEnabled: true, journalMetricDetailFields: ['ft50'] } }),
+    fakeScope(),
+  )
+  const { view } = mountPanel(fixtures(), undefined, {
+    preferenceSource: source,
+    journalMetrics: read,
+  })
+  try {
+    fireEvent.click(await screen.findByText('FlashAttention-2'))
+    const badge = await within(
+      await screen.findByRole('group', { name: zh.journalMetrics }),
+    ).findByText('FT50')
+    expect(badge.textContent).toBe('FT50')
+  } finally {
+    view.unmount()
+    source.dispose()
+  }
 })
 
 it('skips page lookups with empty presets and still queries enabled details', async () => {
@@ -116,7 +152,7 @@ it('skips page lookups with empty presets and still queries enabled details', as
     expect(read).not.toHaveBeenCalled()
     act(() => settings.publish({ value: { ...value, journalMetricDetailFields: ['sci'] } }))
     fireEvent.click(item)
-    await screen.findByText('Q1', { exact: true })
+    await screen.findByText('JCR Q1')
     expect(read.mock.calls.map(([request]) => request)).toEqual([
       { publicationName: journal, priority: 'detail' },
     ])
@@ -256,7 +292,8 @@ it('keeps Zotero details available while metrics are unavailable and supports re
   fireEvent.click(retry)
   expect((retry as HTMLButtonElement).disabled).toBe(true)
   await act(async () => response.resolve({ ok: true, value: metrics }))
-  await waitFor(() => expect(within(detail).getByText(zh['journalMetric.sci'])).toBeTruthy())
+  const header = await screen.findByRole('group', { name: zh.journalMetrics })
+  expect(within(header).getByText('JCR Q1')).toBeTruthy()
   view.unmount()
   source.dispose()
 })
@@ -280,12 +317,11 @@ it('refreshes the open panel and shows saved metrics alongside a refresh failure
   try {
     fireEvent.click(await screen.findByText('FlashAttention-2'))
     const info = within(await screen.findByRole('region', { name: zh.libraryInfoTitle }))
-    await info.findByText(zh['journalMetric.sci'])
+    const header = await screen.findByRole('group', { name: zh.journalMetrics })
     read.mockResolvedValue({ ok: true, value: { ...metrics, refreshFailure: 'quotaExceeded' } })
     act(() => source.journalRefreshFinished())
     expect(await info.findByText(zh.journalMetricsQuotaExceeded)).toBeTruthy()
-    expect(info.getByText('Q1')).toBeTruthy()
-    expect(screen.getAllByText('JCR Q1')).toHaveLength(2)
+    expect(within(header).getByText('JCR Q1')).toBeTruthy()
     expect(notifySurface).toHaveBeenCalledExactlyOnceWith(zh.journalMetricsQuotaExceeded)
   } finally {
     view.unmount()
@@ -350,11 +386,8 @@ it.each([
     await act(async () => ready.resolve({ ok: true, value: { ...metrics, official, custom: [] } }))
     expect(row?.querySelector(`.${libraryCss.journalSummary}`)).toBeNull()
     fireEvent.click(title)
-    expect(
-      within(await screen.findByRole('region', { name: zh.libraryInfoTitle })).queryByText(
-        zh.journalMetrics,
-      ),
-    ).toBeNull()
+    await screen.findByRole('region', { name: zh.libraryInfoTitle })
+    expect(screen.queryByRole('group', { name: zh.journalMetrics })).toBeNull()
   } finally {
     view.unmount()
     source.dispose()

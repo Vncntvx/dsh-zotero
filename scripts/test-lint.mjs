@@ -119,6 +119,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/library/library-panel.states.spec.tsx': 486,
   'tests/client/library/library-tree.spec.tsx': 461,
   'tests/client/library/library-write.spec.tsx': 591,
+  'tests/client/library/journal-metrics.spec.tsx': 433,
   'tests/client/library/remote-contract-library.spec.ts': 503,
   'tests/client/open/PdfReadButton.spec.tsx': 463,
   'tests/client/settings/scholarly-form.spec.tsx': 435,

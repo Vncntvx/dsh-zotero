@@ -11,7 +11,7 @@ import { parseEn, parseZh } from './enrichment/parse-locales.ts'
 /** Every locale key the plugin renders: English is the source of the key set. */
 export type ZoteroLocaleKey = keyof typeof en
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Zotero plugin copy. */
     zotero: ZoteroLocaleKey
@@ -1906,12 +1906,12 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   libraryAttachmentsTitle: '附件（{count}）',
   libraryAnnotationsTitle: '标注（{count}）',
   libraryAnnotationPageBadge: 'P. {page}',
-  libraryCitationMenu: '导出引用',
+  libraryCitationMenu: '导出引文',
   moreActions: '更多操作',
   libraryCopyQuote: '复制引文',
   libraryCopyNote: '复制笔记',
-  libraryCopyCitation: '复制引用',
-  libraryCopyCitationDone: '已复制引用',
+  libraryCopyCitation: '复制引文',
+  libraryCopyCitationDone: '已复制引文',
   libraryCopyBibtex: 'BibTeX',
   libraryCopyBibtexDone: '已复制 BibTeX',
   libraryCopyBibliography: '参考文献表',

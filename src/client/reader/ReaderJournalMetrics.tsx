@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroRemoteContract } from '../../contract.ts'
 import { journalMetricDetailRows } from '../components/library/JournalMetrics.tsx'
 import { useJournalMetrics } from '../components/library/useJournalMetrics.ts'
@@ -95,7 +95,12 @@ function JournalLookup({
   )
   if (!requested)
     return (
-      <Button size="sm" onClick={() => setRequested(true)}>
+      <Button
+        size="sm"
+        variant="outline"
+        icon={<IconSearchOutlineRegular size={14} />}
+        onClick={() => setRequested(true)}
+      >
         {t('detailsLoadMetrics')}
       </Button>
     )
