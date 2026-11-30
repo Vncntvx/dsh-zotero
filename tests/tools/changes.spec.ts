@@ -16,6 +16,7 @@ import {
 } from '../../src/tools/changes.js'
 import { PERSONAL_LIBRARY_MESSAGE } from '../../src/tools/validate.js'
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 let lane: HostLane
 let mock: HostLane['mock']
@@ -54,7 +55,7 @@ describe('zotero_changes tool', () => {
 
   it('registers and exposes its schema to the assembly', () => {
     expect(lane.tool('zotero_changes')).toBeDefined()
-    expect(lane.ctx.tools.schemas().some((schema) => schema.name === 'zotero_changes')).toBe(true)
+    expect(schemasOf(lane.ctx.tools).some((schema) => schema.name === 'zotero_changes')).toBe(true)
   })
 
   it('takes a baseline reading end to end and mints the cursor', async () => {

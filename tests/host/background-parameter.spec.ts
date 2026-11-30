@@ -7,6 +7,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { commitLive, setupHostLane, type HostLane } from '../helpers/lanes/host-lane.ts'
 import { composeRealJobs } from '../helpers/real-jobs.ts'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 let lane: HostLane | undefined
 
@@ -21,9 +22,9 @@ it('retains both definitions through jobs mount, setting edits, and jobs unmount
   lane = await setupHostLane()
   const definitions = () => TOOLS.map((name) => lane!.tool(name))
   const initial = definitions()
-  const schemas = lane.ctx.tools
-    .schemas()
-    .filter((schema) => TOOLS.some((name) => name === schema.name))
+  const schemas = schemasOf(lane.ctx.tools).filter((schema) =>
+    TOOLS.some((name) => name === schema.name),
+  )
   expect(schemas).toHaveLength(2)
   for (const schema of schemas)
     expect(schema.parameters.properties).toHaveProperty('run_in_background')

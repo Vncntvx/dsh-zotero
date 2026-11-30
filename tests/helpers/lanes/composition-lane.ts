@@ -19,14 +19,15 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include, { type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import ZoteroService from '../../../src/index.js'
 import ScholarlyService from '../../../src/scholarly/index.js'
 import ZoteroLibraryService from '../../../src/library/index.js'
 import EnrichmentService from '../../../src/enrichment/index.js'
 import ReaderService from '../../../src/reader/index.js'
 import { MockZotero } from '../mock-zotero.js'
+import { schemasOf } from '../tool-schemas.js'
 
 /** One booted real-Loader composition, disposed as a unit by {@link dispose}. */
 export interface CompositionLane {
@@ -105,20 +106,13 @@ export async function setupCompositionLane(
     },
   })
   await context.loader.await()
-  context.tools.setExecutor({
-    describe(tools) {
-      return { schemas: tools.map((definition) => projectToolSchema(definition, false)) }
-    },
-    execute(input) {
-      return executeToolBatch(input, new ToolExecutionPipeline(context), () => 10)
-    },
-  })
+  context.tools.setRoot(new NativeToolRegistry())
 
   return {
     context,
     mock,
     registeredToolNames(): string[] {
-      return context.tools.schemas().map((schema) => schema.name)
+      return schemasOf(context.tools).map((schema) => schema.name)
     },
     async dispose(): Promise<void> {
       await context.fiber.dispose()

@@ -53,7 +53,7 @@ try {
   } = await import(pathToFileURL(profileRequire.resolve('dsh-zotero')).href)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, {})
-  await ctx.plugin(await runtimeImport('@deepseek-ai/dsh-tool-executor-native'), {})
+  await ctx.plugin(await runtimeImport('@deepseek-ai/dsh-tool-registry-native'), {})
   // Writes ride the production registration path too: `writeEnabled` registers
   // every declared write tool; the registry assertion covers the complete vocabulary.
   // Nothing dispatches them: the smoke only calls reads.
@@ -169,8 +169,8 @@ try {
   // shared list declares, and no zotero_* tool it does not), so a registration
   // that rots (a tool dropped, renamed, or added without the list) fails here.
   const registered = ctx.tools
-    .schemas()
-    .map(/** @param {{ name: string }} schema */ (schema) => schema.name)
+    .getAll()
+    .map(/** @param {{ name: string }} definition */ (definition) => definition.name)
   const missing = ZOTERO_TOOL_NAMES.filter(
     /** @param {string} name */ (name) => !registered.includes(name),
   )

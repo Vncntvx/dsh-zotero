@@ -10,6 +10,7 @@ import { expectedKindRefMessage, invalidRefMessage } from '../../src/refs.js'
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { serveChildrenContract } from '../helpers/server/children-contract.js'
 import { annotationRow, attachment, collectionRow, noteRow } from '../helpers/server/objects.js'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 let lane: HostLane
 let mock: HostLane['mock']
@@ -54,7 +55,7 @@ const GET_PARENT = {
 describe('zotero_get tool', () => {
   it('registers and exposes its schema to the assembly', () => {
     expect(lane.tool('zotero_get')).toBeDefined()
-    expect(lane.ctx.tools.schemas().some((schema) => schema.name === 'zotero_get')).toBe(true)
+    expect(schemasOf(lane.ctx.tools).some((schema) => schema.name === 'zotero_get')).toBe(true)
   })
 
   it('reads metadata with a single request by default', async () => {

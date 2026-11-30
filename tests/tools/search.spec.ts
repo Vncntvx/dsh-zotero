@@ -26,7 +26,7 @@ import {
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { fixtureJson } from '../helpers/fixtures-dir.js'
 import { collectionRow, searchHit } from '../helpers/server/objects.js'
-
+import { schemasOf } from '../helpers/tool-schemas.js'
 let lane: HostLane
 let mock: HostLane['mock']
 let runTool: HostLane['runTool']
@@ -62,7 +62,7 @@ describe('zotero_search tool', () => {
   it('registers and exposes its schema to the assembly', () => {
     const definition = lane.tool('zotero_search')
     expect(definition).toBeDefined()
-    expect(lane.ctx.tools.schemas().some((schema) => schema.name === 'zotero_search')).toBe(true)
+    expect(schemasOf(lane.ctx.tools).some((schema) => schema.name === 'zotero_search')).toBe(true)
   })
 
   it('executes a library search and renders a compact list', async () => {
@@ -427,7 +427,7 @@ describe('zotero_search validation', () => {
       if (!result.isError) throw new Error('unreachable')
       expect((result.content[0] as { text: string }).text).toContain(c.contains)
     }
-    const schema = lane.ctx.tools.schemas().find((entry) => entry.name === 'zotero_search')
+    const schema = schemasOf(lane.ctx.tools).find((entry) => entry.name === 'zotero_search')
     expect(JSON.stringify(schema)).not.toContain('"includeTrashed"')
     expect(mock.requests).toEqual([])
   })

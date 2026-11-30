@@ -1,8 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
-import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ZoteroService from '../../src/index.js'
 import {
@@ -32,14 +32,7 @@ beforeEach(async () => {
   ctx = new Context()
   await mountSystemPrompt(ctx)
   await ctx.plugin(ToolRuntime as never, {} as never)
-  ctx.tools.setExecutor({
-    describe(tools) {
-      return { schemas: tools.map((definition) => projectToolSchema(definition, false)) }
-    },
-    execute(input) {
-      return executeToolBatch(input, new ToolExecutionPipeline(ctx), () => 10)
-    },
-  })
+  ctx.tools.setRoot(new NativeToolRegistry())
   await ctx.plugin(ZoteroService as never, { baseUrl: mock.baseUrl } as never)
 })
 

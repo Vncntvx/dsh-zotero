@@ -2,8 +2,8 @@
 /** Execute the write bridge through the real output-schema/render/meta pipeline. */
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { mountSystemPrompt } from './lanes/tool-context.js'
 import type { ZoteroCreateItemOutcome } from '../../src/types.js'
 import { createScholarlySaveToZoteroTool } from '../../src/scholarly/tools/save-to-zotero.js'
@@ -16,14 +16,7 @@ export async function scholarlySaveReceipt(outcome: ZoteroCreateItemOutcome) {
   await mountSystemPrompt(ctx)
   const runtime = ctx.plugin(ToolRuntime, {})
   await runtime
-  ctx.tools.setExecutor({
-    describe(tools) {
-      return { schemas: tools.map((definition) => projectToolSchema(definition, false)) }
-    },
-    execute(input) {
-      return executeToolBatch(input, new ToolExecutionPipeline(ctx), () => 10)
-    },
-  })
+  ctx.tools.setRoot(new NativeToolRegistry())
   let writes = 0
   const tool = createScholarlySaveToZoteroTool({
     http: createScholarlyHttp({

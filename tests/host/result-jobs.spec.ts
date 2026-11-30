@@ -58,7 +58,9 @@ it('reuses one body across repeated owned job_output calls', async () => {
     }),
   )
   for (let index = 0; index < 2; index++) {
-    const pipeline = new ToolExecutionPipeline(lane.ctx)
+    const pipeline = new ToolExecutionPipeline(lane!.ctx, {
+      get: (name, scope) => lane!.ctx.tools.get(name, scope),
+    })
     const parent = await pipeline.prepare({
       name: 'job_output',
       callId: ToolCallId('parent'),
@@ -169,7 +171,9 @@ it('still re-attaches job output through the per-call receipt when the job-key r
       execute: async () => ({ status: 'completed' }),
     }),
   )
-  const pipeline = new ToolExecutionPipeline(lane.ctx)
+  const pipeline = new ToolExecutionPipeline(lane!.ctx, {
+    get: (name, scope) => lane!.ctx.tools.get(name, scope),
+  })
   const prepared = await pipeline.prepare({
     name: 'job_output',
     callId: ToolCallId('output-reconciled'),

@@ -15,7 +15,9 @@ try {
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, {})
   await ctx.plugin(ScholarlyService, {})
-  const pipeline = new ToolExecutionPipeline(ctx)
+  const pipeline = new ToolExecutionPipeline(ctx, {
+    get: (name, scope) => ctx.tools.get(name, scope),
+  })
   const prepared = await pipeline.prepare({
     callId: ToolCallId('scholarly-live-socket-probe'),
     name: 'scholarly_get',

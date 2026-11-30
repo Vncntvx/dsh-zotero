@@ -24,7 +24,9 @@ it('forwards a standard file context on nested PTC dispatch without copying the 
     },
   )
   serveExportText(lane.mock, 'x'.repeat(20000))
-  const pipeline = new ToolExecutionPipeline(lane.ctx)
+  const pipeline = new ToolExecutionPipeline(lane!.ctx, {
+    get: (name, scope) => lane!.ctx.tools.get(name, scope),
+  })
   const parent = await pipeline.prepare({
     callId: ToolCallId('parent'),
     name: 'zotero_export',

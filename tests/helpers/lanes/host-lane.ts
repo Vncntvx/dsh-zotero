@@ -28,13 +28,12 @@ import { createVolatile, updateVolatile, volatileEntries } from '@deepseek-ai/co
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { executeModelToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime, {
-  projectToolSchema,
   type ToolDefinition,
   type ToolExecutionFailure,
   type ToolExecutionResult,
   type ToolExecutionSuccess,
 } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Options } from '../../../src/config.js'
 import ZoteroService from '../../../src/index.js'
@@ -132,14 +131,7 @@ export async function setupHostLane(
     await ctx.plugin(StubSettings, undefined)
     await mountSystemPrompt(ctx.isolate('sessionProjections'))
     await ctx.plugin(ToolRuntime, {})
-    ctx.tools.setExecutor({
-      describe(tools) {
-        return { schemas: tools.map((definition) => projectToolSchema(definition, false)) }
-      },
-      execute(input) {
-        return executeToolBatch(input, new ToolExecutionPipeline(ctx), () => 10)
-      },
-    })
+    ctx.tools.setRoot(new NativeToolRegistry())
     if (options.typert === true) await ctx.plugin(TypertRegistry)
     if (options.compose !== undefined) await options.compose(ctx)
     const entry: Options = { baseUrl: mock.baseUrl, ...config }

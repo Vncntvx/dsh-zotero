@@ -2,8 +2,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 
 /** Mount the prompt and its required registry, optionally isolated from the plugin under test. */
 export async function mountSystemPrompt(ctx: Context): Promise<void> {
@@ -17,14 +17,7 @@ export async function bootToolContext(): Promise<Context> {
   try {
     await mountSystemPrompt(ctx)
     await ctx.plugin(ToolRuntime, {})
-    ctx.tools.setExecutor({
-      describe(tools) {
-        return { schemas: tools.map((definition) => projectToolSchema(definition, false)) }
-      },
-      execute(input) {
-        return executeToolBatch(input, new ToolExecutionPipeline(ctx), () => 10)
-      },
-    })
+    ctx.tools.setRoot(new NativeToolRegistry())
     return ctx
   } catch (error) {
     await ctx.fiber.dispose()

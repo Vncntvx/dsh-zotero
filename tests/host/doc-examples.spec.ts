@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import { createVolatile } from '@deepseek-ai/cosmokit'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import ToolRuntime, {
   validateJsonSchemaValue,
   type ObjectJsonSchema,
@@ -20,7 +21,6 @@ import {
 } from '../../src/constants.js'
 import { isRefString } from '../../src/refs.js'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-
 /** Every model tool the plugin components can register. */
 const ALL_TOOL_NAMES: readonly string[] = [
   ...ZOTERO_TOOL_NAMES,
@@ -244,11 +244,11 @@ describe('documented tool calls match the tool schemas', () => {
   let ctx: Context
   const examples: DocExample[] = []
   const files = docFiles()
-
   beforeAll(async () => {
     ctx = new Context()
     await mountSystemPrompt(ctx)
     await ctx.plugin(ToolRuntime, {})
+    ctx.tools.setRoot(new NativeToolRegistry())
     // The real registry, with one controller so an owned job is admissible.
     await ctx.plugin(LocalJobRegistry, {})
     ctx.jobs.attachController('doc examples')

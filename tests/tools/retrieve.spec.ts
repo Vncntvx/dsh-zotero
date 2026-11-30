@@ -28,7 +28,7 @@ import { intRangeArgumentMessage } from '../../src/tools/validate.js'
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { serveChildrenContract } from '../helpers/server/children-contract.js'
 import { searchHit } from '../helpers/server/objects.js'
-
+import { schemasOf } from '../helpers/tool-schemas.js'
 let lane: HostLane
 let mock: HostLane['mock']
 let runTool: HostLane['runTool']
@@ -92,7 +92,7 @@ const RETRIEVE_ATTACHMENT_CHILDREN = [
 describe('zotero_retrieve tool', () => {
   it('registers and exposes its schema to the assembly', () => {
     expect(lane.tool('zotero_retrieve')).toBeDefined()
-    expect(lane.ctx.tools.schemas().some((schema) => schema.name === 'zotero_retrieve')).toBe(true)
+    expect(schemasOf(lane.ctx.tools).some((schema) => schema.name === 'zotero_retrieve')).toBe(true)
   })
 
   it('returns ranked evidence and coverage', async () => {

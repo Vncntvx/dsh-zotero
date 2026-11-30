@@ -11,7 +11,7 @@ src/
   service-config.ts     # 传输重建配置键与 LocalApiLimits 映射
   service-lifecycle.ts  # 配置提交校验与 volatile 更新处理
   shell-write-approval.ts # shell 直写本地 API 的审批接缝
-  subagent-guard.ts     # 子 agent 写策略：按会话血缘收缩写工具可见性并在执行期拒绝其写调用
+  subagent-guard.ts     # 子 agent 写策略：按会话血缘一次性安装 deny 集合，晚注册的写工具仍被遮罩，执行期 guard 兜底
   tool-diagnostics.ts   # 工具执行诊断记录
   tool-registration.ts  # 读/写工具注册清单
   skills/               # Host 端按需研究 SOP：定义、Recipe、组件分层注册；维护与验证见 skills.md
@@ -368,6 +368,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 - 浏览器配置页测试基于 JSDOM 与 `@testing-library/react`；
 - 覆盖率阈值定义在 `vitest.config.ts` 中，对各核心分层分别设置门禁指标；
 - 集成测试针对真实运行的 Zotero 实例验证网络协议与真实数据。
+- 任何直接调用 `ctx.tools.*` 的测试 lane 都必须在 `ToolRuntime` 之后安装 `NativeToolRegistry`；没有原生 root 时 `getAll`/`get` 不返回任何工具。
 
 ### 客户端测试替身
 

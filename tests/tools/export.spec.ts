@@ -17,6 +17,7 @@ import {
 import { expectValue, setupHostLane, type HostLane } from '../helpers/lanes/host-lane.js'
 import { citationRow } from '../helpers/server/objects.js'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
+import { schemasOf } from '../helpers/tool-schemas.js'
 
 let lane: HostLane
 let mock: HostLane['mock']
@@ -65,7 +66,7 @@ describe('zotero_export tool', () => {
   })
   it('registers and exposes its schema to the assembly', () => {
     expect(lane.tool('zotero_export')).toBeDefined()
-    expect(lane.ctx.tools.schemas().some((schema) => schema.name === 'zotero_export')).toBe(true)
+    expect(schemasOf(lane.ctx.tools).some((schema) => schema.name === 'zotero_export')).toBe(true)
   })
 
   it('exports paired citations ordered as requested', async () => {

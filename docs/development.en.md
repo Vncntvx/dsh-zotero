@@ -11,7 +11,7 @@ src/
   service-config.ts     # Transport-rebuild config keys and the LocalApiLimits mapping
   service-lifecycle.ts  # Config commit validation and volatile-update handling
   shell-write-approval.ts # Approval seam for shell commands that write to the local API directly
-  subagent-guard.ts     # Subagent write policy: narrows write-tool visibility by session lineage and denies child write calls at execution time
+  subagent-guard.ts     # Subagent write policy: installs a deny set once per session lineage, masks late-registered write tools, and keeps an execution-time guard
   tool-diagnostics.ts   # Tool execution diagnostics recording
   tool-registration.ts  # Read/write tool registration lists
   skills/               # Host-only research SOP definitions, recipes and component-scoped registration; see skills.en.md for maintenance and verification
@@ -368,6 +368,7 @@ The following were not run this round and are marked "Not accepted". Before runn
 - Browser configuration page tests use JSDOM and `@testing-library/react`;
 - Coverage thresholds live in `vitest.config.ts`, with a gate metric for each core layer;
 - Integration tests validate wire protocols and real data against a running Zotero instance.
+- Any test lane that calls `ctx.tools.*` directly must install `NativeToolRegistry` after `ToolRuntime`; without a native root, `getAll`/`get` return no tools.
 
 ### Client test doubles
 
