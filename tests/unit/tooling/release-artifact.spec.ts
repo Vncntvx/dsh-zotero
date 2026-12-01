@@ -22,7 +22,7 @@ async function artifact(root: string) {
       version: '1.0.0',
       main: './lib/index.js',
       types: './lib/index.d.ts',
-      files: ['lib'],
+      files: ['lib/**/*.js', 'lib/**/*.d.ts'],
       scripts: { prepare: 'exit 91' },
       devDependencies: { dangerous: '1.0.0' },
       peerDependencies: { dangerous: '>=1.0.0' },
@@ -31,6 +31,8 @@ async function artifact(root: string) {
   )
   await writeFile(join(base, 'lib/index.js'), 'export const answer = 42')
   await writeFile(join(base, 'lib/index.d.ts'), 'export declare const answer: 42')
+  await writeFile(join(base, 'lib/index.js.map'), '{}')
+  await writeFile(join(base, 'lib/index.d.ts.map'), '{}')
   await writeFile(join(base, 'LICENSE'), 'MIT')
   await writeFile(join(base, '.gitignore'), 'lib/.build-state.json\n')
   execFileSync('git', ['init', '--quiet'], { cwd: base })
@@ -65,7 +67,11 @@ it('packs public declarations and removes install-time code from the checked art
     expect(manifest.devDependencies).toBeUndefined()
     expect(manifest.overrides).toBeUndefined()
     expect(manifest.peerDependencies).toEqual({ dangerous: '>=1.0.0' })
-    expect(verifyReleaseArtifact(out, sha).provenance.files).toHaveProperty('lib/index.d.ts')
+    const files = Object.keys(verifyReleaseArtifact(out, sha).provenance.files)
+    expect(files.filter((path) => path.startsWith('lib/'))).toEqual([
+      'lib/index.d.ts',
+      'lib/index.js',
+    ])
   })
 })
 

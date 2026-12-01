@@ -139,7 +139,7 @@ it('fails a browser download that never starts instead of hanging the job', asyn
   vi.useFakeTimers()
   const session = browserTranslationSession(
     { source: 'en', target: 'zh', signal: new AbortController().signal },
-    { Translator: { create: vi.fn(() => new Promise(() => {})) } },
+    { Translator: { create: vi.fn(() => new Promise<never>(() => {})) } },
   )!
   const pending = expect(session.translate('one', new AbortController().signal)).rejects.toThrow(
     'did not start',

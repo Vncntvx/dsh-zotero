@@ -136,7 +136,7 @@ describe('the settled panel', () => {
     mountPanel()
     await screen.findByText('FlashAttention-2')
 
-    const treeTab = screen.getByRole('tab', { name: '目录', exact: true })
+    const treeTab = screen.getByRole('tab', { name: /^目录$/ })
     const listTab = screen.getByRole('tab', { name: zh.libraryNavList })
     const inspectorTab = screen.getByRole('tab', { name: zh.libraryNavInspector })
 

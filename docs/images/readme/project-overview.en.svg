@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 438" width="840" height="438" xml:lang="en" role="img" aria-labelledby="title desc">
-  <title id="title">dsh-zotero research workflow architecture</title>
+  <title id="title">dsh-zotero research workbench architecture</title>
   <desc id="desc">A research question enters a DeepSeek Harness session. The agent dynamically loads a research SOP and follows its stage budgets and exit criteria when using Zotero tools and opt-in scholarly search. The session literature trail collects tool results for passage, source, and coverage review, and offers deduplicated BibTeX and citation exports. The literature panel lets users browse the library independently and insert references to selected items into the chat draft. With Document Reader enabled, users can open attachments from the panel and jump to source passages from the Literature Trail or a conversation citation. Reader opens PDFs, notes, and other documents in the right sidebar. Zotero writes, including annotation and note edits, require approval. Users can submit PDFs to MinerU for parsing, and later reads can reuse the resulting Markdown.</desc>
   <style>
     text { fill: #1e293b; font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }

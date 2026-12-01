@@ -170,6 +170,26 @@ describe('expectedPaths', () => {
       expect(allowedPackPaths(manifest, root)).toContain(image)
     })
   })
+
+  it('expands recursive publish patterns without debug artifacts', async () => {
+    await withTempDir(async (root) => {
+      await mkdir(join(root, 'lib', 'nested'), { recursive: true })
+      await writeFile(join(root, 'lib', 'index.js'), 'x', 'utf8')
+      await writeFile(join(root, 'lib', 'index.d.ts'), 'x', 'utf8')
+      await writeFile(join(root, 'lib', 'index.js.map'), 'x', 'utf8')
+      await writeFile(join(root, 'lib', '.build-state.json'), 'x', 'utf8')
+      await writeFile(join(root, 'lib', 'nested', 'worker.js'), 'x', 'utf8')
+      const { paths, problems } = expectedPaths({ files: ['lib/**/*.js', 'lib/**/*.d.ts'] }, root)
+      expect(problems).toEqual([])
+      expect(paths).toEqual([
+        'README.md',
+        'lib/index.d.ts',
+        'lib/index.js',
+        'lib/nested/worker.js',
+        'package.json',
+      ])
+    })
+  })
 })
 
 describe('installScriptsInRuntimeClosure', () => {

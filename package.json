@@ -1,7 +1,7 @@
 {
   "name": "dsh-zotero",
-  "version": "1.5.0",
-  "description": "DeepSeek Harness plugin for Zotero libraries. AI-native research workflows for finding and reading papers in chat, checking source passages in the Literature Trail, and browsing and citing papers in the Literature Panel.",
+  "version": "1.6.0-alpha.1",
+  "description": "DeepSeek Harness plugin for Zotero libraries. AI-native research workbench for finding and reading papers in chat, checking source passages in the Literature Trail, and browsing and citing papers in the Literature Panel.",
   "keywords": [
     "zotero",
     "dsh",
@@ -55,6 +55,8 @@
   "files": [
     "lib/**/*.js",
     "lib/**/*.d.ts",
+    "lib/reader-pdf.LICENSE",
+    "lib/reader-pdf.NOTICE",
     "assets/onnxruntime",
     "cordis.patch.yml",
     "docs/images/icon.png",

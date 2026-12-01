@@ -941,7 +941,7 @@ def main():
         return
 
     scenes = (
-        (project_overview, ("dsh-zotero 科研工作流架构", "dsh-zotero research workflow architecture"),
+        (project_overview, ("dsh-zotero 科研工作台架构", "dsh-zotero research workbench architecture"),
          ("研究问题进入 DeepSeek Harness 会话。Agent 动态加载研究 SOP，按阶段预算和终止条件调用 Zotero 工具及可选的外部学术检索。文献轨迹汇总本会话的工具结果，供核对摘录、出处和覆盖度，并提供 BibTeX 与引用的去重导出。文献面板支持独立浏览文献库，并将选中条目的引用填入会话草稿。启用文档阅读器后，用户可从文献面板打开附件，也可从文献轨迹或会话引用跳到原文。阅读器在右侧栏显示 PDF、笔记等文档。写入 Zotero（包括修改标注与笔记）需审批。用户可主动提交 PDF 至 MinerU 解析，生成的 Markdown 可供后续研读复用。",
           "A research question enters a DeepSeek Harness session. The agent dynamically loads a research SOP and follows its stage budgets and exit criteria when using Zotero tools and opt-in scholarly search. The session literature trail collects tool results for passage, source, and coverage review, and offers deduplicated BibTeX and citation exports. The literature panel lets users browse the library independently and insert references to selected items into the chat draft. With Document Reader enabled, users can open attachments from the panel and jump to source passages from the Literature Trail or a conversation citation. Reader opens PDFs, notes, and other documents in the right sidebar. Zotero writes, including annotation and note edits, require approval. Users can submit PDFs to MinerU for parsing, and later reads can reuse the resulting Markdown.")),
         (chat_search, ("Agent 对话中的 Zotero 检索", "Zotero search in chat"),

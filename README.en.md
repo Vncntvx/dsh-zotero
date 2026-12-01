@@ -4,7 +4,7 @@
 
 <img
   src="docs/images/readme/project-overview.en.svg"
-  alt="dsh-zotero research workflow from Zotero tool calls to the session Literature Trail, with the Literature panel and an optional Document Reader for opening attachments and verifying passages"
+  alt="dsh-zotero research workbench from Zotero tool calls to the session Literature Trail, with the Literature panel and an optional Document Reader for opening attachments and verifying passages"
 />
 <p align="center">
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&amp;logo=deepseek&amp;logoColor=white" alt="powered by dsh" style="max-width:100%;"></a>
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="#research-workflows-in-practice">Research workflows in practice</a> ·
+  <a href="#the-research-workbench-in-practice">The research workbench in practice</a> ·
   <a href="#features">Features</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#tools">Tools</a> ·
@@ -30,11 +30,11 @@
   <a href="#license">License</a>
 </p>
 
-**dsh-zotero is a research workflow plugin that brings your local Zotero library into DeepSeek Harness.** Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, browse collections, read PDFs, and copy citations.
+**dsh-zotero is a research workbench plugin that brings your local Zotero library into DeepSeek Harness.** Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, browse collections, read PDFs, and copy citations.
 
 The agent selects and loads research SOPs during the session for single-paper digests, evidence synthesis, manuscript reference audits, and library governance. With scholarly retrieval enabled, it can also survey a topic across indexes, trace citation networks, and verify references.
 
-## Research workflows in practice
+## The research workbench in practice
 
 **Find papers for a research question.** Given a question about the origins of the Transformer, the agent searches the local library and traces each paper's contribution over time using the retrieved evidence. Passages taken from abstracts are labelled as such.
 
@@ -123,7 +123,7 @@ For details on interaction patterns, UI roles, and runtime boundaries, see the [
 In the DeepSeek Harness desktop app, open **Plugins** in the sidebar, click **Install Plugin**, and enter the package identifier:
 
 - Latest version (recommended): `dsh-zotero`
-- Specific version: `dsh-zotero@1.5.0`
+- Specific version: `dsh-zotero@1.6.0-alpha.1`
 - GitHub stable prebuilt branch (latest tagged release): `github:Vncntvx/dsh-zotero#stable`
 - GitHub rolling prebuilt branch (follows main): `github:Vncntvx/dsh-zotero#release`
 

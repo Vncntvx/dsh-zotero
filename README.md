@@ -4,7 +4,7 @@
 
 <img
   src="docs/images/readme/project-overview.zh.svg"
-  alt="dsh-zotero 科研工作流：从 Zotero 工具调用到会话文献轨迹，用户可通过文献面板浏览文献库，启用文档阅读器后可打开附件并核对原文"
+  alt="dsh-zotero 科研工作台：从 Zotero 工具调用到会话文献轨迹，用户可通过文献面板浏览文献库，启用文档阅读器后可打开附件并核对原文"
 />
 <p align="center">
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&amp;logo=deepseek&amp;logoColor=white" alt="powered by dsh" style="max-width:100%;"></a>
@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <a href="#科研工作流示例">科研工作流示例</a> ·
+  <a href="#科研工作台示例">科研工作台示例</a> ·
   <a href="#主要功能">主要功能</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#工具一览">工具一览</a> ·
@@ -30,11 +30,11 @@
   <a href="#许可证">许可证</a>
 </p>
 
-**dsh-zotero 是一款面向科研工作流的插件，把本地 Zotero 文献库接入 DeepSeek Harness。** 从研究问题出发，Agent 检索文献、提取带出处的证据、比较论文并生成引用。你可以在文献轨迹中核对检索范围、原文摘录和被跳过的来源，也可以在文献面板中浏览合集、阅读 PDF、复制引用。
+**dsh-zotero 是一款面向科研工作台的插件，把本地 Zotero 文献库接入 DeepSeek Harness。** 从研究问题出发，Agent 检索文献、提取带出处的证据、比较论文并生成引用。你可以在文献轨迹中核对检索范围、原文摘录和被跳过的来源，也可以在文献面板中浏览合集、阅读 PDF、复制引用。
 
 Agent 根据任务动态加载研究 SOP，完成单篇速读、证据比较、写作对账与文库治理。启用学术检索后，还能跨多个学术索引梳理主题版图、追踪引文脉络和核验文献。
 
-## 科研工作流示例
+## 科研工作台示例
 
 **围绕研究问题发现文献**：以 Transformer 架构起源为例，Agent 在本地库检索相关论文，并结合检索到的证据梳理各篇贡献与时间线。来自摘要的片段标注为「摘要」。
 
@@ -123,7 +123,7 @@ Agent 根据任务动态加载研究 SOP，完成单篇速读、证据比较、�
 在 DeepSeek Harness 桌面端打开侧栏的**插件**，点击**安装插件**，输入对应标识：
 
 - 最新版（推荐）：`dsh-zotero`
-- 指定版本：`dsh-zotero@1.5.0`
+- 指定版本：`dsh-zotero@1.6.0-alpha.1`
 - GitHub 稳定版预构建分支（最近一次 tag 发布）：`github:Vncntvx/dsh-zotero#stable`
 - GitHub 滚动预构建分支（跟随 main）：`github:Vncntvx/dsh-zotero#release`
 

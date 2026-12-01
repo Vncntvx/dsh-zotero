@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab } from '../../../src/client/reader/ReaderTab.tsx'
 import type { PdfEvidenceLocation } from '../../../src/client/reader/pdf-runtime.ts'
@@ -144,5 +144,7 @@ it('rechecks the current PDF on every parsed region jump before displaying geome
   await screen.findByText(t('quoteAttachmentChanged'))
   expect(changed.mountPdf).toHaveBeenCalledOnce()
   expect(changed.controls.artifactPosition).not.toHaveBeenCalled()
-  expect(changed.controls.setEvidence).toHaveBeenCalledExactlyOnceWith(undefined)
+  await waitFor(() =>
+    expect(changed.controls.setEvidence).toHaveBeenCalledExactlyOnceWith(undefined),
+  )
 })

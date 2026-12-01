@@ -243,6 +243,8 @@ node scripts/semantic-calibration/measure-admission.mjs --embeddings /tmp/<key>-
 
 ## 构建产物
 
+本地构建生成 source map 和 `lib/.build-state.json`，供调试与构建新鲜度校验使用。发布 tarball 只收录 `lib/` 下的 JavaScript、TypeScript 类型声明和 PDF 阅读器的许可证与声明文件。
+
 - Node 端产物（`lib/`）：由 `tsc` 编译生成，包含服务逻辑、工具定义、Provider 与传输层；
 - 浏览器端产物（`lib/client.js`）：由 `esbuild` 打包生成，包含设置页、文献轨迹、文献面板与会话卡片。
 

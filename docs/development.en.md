@@ -243,6 +243,8 @@ The encoder creates its output exclusively; choose a new path for each rerun. Me
 
 ## Build Artifacts
 
+Local builds generate source maps and `lib/.build-state.json` for debugging and build freshness checks. The release tarball includes JavaScript, TypeScript declarations, and the PDF Reader license and notice from `lib/`.
+
 - Node artifact (`lib/`): compiled by `tsc`, containing service logic, tool definitions, the provider, and the transport layer;
 - Browser artifact (`lib/client.js`): bundled by `esbuild`, containing the settings page, the literature trail, the literature panel, and session cards.
 

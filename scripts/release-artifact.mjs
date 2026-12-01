@@ -141,6 +141,7 @@ export function prepareReleaseArtifact(out, sourceSha, base = root) {
   const stage = join(out, 'package')
   mkdirSync(stage, { recursive: true, mode: 0o700 })
   for (const path of [...manifest.files, 'LICENSE']) {
+    safePath(path)
     if (isPackPattern(path)) {
       const matches = declaredPackFiles(path, base)
       if (matches.length === 0) throw new Error(`Declared release pattern is empty: ${path}`)
@@ -153,7 +154,6 @@ export function prepareReleaseArtifact(out, sourceSha, base = root) {
       }
       continue
     }
-    safePath(path)
     const source = join(base, path)
     if (!existsSync(source)) throw new Error(`Declared release artifact is missing: ${path}`)
     // Inspect before copying: cp must never follow a symlink into another tree.

@@ -30,7 +30,7 @@ import { parsedDocumentPackPaths, readerMathPackPaths, readerUiPackPaths } from 
  */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { checkVendoredRuntime, packedRuntimePaths } from './vendor-onnxruntime.mjs'
 import { declaredPackFiles } from './package-files.mjs'
 import { dirname, relative, resolve } from 'node:path'
@@ -44,6 +44,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
  * @returns {string} the path without its `./` prefix.
  */
 const packed = (path) => path.replace(/^\.\//, '')
+const publishedClientPaths = [
+  ...readerPdfPackPaths,
+  ...readerUiPackPaths,
+  ...readerMathPackPaths,
+  ...parsedDocumentPackPaths,
+].filter((path) => !path.endsWith('.map'))
 
 /**
  * The `package.json` face the pack gate reads.
@@ -165,12 +171,13 @@ export function expectedPaths(manifest, baseDir = root) {
     for (const file of manifest.files) {
       if (typeof file !== 'string') continue
       const full = resolve(baseDir, file)
-      if (!existsSync(full)) {
+      const matches = declaredPackFiles(file, baseDir)
+      if (!existsSync(full) && matches.length === 0) {
         // Every declared entry must exist before packaging.
         problems.push(`the manifest "files" entry "${file}" does not exist on disk`)
         continue
       }
-      for (const path of declaredPackFiles(file, baseDir)) paths.add(path)
+      for (const path of matches) paths.add(path)
     }
   }
   if (typeof manifest.main === 'string') paths.add(packed(manifest.main))
@@ -274,15 +281,7 @@ export function installScriptsInRuntimeClosure(manifest, lock) {
  */
 export function allowedPackPaths(manifest, base = root) {
   /** @type {Set<string>} */
-  const paths = new Set([
-    'package.json',
-    'LICENSE',
-    'lib/client.js',
-    ...readerPdfPackPaths,
-    ...readerUiPackPaths,
-    ...readerMathPackPaths,
-    ...parsedDocumentPackPaths,
-  ])
+  const paths = new Set(['package.json', 'LICENSE', 'lib/client.js', ...publishedClientPaths])
   /** @param directory {string} @param prefix {string} */
   const walk = (directory, prefix = '') => {
     for (const entry of readdirSync(resolve(base, directory, prefix), { withFileTypes: true })) {
@@ -293,8 +292,7 @@ export function allowedPackPaths(manifest, base = root) {
         if (path !== 'client') walk(directory, path)
       } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
         const stem = path.slice(0, -3)
-        for (const suffix of ['.js', '.d.ts'])
-          paths.add(`lib/${stem}${suffix}`)
+        for (const suffix of ['.js', '.d.ts']) paths.add(`lib/${stem}${suffix}`)
       }
     }
   }
@@ -384,14 +382,7 @@ function verifyPack() {
     return
   }
   const { paths, problems } = expectedPaths(manifest)
-  const expected = [
-    ...paths,
-    ...packedRuntimePaths(),
-    ...readerPdfPackPaths,
-    ...readerUiPackPaths,
-    ...readerMathPackPaths,
-    ...parsedDocumentPackPaths,
-  ].sort()
+  const expected = [...new Set([...paths, ...packedRuntimePaths(), ...publishedClientPaths])].sort()
   if (problems.length > 0) {
     for (const problem of problems) console.error(`verify-pack: ${problem}`)
     process.exitCode = 1

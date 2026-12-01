@@ -118,6 +118,14 @@
   <text x="255" y="252" class="small" text-anchor="start">语言模型与…</text>
   <path d="M1.5 4h5l1.7 2h6.3v6.5h-13ZM1.5 4V2.8h5L8 4h5v2" transform="translate(235 268)" class="icon"/>
   <text x="255" y="280" class="small" text-anchor="start">综述与经典</text>
+  <path d="M226 316L338 316" class="rule"/>
+  <text x="237" y="341" class="small muted" text-anchor="start">标签</text>
+  <text x="237" y="369" class="small" text-anchor="start">/archive</text>
+  <text x="237" y="395" class="small" text-anchor="start">/reading</text>
+  <text x="237" y="421" class="small" text-anchor="start">/remind</text>
+  <rect x="230" y="453" width="104" height="32" rx="7" class="paper border"/>
+  <path d="M9.8 9.8l3.5 3.5M10.6 6.4a4.2 4.2 0 1 0-8.4 0 4.2 4.2 0 0 0 8.4 0Z" transform="translate(236 461)" class="icon"/>
+  <text x="256" y="474" class="small muted" text-anchor="start">搜索标签</text>
   </g>
   <g id="library-items" clip-path="url(#library-items-clip)">
   <rect x="346" y="88" width="61" height="21" rx="4" class="chrome"/>
@@ -133,6 +141,7 @@
   <text x="788" y="142" class="small muted" text-anchor="end">共 1 条</text>
   <text x="351" y="171" class="label" text-anchor="start">Denoising Diffusion Probabilistic Models</text>
   <text x="351" y="190" class="small muted" text-anchor="start">2020 · Jonathan Ho; Ajay Jain; Pieter Abbeel</text>
+  <text x="351" y="211" class="small muted" text-anchor="start">JCR Q1 · IF 7.8 · 中科院 2 区</text>
   <rect x="747" y="165" width="43" height="21" rx="4" class="select"/>
   <text x="768.5" y="180" class="small accent label" text-anchor="middle">PDF</text>
   </g>

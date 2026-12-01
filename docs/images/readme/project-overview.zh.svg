@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 438" width="840" height="438" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
-  <title id="title">dsh-zotero 科研工作流架构</title>
+  <title id="title">dsh-zotero 科研工作台架构</title>
   <desc id="desc">研究问题进入 DeepSeek Harness 会话。Agent 动态加载研究 SOP，按阶段预算和终止条件调用 Zotero 工具及可选的外部学术检索。文献轨迹汇总本会话的工具结果，供核对摘录、出处和覆盖度，并提供 BibTeX 与引用的去重导出。文献面板支持独立浏览文献库，并将选中条目的引用填入会话草稿。启用文档阅读器后，用户可从文献面板打开附件，也可从文献轨迹或会话引用跳到原文。阅读器在右侧栏显示 PDF、笔记等文档。写入 Zotero（包括修改标注与笔记）需审批。用户可主动提交 PDF 至 MinerU 解析，生成的 Markdown 可供后续研读复用。</desc>
   <style>
     text { fill: #1e293b; font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }

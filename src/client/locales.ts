@@ -1158,7 +1158,7 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedTranslationFailed: '全文翻译失败，请切换翻译方式后重试',
   parsedTranslationBackground: '后台翻译中',
   parsedTranslationCancel: '取消翻译',
-  parsedTranslationDone: '全文翻译已完成。',
+  parsedTranslationDone: '全文翻译已完成',
   parsedLocatePdf: '在 PDF 中定位',
   parsedLocatePdfFailed: '无法在阅读器中打开来源 PDF',
   parsedPassageFound: '已在高亮文本块中找到片段',

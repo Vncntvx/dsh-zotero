@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 625" width="1000" height="625" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
   <title id="title">右侧文献面板中的合集、列表和详情</title>
-  <desc id="desc">对话旁的文献面板分为三栏，选中 Attention Is All You Need，并显示 PDF 与引用操作。</desc>
+  <desc id="desc">对话旁的文献面板分为三栏，选中期刊文章，并显示标签、期刊指标、PDF 与引用操作。</desc>
   <style>
     text { fill: #1e293b; font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
     .small { font-size: 14px; }
@@ -119,6 +119,14 @@
   <path d="M1.5 4h5l1.7 2h6.3v6.5h-13ZM1.5 4V2.8h5L8 4h5v2" transform="translate(301 268)" class="icon"/>
   <text x="321" y="280" class="small" text-anchor="start">综述与经典</text>
   <text x="409" y="280" class="small muted" text-anchor="end">2</text>
+  <path d="M292 410L419 410" class="rule"/>
+  <text x="301" y="435" class="small muted" text-anchor="start">标签</text>
+  <text x="301" y="463" class="small" text-anchor="start">/archive　/reading</text>
+  <text x="301" y="491" class="small" text-anchor="start">/remind　/unread</text>
+  <text x="301" y="519" class="small" text-anchor="start">/生词　PPP 项目</text>
+  <rect x="296" y="578" width="119" height="34" rx="7" class="paper border"/>
+  <path d="M9.8 9.8l3.5 3.5M10.6 6.4a4.2 4.2 0 1 0-8.4 0 4.2 4.2 0 0 0 8.4 0Z" transform="translate(303 587)" class="icon"/>
+  <text x="324" y="600" class="small muted" text-anchor="start">搜索标签</text>
   </g>
   <g id="library-items" clip-path="url(#library-items-clip)">
   <rect x="427" y="88" width="61" height="21" rx="4" class="chrome"/>
@@ -159,36 +167,35 @@
   </g>
   <g id="item-inspector">
   <path d="M721 76L721 625" class="rule"/>
-  <text x="733" y="100" class="small muted" text-anchor="start">会议论文</text>
+  <text x="733" y="100" class="small muted" text-anchor="start">期刊文章</text>
   <text x="733" y="125" class="lead" text-anchor="start">Attention Is All You Need</text>
   <text x="733" y="150" class="small muted" text-anchor="start">Ashish Vaswani; Noam Shazeer;</text>
   <text x="733" y="169" class="small muted" text-anchor="start">Niki Parmar; Jakob Uszkoreit et al.</text>
-  <text x="733" y="188" class="small muted" text-anchor="start">NeurIPS 30 · 2017-12</text>
-  <rect x="733" y="207" width="83" height="26" rx="4" class="select border"/>
-  <text x="774.5" y="225" class="small label accent" text-anchor="middle">阅读 PDF</text>
-  <rect x="822" y="207" width="100" height="26" rx="4" class="paper border"/>
-  <text x="872.0" y="225" class="small" text-anchor="middle">解析此 PDF</text>
-  <rect x="733" y="241" width="104" height="26" rx="4" class="paper border"/>
-  <text x="785.0" y="259" class="small" text-anchor="middle">复制引用</text>
-  <rect x="843" y="241" width="121" height="26" rx="4" class="paper border"/>
-  <text x="903.5" y="259" class="small" text-anchor="middle">导出引用</text>
-  <rect x="928" y="207" width="58" height="26" rx="4" class="paper border"/>
-  <text x="957.0" y="225" class="small" text-anchor="middle">提问</text>
-  <path d="M721 282L1000 282" class="rule"/>
-  <text x="733" y="308" class="label" text-anchor="start">摘要</text>
-  <text x="733" y="335" class="small" text-anchor="start">The dominant sequence</text>
-  <text x="733" y="354" class="small" text-anchor="start">transduction models are based</text>
-  <text x="733" y="373" class="small" text-anchor="start">on complex recurrent or</text>
-  <text x="733" y="392" class="small" text-anchor="start">convolutional neural networks…</text>
-  <path d="M721 414L1000 414" class="rule"/>
-  <text x="733" y="441" class="label" text-anchor="start">信息</text>
-  <text x="733" y="467" class="small mono accent" text-anchor="start">arXiv:1706.03762</text>
-  <path d="M721 487L1000 487" class="rule"/>
-  <text x="733" y="513" class="small muted" text-anchor="start">所属合集</text>
-  <rect x="733" y="525" width="217" height="21" rx="4" class="chrome"/>
-  <text x="841.5" y="540" class="small muted" text-anchor="middle">语言模型与注意力</text>
-  <path d="M721 562L1000 562" class="rule"/>
-  <text x="733" y="589" class="small label" text-anchor="start">附件 (1)</text>
+  <text x="733" y="188" class="small muted" text-anchor="start">Journal of AI Research · 2017-12</text>
+  <rect x="733" y="197" width="47" height="20" rx="10" class="select"/><text x="756.5" y="211" class="small accent label" text-anchor="middle">IF 7.8</text>
+  <rect x="785" y="197" width="82" height="20" rx="10" class="chrome"/><text x="826" y="211" class="small" text-anchor="middle">JCR Q1</text>
+  <rect x="872" y="197" width="85" height="20" rx="10" class="chrome"/><text x="914.5" y="211" class="small" text-anchor="middle">中科院 2 区</text>
+  <rect x="733" y="224" width="83" height="25" rx="4" class="select border"/><text x="774.5" y="241" class="small label accent" text-anchor="middle">阅读 PDF</text>
+  <rect x="822" y="224" width="100" height="25" rx="4" class="paper border"/><text x="872" y="241" class="small" text-anchor="middle">解析此 PDF</text>
+  <rect x="928" y="224" width="58" height="25" rx="4" class="paper border"/><text x="957" y="241" class="small" text-anchor="middle">提问</text>
+  <rect x="733" y="255" width="104" height="25" rx="4" class="paper border"/><text x="785" y="272" class="small" text-anchor="middle">复制引用</text>
+  <rect x="843" y="255" width="121" height="25" rx="4" class="paper border"/><text x="903.5" y="272" class="small" text-anchor="middle">导出引用</text>
+  <path d="M721 289L1000 289" class="rule"/>
+  <text x="733" y="314" class="label" text-anchor="start">摘要</text>
+  <text x="733" y="340" class="small" text-anchor="start">The dominant sequence transduction</text>
+  <text x="733" y="359" class="small" text-anchor="start">models are based on complex</text>
+  <text x="733" y="378" class="small" text-anchor="start">recurrent or convolutional neural</text>
+  <text x="733" y="397" class="small" text-anchor="start">networks…</text>
+  <path d="M721 418L1000 418" class="rule"/>
+  <text x="733" y="444" class="label" text-anchor="start">信息</text>
+  <text x="733" y="469" class="small mono accent" text-anchor="start">DOI: 10.1613/jair.1.12345</text>
+  <path d="M721 488L1000 488" class="rule"/>
+  <text x="733" y="513" class="small muted" text-anchor="start">标签</text>
+  <rect x="733" y="522" width="65" height="20" rx="10" class="chrome"/><text x="765.5" y="536" class="small muted" text-anchor="middle">attention</text>
+  <rect x="803" y="522" width="82" height="20" rx="10" class="chrome"/><text x="844" y="536" class="small muted" text-anchor="middle">foundational</text>
+  <path d="M721 551L1000 551" class="rule"/>
+  <text x="733" y="576" class="small muted" text-anchor="start">所属合集 · 语言模型与注意力</text>
+  <text x="733" y="605" class="small label" text-anchor="start">附件 (1)</text>
   </g>
   </g>
   </g>

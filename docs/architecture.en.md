@@ -16,7 +16,7 @@ This page describes the system by runtime concern: component topology, data flow
 | `dsh-zotero/scholarly`  | `scholarly`                               | `scholarly`        | off     | External scholarly index retrieval and fulltext reads    |
 | `dsh-zotero/enrichment` | `enrichment`                              | `enrichment`       | off     | Explicit parsing, artifact lookup, local semantic models |
 
-The core holds the data plane and agent capabilities. Library forwards local-library requests to core, Reader reuses core reads and writes, scholarly authorizes external retrieval, and enrichment provides read-only artifact lookup and explicit parsing. These four components depend on core. Core reaches enhancement through the `FulltextEnhancer` and `EvidenceRanker` slots. `FulltextEnhancer` exposes read-only `lookup` for source Markdown and `lookupArtifact` for opaque artifact IDs.
+The core holds the data plane and agent capabilities. Library forwards local-library requests to core, Reader reuses core reads and writes, scholarly authorizes external retrieval, and enrichment, the document parsing component, provides read-only artifact lookup and explicit parsing. These four components depend on core. Core reaches enhancement through the `FulltextEnhancer` and `EvidenceRanker` slots. `FulltextEnhancer` exposes read-only `lookup` for source Markdown and `lookupArtifact` for opaque artifact IDs.
 
 ### Mount, Configuration, and Unmount
 

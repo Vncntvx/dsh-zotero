@@ -1,1 +1,1 @@
-![dsh-zotero research workflow architecture](images/readme/project-overview.en.svg)
+![dsh-zotero research workbench architecture](images/readme/project-overview.en.svg)
