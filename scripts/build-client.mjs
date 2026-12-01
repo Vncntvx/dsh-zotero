@@ -66,7 +66,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
  * The plugin face the bundle's CJS exports must present to the shell.
- * @typedef {{ apply?: unknown, inject?: unknown, ReaderTab?: unknown, ParsedDocumentTab?: unknown }} ClientExports
+ * @typedef {{ apply?: unknown, inject?: unknown, ReaderTab?: unknown, ParsedDocumentTab?: unknown, MATH_FONT_CSS?: unknown }} ClientExports
  */
 
 // The package manifest is read once; the handoff id and the stamped version
@@ -89,6 +89,8 @@ const PLUGIN_MANIFEST = (() => {
 const PLUGIN_ID = PLUGIN_MANIFEST.name
 const READER_UI_CHUNK = 'client.reader-ui.js'
 export const readerUiPackPaths = [`lib/${READER_UI_CHUNK}`, `lib/${READER_UI_CHUNK}.map`]
+const READER_MATH_CHUNK = 'client.reader-math.js'
+export const readerMathPackPaths = [`lib/${READER_MATH_CHUNK}`, `lib/${READER_MATH_CHUNK}.map`]
 const PARSED_DOCUMENT_CHUNK = 'client.parsed-document.js'
 export const parsedDocumentPackPaths = [
   `lib/${PARSED_DOCUMENT_CHUNK}`,
@@ -236,6 +238,11 @@ function verifyBundleSource(source, bundlePath, chunk) {
   // The byte ceiling comes first: an oversize bundle fails the build before
   // any evaluation, so a size regression is reported as a size regression.
   const bytes = Buffer.byteLength(source, 'utf8')
+  const mathFaces = [...source.matchAll(/data:font\/woff2;base64,/gu)].length
+  if (chunk === READER_MATH_CHUNK ? mathFaces !== 20 || bytes > 400_000 : mathFaces !== 0)
+    throw new Error(
+      `Unexpected KaTeX font payload in ${bundlePath}: ${mathFaces} faces, ${bytes} bytes`,
+    )
   if (bytes > MAX_CLIENT_BUNDLE_BYTES) {
     throw new Error(
       `client bundle is ${bytes} bytes, over the ${MAX_CLIENT_BUNDLE_BYTES}-byte ceiling — ` +
@@ -260,8 +267,8 @@ function verifyBundleSource(source, bundlePath, chunk) {
     if (typeof handoff.factory !== 'function') {
       throw new Error('client bundle factory is not a function')
     }
-    const stylesheets = handoff.meta?.()?.stylesheets
-    if (stylesheets === undefined || Object.keys(stylesheets).length === 0) {
+    const stylesheets = handoff.meta?.()?.stylesheets ?? {}
+    if (chunk !== READER_MATH_CHUNK && Object.keys(stylesheets).length === 0) {
       throw new Error('client bundle must register stylesheets in loader metadata')
     }
     for (const [path, style] of Object.entries(stylesheets)) {
@@ -283,6 +290,8 @@ function verifyBundleSource(source, bundlePath, chunk) {
     if (chunk === PARSED_DOCUMENT_CHUNK && typeof exported?.ParsedDocumentTab !== 'function') {
       throw new Error('Parsed document chunk must export the ParsedDocumentTab surface')
     }
+    if (chunk === READER_MATH_CHUNK && typeof exported?.MATH_FONT_CSS !== 'string')
+      throw new Error('Reader math chunk must export the KaTeX font CSS')
     if (
       chunk === undefined &&
       (typeof exported?.apply !== 'function' || !Array.isArray(exported?.inject))
@@ -430,6 +439,20 @@ const options = {
   },
 }
 
+// SVG images cannot load the host page's fonts. Share one lazy payload across the readers.
+function excerptMathFonts() {
+  const dist = dirname(require.resolve('katex'))
+  const css = readFileSync(join(dist, 'katex.min.css'), 'utf8')
+  const faces = [...css.matchAll(/@font-face\s*\{[^}]*\}/gu)].map(([rule]) => {
+    const file = /url\((fonts\/[\w-]+\.woff2)\)/u.exec(rule)?.[1]
+    if (!file) throw new Error('KaTeX font face has no WOFF2 source')
+    const font = readFileSync(join(dist, file)).toString('base64')
+    return rule.replace(/src:[^;}]+/u, `src:url(data:font/woff2;base64,${font}) format("woff2")`)
+  })
+  if (!faces.length) throw new Error('KaTeX stylesheet has no font faces')
+  return JSON.stringify(faces.join(''))
+}
+
 /** @param {string} chunk @param {string} entry @returns {import('esbuild').BuildOptions} */
 function chunkOptions(chunk, entry) {
   return {
@@ -437,6 +460,10 @@ function chunkOptions(chunk, entry) {
     entryPoints: [join(root, entry)],
     outfile: join(root, 'lib', chunk),
     plugins: clientBuildPlugins({ chunk }),
+    define:
+      chunk === READER_MATH_CHUNK
+        ? { ...options.define, __DSH_ZOTERO_EXCERPT_MATH_FONTS__: excerptMathFonts() }
+        : options.define,
     banner: {
       js: options.banner?.js.replace('factory:', `chunk: ${JSON.stringify(chunk)}, factory:`) ?? '',
     },
@@ -446,6 +473,7 @@ function chunkOptions(chunk, entry) {
 const bundles = [
   options,
   chunkOptions(READER_UI_CHUNK, 'src/client/reader/ReaderTab.tsx'),
+  chunkOptions(READER_MATH_CHUNK, 'src/client/reader/math-fonts.ts'),
   chunkOptions(PARSED_DOCUMENT_CHUNK, 'src/client/components/library/ParsedDocumentTab.tsx'),
 ]
 

@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function open(region?: Parameters<typeof ReaderExcerptCapture>[0]['region']) {
+function open(region?: Parameters<typeof ReaderExcerptCapture>[0]['region'], authors?: string) {
   const owner = new AbortController()
   const canvas = {
     fillRect: vi.fn(),
@@ -34,6 +34,7 @@ function open(region?: Parameters<typeof ReaderExcerptCapture>[0]['region']) {
     <ReaderExcerptCapture
       t={t}
       title="Notes"
+      readCitation={authors ? async () => ({ title: 'Paper title', authors }) : undefined}
       text="Source excerpt"
       region={region}
       tabSignal={owner.signal}
@@ -53,16 +54,24 @@ it('falls back to text when the selected layout cannot be decoded', async () => 
     },
   )
   const { canvas, create } = open({
-    src: 'data:image/svg+xml,cached-selection',
+    imageSource: async () => 'data:image/svg+xml,cached-selection',
     width: 240,
     height: 40,
     background: '#fff',
+    foreground: '#111',
   })
   await screen.findByRole('img', { name: readerEn.documentCapturePreview })
   expect(screen.getByText(readerEn.documentCaptureTextFallback)).toBeTruthy()
   expect(canvas.drawImage).not.toHaveBeenCalled()
-  expect(canvas.fillText).toHaveBeenCalledWith('Source excerpt', 28, 86, 904)
+  expect(canvas.fillText).toHaveBeenCalledWith('Notes', 28, 28, 960)
+  expect(canvas.fillText).toHaveBeenCalledWith('Source excerpt', 28, 68, 904)
   expect(create).toHaveBeenCalledExactlyOnceWith(png)
+})
+
+it('credits the resolved authors under the paper title', async () => {
+  const { canvas } = open(undefined, 'Ada Lovelace, Alan Turing')
+  await screen.findByRole('img', { name: readerEn.documentCapturePreview })
+  expect(canvas.fillText).toHaveBeenCalledWith('Ada Lovelace, Alan Turing', 28, 64, 960)
 })
 
 it('releases the canvas and discards an encoding result when the source tab closes', async () => {

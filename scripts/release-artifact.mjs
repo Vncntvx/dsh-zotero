@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertBuildFresh } from './build-state.mjs'
+import { declaredPackFiles, isPackPattern } from './package-files.mjs'
 import { tarFileDigests } from './release-tar.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -140,6 +141,18 @@ export function prepareReleaseArtifact(out, sourceSha, base = root) {
   const stage = join(out, 'package')
   mkdirSync(stage, { recursive: true, mode: 0o700 })
   for (const path of [...manifest.files, 'LICENSE']) {
+    if (isPackPattern(path)) {
+      const matches = declaredPackFiles(path, base)
+      if (matches.length === 0) throw new Error(`Declared release pattern is empty: ${path}`)
+      for (const match of matches) {
+        const source = join(base, match)
+        if (!lstatSync(source).isFile() || lstatSync(source).isSymbolicLink())
+          throw new Error(`Unsafe release artifact: ${match}`)
+        mkdirSync(dirname(join(stage, match)), { recursive: true })
+        cpSync(source, join(stage, match), { recursive: false, dereference: false })
+      }
+      continue
+    }
     safePath(path)
     const source = join(base, path)
     if (!existsSync(source)) throw new Error(`Declared release artifact is missing: ${path}`)

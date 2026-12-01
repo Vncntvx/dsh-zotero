@@ -3,7 +3,7 @@ import { declarationDependencyProblems } from './published-declarations.mjs'
 import { smokeArchiveWorker } from './smoke-archive-worker.mjs'
 import { assertBuildFresh } from './build-state.mjs'
 import { readerPdfPackPaths } from './build-reader-pdf.mjs'
-import { parsedDocumentPackPaths, readerUiPackPaths } from './build-client.mjs'
+import { parsedDocumentPackPaths, readerMathPackPaths, readerUiPackPaths } from './build-client.mjs'
 /**
  * Prove the artifact a user installs actually carries what the plugin
  * declares.
@@ -32,6 +32,7 @@ import { parsedDocumentPackPaths, readerUiPackPaths } from './build-client.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { checkVendoredRuntime, packedRuntimePaths } from './vendor-onnxruntime.mjs'
+import { declaredPackFiles } from './package-files.mjs'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -43,24 +44,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
  * @returns {string} the path without its `./` prefix.
  */
 const packed = (path) => path.replace(/^\.\//, '')
-
-/**
- * Resolve declared files, expanding the README image directory. Other
- * directory inventories come from their builders or the locale and export
- * contracts.
- * @param path {string}
- * @param baseDir {string}
- * @returns {string[]}
- */
-function declaredPackFiles(path, baseDir) {
-  const full = resolve(baseDir, path)
-  const target = packed(path)
-  if (statSync(full).isFile()) return [target]
-  if (target !== 'docs/images/readme') return []
-  return readdirSync(full, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.(webp|svg|md)$/.test(entry.name))
-    .map((entry) => `${target}/${entry.name}`)
-}
 
 /**
  * The `package.json` face the pack gate reads.
@@ -294,11 +277,10 @@ export function allowedPackPaths(manifest, base = root) {
   const paths = new Set([
     'package.json',
     'LICENSE',
-    'lib/.build-state.json',
     'lib/client.js',
-    'lib/client.js.map',
     ...readerPdfPackPaths,
     ...readerUiPackPaths,
+    ...readerMathPackPaths,
     ...parsedDocumentPackPaths,
   ])
   /** @param directory {string} @param prefix {string} */
@@ -311,7 +293,7 @@ export function allowedPackPaths(manifest, base = root) {
         if (path !== 'client') walk(directory, path)
       } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
         const stem = path.slice(0, -3)
-        for (const suffix of ['.js', '.js.map', '.d.ts', '.d.ts.map'])
+        for (const suffix of ['.js', '.d.ts'])
           paths.add(`lib/${stem}${suffix}`)
       }
     }
@@ -407,6 +389,7 @@ function verifyPack() {
     ...packedRuntimePaths(),
     ...readerPdfPackPaths,
     ...readerUiPackPaths,
+    ...readerMathPackPaths,
     ...parsedDocumentPackPaths,
   ].sort()
   if (problems.length > 0) {

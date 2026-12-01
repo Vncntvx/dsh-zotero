@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
@@ -162,8 +162,8 @@ function scanFixture() {
   ])
 }
 
-/** @param {import('playwright').Page} page */
-async function verifyTextCapture(page) {
+/** @param {import('playwright').Page} page @param {string} bundlePath */
+async function verifyTextCapture(page, bundlePath) {
   const { outputFiles } = await build({
     entryPoints: [
       fileURLToPath(new URL('../src/client/reader/excerpt-region.ts', import.meta.url)),
@@ -172,47 +172,88 @@ async function verifyTextCapture(page) {
     write: false,
     globalName: 'readerExcerpt',
     format: 'iife',
+    banner: { js: 'var require = window.readerExcerptRequire;' },
+  })
+  const mathPath = 'https://reader.test/client.reader-math.js'
+  let mathRequests = 0
+  await page.route(mathPath, (route) => {
+    mathRequests++
+    return route.fulfill({ path: join(dirname(bundlePath), 'client.reader-math.js') })
   })
   await page.setContent(`<div id="excerpt" style="display:flow-root;width:360px;background:white;color:#171717">
     <h2>Research Methods</h2>
     <table style="width:100%;border-collapse:collapse"><tr>
       <td style="padding:5px;background:#eee"><strong>Study finding</strong></td>
       <td style="width:130px">Candidate data</td>
-    </tr></table></div>`)
-  await page.addScriptTag({ content: outputFiles[0].text })
-  const colors = await page.evaluate(async () => {
-    const { readerExcerpt } =
-      /** @type {Window & { readerExcerpt?: { excerptRegion(root: HTMLElement, range: Range): { src: string, width: number, height: number } | undefined } }} */ (
-        window
-      )
-    const root = document.querySelector('#excerpt')
-    const selected = root?.querySelector('strong')
-    if (!(root instanceof HTMLElement) || !selected) throw new Error('Excerpt fixture is missing')
-    const range = document.createRange()
-    range.selectNodeContents(selected)
-    const region = readerExcerpt?.excerptRegion(root, range)
-    if (!region) throw new Error('Excerpt region is missing')
-    const image = new Image()
-    image.src = region.src
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = region.width
-    canvas.height = region.height
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Canvas is unavailable')
-    context.drawImage(image, 0, 0)
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
-    const colors = { ink: 0, cell: 0 }
-    for (let index = 0; index < pixels.length; index += 4) {
-      if (pixels[index + 3] !== 255) continue
-      if (pixels[index] < 100) colors.ink++
-      if (pixels[index] === 238) colors.cell++
-    }
-    return colors
+    </tr></table>
+    <p><span class="katex" style="font:24px KaTeX_Main">∑ x²</span></p>
+    </div>`)
+  await page.addScriptTag({
+    content: `
+      window.readerExcerptRequire = {
+        async async(path) {
+          if (path !== './client.reader-math.js') throw new Error('Unexpected chunk: ' + path);
+          const previous = window.__ModuleLoader__;
+          return await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            window.__ModuleLoader__ = { load({ chunk, factory }) {
+              if (chunk !== 'client.reader-math.js') reject(new Error('Wrong math chunk'));
+              else resolve(factory());
+            } };
+            script.onerror = reject;
+            script.src = ${JSON.stringify(mathPath)};
+            document.head.append(script);
+          }).finally(() => { window.__ModuleLoader__ = previous; });
+        }
+      };
+    `,
   })
+  await page.addScriptTag({ content: outputFiles[0].text })
+  /** @param {string} selector */
+  const capture = (selector) =>
+    page.evaluate(async (selector) => {
+      const { readerExcerpt } =
+        /** @type {Window & { readerExcerpt?: { excerptRegion(root: HTMLElement, range: Range): { imageSource(): Promise<string | undefined>, width: number, height: number } | undefined } }} */ (
+          window
+        )
+      const root = document.querySelector('#excerpt')
+      const selected = root?.querySelector(selector)
+      if (!(root instanceof HTMLElement) || !selected) throw new Error('Excerpt fixture is missing')
+      const range = document.createRange()
+      range.selectNodeContents(selected)
+      const region = readerExcerpt?.excerptRegion(root, range)
+      if (!region) throw new Error('Excerpt region is missing')
+      const src = await region.imageSource()
+      if (!src) throw new Error('Excerpt image is missing')
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = region.width
+      canvas.height = region.height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas is unavailable')
+      context.drawImage(image, 0, 0)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+      const colors = { ink: 0, cell: 0 }
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index + 3] !== 255) continue
+        if (pixels[index] < 100) colors.ink++
+        if (pixels[index] === 238) colors.cell++
+      }
+      return { ...colors, hasFonts: decodeURIComponent(src).includes('data:font/woff2;base64,') }
+    }, selector)
+  const colors = await capture('strong')
   assert.ok(colors.ink > 20 && colors.cell > 100, 'The crop retains the table background and text')
+  assert.equal(colors.hasFonts, false)
+  assert.equal(mathRequests, 0, 'A plain-text crop does not request the math chunk')
+  const math = await capture('.katex')
+  assert.equal(mathRequests, 1)
+  assert.ok(math.hasFonts && math.ink > 20, 'The math crop embeds the font and renders visible ink')
 }
 
+const bundlePath =
+  process.argv[2] ?? fileURLToPath(new URL('../lib/client.reader-pdf.js', import.meta.url))
 const engines = { chromium, firefox, webkit }
 const engine = process.env.READER_PDF_BROWSER ?? 'chromium'
 if (engine !== 'chromium' && engine !== 'firefox' && engine !== 'webkit')
@@ -262,7 +303,7 @@ try {
   `,
   })
   await page.addScriptTag({
-    path: process.argv[2] ?? fileURLToPath(new URL('../lib/client.reader-pdf.js', import.meta.url)),
+    path: bundlePath,
   })
   // Keep the fixture globals local to the actual browser evaluation.
   const status = await page.evaluate(async (pdf) => {
@@ -791,7 +832,7 @@ try {
     })
   }
   await verifyPaperLayout(page)
-  await verifyTextCapture(page)
+  await verifyTextCapture(page, bundlePath)
   assert.deepEqual(pageErrors, [])
   process.stdout.write(`Reader PDF browser smoke passed (${engine} ${browser.version()})\n`)
 } finally {

@@ -18,6 +18,7 @@ export interface ParsedExcerpt {
   readonly textRange: TextRange
   readonly truncated: boolean
   readonly region?: Parameters<typeof ReaderExcerptCapture>[0]['region']
+  readonly readCitation?: Parameters<typeof ReaderExcerptCapture>[0]['readCitation']
 }
 
 interface Props {
@@ -84,6 +85,7 @@ export function ParsedDocumentExcerpt({
         <ReaderExcerptCapture
           t={t}
           title={title}
+          readCitation={excerpt.readCitation}
           text={text}
           region={excerpt.region}
           tabSignal={excerpt.signal}

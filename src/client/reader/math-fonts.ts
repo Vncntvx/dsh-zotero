@@ -1,0 +1,3 @@
+declare const __DSH_ZOTERO_EXCERPT_MATH_FONTS__: string
+
+export const MATH_FONT_CSS = __DSH_ZOTERO_EXCERPT_MATH_FONTS__

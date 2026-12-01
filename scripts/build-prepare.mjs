@@ -29,7 +29,12 @@ import { assertBuildFresh, writeBuildState } from './build-state.mjs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
-import { buildClientBundle, parsedDocumentPackPaths, readerUiPackPaths } from './build-client.mjs'
+import {
+  buildClientBundle,
+  parsedDocumentPackPaths,
+  readerMathPackPaths,
+  readerUiPackPaths,
+} from './build-client.mjs'
 import { readerPdfPackPaths } from './build-reader-pdf.mjs'
 import { vendorRuntime } from './vendor-onnxruntime.mjs'
 
@@ -39,7 +44,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_DIR = join(root, 'src')
 /** The browser half's source root, excluded from the Node transpile. */
 const CLIENT_DIR = join(SOURCE_DIR, 'client')
-const clientChunkPaths = [...readerPdfPackPaths, ...readerUiPackPaths, ...parsedDocumentPackPaths]
+const clientChunkPaths = [
+  ...readerPdfPackPaths,
+  ...readerUiPackPaths,
+  ...parsedDocumentPackPaths,
+  ...readerMathPackPaths,
+]
 
 /**
  * Every Node-half TypeScript source file, in stable order.

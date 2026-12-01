@@ -53,7 +53,8 @@
     "dsh": ">=0.2.3-alpha.3 <0.3.0"
   },
   "files": [
-    "lib",
+    "lib/**/*.js",
+    "lib/**/*.d.ts",
     "assets/onnxruntime",
     "cordis.patch.yml",
     "docs/images/icon.png",
