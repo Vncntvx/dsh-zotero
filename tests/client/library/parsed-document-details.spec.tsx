@@ -29,7 +29,9 @@ async function select() {
   range.selectNodeContents(screen.getByText('Passage'))
   window.getSelection()!.removeAllRanges()
   window.getSelection()!.addRange(range)
-  await act(async () => document.dispatchEvent(new Event('selectionchange')))
+  await act(async () =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
   await screen.findByRole('menu')
 }
 async function fixture(
@@ -238,7 +240,9 @@ it('ignores selections outside the document and dismisses an existing menu on pa
   range.selectNodeContents(screen.getByRole('heading', { name: 'Paper' }))
   window.getSelection()!.removeAllRanges()
   window.getSelection()!.addRange(range)
-  act(() => document.dispatchEvent(new Event('selectionchange')))
+  act(() =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
   expect(screen.queryByRole('menu')).toBeNull()
   await select()
   expect(screen.getByRole('menu')).toBeDefined()
@@ -261,7 +265,9 @@ it('ignores a whitespace selection and keeps copy available when no composer is 
   range.selectNodeContents(passage.lastChild!)
   window.getSelection()!.removeAllRanges()
   window.getSelection()!.addRange(range)
-  act(() => document.dispatchEvent(new Event('selectionchange')))
+  act(() =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
   expect(screen.queryByRole('menu')).toBeNull()
 })
 

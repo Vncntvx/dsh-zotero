@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
@@ -7,6 +7,7 @@ import { deferred } from '../../helpers/sync.ts'
 import { observable } from '../enrichment/support/parse-ports.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
+import { ITEM_DETAIL } from '../helpers/library-panel-fixtures.ts'
 import {
   composer,
   documentRead,
@@ -24,23 +25,29 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function selectPassage() {
-  const passage = await screen.findByText('Selected passage')
+async function selectPassage(label = 'Selected passage') {
+  const passage = await screen.findByText(label)
   const range = document.createRange()
   range.selectNodeContents(passage)
   Object.defineProperty(range, 'getClientRects', { value: () => [new DOMRect(12, 10, 88, 20)] })
   const selection = window.getSelection()!
   selection.removeAllRanges()
   selection.addRange(range)
-  act(() => document.dispatchEvent(new Event('selectionchange')))
+  act(() =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
   return await screen.findByRole('menu')
 }
 
-async function mount(translate?: Parameters<typeof ParsedDocumentTab>[0]['translate']) {
+async function mount(
+  translate?: Parameters<typeof ParsedDocumentTab>[0]['translate'],
+  item?: Parameters<typeof ParsedDocumentTab>[0]['item'],
+  text = 'Selected passage',
+) {
   const input = composer()
-  const runtime = await parsedRuntime(documentRead('Selected passage', { sourceRef: REF }))
+  const runtime = await parsedRuntime(documentRead(text, { sourceRef: REF }))
   owned.push(runtime)
-  const defaults = runtime.props({ actions: input })
+  const defaults = runtime.props({ actions: input, item, itemRef: item && ITEM_DETAIL.ref })
   const readerConfig = observable({
     status: 'ready' as 'ready' | 'unavailable',
     value: {},
@@ -127,8 +134,36 @@ it('cancels translation when Reader stops serving the session model', async () =
   expect(input.insertQuote).not.toHaveBeenCalled()
 })
 
+it('replaces an open translation with a new selection and keeps the menu action', async () => {
+  const translate = vi.fn().mockResolvedValueOnce('Erste').mockResolvedValueOnce('Zweite')
+  await mount(translate, undefined, 'Selected passage\n\nSecond passage')
+  await selectPassage()
+  fireEvent.click(screen.getByRole('menuitem', { name: mockT('parsedTranslateExcerpt') }))
+  fireEvent.click(screen.getByRole('button', { name: readerEn.translationModel }))
+  await screen.findByText('Erste')
+
+  const second = await screen.findByText('Second passage')
+  const range = document.createRange()
+  range.selectNodeContents(second)
+  const selection = window.getSelection()!
+  selection.removeAllRanges()
+  selection.addRange(range)
+  fireEvent.pointerUp(document)
+  await waitFor(() => expect(screen.queryByText('Erste')).toBeNull())
+
+  act(() =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
+  await screen.findByRole('menu')
+  fireEvent.click(screen.getByRole('menuitem', { name: mockT('parsedTranslateExcerpt') }))
+  fireEvent.click(screen.getByRole('button', { name: readerEn.translationModel }))
+  await screen.findByText('Zweite')
+  expect(translate.mock.calls[1]?.[0]).toMatchObject({ text: 'Second passage' })
+})
+
 it('creates a local PNG from the menu and quotes the parsed artifact without loading a PDF', async () => {
-  const { input, runtime } = await mount()
+  const item = vi.fn(async () => ({ ok: true as const, value: ITEM_DETAIL }))
+  const { input, runtime } = await mount(undefined, item)
   const png = new Blob(['png'], { type: 'image/png' })
   const fillText = vi.fn()
   const context = {
@@ -144,12 +179,15 @@ it('creates a local PNG from the menu and quotes the parsed artifact without loa
   await selectPassage()
   fireEvent.click(screen.getByRole('menuitem', { name: mockT('parsedCaptureExcerpt') }))
   const image = await screen.findByRole('img', { name: readerEn.documentCapturePreview })
-  expect(fillText).toHaveBeenCalledWith(
-    'Selected passage',
-    expect.any(Number),
-    expect.any(Number),
-    expect.any(Number),
+  expect(item).toHaveBeenCalledExactlyOnceWith(
+    { ref: ITEM_DETAIL.ref, include: [] },
+    expect.any(AbortSignal),
   )
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual([
+    ITEM_DETAIL.title,
+    'Tri Dao',
+    'Selected passage',
+  ])
   fireEvent.click(screen.getByRole('button', { name: readerEn.captureQuote }))
   const source = JSON.parse((input.insertQuote.mock.calls[0]![0] as string).split('\n\n').at(-1)!)
   expect(source).toMatchObject({ artifactId: METADATA.artifactId, sourceType: 'screenshot' })

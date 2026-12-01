@@ -352,4 +352,6 @@ export const ZOTERO_READER_TRANSLATION_LANGUAGES = [
 ] as const
 export const ZOTERO_READER_TRANSLATION_SOURCE_CHARS = 8_000
 export const ZOTERO_READER_TRANSLATION_RESULT_CHARS = 32_000
+/** Reference context sent beside a Markdown chunk; it is never translated. */
+export const ZOTERO_READER_TRANSLATION_CONTEXT_CHARS = 2_000
 export const ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS = 1_000

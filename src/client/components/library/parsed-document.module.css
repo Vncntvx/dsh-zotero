@@ -36,8 +36,8 @@
 
 /* The title takes the room it needs and yields it first: at narrow widths the
  * chip already carries the name, so the row never grows taller. */
-/* The toolbar row is UI chrome: take the static 14/22 UI role whole instead of
- * pairing the user's content font size with a fixed line height. */
+/* The toolbar row is UI chrome, so it takes the static 14/22 UI role and keeps
+ * a fixed line height. */
 .title {
   flex: 1 1 auto;
   min-width: 0;
@@ -81,6 +81,128 @@
   }
 }
 
+/* The translation picker asks for a mode instead of parking a select in the
+ * toolbar. Its rows stay in the host's control language. */
+.translationPicker {
+  width: min(520px, 100%);
+  max-height: 100%;
+}
+
+.translationPickerContent {
+  min-height: 0;
+  overflow: auto;
+}
+
+.translationPickerIntro {
+  margin: 0 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-strong-14);
+}
+
+.translationTargetRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+
+.translationTargetField {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+.translationTargetSelect {
+  height: 28px;
+  min-width: 8.5rem;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+}
+
+.translationTargetSelect:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.translationInputHint {
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xs-13);
+}
+
+.translationOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.translationOption {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+}
+
+@media (hover: hover) {
+  .translationOption:hover {
+    background: var(--dsw-alias-bg-layer-2);
+  }
+}
+
+.translationOption:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.translationOptionRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.translationOptionIcon {
+  display: flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.translationOptionBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.translationOptionTitle {
+  font: var(--dsw-font-s-strong-14);
+}
+
+.translationOptionDescription {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+  white-space: normal;
+}
+
 /* A refused insertion surfaces where the host shows change notices. */
 .banner {
   flex: 0 0 auto;
@@ -101,8 +223,8 @@
   overflow-wrap: anywhere;
 }
 
-/* A located passage is document selection, not another layer: layer aliases
- * collapse to the same white as the page in the light theme. */
+/* A located passage uses document selection: layer aliases collapse to the
+ * same white as the page in the light theme. */
 .body [data-parsed-passage] {
   background: var(--dsw-alias-bg-document-selection);
   outline: 1px solid var(--dsw-alias-border-selected);
@@ -126,6 +248,172 @@
   padding: 8px 16px;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-xs-13);
+}
+
+/* Full-document translation runs under the toolbar; cancellation stays
+ * reachable while chunks are still in flight. */
+.documentTranslationBar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+/* The view switch belongs to the document seat, not its scrolling prose, so
+ * it stays visible while both panes scroll together below. */
+.viewBar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 6px 16px;
+  overflow-x: auto;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.viewModes {
+  width: 100%;
+  max-width: 30rem;
+}
+
+.documentPane {
+  min-width: 0;
+}
+
+/* Two readings of the same page: side by side, or one above the other. The
+ * outer body scrolls both synchronously. */
+.compareGrid {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Stacked comparison uses two bounded panes with synchronized scroll, so the
+ * original cannot push the translation out of view. */
+.stackedCompare {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.stackedPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stackedScroll {
+  height: min(36vh, 340px);
+  min-height: 180px;
+  padding: 12px;
+  overflow: auto;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  scrollbar-gutter: stable;
+}
+
+/* A saved translation is compared unit by unit, so the stacked view keeps the
+ * original chunk directly above its translation instead of far below it. */
+.compareRows {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.compareRow {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.compareRow[data-layout='split'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.compareRow[data-layout='split'] .comparePane + .comparePane {
+  padding-left: 16px;
+  border-left: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.compareRow[data-layout='stacked'] .comparePane + .comparePane {
+  padding-top: 16px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.compareHeader {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+.compareHeader > span:nth-child(2) {
+  padding-left: 16px;
+  border-left: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.compareGrid[data-layout='split'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.compareGrid[data-layout='split'] .comparePane + .comparePane {
+  padding-left: 16px;
+  border-left: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.compareGrid[data-layout='stacked'] .comparePane + .comparePane {
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.comparePane {
+  min-width: 0;
+}
+
+.compareLabel {
+  margin: 0 0 8px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-strong-13);
+}
+
+@container (max-width: 720px) {
+  .compareGrid[data-layout='split'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compareGrid[data-layout='split'] .comparePane + .comparePane {
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l1);
+    border-left: 0;
+  }
+
+  .compareRow[data-layout='split'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compareRow[data-layout='split'] .comparePane + .comparePane {
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 0.5px solid var(--dsw-alias-border-l1);
+    border-left: 0;
+  }
+
+  .compareHeader {
+    display: none;
+  }
 }
 
 .footer {
@@ -160,8 +448,8 @@
   margin-left: auto;
 }
 
-/* Native disclosures take the theme's 13/500 summary, not the browser's
- * bold default with its extra indent. */
+/* Native disclosures take the theme's 13/500 summary with the browser's bold
+ * default and extra indent reset. */
 .disclosure {
   margin: 0;
 }

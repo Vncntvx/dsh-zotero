@@ -34,6 +34,11 @@ import { ParsedManagerToolbar } from './parsed-manager/ParsedManagerToolbar.tsx'
 import { ParsedManagerRow } from './parsed-manager/ParsedManagerRow.tsx'
 import { ParsedManagerDeleteDialog } from './parsed-manager/ParsedManagerDeleteDialog.tsx'
 import { ParsedIndexStatus } from './parsed-manager/ParsedIndexStatus.tsx'
+import {
+  cancelParsedTranslationJob,
+  parsedTranslationJobSnapshot,
+  subscribeParsedTranslationJobs,
+} from '../components/library/parsed-translation-jobs.ts'
 import { BatchParseDialog } from './BatchParseDialog.tsx'
 import { batchDone, BatchProgressBar } from './BatchProgressBar.tsx'
 import { batchIsActive, useBatchParseStatus } from './use-batch-parse-status.ts'
@@ -94,6 +99,10 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     parse.deployment.subscribe,
     parse.deployment.getSnapshot,
   )
+  const translationJobs = useSyncExternalStore(
+    subscribeParsedTranslationJobs,
+    parsedTranslationJobSnapshot,
+  ).filter((job) => job.status === 'running')
   const sessionRemoved = props.useSession((snapshot) => snapshot.removed)
   const parseSurface = useDocumentParseSurface(
     parse,
@@ -359,6 +368,50 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
         }}
         t={props.t}
       />
+      {translationJobs.length > 0 && (
+        <section
+          className={css.translationActivity}
+          aria-label={props.t('parsedTranslationBackground')}
+        >
+          <div className={css.listBar}>
+            <StateDot state="ongoing" size={12} />
+            <span className={css.listBarText} role="status">
+              {props.t('parsedTranslationBackground')}
+            </span>
+          </div>
+          {translationJobs.map((job) => (
+            <div className={css.translationJobRow} key={job.id}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={css.translationJobOpen}
+                onClick={() => openParsed(sessionId, job.artifactId, job.title)}
+              >
+                <span className={css.translationJobTitle}>{job.title}</span>
+                <span className={css.translationJobProgress}>
+                  {job.total > 0
+                    ? props.t('parsedTranslationProgress', { done: job.done, total: job.total })
+                    : props.t('parsedTranslationPreparing')}
+                </span>
+              </Button>
+              <Tooltip
+                label={props.t('parsedTranslationCancel')}
+                side="bottom"
+                delayMs={500}
+                portal
+              >
+                <span className={tipCss.seat}>
+                  <IconButton
+                    icon={<IconCloseOutlineRegular size={14} />}
+                    aria-label={props.t('parsedTranslationCancel')}
+                    onClick={() => cancelParsedTranslationJob(job.id)}
+                  />
+                </span>
+              </Tooltip>
+            </div>
+          ))}
+        </section>
+      )}
       {management.maintenance && indexAllowed && !sessionRemoved && tab.visible !== false && (
         <ParsedIndexStatus
           key={`index:${sessionId}:${deployment.revision}`}

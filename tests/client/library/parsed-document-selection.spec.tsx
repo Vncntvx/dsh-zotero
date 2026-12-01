@@ -36,7 +36,7 @@ async function select() {
   window.getSelection()!.removeAllRanges()
   window.getSelection()!.addRange(range)
   await act(async () => {
-    document.dispatchEvent(new Event('selectionchange'))
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
   })
   await screen.findByRole('menu')
 }
@@ -61,8 +61,7 @@ describe('parsed passage menu', () => {
     window.getSelection()!.removeAllRanges()
     window.getSelection()!.addRange(range)
     await act(async () => {
-      document.dispatchEvent(new Event('selectionchange'))
-      document.dispatchEvent(new Event('selectionchange'))
+      document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     })
     expect(runtime.notify).toHaveBeenCalledExactlyOnceWith(mockT('parsedSelectionImageUnavailable'))
     expect(screen.queryByRole('menu')).toBeNull()
@@ -141,11 +140,10 @@ describe('parsed passage menu', () => {
     expect(actions.persistDraft).not.toHaveBeenCalled()
   })
 
-  it('suppresses the menu during drag selection until pointerup', async () => {
+  it('opens the menu on a context click, not on a completed selection', async () => {
     const { runtime } = await mount()
     const open = vi.spyOn(runtime.contextMenus, 'open')
     const target = screen.getByText('Selected passage')
-    fireEvent.pointerDown(target, { button: 0 })
     const range = document.createRange()
     range.selectNodeContents(target)
     window.getSelection()!.removeAllRanges()
@@ -156,49 +154,15 @@ describe('parsed passage menu', () => {
     expect(open).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).toBeNull()
 
-    act(() => {
-      fireEvent.pointerUp(document)
-    })
+    fireEvent.contextMenu(target, { clientX: 40, clientY: 30 })
     expect(await screen.findByRole('menu')).not.toBeNull()
-  })
-
-  it('cancels the menu without opening on pointercancel', async () => {
-    await mount()
-    const target = screen.getByText('Selected passage')
-    fireEvent.pointerDown(target, { button: 0 })
-    const range = document.createRange()
-    range.selectNodeContents(target)
-    window.getSelection()!.removeAllRanges()
-    window.getSelection()!.addRange(range)
-    act(() => {
-      document.dispatchEvent(new Event('selectionchange'))
-    })
-    expect(screen.queryByRole('menu')).toBeNull()
-
-    act(() => {
-      fireEvent.pointerCancel(document)
-    })
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  it('suppresses the menu during keyboard selection until keyup', async () => {
-    const { runtime } = await mount()
-    const open = vi.spyOn(runtime.contextMenus, 'open')
-    fireEvent.keyDown(screen.getByText('Selected passage'), { key: 'Shift' })
-    const range = document.createRange()
-    range.selectNodeContents(screen.getByText('Selected passage'))
-    window.getSelection()!.removeAllRanges()
-    window.getSelection()!.addRange(range)
-    act(() => {
-      document.dispatchEvent(new Event('selectionchange'))
-    })
-    expect(open).not.toHaveBeenCalled()
-    expect(screen.queryByRole('menu')).toBeNull()
-
-    act(() => {
-      fireEvent.keyUp(document, { key: 'Shift' })
-    })
-    expect(await screen.findByRole('menu')).not.toBeNull()
+    expect(open).toHaveBeenCalledWith(
+      {
+        kind: 'zoteroSelection',
+        value: { owner: expect.any(String), text: 'Selected passage', quote: 'Selected passage' },
+      },
+      { x: 40, y: 30 },
+    )
   })
 
   it('extracts Markdown with preserved KaTeX formulas and text formatting', () => {
@@ -328,7 +292,9 @@ it.each([false, true])(
     const selection = window.getSelection()!
     selection.removeAllRanges()
     selection.setBaseAndExtent(node, backwards ? 1 : 0, node, backwards ? 0 : 1)
-    await act(async () => document.dispatchEvent(new Event('selectionchange')))
+    await act(async () =>
+      document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    )
     await screen.findByRole('menu')
     expect(open).toHaveBeenCalledWith(
       {

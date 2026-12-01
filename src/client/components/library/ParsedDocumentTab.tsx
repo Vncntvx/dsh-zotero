@@ -13,10 +13,13 @@ import {
   Button,
   IconCheckOutlineRegular,
   IconCopyOutlineRegular,
+  IconGlobeOutlineRegular,
   IconSparkleRegular,
   IconDownloadOutlineRegular,
   IconRefreshOutlineRegular,
   MarkdownText,
+  Modal,
+  SegmentedControl,
   TextShimmer,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -26,11 +29,15 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
-import type {
-  ZoteroArtifactLocationView,
-  ZoteroItemDetailView,
-  ZoteroLibraryItemRequestView,
+import {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+  readerTranslationPreferences,
+  type ReaderTranslationPreferences,
+  type ZoteroArtifactLocationView,
+  type ZoteroItemDetailView,
+  type ZoteroLibraryItemRequestView,
 } from '../../../contract.ts'
+import { formatCreatorsList } from '../../../creators.ts'
 import { downloadBlob } from '../../download.ts'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
 import { artifactImageName } from '../../../artifact-images.ts'
@@ -39,14 +46,39 @@ import { parseParsedTabAddress, type ParsedTabTarget } from '../../parsed-tab.ts
 import { findParsedPassage, findParsedRegion } from '../../reader/parsed-passage.ts'
 import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'
-import { ZOTERO_READER_TRANSLATION_SOURCE_CHARS } from '../../../constants.ts'
+import {
+  ZOTERO_READER_TRANSLATION_LANGUAGES,
+  ZOTERO_READER_TRANSLATION_SOURCE_CHARS,
+} from '../../../constants.ts'
 import type { PreparedParsedDocument } from '../../parsed-documents.ts'
 import { parsedDisplayMarkdown } from '../../parsed-markdown.ts'
+import {
+  PARSED_TRANSLATION_BROWSER_TARGET_CHARS,
+  PARSED_TRANSLATION_CHUNK_CHARS,
+  PARSED_TRANSLATION_TARGET_CHARS,
+  markdownTranslationContextText,
+  translateMarkdownDocumentSegments,
+  type MarkdownTranslationContext,
+} from '../../parsed-translation.ts'
 import { canUseSessionActions } from '../../session-actions.ts'
-import { browserTranslationProvider } from '../../reader/browser-translation.ts'
+import type { ResolvedReaderConfig } from '../../../reader/config.ts'
+import { ReaderTranslationPreferencesContext } from '../../reader/translation-preferences.ts'
+import {
+  browserTranslationProvider,
+  browserTranslationSession,
+  guessBrowserTranslationSource,
+} from '../../reader/browser-translation.ts'
 import { excerptRegion } from '../../reader/excerpt-region.ts'
 import { excerptPrefix } from '../../reader/pdf-excerpt.ts'
 import { renderedRange } from '../../reader/rendered-range.ts'
+import { loadLatestParsedTranslation } from './parsed-translation-storage.ts'
+import {
+  cancelParsedTranslationForDocument,
+  findParsedTranslationJob,
+  startParsedTranslationJob,
+  subscribeParsedTranslationJobs,
+  type ParsedTranslationJobView,
+} from './parsed-translation-jobs.ts'
 import { ParsedDocumentExcerpt, type ParsedExcerpt } from './ParsedDocumentExcerpt.tsx'
 import {
   useDocumentParseSurface,
@@ -66,6 +98,25 @@ const LOCATION_LABEL = {
   table: 'parsedLocation_table',
   equation: 'parsedLocation_equation',
 } as const
+
+type TargetLanguage = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
+type ParsedViewMode = 'original' | 'translation' | 'split' | 'stacked'
+type TranslationEngine = 'browser' | 'model'
+
+const PARSED_VIEW_MODES: readonly ParsedViewMode[] = ['original', 'translation', 'split', 'stacked']
+
+interface DocumentTranslation {
+  readonly text: string
+  readonly target: TargetLanguage
+  readonly engine: 'browser' | 'model'
+  readonly segments?: readonly { readonly source: string; readonly translated: string }[]
+}
+
+function translationTargetOf(preferences: ReaderTranslationPreferences): TargetLanguage {
+  if (preferences.target === 'auto')
+    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  return ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === preferences.target) ?? 'en'
+}
 
 export type { ParsedArtifactRead } from '../../parsed-documents.ts'
 export interface ParsedDocumentTabFace {
@@ -274,17 +325,40 @@ function ParsedDocumentView(
   const sessionAllowed = !props.useSession((snapshot) => snapshot.removed)
   const modelSessionAllowed = props.useSession(canUseSessionActions)
   const modelAccess = props.useRemoteAccess?.('zotero/readerTranslate')
-  const readerStatus = useSyncExternalStore(
+  const readerSnapshot = useSyncExternalStore(
     useCallback((notify) => readerConfig?.subscribe(notify) ?? (() => {}), [readerConfig]),
-    () => readerConfig?.getSnapshot().status,
+    () => readerConfig?.getSnapshot(),
   )
+  const readerStatus = readerSnapshot?.status
+  const translationPreferences: ReaderTranslationPreferences =
+    readerStatus === 'ready' && readerSnapshot?.value !== undefined
+      ? readerTranslationPreferences(readerSnapshot.value as ResolvedReaderConfig)
+      : DEFAULT_READER_TRANSLATION_PREFERENCES
   const translate =
-    readerStatus === 'ready' && modelSessionAllowed && modelAccess ? props.translate : undefined
+    readerStatus === 'ready' &&
+    !translationPreferences.invalidRoute &&
+    (modelSessionAllowed || translationPreferences.route !== undefined) &&
+    modelAccess
+      ? props.translate
+      : undefined
+  const browserTranslator = browserTranslationProvider()
+  // Whole-document translation defaults to the model: a browser language pack
+  // is often only "downloadable", and a download can stall before the first
+  // chunk. Browser translation stays available as an explicit local choice.
+  const preferredDocumentEngine: TranslationEngine | undefined = translate
+    ? 'model'
+    : browserTranslator
+      ? 'browser'
+      : undefined
+  const documentTranslationAvailable = Boolean(browserTranslator || translate)
+  const documentTranslationTarget = translationTargetOf(translationPreferences)
   const resource = props.useResource<'zotero-parsed'>(address)
   const document =
     artifactAllowed && sessionAllowed && resource.value?.phase !== 'denied'
       ? resource.value?.document
       : undefined
+  const documentArtifactId = document?.metadata.artifactId
+  const documentFingerprint = document?.metadata.fingerprint
   const figures = useMemo(
     () => new Map(Object.entries(document?.images ?? {}).map(([name, url]) => [url, name])),
     [document],
@@ -305,6 +379,42 @@ function ParsedDocumentView(
   const [insertError, setInsertError] = useState<string>()
   const [locateError, setLocateError] = useState(false)
   const [excerpt, setExcerpt] = useState<ParsedExcerpt>()
+  const [documentTranslation, setDocumentTranslation] = useState<DocumentTranslation>()
+  const [documentView, setDocumentView] = useState<ParsedViewMode>('original')
+  const [documentTranslationProgress, setDocumentTranslationProgress] = useState<{
+    done: number
+    total: number
+  }>()
+  const [documentTranslationDownload, setDocumentTranslationDownload] = useState<number>()
+  const [documentTranslationPickerOpen, setDocumentTranslationPickerOpen] = useState(false)
+  const [documentTranslationDialogTarget, setDocumentTranslationDialogTarget] =
+    useState<TargetLanguage>()
+  const documentTranslationRunTarget =
+    documentTranslationDialogTarget ?? documentTranslation?.target ?? documentTranslationTarget
+  const [documentTranslationError, setDocumentTranslationError] = useState(false)
+  const appliedTranslationJob = useRef<string | undefined>(undefined)
+  const documentTranslationCache = useRef(new Map<string, Map<string, string>>())
+  const stackedSourceScroll = useRef<HTMLDivElement>(null)
+  const stackedTranslationScroll = useRef<HTMLDivElement>(null)
+  const stackedScrolling = useRef(false)
+  const translationViewMounted = useRef(true)
+  useEffect(() => {
+    translationViewMounted.current = true
+    return () => {
+      translationViewMounted.current = false
+    }
+  }, [])
+  const syncStackedScroll = (from: HTMLDivElement, to: HTMLDivElement | null) => {
+    if (to === null || stackedScrolling.current) return
+    stackedScrolling.current = true
+    const fromMax = from.scrollHeight - from.clientHeight
+    const toMax = to.scrollHeight - to.clientHeight
+    to.scrollTop = fromMax > 0 && toMax > 0 ? (from.scrollTop / fromMax) * toMax : 0
+    requestAnimationFrame(() => {
+      stackedScrolling.current = false
+    })
+  }
+  const viewModeId = useId()
   const selections = useRef(new WeakMap<object, Range>())
   const documentRef = useRef<HTMLDivElement>(null)
   const markdownRef = useRef<HTMLDivElement>(null)
@@ -345,11 +455,141 @@ function ParsedDocumentView(
     const abort = new AbortController()
     escape.current = abort
     return () => abort.abort()
-  }, [address, document?.metadata.artifactId])
+  }, [address, documentArtifactId])
+  useEffect(() => {
+    documentTranslationCache.current.clear()
+    appliedTranslationJob.current = undefined
+    setDocumentTranslationPickerOpen(false)
+    setDocumentTranslationDialogTarget(undefined)
+    setDocumentTranslation(undefined)
+    setDocumentView('original')
+    setDocumentTranslationProgress(undefined)
+    setDocumentTranslationDownload(undefined)
+    setDocumentTranslationError(false)
+  }, [documentArtifactId, documentFingerprint])
+  useEffect(() => {
+    if (documentArtifactId === undefined) return
+    const saved = loadLatestParsedTranslation({
+      artifactId: documentArtifactId,
+      ...(documentFingerprint === undefined ? {} : { fingerprint: documentFingerprint }),
+    })
+    if (saved === undefined) return
+    const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
+    if (target === undefined) return
+    setDocumentTranslation({
+      text: saved.text,
+      target,
+      engine: saved.engine,
+      ...(saved.segments === undefined ? {} : { segments: saved.segments }),
+    })
+    setDocumentView('split')
+  }, [documentArtifactId, documentFingerprint])
+  useEffect(() => {
+    if (documentArtifactId === undefined) return
+    const apply = (job: ParsedTranslationJobView | undefined) => {
+      if (job === undefined) return
+      if (job.status === 'running') {
+        setDocumentTranslationProgress({ done: job.done, total: job.total })
+        setDocumentTranslationDownload(job.download)
+        setDocumentTranslationError(false)
+        return
+      }
+      setDocumentTranslationProgress(undefined)
+      setDocumentTranslationDownload(undefined)
+      if (
+        job.status === 'completed' &&
+        job.result !== undefined &&
+        appliedTranslationJob.current !== job.id
+      ) {
+        appliedTranslationJob.current = job.id
+        const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === job.target)
+        if (target !== undefined) {
+          setDocumentTranslation({
+            text: job.result.text,
+            target,
+            engine: job.engine,
+            segments: job.result.segments,
+          })
+          setDocumentView('split')
+        }
+      } else if (job.status === 'failed') setDocumentTranslationError(true)
+    }
+    apply(findParsedTranslationJob(documentArtifactId, documentFingerprint))
+    return subscribeParsedTranslationJobs(() =>
+      apply(findParsedTranslationJob(documentArtifactId, documentFingerprint)),
+    )
+  }, [documentArtifactId, documentFingerprint])
   useEffect(() => {
     setLocateError(false)
     return () => pdfJump.current?.abort()
   }, [pdfAccessAllowed, document?.metadata.artifactId])
+  const excerptForRange = useCallback(
+    (range: Range, kind: ParsedExcerpt['kind']): ParsedExcerpt | undefined => {
+      if (!document) return undefined
+      const body = markdownRef.current
+      if (!body || !body.contains(range.commonAncestorContainer)) return undefined
+      const raw = range.toString()
+      const text = excerptPrefix(raw, ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
+      if (!text.trim()) return undefined
+      const prefix = range.cloneRange()
+      prefix.selectNodeContents(body)
+      prefix.setEnd(range.startContainer, range.startOffset)
+      const start = prefix.toString().length
+      return {
+        kind,
+        signal: escape.current.signal,
+        text,
+        textRange: { start, end: start + text.length },
+        artifactId: document.metadata.artifactId,
+        truncated: text.length < raw.length,
+        readCitation:
+          kind === 'capture' && target.item && item
+            ? async (signal) => {
+                const result = await item({ ref: target.item!, include: [] }, signal)
+                if (!result.ok) return undefined
+                return {
+                  title: result.value.title,
+                  authors: formatCreatorsList(
+                    result.value.creators.filter(({ creatorType }) => creatorType === 'author'),
+                  ),
+                }
+              }
+            : undefined,
+        region:
+          kind === 'capture' && text.length === raw.length ? excerptRegion(body, range) : undefined,
+      }
+    },
+    [document, target.item, item],
+  )
+  useEffect(() => {
+    if (!document || excerpt?.kind !== 'translate') return
+    const update = () => {
+      const selection = window.getSelection()
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
+      const range = selection.getRangeAt(0)
+      if (!markdownRef.current?.contains(range.commonAncestorContainer)) return
+      const raw = range.toString().trim()
+      if (raw === '') return
+      const next = excerptForRange(range, 'translate')
+      if (
+        next &&
+        (next.text !== excerpt.text ||
+          next.textRange.start !== excerpt.textRange.start ||
+          next.textRange.end !== excerpt.textRange.end)
+      )
+        setExcerpt(next)
+    }
+    const pointerUp = (event: PointerEvent) => {
+      if (event.button === 0) update()
+    }
+    const keyUp = () => update()
+    window.document.addEventListener('pointerup', pointerUp, true)
+    window.document.addEventListener('keyup', keyUp, true)
+    return () => {
+      window.document.removeEventListener('pointerup', pointerUp, true)
+      window.document.removeEventListener('keyup', keyUp, true)
+    }
+  }, [document, excerpt, excerptForRange])
   // Registration effects run after render has installed the current actions below.
   const selectionActions = useRef<{
     explain(text: string): void
@@ -387,6 +627,7 @@ function ParsedDocumentView(
                       {
                         id: 'locate-pdf',
                         label: t('parsedLocatePdf'),
+                        icon: { key: 'zotero.selection.locate' },
                         run: () => selectionActions.current?.locate?.(selection.quote!),
                       },
                     ]
@@ -396,6 +637,7 @@ function ParsedDocumentView(
                       {
                         id: 'capture-excerpt',
                         label: t('parsedCaptureExcerpt'),
+                        icon: { key: 'zotero.selection.capture' },
                         run: () => selectionActions.current?.excerpt?.(selection, 'capture'),
                       },
                       ...(selectionActions.current.canTranslate
@@ -403,6 +645,7 @@ function ParsedDocumentView(
                             {
                               id: 'translate-excerpt',
                               label: t('parsedTranslateExcerpt'),
+                              icon: { key: 'zotero.selection.translate' },
                               run: () =>
                                 selectionActions.current?.excerpt?.(selection, 'translate'),
                             },
@@ -415,42 +658,25 @@ function ParsedDocumentView(
     [contextMenus, selectionOwner, t, inputActions],
   )
   useEffect(() => {
-    let pointerSelecting = false,
-      keyboardSelecting = false
-    let previous:
-      | { text: string | undefined; start: Node; offset: number; end: Node; endOffset: number }
-      | undefined
     const closeOwned = () => {
       const active = contextMenus.active.getSnapshot()
       if (active?.kind === 'zoteroSelection' && active.value.owner === selectionOwner)
         contextMenus.close()
     }
-    const update = (point?: { x: number; y: number }) => {
-      if (pointerSelecting || keyboardSelecting) return
+    const documentRange = () => {
       const selection = window.getSelection()
-      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-        previous = undefined
-        return
-      }
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) return undefined
       const range = selection.getRangeAt(0)
-      if (!documentRef.current?.contains(range.commonAncestorContainer)) return
+      return documentRef.current?.contains(range.commonAncestorContainer) ? range : undefined
+    }
+    // Selection alone does not open the menu: the menu belongs to a context
+    // click (or the keyboard menu key), so a reader can select and copy text
+    // without a surface appearing under the pointer.
+    const openMenu = (point?: { x: number; y: number }) => {
+      const range = documentRange()
+      if (!range) return
+      const selection = window.getSelection()
       const text = extractSelectionMarkdown(range, figures)
-      if (
-        previous !== undefined &&
-        previous.text === text &&
-        previous.start === range.startContainer &&
-        previous.offset === range.startOffset &&
-        previous.end === range.endContainer &&
-        previous.endOffset === range.endOffset
-      )
-        return
-      previous = {
-        text,
-        start: range.startContainer,
-        offset: range.startOffset,
-        end: range.endContainer,
-        endOffset: range.endOffset,
-      }
       if (!text) {
         closeOwned()
         if (text === undefined) notify?.(t('parsedSelectionImageUnavailable'))
@@ -460,7 +686,8 @@ function ParsedDocumentView(
         (rect) => rect.width > 0 && rect.height > 0,
       )
       const backwards =
-        selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset
+        selection?.focusNode === range.startContainer &&
+        selection?.focusOffset === range.startOffset
       const rect = (backwards ? rects[0] : rects.at(-1)) ?? range.getBoundingClientRect()
       const raw = range.toString().trim()
       const value = { owner: selectionOwner, text, ...(raw.length <= 2_000 ? { quote: raw } : {}) }
@@ -471,6 +698,17 @@ function ParsedDocumentView(
         point ?? { x: backwards ? rect.left : rect.right, y: rect.bottom },
       )
     }
+    const contextMenu = (event: MouseEvent) => {
+      if (!documentRange()) return
+      const target = event.target
+      const inside = target instanceof Node && documentRef.current?.contains(target)
+      // Keyboard context menus report (0, 0) and may target the document;
+      // accept them when the selection is in the body.
+      const keyboard = event.clientX === 0 && event.clientY === 0
+      if (!inside && !keyboard) return
+      event.preventDefault()
+      openMenu(inside && !keyboard ? { x: event.clientX, y: event.clientY } : undefined)
+    }
     const pointerDown = (event: PointerEvent) => {
       if (
         event.button !== 0 ||
@@ -478,58 +716,18 @@ function ParsedDocumentView(
         !documentRef.current?.contains(event.target)
       )
         return
-      pointerSelecting = true
-      previous = undefined
       closeOwned()
     }
-    const pointerUp = (event: PointerEvent) => {
-      if (!pointerSelecting) return
-      pointerSelecting = false
-      update({ x: event.clientX, y: event.clientY })
-    }
-    const cancel = () => {
-      pointerSelecting = false
-      keyboardSelecting = false
-      closeOwned()
-    }
-    const keyDown = (event: KeyboardEvent) => {
-      const selection = window.getSelection()
-      if (
-        (event.key === 'Shift' || event.shiftKey) &&
-        ((event.target instanceof Node && documentRef.current?.contains(event.target)) ||
-          (selection?.rangeCount &&
-            documentRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)))
-      ) {
-        keyboardSelecting = true
-        previous = undefined
-        closeOwned()
-      }
-    }
-    const keyUp = (event: KeyboardEvent) => {
-      if (keyboardSelecting && (event.key === 'Shift' || !event.shiftKey)) {
-        keyboardSelecting = false
-        update()
-      }
-    }
-    const selectionChanged = () => update()
     // A layout change invalidates the captured document range; close only this reader's target.
     window.addEventListener('scroll', closeOwned, true)
     window.addEventListener('resize', closeOwned)
-    window.document.addEventListener('selectionchange', selectionChanged)
+    window.document.addEventListener('contextmenu', contextMenu, true)
     window.document.addEventListener('pointerdown', pointerDown, true)
-    window.document.addEventListener('pointerup', pointerUp, true)
-    window.document.addEventListener('pointercancel', cancel, true)
-    window.document.addEventListener('keydown', keyDown)
-    window.document.addEventListener('keyup', keyUp)
     return () => {
       window.removeEventListener('scroll', closeOwned, true)
       window.removeEventListener('resize', closeOwned)
-      window.document.removeEventListener('selectionchange', selectionChanged)
+      window.document.removeEventListener('contextmenu', contextMenu, true)
       window.document.removeEventListener('pointerdown', pointerDown, true)
-      window.document.removeEventListener('pointerup', pointerUp, true)
-      window.document.removeEventListener('pointercancel', cancel, true)
-      window.document.removeEventListener('keydown', keyDown)
-      window.document.removeEventListener('keyup', keyUp)
       closeOwned()
     }
   }, [contextMenus, selectionOwner, figures, notify, t])
@@ -624,6 +822,7 @@ function ParsedDocumentView(
       : (!hasGenericLabel ? document!.metadata.targetLabel : '') ||
         target.title ||
         t('tabParsedFallback'))
+  const excerptTitle = !hasGenericTarget ? target.title : displayTitle
   const explain = async (selection: { text: string }) => {
     if (inputActions === undefined) return
     const signal = escape.current.signal
@@ -744,34 +943,17 @@ function ParsedDocumentView(
     explain: (text) => void explain({ text }),
     copy: (text) => copy.copyText(text),
     enabled: inputActions !== undefined,
-    canTranslate: Boolean(translate || browserTranslationProvider()),
-    excerpt:
-      document && (!excerpt || excerpt.signal.aborted)
-        ? (selection, kind) => {
-            const body = markdownRef.current
-            const range = selections.current.get(selection)
-            if (!body || !range || !body.contains(range.commonAncestorContainer)) return
-            const raw = range.toString()
-            const text = excerptPrefix(raw, ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
-            if (!text.trim()) return
-            const prefix = range.cloneRange()
-            prefix.selectNodeContents(body)
-            prefix.setEnd(range.startContainer, range.startOffset)
-            const start = prefix.toString().length
-            setExcerpt({
-              kind,
-              signal: escape.current.signal,
-              text,
-              textRange: { start, end: start + text.length },
-              artifactId: document.metadata.artifactId,
-              truncated: text.length < raw.length,
-              region:
-                kind === 'capture' && text.length === raw.length
-                  ? excerptRegion(body, range)
-                  : undefined,
-            })
-          }
-        : undefined,
+    canTranslate: Boolean(
+      translate || browserTranslator || (modelAccess && translationPreferences.invalidRoute),
+    ),
+    excerpt: document
+      ? (selection, kind) => {
+          const range = selections.current.get(selection)
+          if (!range) return
+          const next = excerptForRange(range, kind)
+          if (next) setExcerpt(next)
+        }
+      : undefined,
     ...(locateInPdf && fingerprint
       ? {
           locate: (quote: string) => {
@@ -783,6 +965,92 @@ function ParsedDocumentView(
           },
         }
       : {}),
+  }
+  const documentTranslationPending = documentTranslationProgress !== undefined
+  const cancelDocumentTranslation = () => {
+    if (documentArtifactId !== undefined)
+      cancelParsedTranslationForDocument(documentArtifactId, documentFingerprint)
+    setDocumentTranslationProgress(undefined)
+    setDocumentTranslationDownload(undefined)
+  }
+  const translateDocument = (engine: TranslationEngine, target: TargetLanguage) => {
+    if (!document) return
+    const model = engine === 'model' ? translate : undefined
+    const browser = engine === 'browser' ? browserTranslator : undefined
+    if ((engine === 'model' && !model) || (engine === 'browser' && !browser)) return
+    setDocumentTranslationPickerOpen(false)
+    setDocumentTranslationError(false)
+    setDocumentTranslationProgress({ done: 0, total: 0 })
+    setDocumentTranslationDownload(undefined)
+    const cacheKey = `${target}:${engine}`
+    const cache = documentTranslationCache.current.get(cacheKey) ?? new Map<string, string>()
+    documentTranslationCache.current.set(cacheKey, cache)
+    startParsedTranslationJob({
+      sessionId: props.sessionId,
+      artifactId: document.metadata.artifactId,
+      ...(document.metadata.fingerprint === undefined
+        ? {}
+        : { fingerprint: document.metadata.fingerprint }),
+      target,
+      engine,
+      title: displayTitle,
+      onSettled: (status) => {
+        if (translationViewMounted.current) return
+        if (status === 'completed') props.notify?.(t('parsedTranslationDone'), 'success')
+      },
+      run: (signal, update) => {
+        // Start synchronously from the click to preserve user activation for
+        // browser models that still need to download.
+        const browserSession =
+          engine === 'browser'
+            ? browserTranslationSession({
+                source: guessBrowserTranslationSource(document.text),
+                target,
+                signal,
+                onDownloadProgress: update.download,
+              })
+            : undefined
+        const translateChunk = (
+          chunk: string,
+          chunkSignal: AbortSignal,
+          context: MarkdownTranslationContext,
+        ): Promise<string> => {
+          if (engine === 'model' && model) {
+            const reference = markdownTranslationContextText(context)
+            return model(
+              {
+                sessionId: props.sessionId,
+                text: chunk,
+                target,
+                format: 'markdown',
+                ...(reference === undefined ? {} : { context: reference }),
+              },
+              chunkSignal,
+            )
+          }
+          if (browserSession)
+            return browserSession.translate(
+              chunk,
+              AbortSignal.any([chunkSignal, AbortSignal.timeout(5 * 60_000)]),
+            )
+          return Promise.reject(new Error('The selected translation engine is unavailable.'))
+        }
+        return translateMarkdownDocumentSegments(document.text, translateChunk, {
+          signal,
+          limit: PARSED_TRANSLATION_CHUNK_CHARS,
+          target:
+            engine === 'model'
+              ? PARSED_TRANSLATION_TARGET_CHARS
+              : PARSED_TRANSLATION_BROWSER_TARGET_CHARS,
+          title: displayTitle,
+          concurrency: engine === 'model' ? 2 : 1,
+          retries: engine === 'model' ? 1 : 0,
+          retryDelayMs: engine === 'model' ? 500 : 0,
+          cache,
+          onProgress: update.progress,
+        }).finally(() => browserSession?.close())
+      },
+    })
   }
   return (
     <section className={css.surface} aria-labelledby={titleId}>
@@ -828,6 +1096,31 @@ function ParsedDocumentView(
               />
             </span>
           </Tooltip>
+          {documentTranslationAvailable && document && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={<IconGlobeOutlineRegular size={14} />}
+              aria-label={t(
+                documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument',
+              )}
+              disabled={documentTranslationPending}
+              onClick={() => {
+                setDocumentTranslationError(false)
+                setDocumentTranslationDialogTarget(
+                  documentTranslation?.target ?? documentTranslationTarget,
+                )
+                setDocumentTranslationPickerOpen(true)
+              }}
+            >
+              <span className={css.actionLabel}>
+                {t(
+                  documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument',
+                )}
+              </span>
+            </Button>
+          )}
           {parseSurface.openAttachment &&
             (target.artifactId === undefined || parseSurface.openArtifact) && (
               <Button
@@ -883,22 +1176,51 @@ function ParsedDocumentView(
           {t(passageStatus)}
         </p>
       )}
+      {documentTranslationError && (
+        <p role="alert" className={css.banner}>
+          {t('parsedTranslationFailed')}
+        </p>
+      )}
+      {document && modelAccess && translationPreferences.invalidRoute && (
+        <p role="alert" className={css.banner}>
+          {t('readerTranslationRoutePair')}
+        </p>
+      )}
+      {documentTranslationPending && (
+        <div className={css.documentTranslationBar} role="status">
+          <TextShimmer active>
+            {documentTranslationDownload !== undefined
+              ? t('parsedTranslationDownload', { percent: documentTranslationDownload })
+              : documentTranslationProgress && documentTranslationProgress.total > 0
+                ? t('parsedTranslationProgress', {
+                    done: documentTranslationProgress.done,
+                    total: documentTranslationProgress.total,
+                  })
+                : t('parsedTranslationPreparing')}
+          </TextShimmer>
+          <Button type="button" size="sm" variant="ghost" onClick={cancelDocumentTranslation}>
+            {t('cancel')}
+          </Button>
+        </div>
+      )}
       {document &&
         excerpt &&
         !excerpt.signal.aborted &&
         excerpt.artifactId === document.metadata.artifactId && (
-          <ParsedDocumentExcerpt
-            key={excerpt.kind === 'translate' && translate ? 'session-model' : excerpt.kind}
-            excerpt={excerpt}
-            title={displayTitle}
-            sessionId={props.sessionId}
-            fingerprint={document.metadata.fingerprint}
-            attachmentRef={document.metadata.sourceRef}
-            language={props.locale.getSnapshot().active}
-            inputActions={inputActions}
-            translate={translate}
-            onClose={() => setExcerpt(undefined)}
-          />
+          <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
+            <ParsedDocumentExcerpt
+              key={`${excerpt.kind}:${translate ? 'model' : 'browser'}:${excerpt.textRange.start}:${excerpt.textRange.end}:${excerpt.text.length}`}
+              excerpt={excerpt}
+              title={excerpt.kind === 'capture' ? excerptTitle : displayTitle}
+              sessionId={props.sessionId}
+              fingerprint={document.metadata.fingerprint}
+              attachmentRef={document.metadata.sourceRef}
+              language={props.locale.getSnapshot().active}
+              inputActions={inputActions}
+              translate={translate}
+              onClose={() => setExcerpt(undefined)}
+            />
+          </ReaderTranslationPreferencesContext.Provider>
         )}
       {preparing && (
         <p role="status" className={css.progress}>
@@ -913,6 +1235,29 @@ function ParsedDocumentView(
               : t('libraryParsedLoading')}
           </TextShimmer>
         </p>
+      )}
+      {document && documentTranslation && (
+        <div className={css.viewBar}>
+          <SegmentedControl
+            id={viewModeId}
+            value={documentView}
+            label={t('parsedTranslationView')}
+            options={PARSED_VIEW_MODES.map((mode) => ({
+              value: mode,
+              label: t(
+                mode === 'original'
+                  ? 'parsedViewOriginal'
+                  : mode === 'translation'
+                    ? 'parsedViewTranslation'
+                    : mode === 'split'
+                      ? 'parsedViewSplit'
+                      : 'parsedViewStacked',
+              ),
+            }))}
+            onChange={setDocumentView}
+            className={css.viewModes}
+          />
+        </div>
       )}
       <div className={css.body} ref={documentRef}>
         {document?.locations &&
@@ -957,9 +1302,129 @@ function ParsedDocumentView(
               </ol>
             </details>
           )}
-        <div ref={markdownRef}>
-          {document && <ParsedMarkdown document={document} labels={labels} />}
-        </div>
+        {document && documentTranslation ? (
+          PARSED_VIEW_MODES.map((mode) => (
+            <div
+              key={mode}
+              id={`${viewModeId}-${mode}-panel`}
+              role="tabpanel"
+              aria-labelledby={`${viewModeId}-${mode}`}
+              hidden={mode !== documentView}
+            >
+              {mode === documentView &&
+                (documentView === 'original' ? (
+                  <div className={css.documentPane} ref={markdownRef}>
+                    <ParsedMarkdown document={document} labels={labels} />
+                  </div>
+                ) : documentView === 'translation' ? (
+                  <div className={css.documentPane}>
+                    <ParsedMarkdown
+                      document={document}
+                      text={documentTranslation.text}
+                      labels={labels}
+                    />
+                  </div>
+                ) : documentView === 'stacked' ? (
+                  <div className={css.stackedCompare}>
+                    <section className={css.stackedPane} data-stacked-pane="source">
+                      <p className={css.compareLabel}>{t('parsedViewOriginal')}</p>
+                      <div
+                        data-stacked-scroll="source"
+                        className={css.stackedScroll}
+                        ref={stackedSourceScroll}
+                        onScroll={(event) =>
+                          syncStackedScroll(event.currentTarget, stackedTranslationScroll.current)
+                        }
+                      >
+                        <div className={css.documentPane} ref={markdownRef}>
+                          <ParsedMarkdown document={document} labels={labels} />
+                        </div>
+                      </div>
+                    </section>
+                    <section className={css.stackedPane} data-stacked-pane="translation">
+                      <p className={css.compareLabel}>{t('parsedViewTranslation')}</p>
+                      <div
+                        data-stacked-scroll="translation"
+                        className={css.stackedScroll}
+                        ref={stackedTranslationScroll}
+                        onScroll={(event) =>
+                          syncStackedScroll(event.currentTarget, stackedSourceScroll.current)
+                        }
+                      >
+                        <div className={css.documentPane}>
+                          <ParsedMarkdown
+                            document={document}
+                            text={documentTranslation.text}
+                            labels={labels}
+                          />
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                ) : documentTranslation.segments !== undefined &&
+                  documentTranslation.segments.length > 0 ? (
+                  <div className={css.compareRows} data-layout={documentView} ref={markdownRef}>
+                    {documentView === 'split' && (
+                      <div className={css.compareHeader}>
+                        <span>{t('parsedViewOriginal')}</span>
+                        <span>{t('parsedViewTranslation')}</span>
+                      </div>
+                    )}
+                    {documentTranslation.segments.map((segment, index) => (
+                      <div
+                        className={css.compareRow}
+                        data-layout={documentView}
+                        data-parsed-compare-row="true"
+                        key={index}
+                      >
+                        <div className={css.comparePane}>
+                          <div className={css.documentPane}>
+                            <ParsedMarkdown
+                              document={document}
+                              text={segment.source}
+                              labels={labels}
+                            />
+                          </div>
+                        </div>
+                        <div className={css.comparePane}>
+                          <div className={css.documentPane}>
+                            <ParsedMarkdown
+                              document={document}
+                              text={segment.translated}
+                              labels={labels}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={css.compareGrid} data-layout={documentView}>
+                    <div className={css.comparePane}>
+                      <p className={css.compareLabel}>{t('parsedViewOriginal')}</p>
+                      <div className={css.documentPane} ref={markdownRef}>
+                        <ParsedMarkdown document={document} labels={labels} />
+                      </div>
+                    </div>
+                    <div className={css.comparePane}>
+                      <p className={css.compareLabel}>{t('parsedViewTranslation')}</p>
+                      <div className={css.documentPane}>
+                        <ParsedMarkdown
+                          document={document}
+                          text={documentTranslation.text}
+                          labels={labels}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          ))
+        ) : document ? (
+          <div className={css.documentPane} ref={markdownRef}>
+            <ParsedMarkdown document={document} labels={labels} />
+          </div>
+        ) : null}
         {!document && resource.status === 'none' && (
           <p className={css.status}>{t('parsedUnavailable')}</p>
         )}
@@ -975,6 +1440,81 @@ function ParsedDocumentView(
           </span>
         </footer>
       )}
+      <Modal
+        open={documentTranslationPickerOpen}
+        onClose={() => setDocumentTranslationPickerOpen(false)}
+        title={t(documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument')}
+        closeLabel={t('cancel')}
+        className={css.translationPicker}
+        contentClassName={css.translationPickerContent}
+      >
+        <p className={css.translationPickerIntro}>{t('parsedTranslationChoose')}</p>
+        <div className={css.translationTargetRow}>
+          <label className={css.translationTargetField}>
+            <span>{t('parsedTranslationTargetLabel')}</span>
+            <select
+              className={css.translationTargetSelect}
+              value={documentTranslationRunTarget}
+              onChange={(event) => {
+                const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find(
+                  (code) => code === event.target.value,
+                )
+                if (target !== undefined) setDocumentTranslationDialogTarget(target)
+              }}
+            >
+              {ZOTERO_READER_TRANSLATION_LANGUAGES.map((code) => (
+                <option key={code} value={code}>
+                  {new Intl.DisplayNames([navigator.language], { type: 'language' }).of(code) ??
+                    code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className={css.translationInputHint}>{t('parsedTranslationInput')}</span>
+        </div>
+        <ul className={css.translationOptions}>
+          {(preferredDocumentEngine === 'model'
+            ? (['model', 'browser'] as const)
+            : (['browser', 'model'] as const)
+          ).map((engine) => {
+            const available = engine === 'model' ? Boolean(translate) : Boolean(browserTranslator)
+            if (!available) return null
+            const title = t(
+              engine === 'model' ? 'parsedTranslationModel' : 'parsedTranslationBrowser',
+            )
+            const description = t(
+              engine === 'model'
+                ? 'parsedTranslationModelDescription'
+                : 'parsedTranslationBrowserDescription',
+            )
+            const descriptionId = `${selectionOwner}-translation-${engine}`
+            return (
+              <li key={engine} className={css.translationOptionRow}>
+                <button
+                  type="button"
+                  className={css.translationOption}
+                  aria-describedby={descriptionId}
+                  onClick={() => translateDocument(engine, documentTranslationRunTarget)}
+                >
+                  <span className={css.translationOptionIcon}>
+                    {engine === 'model' ? (
+                      <IconSparkleRegular size={16} />
+                    ) : (
+                      <IconGlobeOutlineRegular size={16} />
+                    )}
+                  </span>
+                  <span className={css.translationOptionBody}>
+                    <span className={css.translationOptionTitle}>{title}</span>
+                    <span id={descriptionId} className={css.translationOptionDescription}>
+                      {description}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </Modal>
       {parseSurface.dialog}
     </section>
   )
@@ -982,12 +1522,14 @@ function ParsedDocumentView(
 
 function ParsedMarkdown({
   document,
+  text = document.text,
   labels,
 }: {
   document: PreparedParsedDocument
+  text?: string
   labels: import('@deepseek-ai/dsh-client-ui-primitives/client').MarkdownLabels
 }) {
-  const display = useMemo(() => parsedDisplayMarkdown(document.text), [document.text])
+  const display = useMemo(() => parsedDisplayMarkdown(text), [text])
   const pathImages = useMemo(
     () => ({
       resolve: (value: string) => {

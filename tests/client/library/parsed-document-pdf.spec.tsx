@@ -41,7 +41,9 @@ it('locates the captured plain text in the exact source attachment from an artif
   const selection = window.getSelection()!
   selection.removeAllRanges()
   selection.addRange(range)
-  await act(async () => document.dispatchEvent(new Event('selectionchange')))
+  await act(async () =>
+    document.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  )
   await screen.findByRole('menu')
   window.getSelection()!.removeAllRanges()
   fireEvent.click(screen.getByRole('menuitem', { name: mockT('parsedLocatePdf') }))
