@@ -18,6 +18,7 @@ import { messageOf } from '../../error-text.ts'
 import { asRecord } from '../../../json.ts'
 import { savedSearchConditionsOf } from './write-draft.ts'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 
 type Operation = ZoteroLibraryWriteRequestView['operation']
 
@@ -269,21 +270,21 @@ export function LibraryWrite({
       onToggle={() => setOpen((value) => !value)}
       className={css.writeCard}
     >
-      <p className={css.listNote}>{t('libraryWriteApprovalHint')}</p>
+      <p className={inspector.listNote}>{t('libraryWriteApprovalHint')}</p>
       {!sessionRunning && (
-        <p className={css.listNote} role="status">
+        <p className={inspector.listNote} role="status">
           {t('libraryWriteNeedsSession')}
         </p>
       )}
       {sessionRunning && !writeAllowed && (
-        <p className={css.listNote} role="status">
+        <p className={inspector.listNote} role="status">
           {t('libraryWriteNeedsAccess')}
         </p>
       )}
       <form className={css.writeForm} onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy || !sessionRunning || !writeAllowed} className={css.writeForm}>
           <label className={css.writeField}>
-            <span className={css.caption}>{t('libraryWriteSession')}</span>
+            <span className={inspector.caption}>{t('libraryWriteSession')}</span>
             <Input
               className={css.writeInputSeat}
               value={sessionId}
@@ -293,7 +294,7 @@ export function LibraryWrite({
             />
           </label>
           <label className={css.writeField}>
-            <span className={css.caption}>{t('libraryWriteOperation')}</span>
+            <span className={inspector.caption}>{t('libraryWriteOperation')}</span>
             <select
               className={css.writeSelect}
               value={operation}
@@ -318,12 +319,12 @@ export function LibraryWrite({
             .map((field) =>
               field === 'conditions' ? (
                 <fieldset key={field} className={css.writeField}>
-                  <legend className={css.caption}>{labels.conditions}</legend>
+                  <legend className={inspector.caption}>{labels.conditions}</legend>
                   {conditions.map((row) => (
                     <div key={row.id} className={css.writeConditionRow}>
                       {(['condition', 'operator', 'value'] as const).map((part) => (
                         <label key={part} className={clsx(css.writeField, css.writeConditionField)}>
-                          <span className={css.caption}>
+                          <span className={inspector.caption}>
                             {part === 'condition'
                               ? t('libraryWriteCondition')
                               : part === 'operator'
@@ -380,12 +381,12 @@ export function LibraryWrite({
                 </fieldset>
               ) : (
                 <label className={css.writeField} key={field}>
-                  <span className={css.caption}>{labels[field]}</span>
+                  <span className={inspector.caption}>{labels[field]}</span>
                   {LISTS.has(field) && (
-                    <small className={css.listNote}>{t('libraryWriteOnePerLine')}</small>
+                    <small className={inspector.listNote}>{t('libraryWriteOnePerLine')}</small>
                   )}
                   {JSON_FIELDS.has(field) && (
-                    <small className={css.listNote}>{t('libraryWriteJsonHint')}</small>
+                    <small className={inspector.listNote}>{t('libraryWriteJsonHint')}</small>
                   )}
                   <textarea
                     className={css.writeTextarea}

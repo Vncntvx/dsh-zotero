@@ -18,6 +18,7 @@ import {
 } from '../../journal-metric-labels.ts'
 import { IconButton } from '../IconButton.tsx'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 
 type T = TranslateNS<'zotero'>
 
@@ -123,7 +124,7 @@ export function JournalMetricBadges({
   ))
   if (!badges.length) return null
   return (
-    <div className={css.journalBadges} role="group" aria-label={t('journalMetrics')}>
+    <div className={inspector.journalBadges} role="group" aria-label={t('journalMetrics')}>
       <div className={css.journalBadgeFlow}>{badges}</div>
     </div>
   )

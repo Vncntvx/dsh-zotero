@@ -11,6 +11,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { previousPageOffsetOf } from './library-model.ts'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 
 export function LibraryPager({
   t,
@@ -56,7 +57,7 @@ export function LibraryPager({
         {t('libraryPagePrev')}
       </Button>
       {showRange && (
-        <span className={css.caption} aria-live="polite">
+        <span className={inspector.caption} aria-live="polite">
           {t('libraryRangeOfTotal', {
             start: range.start,
             end: range.end,

@@ -8,9 +8,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  LibraryCitationActions,
+  CitationActions,
   itemInfoTextOf,
-} from '../../../src/client/components/library/LibraryCitationActions.tsx'
+} from '../../../src/client/components/inspector/CitationActions.tsx'
 import { COPY_FEEDBACK_MS } from '../../../src/client/components/useCopyFeedback.ts'
 import type { LibraryExportItem } from '../../../src/client/components/library/library-feed-types.ts'
 import type {
@@ -51,7 +51,7 @@ function mount(
   exportItem: LibraryExportItem | undefined,
   detail: ZoteroItemDetailView = ITEM_DETAIL,
 ): ReturnType<typeof render> {
-  return render(<LibraryCitationActions detail={detail} exportItem={exportItem} t={mockT} />)
+  return render(<CitationActions detail={detail} exportItem={exportItem} t={mockT} />)
 }
 
 /** The request every single-item copy sends: one ref, host-default rendering. */
@@ -297,7 +297,7 @@ describe('the feedback and stale-selection guards', () => {
     fireEvent.click(screen.getByRole('button', { name: zh.libraryCitationMenu }))
     fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryCopyBibtex }))
     rerender(
-      <LibraryCitationActions
+      <CitationActions
         detail={{ ...ITEM_DETAIL, ref: 'zotero://user/0/item/ITEM0002' }}
         exportItem={exportItem}
         t={mockT}
@@ -328,7 +328,7 @@ describe('the feedback and stale-selection guards', () => {
     })
     expect(writeText).toHaveBeenCalledWith('Old citation')
     rerender(
-      <LibraryCitationActions
+      <CitationActions
         detail={{ ...ITEM_DETAIL, ref: 'zotero://user/0/item/ITEM0002' }}
         exportItem={exportItem}
         t={mockT}
@@ -349,7 +349,7 @@ describe('the feedback and stale-selection guards', () => {
     fireEvent.click(screen.getByRole('button', { name: zh.libraryCitationMenu }))
     fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryCopyBibtex }))
     rerender(
-      <LibraryCitationActions
+      <CitationActions
         detail={{ ...ITEM_DETAIL, ref: 'zotero://user/0/item/ITEM0002' }}
         exportItem={exportItem}
         t={mockT}
@@ -380,7 +380,7 @@ it('waits for accepted CSL defaults while leaving translator exports available',
     <LibraryPreferencesContext.Provider
       value={{ preferences: LIBRARY_DEFAULTS, citationPending: true }}
     >
-      <LibraryCitationActions detail={ITEM_DETAIL} exportItem={exportItem} t={mockT} />
+      <CitationActions detail={ITEM_DETAIL} exportItem={exportItem} t={mockT} />
     </LibraryPreferencesContext.Provider>,
   )
   expect(

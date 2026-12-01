@@ -9,7 +9,7 @@ import {
 } from '../../../src/client/library-form-controller.ts'
 import { LibrarySettingsForm } from '../../../src/client/LibrarySettingsForm.tsx'
 import { createLibraryPreferenceSource } from '../../../src/client/library-preferences.tsx'
-import { LibraryCitationActions } from '../../../src/client/components/library/LibraryCitationActions.tsx'
+import { CitationActions } from '../../../src/client/components/inspector/CitationActions.tsx'
 import { LibraryPreferencesContext } from '../../../src/client/library-preferences.tsx'
 import { LIBRARY_DEFAULTS } from '../../../src/library-preferences.ts'
 import { ITEM_DETAIL } from '../helpers/library-panel-harness.tsx'
@@ -282,7 +282,7 @@ it('uses the default copy format for the main action and accepted CSL defaults f
         citation: { style: 'apa', locale: 'zh-CN' },
       }}
     >
-      <LibraryCitationActions detail={ITEM_DETAIL} t={mockT} exportItem={exportItem} />
+      <CitationActions detail={ITEM_DETAIL} t={mockT} exportItem={exportItem} />
     </LibraryPreferencesContext.Provider>,
   )
   fireEvent.click(screen.getByRole('button', { name: zh.libraryCopyCsv }))

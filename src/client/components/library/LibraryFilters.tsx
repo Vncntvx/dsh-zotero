@@ -19,7 +19,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZOTERO_YEAR_MAX, ZOTERO_YEAR_MIN } from '../../../constants.ts'
 import type { LibraryFilters as Filters } from './library-model.ts'
-import { itemTypeLabelOf } from './item-type-labels.ts'
+import { itemTypeLabelOf } from '../inspector/item-type-labels.ts'
 import type { ItemTypeVocabulary } from './use-item-type-labels.ts'
 import { IconButton } from '../IconButton.tsx'
 import css from './library.module.css'

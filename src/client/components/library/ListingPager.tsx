@@ -12,6 +12,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ListingStatus } from './library-feed-types.ts'
 import { LibraryPager } from './LibraryPager.tsx'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 import { laneTextOf } from './library-errors.ts'
 
 /** The pager window one served page reports. */
@@ -57,7 +58,7 @@ export function ListingPager({
   return (
     <>
       {status?.phase === 'loading' && (
-        <span role="status" className={clsx(css.caption, css.treeNote)}>
+        <span role="status" className={clsx(inspector.caption, css.treeNote)}>
           {t('libraryLoading')}
         </span>
       )}

@@ -7,6 +7,7 @@ import { lanePageOf, type LibraryLaneState } from './library-model.ts'
 import { ListingPager } from './ListingPager.tsx'
 import type { ListingStatus } from './library-feed-types.ts'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 
 export function LibraryLaneControls<T>({
   t,
@@ -37,7 +38,7 @@ export function LibraryLaneControls<T>({
       className={css.laneControls}
     >
       {current !== undefined && current.nextOffset !== undefined && (
-        <span className={clsx(css.caption, css.laneCount)}>
+        <span className={clsx(inspector.caption, css.laneCount)}>
           {t('libraryLoadedCount', { loaded: current.rows.length, total: current.total })}
         </span>
       )}

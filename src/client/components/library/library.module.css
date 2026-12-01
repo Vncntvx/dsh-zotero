@@ -17,12 +17,6 @@
   box-sizing: border-box;
 }
 
-/* The one quiet-caption typography; context classes carry spacing only. */
-.caption {
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-caption);
-}
-
 /* ── Toolbar ──────────────────────────────────────────────────────────── */
 
 /* One row, like the Host's own pane headers: library identity and the manager
@@ -577,11 +571,12 @@
 /* The quiet tree row: selection is the 2px primary left edge over the hover
  * wash, the workspace `.listItem` geometry. */
 .treeRowWrap {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-height: var(--tree-row-h);
-  padding-left: calc(var(--tree-depth, 0) * 14px + 4px);
-  border-left: 2px solid transparent;
+  padding-inline-start: calc(var(--tree-depth, 0) * 12px);
+  border-inline-start: 2px solid transparent;
   border-radius: var(--dsw-radius-sm);
   box-sizing: border-box;
   transition: background 120ms var(--ds-ease-in-out);
@@ -589,40 +584,52 @@
 
 .treeRowWrapActive {
   background: var(--dsw-alias-interactive-bg-hover);
-  border-left-color: var(--dsw-alias-state-business-primary);
+  border-inline-start-color: var(--dsw-alias-state-business-primary);
 }
 
+/* Match the small IconButton seat without adding a separate arrow column. */
+.treeMarker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  height: 20px;
+}
+
+/* Overlay the marker seat inside the label button, after the host sm padding. */
 .treeExpander {
-  margin-right: 2px;
-  transition: transform 150ms var(--ds-ease-in-out);
+  grid-area: 1 / 1;
+  justify-self: start;
+  margin-inline-start: 10px;
+  z-index: 1;
 }
 
-.treeExpanderOpen {
-  transform: rotate(90deg);
-}
-
-.chevronSvg {
-  display: block;
+.markerChevron {
+  display: none;
   flex: none;
   width: 12px;
   height: 12px;
 }
 
-.treeExpanderPlaceholder {
-  flex: none;
-  width: 20px;
-  /* Matches the 20px expander IconButton height. */
-  height: 20px;
+.markerChevronOpen {
+  transform: rotate(90deg);
+}
+
+.treeRowWrap:has(:focus-visible) .markerFolder {
+  display: none;
+}
+
+.treeRowWrap:has(:focus-visible) .markerChevron {
+  display: block;
 }
 
 .treeRow {
-  flex: 1;
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: 6px;
   min-width: 0;
-  text-align: left;
+  text-align: start;
 }
 
 .treeRowIcon {
@@ -977,27 +984,12 @@
   box-sizing: border-box;
 }
 
-.listNote {
-  margin: 0;
-  padding: 12px 4px;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-tertiary);
-  text-align: center;
-}
-
 .listErrorWrap {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   padding: 8px 4px;
-}
-
-.listError {
-  margin: 0;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-state-error-primary);
-  overflow-wrap: anywhere;
 }
 
 /* ── Inspector ────────────────────────────────────────────────────────── */
@@ -1009,40 +1001,6 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
-}
-
-/* Compact density, matching the tree's 24px rows. */
-.inspectorCompact {
-  gap: 4px;
-}
-
-.inspectorCompact .inspectorHead {
-  gap: 1px;
-}
-
-.inspectorCompact .inspectorActions {
-  margin-top: 4px;
-}
-
-.inspectorCompact .section {
-  gap: 4px;
-}
-
-.inspectorCompact .section + .section,
-.inspectorCompact .inspectorHead + .section {
-  padding-top: 6px;
-}
-
-.inspectorCompact .childList {
-  gap: 2px;
-}
-
-.inspectorCompact .childRow {
-  padding-block: 2px;
-}
-
-.inspectorCompact .metaTable {
-  row-gap: 2px;
 }
 
 .inspectorEmpty {
@@ -1075,56 +1033,6 @@
   margin: 0;
   font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-tertiary);
-}
-
-/* The head block: eyebrow type line, title, creators, origin, then the
- * action row — the reference reader's hierarchy on the harness's type scale. */
-.inspectorHead {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  width: 100%;
-}
-
-.inspectorEyebrow {
-  margin: 0;
-}
-
-.inspectorCreators {
-  margin: 0;
-  font: var(--dsw-font-xs-13);
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.inspectorOrigin {
-  margin: 0;
-  font: var(--dsw-font-xxs-12);
-  font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.inspectorActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.inspectorActions > * {
-  flex-shrink: 0;
-}
-
-.inspectorActions button {
-  white-space: nowrap;
-}
-
-.journalBadges {
-  display: grid;
-  gap: 4px;
-  margin-top: 5px;
 }
 
 .journalBadgeFlow {
@@ -1212,118 +1120,13 @@
   text-overflow: ellipsis;
 }
 
-.journalBadges + .inspectorActions,
-.inspectorCompact .journalBadges + .inspectorActions {
-  margin-top: 13px;
-}
-
 /* The expand/collapse controls are host Buttons; this is their seat. */
 .toggleSeat {
   align-self: flex-start;
 }
 
-.toggleChevron {
-  display: block;
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  transition: transform 140ms var(--ds-ease-in-out);
-}
-
-.toggleChevronOpen {
-  transform: rotate(180deg);
-}
-
-/* Collection and tag chips: one quiet row of outlined tags. The first capsule
- * bleeds by its own inline padding so its label starts on the text column. */
-.chipRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.chipRow > :first-child {
-  margin-inline-start: -8px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-}
-
-.chipIcon {
-  flex: none;
-  width: 11px;
-  height: 11px;
-}
-
-/* The attachment row's type badge: the reference reader's
- * `Full Text PDF — PDF` geometry. */
-.childKind {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--dsw-font-xxxs-11);
-  font-weight: 500;
-  letter-spacing: 0.035em;
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .childKindError {
   color: var(--dsw-alias-state-error-primary);
-}
-
-.inspectorTitle {
-  margin: 0;
-  font: var(--dsw-font-s-14);
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: break-word;
-  min-width: 0;
-  flex: 1;
-}
-
-.metaTable {
-  margin: 0;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 4px;
-  align-items: start;
-  min-width: 0;
-}
-
-.metaTableWithMetrics {
-  grid-template-columns: fit-content(40%) minmax(0, 1fr);
-}
-
-.metaRow {
-  display: contents;
-}
-
-.metaLabel {
-  text-align: left;
-  user-select: none;
-}
-
-.metaTableWithMetrics .metaLabel {
-  overflow-wrap: anywhere;
-}
-
-.metaValue {
-  margin: 0;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  min-width: 0;
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: break-word;
 }
 
 /* The metadata copy controls are text links; this is their seat. */
@@ -1349,111 +1152,8 @@
   overflow-wrap: anywhere;
 }
 
-.metaActionRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-  width: 100%;
-}
-
-.metaText {
-  flex: 1 1 auto;
-  min-width: 0;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  white-space: normal;
-  word-break: break-all;
-  overflow-wrap: anywhere;
-}
-
-.metaActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Every block below the head starts a new band: one hairline and its own top
- * padding, the host's own settings-row rhythm. The rule is full-bleed so it
- * reads as the section boundary, not as a text decoration. */
-.section + .section,
-.inspectorHead + .section {
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-}
-
 .sectionHeading {
   margin: 0;
-}
-
-.sectionTitle {
-  margin: 0;
-  font: var(--dsw-font-xs-strong-13);
-  color: var(--dsw-alias-label-caption);
-  letter-spacing: 0.02em;
-}
-
-/* The abstract is body prose, not a caption: the host's own reading pair with
- * primary ink, so it follows the reader's font-size axis and the fade below
- * always covers whole lines. */
-.abstract {
-  margin: 0;
-  font: var(--dsw-font-markdown-base);
-  color: var(--dsw-alias-label-primary);
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-/* Five to six lines is the whole window: the mask fades the sixth so the
- * disclosure reads as "there is more" rather than as a clipped paragraph. */
-.abstractClamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  mask-image: linear-gradient(180deg, #000 65%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent 100%);
-}
-
-/* The disclosed control is a host Button; its negative inline margin cancels
- * the button's own padding so the label starts on the text column. */
-.abstractToggle {
-  align-self: flex-start;
-  margin-inline-start: -10px;
-}
-
-.childList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.childRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  /* The filled row bleeds by its own inline padding, so its label — not its
-   * background — starts on the inspector's one text column. */
-  margin-inline: -8px;
-  padding: 4px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-  font: var(--dsw-font-xxs-12);
-  box-sizing: border-box;
-  min-width: 0;
 }
 
 /* The frame owns its surface; the host control retains its own dimensions and type. */
@@ -1478,87 +1178,10 @@
   text-align: left;
 }
 
-.childInfo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-
-.childFileIcon {
-  flex: none;
-}
-
-.childTitle {
-  color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--dsw-font-xxs-12);
-  min-width: 0;
-}
-
-/* The host Button owns section-header spacing; this class arranges the heading
- * and chevron, and the negative inline margin cancels the button's own padding
- * so the label starts on the inspector's shared column. */
-.sectionHeaderSeat {
-  width: calc(100% + 20px);
-  margin-inline: -10px;
-  justify-content: space-between;
-  text-align: left;
-}
-
-.sectionHeaderSeat .sectionTitle {
-  margin: 0;
-}
-
-/* Multiline clamped text block with fade mask */
-.cardClamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  position: relative;
-  mask-image: linear-gradient(180deg, #000 65%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent 100%);
-}
-
 .truncatedHint {
   font: var(--dsw-font-xxxs-11);
   font-style: italic;
   color: var(--dsw-alias-label-caption);
-}
-
-/* Note card: the filled surface bleeds by its own inline padding so the note's
- * text starts on the inspector's shared column. */
-.noteCard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-inline: -10px;
-  padding: 8px 10px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  box-sizing: border-box;
-  min-width: 0;
-  transition: border-color 120ms var(--ds-ease-in-out);
-}
-
-@media (hover: hover) {
-  .noteCard:hover {
-    border-color: var(--dsw-alias-border-l1);
-  }
-}
-
-.noteText {
-  font: var(--dsw-font-markdown-base);
-  color: var(--dsw-alias-label-primary);
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: break-word;
-  margin: 0;
 }
 
 /* Annotation card: the same bleed as the note card, with the 2px state rail
@@ -1641,19 +1264,6 @@
   gap: 8px;
   margin-top: 2px;
   min-width: 0;
-}
-
-.cardActions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex: none;
-}
-
-/* The card-footer controls are host Buttons; this is their seat. */
-.actionSeat {
-  flex: none;
 }
 
 /* One child listing's pager: a quiet inline row, not a full-bleed footer. */
@@ -1783,6 +1393,14 @@
   .treeRowWrap:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
+
+  .treeRowWrap:hover .markerFolder {
+    display: none;
+  }
+
+  .treeRowWrap:hover .markerChevron {
+    display: block;
+  }
 }
 
 /* The composer's own convention: a coarse pointer raises the input floor so
@@ -1873,12 +1491,6 @@
     padding-inline: 8px;
   }
 
-  /* The metadata table stacks: one full-width line per field on very narrow widths. */
-  .metaTable {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 2px;
-  }
-
   .writeConditionRow {
     flex-wrap: wrap;
   }
@@ -1923,11 +1535,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .treeRowWrap,
-  .treeExpander,
   .itemRow,
   .collectionTagOption,
-  .toggleChevron,
-  .noteCard,
   .annotationCard {
     transition: none;
   }

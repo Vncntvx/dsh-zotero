@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroItemDetailView, ZoteroRemoteContract } from '../../contract.ts'
-import { LibraryCitationActions } from '../components/library/LibraryCitationActions.tsx'
+import { CitationActions } from '../components/inspector/CitationActions.tsx'
 import {
   LibraryPreferencesContext,
   useLibraryPreferenceSource,
@@ -50,7 +50,7 @@ export function ReaderCitationCopy({
   )
   return (
     <LibraryPreferencesContext.Provider value={preferences}>
-      <LibraryCitationActions
+      <CitationActions
         key={JSON.stringify([item.ref, Boolean(enabled)])}
         detail={item}
         exportItem={enabled ? read : undefined}

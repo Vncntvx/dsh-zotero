@@ -22,6 +22,7 @@ import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE, type LibraryFilters as Filters } from './library-model.ts'
 import { messageOf } from '../../error-text.ts'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 
 const TAG_SEARCH_DEBOUNCE_MS = 200
 const DEFAULT_HEIGHT = 200
@@ -273,7 +274,7 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
   return (
     <>
       <div className={css.tagHeader}>
-        <span className={css.caption}>{t('libraryFilterTags')}</span>
+        <span className={inspector.caption}>{t('libraryFilterTags')}</span>
         {selected.size > 1 && (
           <Pill
             onClick={() => change({ ...value, tagMatch: value.tagMatch === 'any' ? 'all' : 'any' })}

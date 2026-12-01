@@ -23,9 +23,9 @@ import modelSource from '../../../src/client/components/library/library-model.ts
 import storageSource from '../../../src/client/components/library/library-storage.ts?raw'
 import feedSource from '../../../src/client/components/library/useLibraryFeed.ts?raw'
 import childFeedSource from '../../../src/client/components/library/useLibraryChildFeed.ts?raw'
-import citationActionsSource from '../../../src/client/components/library/LibraryCitationActions.tsx?raw'
+import citationActionsSource from '../../../src/client/components/inspector/CitationActions.tsx?raw'
 import dataPlaneSource from '../../../src/client/components/library/library-data-plane.ts?raw'
-import itemTypeLabelsSource from '../../../src/client/components/library/item-type-labels.ts?raw'
+import itemTypeLabelsSource from '../../../src/client/components/inspector/item-type-labels.ts?raw'
 import itemTypeVocabularySource from '../../../src/client/components/library/use-item-type-labels.ts?raw'
 
 const CJK = /[\u4e00-\u9fff]/
@@ -45,7 +45,7 @@ const SOURCES: Readonly<Record<string, string>> = {
   'library-storage.ts': storageSource,
   'useLibraryFeed.ts': feedSource,
   'useLibraryChildFeed.ts': childFeedSource,
-  'LibraryCitationActions.tsx': citationActionsSource,
+  'CitationActions.tsx': citationActionsSource,
   'library-data-plane.ts': dataPlaneSource,
   'item-type-labels.ts': itemTypeLabelsSource,
   'use-item-type-labels.ts': itemTypeVocabularySource,

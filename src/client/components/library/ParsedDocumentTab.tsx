@@ -52,7 +52,7 @@ import {
   useDocumentParseSurface,
   type DocumentParseSurfacePort,
 } from '../../enrichment/parse-surface.tsx'
-import { itemInfoTextOf } from './LibraryCitationActions.tsx'
+import { itemInfoTextOf } from '../inspector/CitationActions.tsx'
 import { IconButton } from '../IconButton.tsx'
 import { useCopyFeedback } from '../useCopyFeedback.ts'
 import css from './parsed-document.module.css'

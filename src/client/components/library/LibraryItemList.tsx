@@ -27,9 +27,10 @@ import { joinNonEmpty } from '../../../sources/presenters.ts'
 import type { ParsedArtifactReader } from '../../enrichment/ParsePdfAction.tsx'
 import type { ParsedDocuments } from '../../parsed-documents.ts'
 import { pageRangeOf, type LibraryListState, type LibrarySelection } from './library-model.ts'
-import { itemTypeLabelOf, type ItemTypeLocalizedNames } from './item-type-labels.ts'
+import { itemTypeLabelOf, type ItemTypeLocalizedNames } from '../inspector/item-type-labels.ts'
 import { LibraryPager } from './LibraryPager.tsx'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 import { laneTextOf } from './library-errors.ts'
 import { JournalMetricsSummary } from './JournalMetrics.tsx'
 import type { useJournalMetrics } from './useJournalMetrics.ts'
@@ -334,14 +335,14 @@ function LibraryItemListBody({
 
       <div className={css.listScrollArea} {...scroll}>
         {list.phase === 'loading' && (
-          <p className={css.listNote} role="status">
+          <p className={inspector.listNote} role="status">
             {t('libraryLoading')}
           </p>
         )}
 
         {list.phase === 'error' && (
           <div role="alert" className={css.listErrorWrap}>
-            <p className={css.listError}>{laneTextOf(list.message, t)}</p>
+            <p className={inspector.listError}>{laneTextOf(list.message, t)}</p>
             <Button variant="outline" size="sm" onClick={retry}>
               {t('libraryRetry')}
             </Button>
@@ -354,7 +355,9 @@ function LibraryItemListBody({
         )}
 
         {list.phase === 'ready' && list.items.length === 0 && (
-          <p className={css.listNote}>{t(filtered ? 'libraryNoMatches' : 'libraryEmptyList')}</p>
+          <p className={inspector.listNote}>
+            {t(filtered ? 'libraryNoMatches' : 'libraryEmptyList')}
+          </p>
         )}
 
         {list.phase === 'ready' && list.items.length > 0 && (

@@ -19,7 +19,6 @@ import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import {
   Button,
   FileTypeIcon,
-  IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconCopyOutlineRegular,
   IconFolderCloseMedium,
@@ -47,19 +46,20 @@ import { formatCreatorsList } from '../../../creators.ts'
 import { HTML_CONTENT_TYPE, PDF_CONTENT_TYPE, isPdfContentType } from '../../../media-types.ts'
 import { isObjectKey } from '../../../json.ts'
 import { CopyButton } from '../CopyButton.tsx'
-import { IconButton } from '../IconButton.tsx'
-import { useCopyFeedback } from '../useCopyFeedback.ts'
 import { CommentIcon } from '../CommentIcon.tsx'
-import { LibraryCitationActions, itemInfoTextOf } from './LibraryCitationActions.tsx'
+import { CitationActions, itemInfoTextOf } from '../inspector/CitationActions.tsx'
+import { ClampedProse } from '../inspector/ClampedProse.tsx'
+import { CopyableMetaRow, MetaRow, type CopyableMetaRowLabels } from '../inspector/MetaRow.tsx'
 import { ListingPager } from './ListingPager.tsx'
 import { PdfActions, type PdfParseFace } from './PdfActions.tsx'
 import { PdfPickerDialog } from '../PdfPickerDialog.tsx'
 import { pdfAttachmentsOf, type LibraryItemState } from './library-model.ts'
-import { itemTypeLabelOf, type ItemTypeLocalizedNames } from './item-type-labels.ts'
+import { itemTypeLabelOf, type ItemTypeLocalizedNames } from '../inspector/item-type-labels.ts'
 import type { ChildKind, ChildLoadState, LibraryExportItem } from './library-feed-types.ts'
 import noticeCss from '../notice.module.css'
 import tipCss from '../tip.module.css'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 import { laneTextOf } from './library-errors.ts'
 import { JournalMetricBadges, journalMetricIssueRow } from './JournalMetrics.tsx'
 import type { useJournalMetrics } from './useJournalMetrics.ts'
@@ -106,98 +106,6 @@ interface LibraryInspectorProps {
   /** Zotero's own localized item-type names, for types the plugin table lacks. */
   readonly localizedItemTypes?: ItemTypeLocalizedNames
   readonly journalMetrics?: ReturnType<typeof useJournalMetrics>
-}
-
-/** One label/value row of the metadata table. */
-function MetaRow({
-  label,
-  value,
-  actions,
-}: {
-  label: string
-  value: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <div className={css.metaRow}>
-      <dt className={clsx(css.caption, css.metaLabel)}>{label}</dt>
-      <dd className={css.metaValue}>
-        {actions === undefined ? (
-          value
-        ) : (
-          <div className={css.metaActionRow}>
-            <span className={css.metaText}>{value}</span>
-            <div className={css.metaActions}>{actions}</div>
-          </div>
-        )}
-      </dd>
-    </div>
-  )
-}
-
-/** One copyable label/value row of the metadata table (DOI, URL). */
-function CopyableMetaRow({
-  label,
-  value,
-  openUrl,
-  t,
-}: {
-  readonly label: string
-  readonly value: string
-  readonly openUrl?: string
-  readonly t: TranslateNS<'zotero'>
-}) {
-  const { phase, copyText } = useCopyFeedback(value)
-  const copied = phase === 'done'
-  const webUrl = webUrlOf(openUrl)
-
-  return (
-    <MetaRow
-      label={label}
-      value={value}
-      actions={
-        <>
-          <Tooltip
-            label={copied ? t('copied') : `${value} (${t('copy')})`}
-            side="bottom"
-            delayMs={500}
-            portal
-          >
-            <IconButton
-              size="sm"
-              shape="square"
-              icon={
-                copied ? (
-                  <IconCheckOutlineRegular size={12} />
-                ) : (
-                  <IconCopyOutlineRegular size={12} />
-                )
-              }
-              aria-label={`${copied ? t('copied') : t('copy')} ${label}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                copyText(value)
-              }}
-            />
-          </Tooltip>
-          {webUrl !== undefined && (
-            <Tooltip label={openUrl ?? t('openInZotero')} side="bottom" delayMs={500} portal>
-              <IconButton
-                size="sm"
-                shape="square"
-                icon={<IconLinkOutlineRegular size={12} />}
-                aria-label={`${openUrl} (${t('openInZotero')})`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  window.open(webUrl, '_blank', 'noopener,noreferrer')
-                }}
-              />
-            </Tooltip>
-          )}
-        </>
-      }
-    />
-  )
 }
 
 /** The short badge label for an attachment's content type. */
@@ -304,20 +212,20 @@ function AttachmentItem({
 
   const content = (
     <>
-      <div className={css.childInfo}>
+      <div className={inspector.childInfo}>
         <FileTypeIcon
           kind={fileTypeKindFor(attachment.contentType, attachment.title)}
           size={18}
-          className={css.childFileIcon}
+          className={inspector.childFileIcon}
         />
-        <span className={css.childTitle}>
+        <span className={inspector.childTitle}>
           {resolving ? `${attachment.title} (${t('libraryLoading')})` : attachment.title}
         </span>
       </div>
       {/* A failed resolution replaces the kind label in the same trailing slot,
           so the row keeps its height and the reason stays visible without hover. */}
       <span
-        className={clsx(css.childKind, error !== null && css.childKindError)}
+        className={clsx(inspector.childKind, error !== null && css.childKindError)}
         role={error !== null ? 'status' : undefined}
       >
         {error ?? attachmentKindOf(attachment.contentType, t)}
@@ -347,7 +255,7 @@ function AttachmentItem({
           </span>
         </Tooltip>
       ) : (
-        <div className={css.childRow}>{content}</div>
+        <div className={inspector.childRow}>{content}</div>
       )}
     </li>
   )
@@ -373,7 +281,7 @@ function OpenNoteButton({
       <Button
         variant="ghost"
         size="sm"
-        className={css.actionSeat}
+        className={inspector.actionSeat}
         disabled={pending}
         onClick={async () => {
           if (request.current) return
@@ -419,8 +327,10 @@ function NoteItem({
   }
 
   return (
-    <li className={css.noteCard}>
-      <div className={clsx(css.noteText, isLong && !expanded && css.cardClamped)}>{note.text}</div>
+    <li className={inspector.noteCard}>
+      <div className={clsx(inspector.noteText, isLong && !expanded && inspector.cardClamped)}>
+        {note.text}
+      </div>
       {note.truncated && !expanded && (
         <span className={css.truncatedHint}>{t('libraryAbstractTruncated')}</span>
       )}
@@ -436,13 +346,13 @@ function NoteItem({
             <span>{expanded ? t('libraryCollapse') : t('libraryExpand')}</span>
             <IconChevronDownOutlineRegular
               size={12}
-              className={clsx(css.toggleChevron, expanded && css.toggleChevronOpen)}
+              className={clsx(inspector.toggleChevron, expanded && inspector.toggleChevronOpen)}
             />
           </Button>
         ) : (
           <span />
         )}
-        <div className={css.cardActions}>
+        <div className={inspector.cardActions}>
           {openNote && (
             <OpenNoteButton t={t} noteRef={note.ref} title={t('libraryMetaNote')} open={openNote} />
           )}
@@ -450,7 +360,7 @@ function NoteItem({
             value={note.text}
             label={t('copy')}
             copiedLabel={t('copied')}
-            className={css.actionSeat}
+            className={inspector.actionSeat}
             icon={<IconCopyOutlineRegular size={11} />}
             title={t('libraryCopyNote')}
           />
@@ -458,7 +368,7 @@ function NoteItem({
             <Button
               variant="ghost"
               size="sm"
-              className={css.actionSeat}
+              className={inspector.actionSeat}
               icon={<IconNewChatOutlineRegular size={11} />}
               onClick={handleInsert}
               aria-label={t('libraryInsertNote')}
@@ -519,12 +429,12 @@ function AnnotationItem({
         ) : (
           <span />
         )}
-        <div className={css.cardActions}>
+        <div className={inspector.cardActions}>
           {annotationUrl !== null && (
             <Button
               variant="ghost"
               size="sm"
-              className={css.actionSeat}
+              className={inspector.actionSeat}
               icon={<IconLinkOutlineRegular size={11} />}
               onClick={() => {
                 if (openProtocol !== undefined) void openProtocol(annotationUrl)
@@ -538,7 +448,7 @@ function AnnotationItem({
             value={annotation.text}
             label={t('copy')}
             copiedLabel={t('copied')}
-            className={css.actionSeat}
+            className={inspector.actionSeat}
             icon={<IconCopyOutlineRegular size={11} />}
             title={t('libraryCopyQuote')}
           />
@@ -546,7 +456,7 @@ function AnnotationItem({
             <Button
               variant="ghost"
               size="sm"
-              className={css.actionSeat}
+              className={inspector.actionSeat}
               icon={<IconNewChatOutlineRegular size={11} />}
               onClick={handleInsert}
               aria-label={t('libraryInsertQuote')}
@@ -558,7 +468,9 @@ function AnnotationItem({
       </div>
 
       {annotation.text !== '' && (
-        <blockquote className={clsx(css.annotationQuote, isLong && !expanded && css.cardClamped)}>
+        <blockquote
+          className={clsx(css.annotationQuote, isLong && !expanded && inspector.cardClamped)}
+        >
           {annotation.text}
         </blockquote>
       )}
@@ -574,7 +486,7 @@ function AnnotationItem({
           <span>{expanded ? t('libraryCollapse') : t('libraryExpand')}</span>
           <IconChevronDownOutlineRegular
             size={12}
-            className={clsx(css.toggleChevron, expanded && css.toggleChevronOpen)}
+            className={clsx(inspector.toggleChevron, expanded && inspector.toggleChevronOpen)}
           />
         </Button>
       )}
@@ -593,7 +505,7 @@ export const LibraryInspector = memo(LibraryInspectorBody)
 
 function LibraryInspectorBody({
   t,
-  inspector,
+  inspector: selection,
   inputActions,
   locale,
   openFile,
@@ -615,8 +527,8 @@ function LibraryInspectorBody({
   // The abstract's expand state resets with the selection: the section
   // remounts through the inspector's key when another row is picked.
   const scroll = useLibraryScroll(
-    `inspector:${inspector?.phase === 'ready' ? inspector.detail.ref : ''}`,
-    inspector?.phase === 'ready',
+    `inspector:${selection?.phase === 'ready' ? selection.detail.ref : ''}`,
+    selection?.phase === 'ready',
   )
   const preferences = useLibraryPreferences()
   // Use the shared list-density preference for detail spacing.
@@ -632,7 +544,7 @@ function LibraryInspectorBody({
     },
     [],
   )
-  if (inspector === undefined) {
+  if (selection === undefined) {
     return (
       <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
         <div className={css.inspectorEmpty}>
@@ -644,20 +556,23 @@ function LibraryInspectorBody({
       </aside>
     )
   }
-  if (inspector.phase === 'loading') {
+  if (selection.phase === 'loading') {
     return (
       <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
-        <p className={css.listNote} role="status">
+        <p className={inspector.listNote} role="status">
           {t('libraryLoading')}
         </p>
       </aside>
     )
   }
-  if (inspector.phase === 'error') {
+  if (selection.phase === 'error') {
     return (
       <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
-        <p className={`${noticeCss.notice} ${noticeCss.noticeError} ${css.listError}`} role="alert">
-          {laneTextOf(inspector.message, t)}
+        <p
+          className={`${noticeCss.notice} ${noticeCss.noticeError} ${inspector.listError}`}
+          role="alert"
+        >
+          {laneTextOf(selection.message, t)}
         </p>
         <Button
           variant="outline"
@@ -670,7 +585,7 @@ function LibraryInspectorBody({
       </aside>
     )
   }
-  const detail = inspector.detail
+  const detail = selection.detail
   const metricFields = preferences.preferences?.journalMetricDetailFields
   const journalResult =
     journalMetrics &&
@@ -691,6 +606,11 @@ function LibraryInspectorBody({
       : null
   const creators = formatCreatorsList(detail.creators)
   const origin = [detail.venue || detail.publicationTitle, detail.date].filter(Boolean).join(' · ')
+  const copyLabels: CopyableMetaRowLabels = {
+    copy: t('copy'),
+    copied: t('copied'),
+    open: t('openInZotero'),
+  }
   const pdfs = pdfAttachmentsOf(detail)
   const openUrl = selectUrlOf(detail.ref)
   const parseFace =
@@ -808,7 +728,7 @@ function LibraryInspectorBody({
   }
   return (
     <aside
-      className={clsx(css.inspector, compact && css.inspectorCompact)}
+      className={clsx(css.inspector, compact && inspector.inspectorCompact)}
       aria-label={t('libraryInspector')}
       {...scroll}
     >
@@ -817,13 +737,13 @@ function LibraryInspectorBody({
           {insertError}
         </p>
       )}
-      <header className={css.inspectorHead}>
-        <p className={clsx(css.caption, css.inspectorEyebrow)}>
+      <header className={inspector.inspectorHead}>
+        <p className={clsx(inspector.caption, inspector.inspectorEyebrow)}>
           {itemTypeLabelOf(detail.itemType, localizedItemTypes, t)}
         </p>
-        <h3 className={css.inspectorTitle}>{detail.title}</h3>
-        {creators !== '' && <p className={css.inspectorCreators}>{creators}</p>}
-        {origin !== '' && <p className={css.inspectorOrigin}>{origin}</p>}
+        <h3 className={inspector.inspectorTitle}>{detail.title}</h3>
+        {creators !== '' && <p className={inspector.inspectorCreators}>{creators}</p>}
+        {origin !== '' && <p className={inspector.inspectorOrigin}>{origin}</p>}
         {journalResult?.status === 'ready' && metricFields && (
           <JournalMetricBadges
             key={detail.ref}
@@ -832,7 +752,7 @@ function LibraryInspectorBody({
             fields={metricFields}
           />
         )}
-        <div className={css.inspectorActions}>
+        <div className={inspector.inspectorActions}>
           {detail.itemType === 'note' && openNote && (
             <OpenNoteButton t={t} noteRef={detail.ref} title={detail.title} open={openNote} />
           )}
@@ -858,7 +778,7 @@ function LibraryInspectorBody({
               {t('libraryAskInChat')}
             </Button>
           )}
-          <LibraryCitationActions detail={detail} exportItem={exportItem} t={t} />
+          <CitationActions detail={detail} exportItem={exportItem} t={t} />
           {openUrl !== null && (
             <Tooltip label={t('openInZoteroTooltip')} side="bottom" delayMs={500} portal>
               <span className={tipCss.seat}>
@@ -887,16 +807,21 @@ function LibraryInspectorBody({
         >
           <ClampedProse
             text={detail.abstract}
-            t={t}
             truncatedHint={detail.abstractTruncated ? t('libraryAbstractTruncated') : undefined}
+            labels={{
+              expand: t('libraryExpand'),
+              collapse: t('libraryCollapse'),
+              showMore: t('libraryAbstractShowMore'),
+              showLess: t('libraryAbstractShowLess'),
+            }}
           />
         </DetailDisclosure>
       )}
       {detail.noteBody !== undefined && (
         <DetailDisclosure section="notes" itemRef={detail.ref} title={t('libraryMetaNote')} t={t}>
-          <p className={css.abstract}>{detail.noteBody.text}</p>
+          <p className={inspector.abstract}>{detail.noteBody.text}</p>
           {detail.noteBody.truncated && (
-            <p className={css.listNote}>{t('libraryAbstractTruncated')}</p>
+            <p className={inspector.listNote}>{t('libraryAbstractTruncated')}</p>
           )}
         </DetailDisclosure>
       )}
@@ -933,9 +858,9 @@ function LibraryInspectorBody({
         detail.url !== undefined ||
         detail.extra !== undefined ||
         journalIssue) && (
-        <section className={css.section} aria-label={t('libraryInfoTitle')}>
-          <h4 className={css.sectionTitle}>{t('libraryInfoTitle')}</h4>
-          <dl className={clsx(css.metaTable, journalIssue && css.metaTableWithMetrics)}>
+        <section className={inspector.section} aria-label={t('libraryInfoTitle')}>
+          <h4 className={inspector.sectionTitle}>{t('libraryInfoTitle')}</h4>
+          <dl className={clsx(inspector.metaTable, journalIssue && inspector.metaTableWithMetrics)}>
             {detail.venue !== undefined && (
               <MetaRow label={t('libraryMetaVenue')} value={detail.venue} />
             )}
@@ -951,7 +876,7 @@ function LibraryInspectorBody({
                     ? detail.doi
                     : `https://doi.org/${encodeURI(detail.doi.trim())}`
                 }
-                t={t}
+                labels={copyLabels}
               />
             )}
             {detail.url !== undefined && (
@@ -959,7 +884,7 @@ function LibraryInspectorBody({
                 label={t('libraryMetaUrl')}
                 value={detail.url}
                 openUrl={detail.url}
-                t={t}
+                labels={copyLabels}
               />
             )}
             {detail.extra !== undefined && (
@@ -971,12 +896,12 @@ function LibraryInspectorBody({
       )}
 
       {detail.collections.length > 0 && (
-        <section className={css.section}>
-          <h4 className={css.sectionTitle}>{t('libraryMetaCollections')}</h4>
-          <div className={css.chipRow}>
+        <section className={inspector.section}>
+          <h4 className={inspector.sectionTitle}>{t('libraryMetaCollections')}</h4>
+          <div className={inspector.chipRow}>
             {detail.collections.map((collection) => (
-              <Tag key={collection.ref} tone="outline" className={css.chip}>
-                <IconFolderCloseMedium size={11} className={css.chipIcon} />
+              <Tag key={collection.ref} tone="outline" className={inspector.chip}>
+                <IconFolderCloseMedium size={11} className={inspector.chipIcon} />
                 <span>{collection.name ?? collection.ref}</span>
               </Tag>
             ))}
@@ -985,11 +910,11 @@ function LibraryInspectorBody({
       )}
 
       {detail.tags.length > 0 && (
-        <section className={css.section}>
-          <h4 className={css.sectionTitle}>{t('libraryMetaTags')}</h4>
-          <div className={css.chipRow}>
+        <section className={inspector.section}>
+          <h4 className={inspector.sectionTitle}>{t('libraryMetaTags')}</h4>
+          <div className={inspector.chipRow}>
             {detail.tags.map((tag) => (
-              <Tag key={tag} tone="outline" className={css.chip}>
+              <Tag key={tag} tone="outline" className={inspector.chip}>
                 <span>{tag}</span>
               </Tag>
             ))}
@@ -1103,28 +1028,28 @@ function ChildSection({
 }) {
   const [open, setOpen] = useDisclosure(section, itemRef, defaultOpen)
   return (
-    <section className={css.section}>
+    <section className={inspector.section}>
       <h4 className={css.sectionHeading}>
         <Button
           variant="ghost"
           size="sm"
-          className={css.sectionHeaderSeat}
+          className={inspector.sectionHeaderSeat}
           aria-expanded={open}
           aria-label={
             open ? t('librarySectionCollapse', { title }) : t('librarySectionExpand', { title })
           }
           onClick={() => setOpen((prev) => !prev)}
         >
-          <span className={css.sectionTitle}>{title}</span>
+          <span className={inspector.sectionTitle}>{title}</span>
           <IconChevronDownOutlineRegular
             size={12}
-            className={clsx(css.toggleChevron, open && css.toggleChevronOpen)}
+            className={clsx(inspector.toggleChevron, open && inspector.toggleChevronOpen)}
           />
         </Button>
       </h4>
       {open && (
         <>
-          <ul className={css.childList}>{children}</ul>
+          <ul className={inspector.childList}>{children}</ul>
           <ChildPager
             t={t}
             label={title}
@@ -1213,54 +1138,6 @@ function useDisclosure(
  * fits never gets a dead control — and the control keeps its own accessible
  * name so it never collides with the section's own expand/collapse pair.
  */
-function ClampedProse({
-  text,
-  t,
-  truncatedHint,
-}: {
-  readonly text: string
-  readonly t: TranslateNS<'zotero'>
-  /** The data-layer truncation note, rendered under the prose when present. */
-  readonly truncatedHint?: string | undefined
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const [overflowing, setOverflowing] = useState(false)
-  const ref = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    const element = ref.current
-    if (element === null || expanded) return
-    const measure = (): void => setOverflowing(element.scrollHeight > element.clientHeight + 1)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [expanded, text])
-  return (
-    <>
-      <p ref={ref} className={clsx(css.abstract, !expanded && css.abstractClamped)}>
-        {text}
-      </p>
-      {overflowing && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={css.abstractToggle}
-          aria-expanded={expanded}
-          aria-label={expanded ? t('libraryAbstractShowLess') : t('libraryAbstractShowMore')}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          <span>{expanded ? t('libraryCollapse') : t('libraryExpand')}</span>
-          <IconChevronDownOutlineRegular
-            size={12}
-            className={clsx(css.toggleChevron, expanded && css.toggleChevronOpen)}
-          />
-        </Button>
-      )}
-      {truncatedHint !== undefined && <p className={css.listNote}>{truncatedHint}</p>}
-    </>
-  )
-}
-
 function DetailDisclosure({
   section,
   itemRef,
@@ -1276,19 +1153,19 @@ function DetailDisclosure({
 }) {
   const [open, setOpen] = useDisclosure(section, itemRef)
   return (
-    <section className={css.section}>
+    <section className={inspector.section}>
       <h4 className={css.sectionHeading}>
         <Button
           variant="ghost"
           size="sm"
-          className={css.sectionHeaderSeat}
+          className={inspector.sectionHeaderSeat}
           aria-expanded={open}
           aria-label={
             open ? t('librarySectionCollapse', { title }) : t('librarySectionExpand', { title })
           }
           onClick={() => setOpen((v) => !v)}
         >
-          <span className={css.sectionTitle}>{title}</span>
+          <span className={inspector.sectionTitle}>{title}</span>
         </Button>
       </h4>
       {open && children}
