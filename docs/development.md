@@ -74,7 +74,7 @@ tests/                  # 单元测试与端到端测试用例
 
 ## 文档资产
 
-`docs/` 下有 13 对 zh/en 文档，修改一侧须同步另一侧。术语与边界以产品模型为准。[产品模型](product-model.md)
+`docs/` 下有 13 对 zh/en 文档，修改一侧须同步另一侧。术语与边界以[产品模型](product-model.md)为准。
 
 | 文档                             | 内容                                                         |
 | -------------------------------- | ------------------------------------------------------------ |
@@ -83,9 +83,9 @@ tests/                  # 单元测试与端到端测试用例
 | [功能概览](features.md)          | 对话能力、文献轨迹、文献面板、写入与学术检索                 |
 | [研究 SOP 技能](skills.md)       | 八个按需研究流程、批处理预算与证据边界                       |
 | [工具参考](tools.md)             | 23 个本地工具（8 读 + 15 写）与 7 个学术检索工具             |
-| [配置参考](configuration.md)     | 五个设置命名空间、77 个字段与热更新机制                      |
+| [配置参考](configuration.md)     | 五个设置命名空间、80 个字段与热更新机制                      |
 | [故障排查](troubleshooting.md)   | 常见问题、原因与排查步骤                                     |
-| [科研阅读器运行时](reader.md)    | 阅读器组件、文档格式、阅读状态、预算与兼容基线               |
+| [文档阅读器](reader.md)          | 文档阅读器组件、文档格式、阅读状态、预算与兼容基线           |
 | [系统架构](architecture.md)      | 数据流、分层职责与设计边界                                   |
 | [开发指南](development.md)       | 构建、测试、调试与发布流程                                   |
 | [开发留意](development-notes.md) | 未来开发需要复核的约束、行为边界与迁移事项                   |
@@ -380,7 +380,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 `.github/workflows/` 下有五个工作流：
 
-- 推送 `v*` 标签后，`release-branch.yml` 的只读质量作业生成单一产物。Linux、macOS、Windows 均在干净 profile 中用 pnpm 11 安装，加载五个宿主入口，并验证安装后的 Reader PDF 运行时和 Worker。Linux 还运行 Web 组合 smoke。失败时保留 profile 与安装日志。三个平台全部通过后，`npm-release` 通过 OIDC 向 npm 提交 tarball，`publish` 校验产物并更新 tag 发布通道 `stable` 分支。
+- 推送 `v*` 标签后，`release-branch.yml` 的只读质量作业生成单一产物。Linux、macOS、Windows 均在干净 profile 中用 pnpm 11 安装，加载五个宿主入口，并验证安装后的阅读器 PDF 运行时和 Worker。Linux 还运行 Web 组合 smoke。失败时保留 profile 与安装日志。三个平台全部通过后，`npm-release` 通过 OIDC 向 npm 提交 tarball，`publish` 校验产物并更新 tag 发布通道 `stable` 分支。
 - `prebuilt.yml`：`main` 推送或手动触发时，构建并校验预编译产物、更新滚动通道 `release` 分支；`v*` 标签推送不触发。它与 `release-branch.yml` 共用 `release-branch` 并发组，两者不会同时移动各自的分支；
 - `verify-npm-release.yml`：发布工作流成功完成后启动，由 `npm-publication` 环境延迟运行。它复用原运行的产物，核验公开 tarball 后创建 GitHub Release；
 - `upstream-health.yml`：每周一 02:00 UTC 定时跑 `npm run release:check`，并比对已钉版本与上游 harness 主线；
@@ -447,7 +447,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 双附件样本可传入 `--reader-sibling-pdf-title` 指定另一份 PDF 的标题。该附件第 2 个物理页需有正文为「Methods and findings」的原生标注。脚本从文献面板选择原件，跳到另一份附件的标注，再经详情面板切回。结果笔记样本还通过回环会话模型翻译选区并显示译文。
 
-加上 `--reader-capture-image`，验证从输入区粘贴的已确认 PNG 和来源记录到达回环测试模型。用 `--reader-evidence-ref` 指定样本条目的限定 ref，验证检索证据和保存的论点链接可在 Reader 中打开。加上 `--reader-semantic-model-dir` 指向已安装锁定 `lightweight` 模型的目录，要求检索实际发生 ONNX 匹配。已安装包检查还会向语义 Worker 提供一个缺失的模型目录，以核验错误回执。
+加上 `--reader-capture-image`，验证从输入区粘贴的已确认 PNG 和来源记录到达回环测试模型。用 `--reader-evidence-ref` 指定样本条目的限定 ref，验证检索证据和保存的论点链接可在阅读器中打开。加上 `--reader-semantic-model-dir` 指向已安装锁定 `lightweight` 模型的目录，要求检索实际发生 ONNX 匹配。已安装包检查还会向语义 Worker 提供一个缺失的模型目录，以核验错误回执。
 
 使用 `--reader-result-note-preview` 时，可用 `--reader-write-probe-attachment` 传入隔离配置中尚无标注的 `[dsh-zotero-reader-probe]` PDF 的实例限定 ref。浏览器在同意每个 Harness 计划前核对渲染出的目标。测试人员需在 Zotero 桌面端处理原生 Local API 授权提示。脚本会在创建和编辑后回读标注，再核验是否删除。加上 `--reader-result-note-write` 可审批将回答保存为样本 PDF 父条目的关联笔记。脚本从同一实例回读笔记，核验父条目、回答和附件完整 ref。样本数据会保留此笔记，因此请在一次性配置中运行。若写入中途停止，应先在 Zotero 检查样本，再开始新一轮。
 

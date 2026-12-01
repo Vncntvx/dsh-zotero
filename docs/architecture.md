@@ -12,11 +12,11 @@
 | ----------------------- | ----------------------------------------- | ------------ | ---- | ------------------------------------ |
 | `dsh-zotero`            | `zotero`（wire 命名空间 `zotero`）        | `zotero`     | 启用 | 连接、模型工具、文献轨迹、设置页     |
 | `dsh-zotero/library`    | `zoteroLibrary`（wire 命名空间 `zotero`） | `library`    | 启用 | 文献面板的宿主端点与右侧边栏界面     |
-| `dsh-zotero/reader`     | `reader`（wire 命名空间 `zotero`）        | `reader`     | 关闭 | 科研阅读器标签页与阅读端点           |
+| `dsh-zotero/reader`     | `reader`（wire 命名空间 `zotero`）        | `reader`     | 关闭 | 文档阅读器标签页与阅读端点           |
 | `dsh-zotero/scholarly`  | `scholarly`                               | `scholarly`  | 关闭 | 外部学术索引检索与全文读取           |
 | `dsh-zotero/enrichment` | `enrichment`                              | `enrichment` | 关闭 | 主动解析、产物查询与本地语义模型管理 |
 
-核心持有数据面与 Agent 能力。Library、Reader、scholarly 和 enrichment 均依赖核心。Library 转交浏览请求，Reader 复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer` 和 `EvidenceRanker` 两个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。
+核心持有数据面与 Agent 能力。Library、阅读器、scholarly 和 enrichment 均依赖核心。Library 将本地文库请求转发给核心，阅读器复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer` 和 `EvidenceRanker` 两个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。
 
 ### 挂载、配置与卸载
 
@@ -34,25 +34,25 @@
 
 面板经 `ctx.zoteroLibrary` 调用 browse/collectionPath/search/item/childPage/export；`useLibraryFeed` 合并同请求并做短 TTL 缓存，按 `serverId` 重新键入，只缓存成功读取。模型工具经 Provider 读取搜索、条目、附件、批注、笔记与上下文；scope 名称与 item type 词汇由本地缓存目录解析；`trash` 只属于面板，模型工具 schema 不提供。
 
-Reader 从 Zotero 返回的附件确定父条目，并将已核验的文库及服务器身份带入父条目读取。Reader 通过核心读取父条目和限量子条目，即使 Library 已关闭。附件和笔记分别翻页。已加载的笔记可跨页批量选择，笔记写入后刷新列表。切换到同一条目的 PDF 时先重新解析本地文件，各附件保留各自的阅读状态和几何位置。`tests/host/reader-details.spec.ts` 验证群组文库读取、子条目分页和会话授权。`tests/client/reader/ReaderDetails.spec.tsx` 验证跨页批量引用笔记。
+阅读器从 Zotero 返回的附件确定父条目，并将已核验的文库及服务器身份带入父条目读取。阅读器通过核心读取父条目和限量子条目，即使 Library 已关闭。附件和笔记分别翻页。已加载的笔记可跨页批量选择，笔记写入后刷新列表。切换到同一条目的 PDF 时先重新解析本地文件，各附件保留各自的阅读状态和几何位置。`tests/host/reader-details.spec.ts` 验证群组文库读取、子条目分页和会话授权。`tests/client/reader/ReaderDetails.spec.tsx` 验证跨页批量引用笔记。
 
-Reader 按宿主分屏面板的实际宽度切换工具栏和侧栏。停靠侧栏改变 PDF 视口时，适应模式以已加载页面的最大相关尺寸重算统一缩放，手动缩放保留用户设定。浏览器 `smoke:web-composition` 拖动宿主分屏手柄，核对不同页尺寸的 PDF 完整容纳在视口中。
+阅读器按宿主分屏面板的实际宽度切换工具栏和侧栏。停靠侧栏改变 PDF 视口时，适应模式以已加载页面的最大相关尺寸重算统一缩放，手动缩放保留用户设定。浏览器 `smoke:web-composition` 拖动宿主分屏手柄，核对不同页尺寸的 PDF 完整容纳在视口中。
 
-Reader 在读取 Zotero 附件的一页原生标注前核查会话访问权限。响应保留附件的文库和实例、标注版本，以及已验证的 PDF 坐标。核心启用写入时，该端点仅对个人文库报告可写。`tests/host/reader-annotations.spec.ts` 使用模拟 Local API 验证分页、坐标、身份和权限拒绝。
+阅读器在读取 Zotero 附件的一页原生标注前核查会话访问权限。响应保留附件的文库和实例、标注版本，以及已验证的 PDF 坐标。核心启用写入时，该端点仅对个人文库报告可写。`tests/host/reader-annotations.spec.ts` 使用模拟 Local API 验证分页、坐标、身份和权限拒绝。
 
-Reader 在浏览器发布限量阅读历史。读取前拒绝超过 1,000,000 个 UTF-16 代码单元的序列化记录，再解析其条目。只有带服务器限定符的附件 ref 才能进入历史快照，避免旧式 ref 在实例身份缺失时跨库恢复。若存在父条目 ref，快照只接受同一服务器和文库中的条目，以免文献列表把阅读时间归给错误来源。最近阅读只显示当前带服务器限定符的文库，打开前重新解析附件，恢复位置还需核对文件指纹。文献列表使用同一快照，按已核验的父条目 ref 显示上次阅读时间。Harness 阅读标签页和浏览器页面均可见时才累计阅读时间。关闭阅读状态持久化会隐藏快照并停止保存。`tests/client/reader/reading-history.spec.ts`、`tests/client/reader/ReaderTab.history.spec.tsx` 和 `tests/client/library/reading-visits.spec.tsx` 分别验证存储、计时和列表更新。
+阅读器在浏览器发布限量阅读历史。读取前拒绝超过 1,000,000 个 UTF-16 代码单元的序列化记录，再解析其条目。只有带服务器限定符的附件 ref 才能进入历史快照，避免旧式 ref 在实例身份缺失时跨库恢复。若存在父条目 ref，快照只接受同一服务器和文库中的条目，以免文献列表把阅读时间归给错误来源。最近阅读只显示当前带服务器限定符的文库，打开前重新解析附件，恢复位置还需核对文件指纹。文献列表使用同一快照，按已核验的父条目 ref 显示上次阅读时间。Harness 阅读标签页和浏览器页面均可见时才累计阅读时间。关闭阅读状态持久化会隐藏快照并停止保存。`tests/client/reader/reading-history.spec.ts`、`tests/client/reader/ReaderTab.history.spec.tsx` 和 `tests/client/library/reading-visits.spec.tsx` 分别验证存储、计时和列表更新。
 
-历史 PDF 引用从已完成轮次中已接收的用户及引导消息的 Composer 引用块读取。Reader 按当前会话权限再次解析完整限定的附件 ref，即使同一附件已打开也重新读取当前文件。仅在整份 PDF 的 SHA-256 一致时复用页码和坐标，摘要在字节转交 PDF.js Worker 前开始计算。旧指纹或缺少 Web Crypto 时仍可打开附件，并显示版本无法核验提示。Reader 导航和引用测试覆盖权限收回、版本不符和引用页缺失。
+历史 PDF 引用从已完成轮次中已接收的用户及引导消息的 Composer 引用块读取。阅读器按当前会话权限再次解析完整限定的附件 ref，即使同一附件已打开也重新读取当前文件。仅在整份 PDF 的 SHA-256 一致时复用页码和坐标，摘要在字节转交 PDF.js Worker 前开始计算。旧指纹或缺少 Web Crypto 时仍可打开附件，并显示版本无法核验提示。阅读器导航和引用测试覆盖权限收回、版本不符和引用页缺失。
 
-文献轨迹用全文检索结果自带的限定附件 ref 和片段预览定位原文。Reader 在会话文件权限下读取当前 PDF。若片段来自 MinerU 产物，先核对产物记录的 SHA-256 与当前 PDF 一致。Reader 最多扫描 256 个物理页，每页上限为 16,000 个 UTF-16 代码单元，扫描时限为五秒。匹配区分大小写，归一化空白和常见连字。只有完整扫描才能确认唯一命中。唯一命中会打开对应页，文本层可用时绘制临时证据区域。跨页命中从第一个已核验页打开，重复命中显示候选页，未完成或未找到时显示相应状态。跳转、取消和卸载均会停止扫描。客户端证据测试覆盖附件路由、匹配、产物版本、取消和迟到的响应，Chromium PDF smoke 核对叠加层与已渲染文字的位置。
+文献轨迹用全文检索结果自带的限定附件 ref 和片段预览定位原文。阅读器在会话文件权限下读取当前 PDF。若片段来自 MinerU 产物，先核对产物记录的 SHA-256 与当前 PDF 一致。阅读器最多扫描 256 个物理页，每页上限为 16,000 个 UTF-16 代码单元，扫描时限为五秒。匹配区分大小写，归一化空白和常见连字。只有完整扫描才能确认唯一命中。唯一命中会打开对应页，文本层可用时绘制临时证据区域。跨页命中从第一个已核验页打开，重复命中显示候选页，未完成或未找到时显示相应状态。跳转、取消和卸载均会停止扫描。客户端证据测试覆盖附件路由、匹配、产物版本、取消和迟到的响应，Chromium PDF smoke 核对叠加层与已渲染文字的位置。
 
-用户明确提交选区后，Reader 通过当前会话选择的 Harness 模型翻译最多 8,000 个 UTF-16 代码单元。宿主准备适配器调用后再次核对会话及访问权限。单次请求携带选中文字及翻译指令，时限 30 秒，最多输出 4,096 个 token，只返回完整译文。浏览器本地翻译结果缓存在 Reader 标签页中。模型翻译每次使用当前会话的模型路由。宿主和客户端的 Reader 翻译测试验证请求内容、远程权限、显式提交和截断结果处理。
+模型选区翻译只在用户明确提交后发送限长选段。宿主在准备适配器调用后复查会话访问权限，只返回完整结果。模型翻译和标注评论建议共用固定 provider 与模型配置。固定路由通过 `ctx.llm` 调用，只要求会话访问授权，跟随会话模型时还要求原 Agent 持续拥有该会话。单边配置在模型调用前拒绝。整篇 Markdown 的分块、重试、输出预算与浏览器缓存见[文档阅读器](reader.md#预算与上限)。
 
-在标注草稿中主动请求模型评论时，Reader 复用相同的选区预算和会话权限检查。宿主限制模型输出为 512 个 token，返回至多 1,000 个 UTF-16 代码单元。建议单独显示，接受后才进入可编辑评论。保存仍使用原始选区坐标，并经过原生标注审批。
+在标注草稿中主动请求模型评论时，阅读器复用相同的选区预算和会话权限检查。宿主限制模型输出为 512 个 token，返回至多 1,000 个 UTF-16 代码单元。建议单独显示，接受后才进入可编辑评论。保存仍使用原始选区坐标，并经过原生标注审批。
 
-Reader 通过受会话权限约束的 Remote 读取选中的笔记，并向核心显式请求原始 HTML。独立笔记标签页由 Zotero 条目规范 ref 和会话标识，单独检查笔记权限并按需加载 Reader UI。宿主验证条目类型后才返回内容。响应同时提供笔记版本和限长纯文本。浏览器在惰性模板中解析 HTML，用固定的元素和属性重建富文本；链接和外部图片保持惰性。用户明确请求图片时，Reader 检查笔记、附件定位和 Workspace Files 权限，再读取由 Zotero 确认为同实例、同库且属于该笔记的本地位图附件。单张限 2 MiB，关闭笔记时释放本地图片 URL。普通条目读取和模型工具仍按纯文本输出笔记。`tests/host/reader-note.spec.ts` 和 `tests/client/reader/ReaderDetails.spec.tsx` 分别覆盖读取和显示边界。
+阅读器通过受会话权限约束的 Remote 读取选中的笔记，并向核心显式请求原始 HTML。独立笔记标签页由 Zotero 条目规范 ref 和会话标识，单独检查笔记权限并按需加载阅读器界面。宿主验证条目类型后才返回内容。响应同时提供笔记版本和限长纯文本。浏览器在惰性模板中解析 HTML，用固定的元素和属性重建富文本；链接和外部图片保持惰性。用户明确请求图片时，阅读器检查笔记、附件定位和 Workspace Files 权限，再读取由 Zotero 确认为同实例、同库且属于该笔记的本地位图附件。单张限 2 MiB，关闭笔记时释放本地图片 URL。普通条目读取和模型工具仍按纯文本输出笔记。`tests/host/reader-note.spec.ts` 和 `tests/client/reader/ReaderDetails.spec.tsx` 分别覆盖读取和显示边界。
 
-Reader 的文本附件标签页重新解析带实例限定符的 Zotero 附件，确认本地附件类型后才通过 Workspace Files 限量读取。支持 HTML、XHTML、Markdown 和纯文本。HTML 以无活动内容的元素重建。Markdown 渲染不继承上级的文件或图片解析器，并事先替换所有 Markdown 图片。前缀读取可带提示显示和引用正文范围，完整读取才记录内容指纹。
+阅读器的文本附件标签页重新解析带实例限定符的 Zotero 附件，确认本地附件类型后才通过 Workspace Files 限量读取。支持 HTML、XHTML、Markdown 和纯文本。HTML 以无活动内容的元素重建。Markdown 渲染不继承上级的文件或图片解析器，并事先替换所有 Markdown 图片。前缀读取可带提示显示和引用正文范围，完整读取才记录内容指纹。
 
 PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256 相符时才传递选中文字。PDF 端按会话权限检查指定附件的缓存并打开不透明产物 ID。解析端再次校验缓存元数据后搜索渲染后的文本块。逆向操作在会话文件权限下解析同一附件，并复用 PDF 证据定位。只有唯一匹配才绘制区域或高亮文本块。缓存坐标通过同一个文档租约读取。主机校验内容列表摘要，只读取最多 240 条、256 KiB 的平铺列表，并验证物理页索引与 0–1000 的整数坐标。坐标不可用或来源页面方向未经验证时，可回退到记录的物理页。PDF 选区按页码与重叠面积匹配唯一缓存条目，然后才回退到 Markdown 文本。产物测试及浏览器验收覆盖无效或缺失坐标、多个重叠条目和正向页面插图的双向跳转。
 
@@ -70,19 +70,19 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 文献轨迹从会话事件增量折叠，按窗口交付列表头并携带截断前的精确聚合（过滤计数、段落总数、导出去重数、每个列表的精确 total）；窗口后的列表由核心 `sourcePage` 按页补齐，续页必须携带上次的 `revision`，轨迹变动以 `ZOTERO_SOURCE_PAGE_STALE` 拒绝。证据事实保留附件、匹配方式与匹配字段；只有成功且结构合法的调用产生事实。
 
-论点关联由读者编辑。浏览器会话存储最多保留 32 个论点，每个论点最多 24 条关联，总长度最多 256 Ki 个 UTF-16 代码单元。每条关联保留片段、来源及附件 ref，以及可用的检索和位置标识。只有当前投影中可唯一匹配的片段才可从论点打开 Reader，定位仍经过来源详情中的相同核验流程。
+论点关联由读者编辑。浏览器会话存储最多保留 32 个论点，每个论点最多 24 条关联，总长度最多 256 Ki 个 UTF-16 代码单元。每条关联保留片段、来源及附件 ref，以及可用的检索和位置标识。只有当前投影中可唯一匹配的片段才可从论点打开阅读器，定位仍经过来源详情中的相同核验流程。
 
 ### 本地写入
 
-Reader 编辑标注时携带表单所显示的版本。审批后，领域层从锁定的实例读出当前对象，核对标注类型和版本，并将该版本与既有请求头一并随 PATCH 提交到 Zotero。冲突时 Reader 刷新标注列表，由用户决定是否重新提交。`tests/local/write/annotations.spec.ts` 验证 Local API 请求及过期版本拒绝。
+阅读器编辑标注时携带表单所显示的版本。审批后，领域层从锁定的实例读出当前对象，核对标注类型和版本，并将该版本与既有请求头一并随 PATCH 提交到 Zotero。冲突时阅读器刷新标注列表，由用户决定是否重新提交。`tests/local/write/annotations.spec.ts` 验证 Local API 请求及过期版本拒绝。
 
-Reader 通过 PDF.js viewport 转换文本节点的矩形坐标，每个物理页提交一条原生标注。选区缺少页面几何或文本被截断时禁用创建。计划审查展示各页原文、颜色与评论，领域层在锁定的 Zotero 实例中校验附件，再提交一个批次。回执逐页报告结果。PDF 浏览器 smoke 验证旋转后的逆向跨行、跨页选区，宿主与 Local API 标注测试验证两级审批、原生请求及部分失败或提交情况不明的回执。
+阅读器通过 PDF.js viewport 转换文本节点的矩形坐标，每个物理页提交一条原生标注。选区缺少页面几何或文本被截断时禁用创建。计划审查展示各页原文、颜色与评论，领域层在锁定的 Zotero 实例中校验附件，再提交一个批次。回执逐页报告结果。PDF 浏览器 smoke 验证旋转后的逆向跨行、跨页选区，宿主与 Local API 标注测试验证两级审批、原生请求及部分失败或提交情况不明的回执。
 
-Reader 在标量编辑使用的同一版本下合并标注的标签变更，保留未移除标签的类型。删除先在标签页确认具体标注，再经宿主两级审批调用 Zotero 的单条目版本化 DELETE。审批需要活跃轮次时，Reader 保留待提交的编辑或删除确认。版本过期时刷新列表。提交情况不明时返回标注 ref，供用户在 Zotero 核对。Local API 标注测试校验版本头、标签保留和删除结果不明的处理。
+阅读器在标量编辑使用的同一版本下合并标注的标签变更，保留未移除标签的类型。删除先在标签页确认具体标注，再经宿主两级审批调用 Zotero 的单条目版本化 DELETE。审批需要活跃轮次时，阅读器保留待提交的编辑或删除确认。版本过期时刷新列表。提交情况不明时返回标注 ref，供用户在 Zotero 核对。Local API 标注测试校验版本头、标签保留和删除结果不明的处理。
 
-取消编辑或删除标注时，若原 Reader 标签页仍可见，焦点回到该标签页内触发操作的按钮。`tests/client/reader/ReaderTab.annotations.spec.tsx` 覆盖同时打开同一附件的两个视图，以及焦点回调前隐藏或关闭原标签页的情况。
+取消编辑或删除标注时，若原阅读器标签页仍可见，焦点回到该标签页内触发操作的按钮。`tests/client/reader/ReaderTab.annotations.spec.tsx` 覆盖同时打开同一附件的两个视图，以及焦点回调前隐藏或关闭原标签页的情况。
 
-Reader 通过核心的 Markdown 笔记流程新建关联笔记。审批后，编辑流程在锁定的 Zotero 实例中核对界面所见版本，只在解析确认的普通文本片段位置写入转义后的文本及可选的粗体、斜体或代码格式，保留周围的 Zotero HTML、引文属性、标注反链及图片。片段内的格式选区使用提交文字的半开 UTF-16 偏移；写入前会校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用同样的版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括用来覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖审批、冲突和草稿恢复。
+阅读器通过核心的 Markdown 笔记流程新建关联笔记。审批后，编辑流程在锁定的 Zotero 实例中核对界面所见版本，只在解析确认的普通文本片段位置写入转义后的文本及可选的粗体、斜体或代码格式，保留周围的 Zotero HTML、引文属性、标注反链及图片。片段内的格式选区使用提交文字的半开 UTF-16 偏移；写入前会校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用同样的版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括用来覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖审批、冲突和草稿恢复。
 
 所有写入经 `ctx.zotero` 的统一接缝：能力门 → 只读预检 → `ctx.approval.request` → 计划审查卡 → Local API。Zotero 在鉴权时消耗一次性密钥，授权到发送完成期间独占；整次读改写周期含 15 分钟总时限，覆盖排队与授权。批量写最多 50 项，按依赖层先子后父；每项回执必须证明索引、身份、版本和全部提交字段，缺失或矛盾返回 `committed-unverified` 且不重试。
 
@@ -178,19 +178,21 @@ URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重
 
 宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`write`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerSuggestAnnotation`、`readerDetails`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
 
-文献面板与 Reader 共用文献面板组件的期刊指标 Remote 和已生效设置。面板加载 Zotero 条目后，在有列表候选时按当前页条目的刊名去重并查询。配置了详情指标时，选中条目的查询独立发起，并具有更高优先级。Reader 仅在用户点击期刊文章详情内的查询按钮后发起该查询，关闭详情或撤权时取消。`tests/client/reader/ReaderDetails.spec.tsx` 验证请求与撤权。宿主在独立授权开启时解析凭据，合并同一刊名的在途查询，请求启动间隔至少 500 毫秒，并遵守 EasyScholar 的 Retry-After 等待时间。成功结果以密钥与规范刊名的组合摘要为索引，原子写入宿主缓存，最多保留 512 条。记录保存规范刊名、指标和查询时间。六小时内复用结果。设置中的 `refreshJournalMetrics` 使用相同队列更新当前密钥保存的所有期刊，汇报成功数与失败原因。刷新失败时保留已有记录。最后一个调用方取消等待时中止查询；撤销授权或更换凭据会使内存代次失效。查询只向固定 HTTPS 端点发送期刊名与密钥，不跟随重定向。跨重启复用、密钥隔离和刷新失败的回退由 `tests/host/library/journal-metrics-cache.spec.ts` 验证。
+文献面板使用期刊指标 Remote 和已生效设置。面板加载 Zotero 条目后，在有列表候选时按当前页条目的刊名去重并查询。配置了详情指标时，选中条目的查询独立发起，并具有更高优先级。宿主在独立授权开启时解析凭据，合并同一刊名的在途查询，请求启动间隔至少 500 毫秒，并遵守 EasyScholar 的 Retry-After 等待时间。成功结果以密钥与规范刊名的组合摘要为索引，原子写入宿主缓存，最多保留 512 条。记录保存规范刊名、指标和查询时间。六小时内复用结果。设置中的 `refreshJournalMetrics` 使用相同队列更新当前密钥保存的所有期刊，汇报成功数与失败原因。刷新失败时保留已有记录。最后一个调用方取消等待时中止查询；撤销授权或更换凭据会使内存代次失效。查询只向固定 HTTPS 端点发送期刊名与密钥，不跟随重定向。跨重启复用、密钥隔离和刷新失败的回退由 `tests/host/library/journal-metrics-cache.spec.ts` 验证。
 
 宿主以 `officialRank.all` 为准，并用 `officialRank.select` 补齐缺少的指标。`customRank` 为 `null` 时视为没有自定义评级。EasyScholar 的成功响应可能将 `officialRank.all` 和 `officialRank.select` 同时置为 `null`。两者为空且无自定义命中时，宿主缓存空的成功结果。实际错误只向客户端返回分类，避免透出可能包含密钥的原始响应或连接错误。
 
 EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主结束该密钥当前待处理的查询，保留已有缓存，并在一分钟内直接返回额度状态。更换密钥后可立即恢复查询。
 
-浏览器先加载 `lib/client.js`。打开 Reader 标签页或展示带阅读引用的已完成轮次时加载 Reader UI，打开 PDF 时加载 PDF 运行时和 Worker。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
+浏览器先加载 `lib/client.js`。打开阅读器标签页或展示带阅读引用的已完成轮次时加载阅读器界面，打开 PDF 时加载 PDF 运行时和 Worker。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
 
-Reader 文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
+阅读器文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
 
-普通会话打开后，可在两个轮次之间编辑 Reader 本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Zotero 原生写入需要在 Harness 轮次内记录审批决定，并经过会话审批和计划审查。Reader 直接写入时，若没有对应的工具调用，则省略调用 ID，使网关能序列化审批请求。Harness 计划预览获得焦点时，Reader 标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
+普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Zotero 原生写入需要在 Harness 轮次内记录审批决定，并经过会话审批和计划审查。阅读器直接写入时，若没有对应的工具调用，则省略调用 ID，使网关能序列化审批请求。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
 
 表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定、导航状态与写入口以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
+
+PDF、文本附件和 Zotero 笔记的选区操作由 `zoteroSelection` 菜单承载。文本附件与笔记在菜单打开时绑定选区文本和范围，供复制、引用、翻译与摘录图片使用。摘录图片的几何和文本布局同步捕获，预览首次遇到 KaTeX 公式时加载共享字体。字体加载或图像解码失败时使用标准文字排版。
 
 披露：组件被 serve 且本浏览器尚未确认该披露时显示；确认按浏览器保存，客户端观察到组件关闭即撤销，之后重新 serve 再披露；存储失败时由会话状态承载接受与撤销。scholarly 与 enrichment 各一条披露，由共享仲裁器按注册顺序显示，不叠加模态框。
 

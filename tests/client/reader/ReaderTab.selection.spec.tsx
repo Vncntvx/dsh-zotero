@@ -6,7 +6,17 @@ import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
-import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
+import {
+  menuService,
+  openSelectionMenu,
+  pdfRuntime,
+  propsOf,
+  REF,
+  runSelectionAction,
+  selectionActions,
+  SESSION,
+  t,
+} from './support/reader-tab.ts'
 
 afterEach(() => {
   cleanup()
@@ -37,26 +47,39 @@ const writableAnnotations = {
   writeEnabled: true,
 }
 
-function openSelection(excerpt: PdfSelection = selection, face: Partial<ReaderTabFace> = {}) {
+async function openSelection(excerpt: PdfSelection = selection, face: Partial<ReaderTabFace> = {}) {
   const runtime = pdfRuntime(excerpt)
+  const menu = menuService()
   const inputActions = {
     insertQuote: vi.fn<(draft: string, quote: { body: string }) => boolean>(() => true),
     persistDraft: vi.fn(),
     submit: vi.fn(),
   }
-  const props = propsOf({ load: async () => runtime, ...face })
-  const view = render(<ReaderTab {...({ ...props, inputActions } as typeof props)} />)
-  return { view, inputActions, runtime }
+  const props = propsOf({ load: async () => runtime, contextMenus: menu.contextMenus, ...face })
+  await act(async () => {
+    render(<ReaderTab {...({ ...props, inputActions } as typeof props)} />)
+  })
+  return { menu, inputActions, runtime }
 }
 
+it('leaves no selection controls on the page until the menu is opened', async () => {
+  const { menu, runtime } = await openSelection()
+  expect(within(runtime.page()!).queryByRole('button')).toBeNull()
+  openSelectionMenu(runtime)
+  expect(selectionActions(menu).map(({ id }) => id)).toEqual(['copy', 'quote', 'ask', 'translate'])
+})
+
 it('stages a selection question with physical page, folio, and precise location after Composer accepts it', async () => {
-  const { inputActions } = openSelection()
+  const { menu, runtime, inputActions } = await openSelection()
   inputActions.insertQuote.mockReturnValueOnce(false)
-  const ask = await screen.findByRole('button', { name: readerZh.ask })
-  fireEvent.click(ask)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'ask')
+  })
   expect(screen.getByText(readerZh.quoteFailed)).toBeTruthy()
   expect(inputActions.persistDraft).not.toHaveBeenCalled()
-  fireEvent.click(ask)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'ask')
+  })
   const [draft, quote] = inputActions.insertQuote.mock.lastCall!
   expect(draft).toContain(readerZh.askPrompt)
   expect(quote.body).toBe(selection.text)
@@ -82,8 +105,18 @@ it('stages a selection question with physical page, folio, and precise location 
 it('adds the original and translated passages to a draft and preserves the truncation warning', async () => {
   const translated = '观察到的效应可重复。'
   const translate = vi.fn().mockResolvedValue(translated)
-  const { inputActions } = openSelection({ ...selection, textTruncated: true }, { translate })
-  fireEvent.click(await screen.findByRole('button', { name: readerZh.translate }))
+  const { menu, runtime, inputActions } = await openSelection(
+    { ...selection, textTruncated: true },
+    { translate },
+  )
+  openSelectionMenu(runtime)
+  const actions = selectionActions(menu)
+  expect(actions.map(({ id }) => id)).toEqual(['truncated', 'copy', 'quote', 'ask', 'translate'])
+  expect(actions[0]!.disabled).toBe(true)
+  expect(actions[0]!.label).toBe(readerZh.selectionTextTruncated)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'translate')
+  })
   const panel = within(screen.getByRole('region', { name: readerZh.translation }))
   fireEvent.change(panel.getByRole('combobox', { name: readerZh.translationTarget }), {
     target: { value: 'zh' },
@@ -108,13 +141,78 @@ it('adds the original and translated passages to a draft and preserves the trunc
   expect(inputActions.submit).not.toHaveBeenCalled()
 })
 
+it('says why a selection cannot carry an annotation', async () => {
+  const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
+  const { menu, runtime } = await openSelection(
+    { ...selection, canAnnotate: false },
+    { annotations },
+  )
+  await act(async () => {})
+  openSelectionMenu(runtime)
+  const actions = selectionActions(menu)
+  expect(actions.some(({ id }) => id === 'highlight')).toBe(false)
+  const unavailable = actions.find(({ id }) => id === 'annotationUnavailable')!
+  expect(unavailable.disabled).toBe(true)
+  expect(unavailable.label).toBe(readerZh.selectionAnnotationUnavailable)
+})
+
+it('keeps a pinned model route available when the session is not open', async () => {
+  const translated = 'Übersetzung'
+  const translate = vi.fn().mockResolvedValue(translated)
+  const runtime = pdfRuntime(selection)
+  const menu = menuService()
+  const snapshot = {
+    target: 'auto' as const,
+    engine: 'model' as const,
+    route: { provider: 'pinned', model: 'pinned-model' },
+  }
+  const preferences = {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+  }
+  const props = propsOf({
+    load: async () => runtime,
+    translate,
+    translationPreferences: preferences,
+    contextMenus: menu.contextMenus,
+  })
+  const closed = {
+    removed: false,
+    running: false,
+    subagent: null,
+    openState: 'cold' as const,
+    blank: false,
+  }
+  await act(async () => {
+    render(
+      <ReaderTab
+        {...({
+          ...props,
+          useSession: (select: (snapshot: typeof closed) => unknown) => select(closed),
+        } as typeof props)}
+      />,
+    )
+  })
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'translate')
+  })
+  const panel = within(screen.getByRole('region', { name: readerZh.translation }))
+  fireEvent.click(panel.getByRole('button', { name: readerZh.translationModelPinned }))
+  await panel.findByText(translated)
+  expect(translate).toHaveBeenCalledExactlyOnceWith(
+    { sessionId: SESSION, text: selection.text, target: expect.any(String) },
+    expect.any(AbortSignal),
+  )
+})
+
 it('shows the missing or failed cache response while leaving the original PDF selection usable', async () => {
   const region = { pageIndex: 0, box: [100, 200, 300, 400] } as const
   const openParsedPassage = vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error())
-  const { runtime, inputActions } = openSelection(selection, { openParsedPassage })
+  const { menu, runtime, inputActions } = await openSelection(selection, { openParsedPassage })
   runtime.controls.artifactSelection.mockResolvedValue(region)
-  const locate = await screen.findByRole('button', { name: readerZh.locateInParsed })
-  fireEvent.click(locate)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'locate')
+  })
   await screen.findByText(readerZh.parsedMissing)
   expect(openParsedPassage).toHaveBeenCalledExactlyOnceWith(
     SESSION,
@@ -122,13 +220,13 @@ it('shows the missing or failed cache response while leaving the original PDF se
     { quote: selection.text, region },
     expect.any(AbortSignal),
   )
-  await act(async () => fireEvent.click(locate))
-  expect(screen.getByText(readerZh.parsedOpenFailed)).toBeTruthy()
-  fireEvent.click(
-    within(screen.getByRole('group', { name: readerZh.selection })).getByRole('button', {
-      name: readerZh.quote,
-    }),
-  )
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'locate')
+  })
+  expect(await screen.findByText(readerZh.parsedOpenFailed)).toBeTruthy()
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'quote')
+  })
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
 })
 
@@ -138,32 +236,36 @@ it('keeps a parsed lookup for the same selection and cancels it at a different o
     .fn<NonNullable<ReaderTabFace['openParsedPassage']>>()
     .mockReturnValueOnce(original.promise)
     .mockResolvedValueOnce(true)
-  const { runtime } = openSelection(selection, { openParsedPassage })
-  const locate = await screen.findByRole<HTMLButtonElement>('button', {
-    name: readerZh.locateInParsed,
+  const { menu, runtime } = await openSelection(selection, { openParsedPassage })
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'locate')
   })
-  fireEvent.click(locate)
-  fireEvent.click(locate)
-  await act(async () => {})
+  // A lookup already runs for this selection, so the menu offers it disabled.
+  openSelectionMenu(runtime)
+  const locate = selectionActions(menu).find(({ id }) => id === 'locate')!
+  expect(locate.disabled).toBe(true)
   const signal = openParsedPassage.mock.calls[0]![3]
   expect(openParsedPassage).toHaveBeenCalledOnce()
-  expect(locate.disabled).toBe(true)
   expect(signal.aborted).toBe(false)
 
   const onSelection = runtime.mountPdf.mock.calls[0]?.[5]?.onSelection
   act(() => onSelection?.({ ...selection, nearBottom: false }))
   expect(signal.aborted).toBe(false)
-  expect(locate.disabled).toBe(true)
+  openSelectionMenu(runtime)
+  expect(selectionActions(menu).find(({ id }) => id === 'locate')!.disabled).toBe(true)
 
   const next = { ...selection, pages: [{ ...selection.pages[0]!, textOffset: 100 }] }
   const nextRegion = { pageIndex: 0, box: [500, 600, 700, 800] } as const
   runtime.controls.artifactSelection.mockResolvedValue(nextRegion)
   act(() => onSelection?.(next))
   expect(signal.aborted).toBe(true)
-  expect(locate.disabled).toBe(false)
+  openSelectionMenu(runtime)
+  expect(selectionActions(menu).find(({ id }) => id === 'locate')!.disabled).toBe(false)
   await act(async () => original.resolve(false))
   expect(screen.queryByText(readerZh.parsedMissing)).toBeNull()
-  await act(async () => fireEvent.click(locate))
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'locate')
+  })
   expect(openParsedPassage).toHaveBeenLastCalledWith(
     SESSION,
     expect.objectContaining({ attachmentRef: REF }),
@@ -178,17 +280,19 @@ it('keeps the selected passage available to quote after clipboard denial', async
     .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
     .mockResolvedValueOnce(undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
-  const { inputActions } = openSelection()
-  const group = within(await screen.findByRole('group', { name: readerZh.selection }))
-  const copy = group.getByRole('button', { name: readerZh.copy })
-  fireEvent.click(copy)
+  const { menu, runtime, inputActions } = await openSelection()
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'copy')
+  })
   expect(await screen.findByText(readerZh.copyFailed)).toBeTruthy()
-  const quote = group.getByRole('button', { name: readerZh.quote })
-  expect(fireEvent.mouseDown(quote)).toBe(false)
-  fireEvent.click(quote)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'quote')
+  })
   expect(inputActions.insertQuote.mock.lastCall?.[1].body).toBe(selection.text)
 
-  fireEvent.click(copy)
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'copy')
+  })
   expect(await screen.findByText(readerZh.copied)).toBeTruthy()
   expect(writeText.mock.calls).toEqual([[selection.text], [selection.text]])
 })
@@ -196,16 +300,18 @@ it('keeps the selected passage available to quote after clipboard denial', async
 it('preserves native selection while opening and canceling a highlight draft', async () => {
   const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>()
-  openSelection(selection, { annotations, createAnnotations })
-  const add = await screen.findByRole('button', { name: readerZh.addHighlight })
-  expect(fireEvent.mouseDown(add)).toBe(false)
-  fireEvent.click(add)
+  const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
+  await act(async () => {})
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'highlight')
+  })
   const form = within(screen.getByRole('form', { name: readerZh.addHighlight }))
   fireEvent.change(form.getByLabelText(readerZh.annotationComment), { target: { value: 'Draft' } })
   fireEvent.click(form.getByRole('button', { name: readerZh.cancel }))
 
   expect(screen.queryByRole('form', { name: readerZh.addHighlight })).toBeNull()
-  expect(screen.getByRole('button', { name: readerZh.addHighlight })).toBeTruthy()
+  openSelectionMenu(runtime)
+  expect(selectionActions(menu).find(({ id }) => id === 'highlight')!.disabled).toBe(false)
   expect(createAnnotations).not.toHaveBeenCalled()
 })
 
@@ -214,8 +320,11 @@ it('reports a declined highlight without trying to verify or resubmit the write'
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({
     kind: 'declined',
   })
-  openSelection(selection, { annotations, createAnnotations })
-  fireEvent.click(await screen.findByRole('button', { name: readerZh.addHighlight }))
+  const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
+  await act(async () => {})
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'highlight')
+  })
   fireEvent.submit(screen.getByRole('form', { name: readerZh.addHighlight }))
 
   await screen.findByText(readerZh.annotationsDeclined)
@@ -234,15 +343,18 @@ it('shows the exact ref for a highlight committed without a verified readback', 
     kind: 'settled',
     pages: [{ pageIndex: 0, status: 'committed-unverified', ref }],
   })
-  openSelection(selection, { annotations, createAnnotations })
-  fireEvent.click(await screen.findByRole('button', { name: readerZh.addHighlight }))
+  const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
+  await act(async () => {})
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'highlight')
+  })
   fireEvent.submit(screen.getByRole('form', { name: readerZh.addHighlight }))
 
   await screen.findByText(t('annotationCreateUnverified', { page: 1 }))
   fireEvent.click(screen.getByText(readerZh.annotationUnverifiedDetail))
-  expect(screen.getByText(t('annotationUnverifiedRef', { ref })).closest('details')?.open).toBe(
-    true,
-  )
+  expect(
+    screen.getByText(t('annotationUnverifiedRef', { ref })).closest('[data-open]'),
+  ).not.toBeNull()
   expect(annotations).toHaveBeenCalledTimes(2)
   expect(createAnnotations).toHaveBeenCalledOnce()
 })

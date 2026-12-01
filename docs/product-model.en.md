@@ -2,7 +2,7 @@
 
 # Product Model
 
-dsh-zotero works with the local Zotero library. Models use tools and readers use the interface. The five decoupled components support the Literature panel, Literature Trail, and the optional Research Reader.
+dsh-zotero works with the local Zotero library. Models use tools and readers use the interface. The five decoupled components support the Literature panel, Literature Trail, and the optional Document Reader.
 
 ## Two Entry Points
 
@@ -53,7 +53,7 @@ The plugin is split into five components with distinct roles:
 - **Literature panel component**: Exposes read and write endpoints (`browse`, `search`, `item`, etc.) to the frontend; local-library operations forward to the core service. Explicit user reading of URL PDFs has its own `allowUrlPdfRead` permission and public download boundary. It can be unmounted entirely if the sidebar is not needed.
 - **Scholarly retrieval component**: Provides external academic retrieval for the agent. When disabled, no scholarly tools are registered; when enabled, it registers seven tools querying allowlisted academic platforms (HTTPS) and open-access PDF hosts (with public address validation; HTTPS PDF targets support fake-IP placeholders). The client displays an outbound disclosure while the component is enabled, outlining destination hosts; it discloses again after observing the component off and back on.
 - **Document parsing component**: Provides explicit document parsing, artifact lookup, and local semantic model management. Enabling the component grants MinerU parsing access; an egress notice is shown while the component is enabled, and it discloses again after observing the component off and back on. Ordinary `zotero_retrieve` and `scholarly_read` calls query valid Markdown via the read-only `FulltextEnhancer.lookup` and `lookupArtifact` and prioritize it, falling back to Zotero fulltext or local PDF extraction on a miss. Local semantic ranking runs independently using local embedding models.
-- **Research Reader** opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes. Attachment identity and verification belong to the owning session and Zotero instance. Native annotation and note changes use core write approvals.
+- **Document Reader** opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes. Attachment identity and verification belong to the owning session and Zotero instance. Native annotation and note changes use core write approvals.
 
 `src/skills/` registers phased instructions through the Harness's optional `ctx.skills`, with the core component owning four and the scholarly retrieval component owning four. The model selects from a catalog of names and short descriptions, then loads the full Markdown body with the `skill` tool; bodies stay out of the standing system prompt. See the [research SOP skill reference](skills.en.md).
 

@@ -8,11 +8,11 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 - 文献面板 `library` 命名空间：`src/library/config.ts`，15 个字段；
 - 学术检索 `scholarly` 命名空间：`src/scholarly/config.ts`，9 个字段；
 - 文档解析 `enrichment` 命名空间：`src/enrichment/config.ts`，10 个字段。
-- 科研阅读器 `reader` 命名空间：`src/reader/config.ts`，4 个字段。
+- 文档阅读器 `reader` 命名空间：`src/reader/config.ts`，7 个字段。
 
-五组合计 77 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
+五组合计 80 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
 
-设置页直接渲染 44 个 schema 字段和 5 个只写密钥控件，合计 49 个可见控件；其余 33 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
+设置页直接渲染 47 个 schema 字段和 5 个只写密钥控件，合计 52 个可见控件；其余 33 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
 
 ## 设置页标签与可见控件
 
@@ -24,9 +24,9 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 | 文献面板 | `library`、`zotero` | 17         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 14 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                           |
 | 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                      |
 | 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                           |
-| 文档阅读 | `reader`            | 4          | 阅读历史上限：`historyLimit`；是否持久化阅读位置：`persistReadingState`；默认翻译目标语言：`defaultTranslationTarget`；截图默认来源标记：`captureWatermark`                                                                                                                                            |
+| 文档阅读 | `reader`            | 7          | 阅读历史上限：`historyLimit`；是否持久化阅读位置：`persistReadingState`；默认翻译目标语言：`defaultTranslationTarget`；首选翻译方式：`translationEngine`；固定翻译模型：`translationProvider`、`translationModel`；截图默认来源标记：`captureWatermark`                                                |
 
-可见控件合计 49 个（44 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；Reader 命名空间可用时提供阅读历史、位置持久化、默认翻译目标语言和截图默认来源标记设置，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
+可见控件合计 52 个（47 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时提供阅读历史、位置持久化、翻译语言与引擎、固定翻译模型和截图默认来源标记设置，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
 
 ### 设置页可见性
 
@@ -210,7 +210,7 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 确认记录按浏览器保存：组件保持启用时，刷新页面或重启宿主都不会重新披露；客户端观察到组件关闭即撤销确认，之后再次启用会重新披露。客户端不在线期间发生的关闭再启用不会被观察到。只有明确点击「已知悉」才记录确认，Escape、遮罩点击均不确认；存储读写失败时由会话状态承载接受与撤销，刷新后重新披露。
 
-在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表优先顺序和详情指标分别配置，保存后立即生效并复用已有结果。 旧版数组仍可读取。指标按体系迁入，通用评级进入两组，空组采用默认候选。原数组长度保留为展示上限，旧默认数组使用新的双预设默认值。候选 `jcr` 依次读取 `sci` 和 `ssci`。
+在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表候选与详情字段分别配置，保存后生效；调整展示字段时优先复用已有查询结果。旧版保存的字段数组按指标体系映射到国际与中文核心两组；通用评级同时进入两组，空组采用各自默认候选，数组长度作为展示上限。与旧默认数组一致的存档映射为新的双组默认值。`jcr` 候选先取 `sci`，缺失时取 `ssci`。
 
 设置页在启用期刊指标前要求确认外发。直接设置 `library.journalMetricsEnabled: true` 可启用查询并跳过该确认。
 
@@ -319,3 +319,19 @@ ONNX 嵌入模型需手动下载后启用；WASM 推理运行时随插件发布�
 解析失败时直接向调用方返回错误。
 
 MinerU 语言参数以 [官方接口文档](https://mineru.net/apiManage/docs) 为准；本地只校验代码格式，远端拒绝会明确返回。该配置不触发后台提交。
+
+## 文档阅读组件配置 (`dsh-zotero/reader`)
+
+`dsh-zotero/reader` 默认关闭。启用后，「文档阅读」标签提供以下设置。
+
+| 字段                       | 默认值    | 用途                                                             |
+| -------------------------- | --------- | ---------------------------------------------------------------- |
+| `historyLimit`             | `50`      | 浏览器保留的阅读历史条数，范围 1–500                             |
+| `persistReadingState`      | `true`    | 保存附件阅读位置与视图设置，发布阅读历史                         |
+| `defaultTranslationTarget` | `auto`    | 默认目标语言，按浏览器语言选中文或英文，也可指定设置中列出的语言 |
+| `translationEngine`        | `browser` | 首选翻译引擎，可选 `browser` 或 `model`                          |
+| `translationProvider`      | 未设置    | 固定路由的已注册模型提供方                                       |
+| `translationModel`         | 未设置    | 固定路由在该提供方下的模型 ID                                    |
+| `captureWatermark`         | `false`   | 默认在 PDF 截图底部标注标题与页码                                |
+
+同时设置 `translationProvider` 和 `translationModel` 可固定模型翻译与标注评论建议的路由。两项均留空时跟随当前会话模型。只设置一项时，设置页会提示补齐或清除，宿主的模型调用返回 `zotero/invalid-argument`。固定路由仍需会话访问权限，可在会话 Agent 离线时调用。提供方未注册时返回 `zotero/capability-unavailable`。进入「文档阅读」设置时读取模型目录，也可手动刷新。翻译与存储预算见[文档阅读器](reader.md#预算与上限)。

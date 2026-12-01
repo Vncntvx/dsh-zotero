@@ -255,7 +255,12 @@ export function ZoteroSettingsSection(props: ZoteroSettingsSectionProps): ReactN
             onSave={props.reader.save}
             onDiscard={props.reader.discard}
           >
-            <ReaderSettingsForm t={t} state={readerState} actions={props.reader} />
+            <ReaderSettingsForm
+              t={t}
+              state={readerState}
+              actions={props.reader}
+              active={activeTab === 'reader'}
+            />
           </SettingsForm>
         ) : (
           <p className={css.note} role="status">

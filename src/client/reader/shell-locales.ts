@@ -1,5 +1,5 @@
 export const readerShellEn = {
-  title: 'Zotero Reader',
+  title: 'Reader',
   loading: 'Opening PDF…',
   unavailable: 'The PDF is unavailable in this session.',
   turnCitations: 'PDF citations ({count})',
@@ -10,7 +10,7 @@ export const readerShellEn = {
 }
 
 export const readerShellZh: typeof readerShellEn = {
-  title: 'Zotero 阅读器',
+  title: '阅读器',
   loading: '正在打开 PDF…',
   unavailable: '当前会话无法读取此 PDF',
   turnCitations: 'PDF 引用（{count}）',

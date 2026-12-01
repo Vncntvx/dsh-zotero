@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderDetails } from '../../../src/client/reader/ReaderDetails.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { en } from '../../../src/client/locales.ts'
-import { LIBRARY_DEFAULTS } from '../../../src/library-preferences.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
@@ -287,63 +286,4 @@ it('shows unlocated sibling annotations, empty pages, and retries a failed page'
   expect(screen.getByText(/A comment/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: readerEn.more }))
   expect(await screen.findByText(readerEn.annotationEmpty)).toBeTruthy()
-})
-
-it('looks up only the publication name on request and hides metrics after permission is revoked', async () => {
-  const publicationTitle = 'Journal of Reader Research'
-  const read = vi.fn().mockResolvedValue({
-    ok: true,
-    value: {
-      status: 'ready',
-      fetchedAt: 1,
-      official: [
-        { field: 'sci', value: 'Q1' },
-        { field: 'jci', value: '1.23' },
-      ],
-      custom: [],
-    },
-  })
-  let enabled = false
-  let update: (() => void) | undefined
-  const snapshot = () => ({
-    preferences: { ...LIBRARY_DEFAULTS, journalMetricsEnabled: enabled },
-  })
-  let current = snapshot()
-  mount({
-    details: vi.fn().mockResolvedValue({ ...details, publicationTitle }),
-    journalMetrics: {
-      preferences: {
-        getSnapshot: () => current,
-        subscribe(listener) {
-          update = listener
-          return () => {
-            update = undefined
-          }
-        },
-      },
-      read,
-      translate: makeTranslate(en),
-    },
-  })
-  await screen.findByText(details.abstract)
-  expect(screen.queryByRole('button', { name: readerEn.detailsLoadMetrics })).toBeNull()
-  enabled = true
-  current = snapshot()
-  act(() => update?.())
-
-  const button = screen.getByRole('button', { name: readerEn.detailsLoadMetrics })
-  expect(read).not.toHaveBeenCalled()
-  fireEvent.click(button)
-  await screen.findByText('Q1')
-  expect(screen.queryByText('1.23')).toBeNull()
-  expect(read).toHaveBeenCalledExactlyOnceWith(
-    { publicationName: publicationTitle, priority: 'detail' },
-    expect.any(AbortSignal),
-  )
-
-  enabled = false
-  current = snapshot()
-  act(() => update?.())
-  expect(screen.queryByText('Q1')).toBeNull()
-  expect(read.mock.calls[0]?.[1].aborted).toBe(true)
 })

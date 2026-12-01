@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
@@ -7,7 +7,7 @@ import { readerZh } from '../../../src/client/reader/locales.ts'
 import { itemRef } from '../../helpers/server/keys.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
-import { propsOf, REF, SESSION } from './support/reader-tab.ts'
+import { menuService, propsOf, REF, SESSION } from './support/reader-tab.ts'
 import { createHash, webcrypto } from 'node:crypto'
 
 type TextAttachment = Awaited<ReturnType<ReaderTabFace['readTextAttachment']>>
@@ -38,7 +38,11 @@ function open(
     pruneAttachments: vi.fn(),
     insertQuote: vi.fn<(draft: string) => boolean>(() => true),
   }
-  const props = propsOf({ readTextAttachment, ...overrides }, readerAddress(SESSION, REF, 'text'))
+  const menu = menuService()
+  const props = propsOf(
+    { readTextAttachment, contextMenus: menu.contextMenus, ...overrides },
+    readerAddress(SESSION, REF, 'text'),
+  )
   render(
     <ReaderTab
       {...props}
@@ -55,7 +59,7 @@ function open(
       }}
     />,
   )
-  return { inputActions, readTextAttachment }
+  return { inputActions, readTextAttachment, menu }
 }
 
 function select(node: HTMLElement, start = 0, end = node.textContent!.length) {
@@ -123,11 +127,16 @@ it('finds text across inline markup and navigates matches in the attachment', as
 it('quotes selected plain text using a UTF-16 range without a PDF page', async () => {
   vi.stubGlobal('crypto', webcrypto)
   const text = 'Result: 𝒳 and y'
-  const { inputActions } = open('text', text)
+  const { inputActions, menu } = open('text', text)
   const paragraph = await screen.findByText(text)
   select(paragraph, 8, 10)
-  const toolbar = screen.getByRole('group', { name: readerZh.documentSelection })
-  fireEvent.click(within(toolbar).getByRole('button', { name: readerZh.quote }))
+  fireEvent.contextMenu(paragraph)
+  act(() =>
+    menu
+      .actions()
+      .find(({ id }) => id === 'quote')!
+      .run?.(),
+  )
   const [draft] = inputActions.insertQuote.mock.calls[0]!
   expect(draft).toContain('𝒳')
   expect(JSON.parse(draft.split('\n\n').at(-1)!)).toMatchObject({
@@ -170,9 +179,15 @@ it('retries a failed text read through the same attachment resolution', async ()
 
 it('sends a selected text range for in-Reader translation only on explicit submission', async () => {
   const translate = vi.fn<ReaderTabFace['translate']>().mockResolvedValue('Translated text')
-  const { inputActions } = open('text', 'Snapshot source', true, undefined, { translate })
+  const { inputActions, menu } = open('text', 'Snapshot source', true, undefined, { translate })
   select(await screen.findByText('Snapshot source'), 0, 8)
-  fireEvent.click(screen.getByRole('button', { name: readerZh.translation }))
+  fireEvent.contextMenu(document)
+  act(() =>
+    menu
+      .actions()
+      .find(({ id }) => id === 'translate')!
+      .run?.(),
+  )
   fireEvent.change(screen.getByRole('combobox', { name: readerZh.translationTarget }), {
     target: { value: 'ja' },
   })
@@ -216,9 +231,15 @@ it('previews a text excerpt image and quotes its original character range', asyn
     },
   )
   try {
-    const { inputActions } = open('text', 'Local excerpt')
+    const { inputActions, menu } = open('text', 'Local excerpt')
     select(await screen.findByText('Local excerpt'), 6)
-    fireEvent.click(screen.getByRole('button', { name: readerZh.documentCapture }))
+    fireEvent.contextMenu(document)
+    act(() =>
+      menu
+        .actions()
+        .find(({ id }) => id === 'capture')!
+        .run?.(),
+    )
     const capture = screen.getByRole('region', { name: readerZh.documentCapture })
     const dialog = within(capture)
     expect(document.activeElement).toBe(capture)

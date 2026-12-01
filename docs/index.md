@@ -27,4 +27,4 @@
 - [文档写作与路由](AGENTS.md)（English）：文档归属、写作规则与门禁
 - [测试规范](../tests/README.md)：测试分层与夹具规则
 - [开发留意](development-notes.md)：上游补丁与替换时机
-- [科研阅读器运行时](reader.md)
+- [文档阅读器](reader.md)：文档阅读器组件、文档格式、阅读状态、预算与兼容基线

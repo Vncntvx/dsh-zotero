@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import {
   Button,
+  DisclosureRow,
+  IconInfoOutlineRegular,
   IconRefreshOutlineRegular,
   isBehindModal,
   Pill,
   StateDot,
+  Tag,
   Tooltip,
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -48,7 +61,6 @@ import { AnnotationEditor } from './AnnotationEditor.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
-import type { ReaderJournalMetricsOptions } from './ReaderJournalMetrics.tsx'
 import { ReaderCapture } from './ReaderCapture.tsx'
 import { ReaderQuote, type ReaderReviews } from './ReaderQuote.tsx'
 import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
@@ -56,8 +68,11 @@ import { ReaderNote } from './ReaderNote.tsx'
 import { ReaderPanel } from './ReaderPanel.tsx'
 import { ReaderTextDocument } from './ReaderTextDocument.tsx'
 import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTranslation.tsx'
-import { ReaderTranslationTargetContext } from './translation-preferences.ts'
-import type { ReaderTranslationTarget } from '../../reader/config.ts'
+import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
+import {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+  type ReaderTranslationPreferences,
+} from '../../contract.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { DRAWER_BELOW_PX } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
@@ -118,10 +133,11 @@ function usesPanelDrawers(node: HTMLElement | null) {
 }
 
 export interface ReaderTabFace {
-  defaultTranslationTarget?: () => ReaderTranslationTarget
   defaultCaptureWatermark?: () => boolean
-  translationTarget?: {
-    readonly getSnapshot: () => ReaderTranslationTarget
+  /** Shared menu service: the reader owns a `zoteroSelection` target per tab. */
+  contextMenus?: ContextMenus
+  translationPreferences?: {
+    readonly getSnapshot: () => ReaderTranslationPreferences
     readonly subscribe: (listener: () => void) => () => void
   }
   resolve: (
@@ -179,7 +195,6 @@ export interface ReaderTabFace {
     request: ZoteroReaderWriteNoteRequest,
     signal: AbortSignal,
   ) => Promise<ZoteroLibraryWriteResultView>
-  journalMetrics?: ReaderJournalMetricsOptions
   citationCopy?: ReaderCitationOptions
   annotations: (
     request: ZoteroReaderAnnotationsRequest,
@@ -203,18 +218,16 @@ type ReaderTabProps = PropsRuntime<'sidebar.right.pane.tab'> &
   PropsLocale<'zoteroReader'> &
   InjectFace<ReaderTabFace>
 
-const NO_TRANSLATION_TARGET_SUBSCRIPTION = () => () => undefined
-const DEFAULT_TRANSLATION_TARGET = () => 'auto' as const
+const NO_TRANSLATION_PREFERENCES_SUBSCRIPTION = () => () => undefined
+const DEFAULT_TRANSLATION_PREFERENCES = () => DEFAULT_READER_TRANSLATION_PREFERENCES
 
 export function ReaderTab(props: ReaderTabProps) {
   const { tab } = props.useTabInfo()
   const address = tab.navigation.address
   const target = readerTarget(address)
-  const translationTarget = useSyncExternalStore(
-    props.translationTarget?.subscribe ?? NO_TRANSLATION_TARGET_SUBSCRIPTION,
-    props.translationTarget?.getSnapshot ??
-      props.defaultTranslationTarget ??
-      DEFAULT_TRANSLATION_TARGET,
+  const translationPreferences = useSyncExternalStore(
+    props.translationPreferences?.subscribe ?? NO_TRANSLATION_PREFERENCES_SUBSCRIPTION,
+    props.translationPreferences?.getSnapshot ?? DEFAULT_TRANSLATION_PREFERENCES,
   )
   const canResolve = props.useRemoteAccess('zotero/resolveAttachment')
   const canRead = props.useAccess('workspaceFiles/readBytes')
@@ -237,7 +250,7 @@ export function ReaderTab(props: ReaderTabProps) {
     )
   if (target.kind === 'note')
     return (
-      <ReaderTranslationTargetContext.Provider value={translationTarget}>
+      <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
         <div className={`${css.reader} ${css.standaloneNote}`}>
           <ReaderNote
             key={`${address}:${tab.navigation.revision}`}
@@ -249,16 +262,21 @@ export function ReaderTab(props: ReaderTabProps) {
             readImage={canResolve && canRead ? props.readNoteImage : undefined}
             expectedVersion={tab.navigation.params?.noteVersion}
             write={canWriteNote && session === 'open' ? props.writeNote : undefined}
-            translate={canTranslate && session === 'open' ? props.translate : undefined}
+            translate={
+              canTranslate && (session === 'open' || translationPreferences.route !== undefined)
+                ? props.translate
+                : undefined
+            }
             inputActions={props.inputActions}
+            contextMenus={props.contextMenus}
             onDeleted={() => tab.actions.close()}
           />
         </div>
-      </ReaderTranslationTargetContext.Provider>
+      </ReaderTranslationPreferencesContext.Provider>
     )
   if (target.kind === 'text')
     return (
-      <ReaderTranslationTargetContext.Provider value={translationTarget}>
+      <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
         <ReaderTextDocument
           key={`${address}:${tab.navigation.revision}`}
           t={props.t}
@@ -268,10 +286,15 @@ export function ReaderTab(props: ReaderTabProps) {
           tabSignal={tab.signal}
           citation={tab.navigation.params?.textCitation}
           read={props.readTextAttachment}
-          translate={canTranslate && session === 'open' ? props.translate : undefined}
+          translate={
+            canTranslate && (session === 'open' || translationPreferences.route !== undefined)
+              ? props.translate
+              : undefined
+          }
           inputActions={props.inputActions}
+          contextMenus={props.contextMenus}
         />
-      </ReaderTranslationTargetContext.Provider>
+      </ReaderTranslationPreferencesContext.Provider>
     )
   // History links and retrieved text are checked against the current file even
   // when the same sidebar tab already holds an older version of it.
@@ -280,9 +303,9 @@ export function ReaderTab(props: ReaderTabProps) {
     navigation?.expectedFingerprint || navigation?.evidenceQuote || navigation?.artifactEvidence
   const key = checkSource ? `${address}:${tab.navigation.revision}` : address
   return (
-    <ReaderTranslationTargetContext.Provider value={translationTarget}>
+    <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
       <ReaderDocument key={key} {...props} documentRef={target.ref} />
-    </ReaderTranslationTargetContext.Provider>
+    </ReaderTranslationPreferencesContext.Provider>
   )
 }
 
@@ -303,7 +326,6 @@ function ReaderDocument({
   translate,
   suggestAnnotation,
   writeNote,
-  journalMetrics,
   citationCopy,
   annotations,
   updateAnnotation,
@@ -316,6 +338,7 @@ function ReaderDocument({
   useSession,
   inputActions,
   sessionId,
+  contextMenus,
 }: ReaderTabProps & { readonly documentRef: string }) {
   const { tab } = useTabInfo()
   const { signal: tabSignal } = tab
@@ -341,6 +364,9 @@ function ReaderDocument({
   const [zoomFactor, setZoomFactor] = useState(1)
   const [fitMode, setFitMode] = useState<'width' | 'page' | 'free'>('width')
   const [selection, setSelection] = useState<PdfSelection>()
+  // Each menu action uses the selection captured when the menu opened.
+  const selectionMenuOwner = useId()
+  const selectionMenu = useRef<() => readonly MenuAction[]>(() => [])
   const parsedSelectionRequest = useRef<AbortController | null>(null)
   const [locatingSelection, setLocatingSelection] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
@@ -449,12 +475,19 @@ function ReaderDocument({
   const canTranslate = useRemoteAccess('zotero/readerTranslate')
   const canSuggestAnnotation = useRemoteAccess('zotero/readerSuggestAnnotation')
   const canWriteNotes = useAccess('zotero/readerWriteNote')
-  const canReadJournalMetrics = useRemoteAccess('zotero/journalMetrics')
   const canExport = useRemoteAccess('zotero/export')
   const canWriteAnnotations = useAccess('zotero/readerUpdateAnnotation')
   const canCreateAnnotations = useAccess('zotero/readerCreateAnnotations')
   const canDeleteAnnotations = useAccess('zotero/readerDeleteAnnotation')
   const canUseSession = useSession(canUseSessionActions)
+  const translationPreferences = useContext(ReaderTranslationPreferencesContext)
+  // Fixed routes resolve through the composition LLM; the default route uses
+  // the Session Agent to resolve its selected model.
+  const canModelTranslate =
+    canTranslate &&
+    (canUseSession ||
+      translationPreferences.route !== undefined ||
+      translationPreferences.invalidRoute === true)
   const annotationMutationsAllowed = canUseSession && annotationWriteEnabled
   const canEditAnnotations = canWriteAnnotations && annotationMutationsAllowed
   const canRemoveAnnotations = canDeleteAnnotations && annotationMutationsAllowed
@@ -1059,8 +1092,123 @@ function ReaderDocument({
     saveReadingState.current()
   }
 
-  // Selection actions take the page edge away from the text they act on.
-  const actionsSide = selection?.nearBottom ? 'top' : 'bottom'
+  // Keep the draft on the selection's original side, even if the selection is
+  // cleared while the form is open.
+  const actionsSide = annotationDraft?.selection.nearBottom ? 'top' : 'bottom'
+  const showLocate = Boolean(
+    openParsedPassage &&
+    canReadParsed &&
+    pdfSource &&
+    selection &&
+    !selection.textTruncated &&
+    selection.text.length <= 2_000,
+  )
+  const showTranslate = Boolean(inputActions || canModelTranslate || browserTranslationProvider())
+  const copySelection = (excerpt: PdfSelection) => {
+    void writeClipboard(excerpt.text).then(
+      (copied) => setActionNotice(t(copied ? 'copied' : 'copyFailed')),
+      () => setActionNotice(t('copyFailed')),
+    )
+  }
+  // PDF selection actions live in the shared context menu, leaving the page
+  // unobstructed while text is selected.
+  selectionMenu.current = () => {
+    if (!selection) return []
+    const annotatable = selection.canAnnotate && selection.pages.length <= ZOTERO_WRITE_OBJECT_BATCH
+    // Preserve the current comment draft by allowing one annotation draft at a time.
+    const annotationLocked = annotationBusy || annotationDraft !== undefined
+    // Keep unavailable annotation actions visible as disabled menu entries.
+    let annotations: MenuAction[] = []
+    if (canAnnotateSelection) {
+      if (annotatable)
+        annotations = [
+          {
+            id: 'highlight',
+            label: t('addHighlight'),
+            icon: { key: 'zotero.selection.highlight' },
+            disabled: annotationLocked,
+            run: () => setAnnotationDraft({ type: 'highlight', selection }),
+          },
+          {
+            id: 'underline',
+            label: t('addUnderline'),
+            icon: { key: 'zotero.selection.underline' },
+            disabled: annotationLocked,
+            run: () => setAnnotationDraft({ type: 'underline', selection }),
+          },
+        ]
+      else if (!annotationLocked && !selection.textTruncated)
+        annotations = [
+          {
+            id: 'annotationUnavailable',
+            label: t('selectionAnnotationUnavailable'),
+            disabled: true,
+          },
+        ]
+    }
+    const tools: MenuAction[] = []
+    if (showLocate)
+      tools.push({
+        id: 'locate',
+        label: t('locateInParsed'),
+        icon: { key: 'zotero.selection.locate' },
+        disabled: locatingSelection,
+        run: () => void locateSelectionInParsed(),
+      })
+    if (showTranslate)
+      tools.push({
+        id: 'translate',
+        label: t('translate'),
+        icon: { key: 'zotero.selection.translate' },
+        run: () => setTranslation(selection),
+      })
+    const groups: readonly MenuAction[][] = [
+      selection.textTruncated
+        ? [{ id: 'truncated', label: t('selectionTextTruncated'), disabled: true }]
+        : [],
+      [
+        {
+          id: 'copy',
+          label: t('copy'),
+          icon: { key: 'zotero.selection.copy' },
+          run: () => copySelection(selection),
+        },
+        ...(inputActions
+          ? [
+              {
+                id: 'quote',
+                label: t('quote'),
+                icon: { key: 'zotero.item.addToChat' },
+                run: () => void insertSelection(selection, 'quote'),
+              },
+              {
+                id: 'ask',
+                label: t('ask'),
+                icon: { key: 'zotero.selection.ask' },
+                run: () => void insertSelection(selection, 'ask'),
+              },
+            ]
+          : []),
+      ],
+      annotations,
+      tools,
+    ]
+    // A separator belongs to the first entry of each group that follows one.
+    return groups
+      .filter((group) => group.length > 0)
+      .flatMap((group, index) =>
+        index === 0 ? group : [{ ...group[0]!, separatorBefore: true }, ...group.slice(1)],
+      )
+  }
+  useEffect(() => {
+    if (!contextMenus) return
+    return contextMenus.register({
+      target: 'zoteroSelection',
+      id: `zotero.reader.${selectionMenuOwner}`,
+      order: 80,
+      resolve: (target) => (target.owner === selectionMenuOwner ? selectionMenu.current() : []),
+    })
+  }, [contextMenus, selectionMenuOwner])
   const closeDrawer = () => {
     if (outlineOpen) toggleOutline()
     else if (rightPanel) toggleRightPanel(rightPanel)
@@ -1190,14 +1338,14 @@ function ReaderDocument({
         )}
       {translation && (
         <ReaderTranslation
-          key={`${canTranslate && canUseSession}:${translation.text}`}
+          key={`${canModelTranslate}:${translation.text}`}
           t={t}
           text={translation.text}
           tabSignal={tabSignal}
           cache={translationCache.current}
           onClose={() => setTranslation(undefined)}
           modelTranslation={
-            canTranslate && canUseSession
+            canModelTranslate
               ? (text, target, signal) => translate({ sessionId, text, target }, signal)
               : undefined
           }
@@ -1236,12 +1384,7 @@ function ReaderDocument({
                         })
                       : t('annotationCreateUnverified', { page: entry.pageIndex + 1 })}
                   {entry.status === 'committed-unverified' && entry.ref !== undefined && (
-                    <details className={css.disclosure}>
-                      <summary>{t('annotationUnverifiedDetail')}</summary>
-                      <p className={css.status}>
-                        {t('annotationUnverifiedRef', { ref: entry.ref })}
-                      </p>
-                    </details>
+                    <UnverifiedRef t={t} reference={entry.ref} />
                   )}
                 </li>
               ))}
@@ -1438,7 +1581,25 @@ function ReaderDocument({
           </ReaderPanel>
         )}
         <div className={css.pageArea}>
-          <div className={css.surface} ref={host} inert={captureOpen || activeDrawer} />
+          <div
+            className={css.surface}
+            ref={host}
+            inert={captureOpen || activeDrawer}
+            onContextMenu={
+              selection && contextMenus
+                ? (event) => {
+                    event.preventDefault()
+                    contextMenus.open(
+                      {
+                        kind: 'zoteroSelection',
+                        value: { owner: selectionMenuOwner, text: selection.text },
+                      },
+                      { x: event.clientX, y: event.clientY },
+                    )
+                  }
+                : undefined
+            }
+          />
           {view && (
             <ReaderFloatBar
               t={t}
@@ -1482,97 +1643,6 @@ function ReaderDocument({
               }
             />
           )}
-          {selection && !annotationDraft && (
-            <div
-              className={css.actionBar}
-              data-side={actionsSide}
-              role="group"
-              aria-label={t('selection')}
-            >
-              {selection.textTruncated && <span role="status">{t('selectionTextTruncated')}</span>}
-              <Button
-                size="sm"
-                onClick={() => {
-                  void writeClipboard(selection.text).then(
-                    (copied) => setActionNotice(t(copied ? 'copied' : 'copyFailed')),
-                    () => setActionNotice(t('copyFailed')),
-                  )
-                }}
-              >
-                {t('copy')}
-              </Button>
-              {inputActions && (
-                <>
-                  <Button
-                    size="sm"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => insertSelection(selection, 'quote')}
-                  >
-                    {t('quote')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => insertSelection(selection, 'ask')}
-                  >
-                    {t('ask')}
-                  </Button>
-                </>
-              )}
-              {openParsedPassage &&
-                canReadParsed &&
-                pdfSource &&
-                !selection.textTruncated &&
-                selection.text.length <= 2_000 && (
-                  <Button
-                    size="sm"
-                    disabled={locatingSelection}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => void locateSelectionInParsed()}
-                  >
-                    {t('locateInParsed')}
-                  </Button>
-                )}
-              {(inputActions ||
-                (canTranslate && canUseSession) ||
-                browserTranslationProvider()) && (
-                <Button
-                  size="sm"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => setTranslation(selection)}
-                >
-                  {t('translate')}
-                </Button>
-              )}
-              {canAnnotateSelection &&
-                (!selection.canAnnotate || selection.pages.length > ZOTERO_WRITE_OBJECT_BATCH) && (
-                  <span role="status">{t('selectionAnnotationUnavailable')}</span>
-                )}
-              {canAnnotateSelection &&
-                selection.canAnnotate &&
-                selection.pages.length <= ZOTERO_WRITE_OBJECT_BATCH &&
-                !annotationDraft && (
-                  <>
-                    <Button
-                      size="sm"
-                      disabled={annotationBusy}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => setAnnotationDraft({ type: 'highlight', selection })}
-                    >
-                      {t('addHighlight')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={annotationBusy}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => setAnnotationDraft({ type: 'underline', selection })}
-                    >
-                      {t('addUnderline')}
-                    </Button>
-                  </>
-                )}
-            </div>
-          )}
           {annotationDraft && canAnnotateSelection && (
             <form
               className={css.actionBar}
@@ -1605,6 +1675,7 @@ function ReaderDocument({
                   signal={tabSignal}
                   suggest={
                     canSuggestAnnotation &&
+                    (canUseSession || translationPreferences.route !== undefined) &&
                     suggestAnnotation &&
                     !annotationDraft.selection.textTruncated &&
                     annotationDraft.selection.text.length <= ZOTERO_READER_TRANSLATION_SOURCE_CHARS
@@ -1688,13 +1759,11 @@ function ReaderDocument({
                   readNote={canReadNotes ? readNote : undefined}
                   readNoteImage={readNoteImage}
                   writeNote={canWriteNotes && canUseSession ? writeNote : undefined}
-                  translate={canTranslate && canUseSession ? translate : undefined}
-                  journalMetrics={
-                    canReadJournalMetrics && tab.visible !== false ? journalMetrics : undefined
-                  }
+                  translate={canModelTranslate ? translate : undefined}
                   citationCopy={citationCopy}
                   canExport={canExport}
                   inputActions={inputActions}
+                  contextMenus={contextMenus}
                   resolve={resolve}
                   switchingDisabled={annotationBusy}
                   onSwitch={({ ref, title }, position) =>
@@ -1837,7 +1906,7 @@ function ReaderDocument({
                           ) : (
                             <span>{t('annotationUnlocated')}</span>
                           )}
-                          <span className={css.controls}>
+                          <span className={css.annotationMeta}>
                             <span
                               className={css.annotationColorSwatch}
                               style={{ backgroundColor: annotationColorOf(row.color) }}
@@ -1864,9 +1933,14 @@ function ReaderDocument({
                             </Button>
                           )}
                           {row.tags?.length ? (
-                            <p className={css.annotationTags}>
-                              {t('annotationTags', { tags: row.tags.join(', ') })}
-                            </p>
+                            <div className={css.annotationTagRow}>
+                              <span className={css.annotationTagLabel}>{t('detailsTags')}</span>
+                              {row.tags.map((tag) => (
+                                <Tag key={tag} tone="outline">
+                                  {tag}
+                                </Tag>
+                              ))}
+                            </div>
                           ) : null}
                           {versionedTextAnnotation &&
                             canEditAnnotations &&
@@ -1969,22 +2043,24 @@ function OutlineEntries({
       {items.map((item) => {
         const { title, destination, children } = item
         return (
-          <li key={item.id} className={item.id === activeId ? css.currentOutlineEntry : undefined}>
-            {destination === null && !item.generated ? (
-              <span className={css.outlineLabel} title={title}>
-                {title}
-              </span>
-            ) : (
-              <Button
-                size="sm"
-                className={css.outlineEntry}
-                title={title}
-                aria-current={item.id === activeId ? 'location' : undefined}
-                onClick={() => navigate(item)}
-              >
-                <span className={css.outlineLabel}>{title}</span>
-              </Button>
-            )}
+          <li key={item.id}>
+            <div className={css.outlineRow} data-current={item.id === activeId || undefined}>
+              {destination === null && !item.generated ? (
+                <span className={css.outlineStatic} title={title}>
+                  <span className={css.outlineLabel}>{title}</span>
+                </span>
+              ) : (
+                <Button
+                  size="sm"
+                  className={css.outlineEntry}
+                  title={title}
+                  aria-current={item.id === activeId ? 'location' : undefined}
+                  onClick={() => navigate(item)}
+                >
+                  <span className={css.outlineLabel}>{title}</span>
+                </Button>
+              )}
+            </div>
             {children.length > 0 && (
               <OutlineEntries items={children} activeId={activeId} navigate={navigate} />
             )}
@@ -1992,5 +2068,30 @@ function OutlineEntries({
         )
       })}
     </ul>
+  )
+}
+
+/** Details for a write with an unverified commit. */
+function UnverifiedRef({
+  t,
+  reference,
+}: {
+  readonly t: PropsLocale<'zoteroReader'>['t']
+  readonly reference: string
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <DisclosureRow
+      icon={<IconInfoOutlineRegular size={14} />}
+      title={t('annotationUnverifiedDetail')}
+      open={open}
+      expandable
+      expandOnRowClick
+      onToggle={() => setOpen(!open)}
+    >
+      <div className={css.disclosureBody}>
+        <p className={css.status}>{t('annotationUnverifiedRef', { ref: reference })}</p>
+      </div>
+    </DisclosureRow>
   )
 }

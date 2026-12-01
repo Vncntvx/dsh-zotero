@@ -138,7 +138,8 @@ it('previews cached scan text only on request and identifies it in the quoted dr
   fireEvent.click(action)
   expect(read).toHaveBeenCalledExactlyOnceWith(image.regions, expect.any(AbortSignal))
   await act(async () => work.resolve({ text, incomplete: true }))
-  expect((await screen.findByText(text)).closest('details')?.open).toBe(true)
+  // The extracted text replaces the empty-region status in the preview.
+  expect(await screen.findByText(text)).toBeTruthy()
   expect(screen.getByText(readerEn.captureTextIncomplete)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: readerEn.captureQuote }))
   const [draft] = input.insertQuote.mock.calls[0] ?? []

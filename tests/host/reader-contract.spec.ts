@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ReaderConfigSchema, resolveReaderConfig } from '../../src/reader/config.js'
+import {
+  ReaderConfigSchema,
+  readerTranslationPreferences,
+  resolveReaderConfig,
+} from '../../src/reader/config.js'
 import {
   documentIdentityKey,
   sameDocument,
@@ -59,6 +63,7 @@ describe('Reader contracts', () => {
       historyLimit: 50,
       persistReadingState: true,
       defaultTranslationTarget: 'auto',
+      translationEngine: 'browser',
       captureWatermark: false,
     })
   })
@@ -68,6 +73,9 @@ describe('Reader contracts', () => {
       historyLimit: 12,
       persistReadingState: false,
       defaultTranslationTarget: 'ja',
+      translationEngine: 'model',
+      translationProvider: 'deepseek',
+      translationModel: 'deepseek-chat',
       captureWatermark: true,
     } as const
     expect(resolveReaderConfig(settings)).toEqual(settings)
@@ -78,5 +86,27 @@ describe('Reader contracts', () => {
       resolveReaderConfig(ReaderConfigSchema({ defaultTranslationTarget: 'fr' })),
     ).toMatchObject({ defaultTranslationTarget: 'fr' })
     expect(() => ReaderConfigSchema({ defaultTranslationTarget: 'xx-invalid' as never })).toThrow()
+  })
+
+  it('projects a complete provider route only and keeps a partial pair on the Session model', () => {
+    const complete = resolveReaderConfig(
+      ReaderConfigSchema({
+        translationEngine: 'model',
+        translationProvider: 'deepseek',
+        translationModel: 'deepseek-chat',
+      }),
+    )
+    expect(readerTranslationPreferences(complete)).toEqual({
+      target: 'auto',
+      engine: 'model',
+      route: { provider: 'deepseek', model: 'deepseek-chat' },
+    })
+    const partial = resolveReaderConfig(ReaderConfigSchema({ translationProvider: 'deepseek' }))
+    expect(readerTranslationPreferences(partial)).toEqual({
+      target: 'auto',
+      engine: 'browser',
+      invalidRoute: true,
+    })
+    expect(() => ReaderConfigSchema({ translationEngine: 'auto' as never })).toThrow()
   })
 })

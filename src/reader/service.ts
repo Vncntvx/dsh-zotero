@@ -22,6 +22,7 @@ import {
 } from '../contract.js'
 import {
   domainCall,
+  invalid,
   ZOTERO_INVALID_ARGUMENT,
   ZoteroError,
   ZOTERO_NOT_FOUND,
@@ -40,6 +41,7 @@ import { planValue } from '../write-plan.js'
 import { suggestAnnotation, translateExcerpt } from './translation.js'
 import {
   ReaderConfigSchema,
+  readerTranslationPreferences,
   resolveReaderConfig,
   type ReaderConfig,
   type ResolvedReaderConfig,
@@ -161,7 +163,7 @@ export class ReaderService extends TypertRemoteService {
     return await domainCall(async () => {
       signal.throwIfAborted()
       requireReaderAccess(this.ctx, request.sessionId, 'readerTranslate')
-      return await translateExcerpt(this.ctx, request, signal)
+      return await translateExcerpt(this.ctx, request, signal, this.#excerptModelRoute())
     })
   }
 
@@ -172,8 +174,15 @@ export class ReaderService extends TypertRemoteService {
     return await domainCall(async () => {
       signal.throwIfAborted()
       requireReaderAccess(this.ctx, request.sessionId, 'readerSuggestAnnotation')
-      return await suggestAnnotation(this.ctx, request, signal)
+      return await suggestAnnotation(this.ctx, request, signal, this.#excerptModelRoute())
     })
+  }
+
+  #excerptModelRoute() {
+    const preferences = readerTranslationPreferences(this.currentConfig)
+    if (preferences.invalidRoute)
+      invalid('Set both translationProvider and translationModel, or clear both.')
+    return preferences.route
   }
 
   async readerWriteNote(

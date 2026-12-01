@@ -12,7 +12,6 @@ import {
   IconListPenOutlineRegular,
   IconPanelLeftOutlineRegular,
   IconPaperPlaneOutlineRegular,
-  IconLayersOutlineRegular,
   IconEllipsisOutlineMedium,
   IconPlusOutlineRegular,
   IconSearchOutlineRegular,
@@ -330,6 +329,9 @@ export function ReaderFloatBar({
   }, [inert])
 
   const items: readonly MenuEntry[] = [
+    { id: 'fit-width', label: t('fitWidth') },
+    { id: 'fit-page', label: t('fitPage') },
+    { type: 'separator', id: 'fit-separator' },
     { id: 'rotate-cw', label: t('rotate') },
     { id: 'rotate-ccw', label: t('rotateCounterclockwise') },
     ...(onOpenZotero
@@ -339,6 +341,8 @@ export function ReaderFloatBar({
         ] as const)
       : []),
   ]
+  const selectedFit =
+    fitMode === 'width' ? 'fit-width' : fitMode === 'page' ? 'fit-page' : undefined
   return (
     <div
       ref={bar}
@@ -383,22 +387,6 @@ export function ReaderFloatBar({
           </Tooltip>
         </div>
         <span className={css.divider} aria-hidden="true" />
-        <Tooltip portal label={t('fitWidth')}>
-          <IconButton
-            icon={<IconLayersOutlineRegular size={14} />}
-            aria-label={t('fitWidth')}
-            aria-pressed={fitMode === 'width'}
-            onClick={() => onFit('page-width')}
-          />
-        </Tooltip>
-        <Tooltip portal label={t('fitPage')}>
-          <IconButton
-            icon={<IconFullscreenOutlineRegular size={14} />}
-            aria-label={t('fitPage')}
-            aria-pressed={fitMode === 'page'}
-            onClick={() => onFit('page-fit')}
-          />
-        </Tooltip>
         {!searchOpen && (
           <Tooltip portal label={t('find')}>
             <IconButton
@@ -423,13 +411,16 @@ export function ReaderFloatBar({
             </Tooltip>
           }
           items={items}
+          selectedId={selectedFit}
           align="end"
           side="top"
           portal
           autoFocus
           onSelect={(id) => {
             setMenuOpen(false)
-            if (id === 'rotate-cw') onRotate(1)
+            if (id === 'fit-width') onFit('page-width')
+            else if (id === 'fit-page') onFit('page-fit')
+            else if (id === 'rotate-cw') onRotate(1)
             else if (id === 'rotate-ccw') onRotate(-1)
             else if (id === 'zotero') onOpenZotero?.()
           }}

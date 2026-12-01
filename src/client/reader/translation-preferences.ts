@@ -1,4 +1,9 @@
 import { createContext } from 'react'
-import type { ReaderTranslationTarget } from '../../reader/config.ts'
+import {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+  type ReaderTranslationPreferences,
+} from '../../contract.ts'
 
-export const ReaderTranslationTargetContext = createContext<ReaderTranslationTarget>('auto')
+export const ReaderTranslationPreferencesContext = createContext<ReaderTranslationPreferences>(
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+)

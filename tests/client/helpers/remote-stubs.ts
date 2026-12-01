@@ -49,6 +49,21 @@ export function createRemoteAccessStub(granted: ReadonlySet<string>) {
   }
 }
 
+/** The browser-lane session namespace used by settings catalog loading. */
+export function createSessionRemoteStub() {
+  return {
+    modelCatalog: async () => ({
+      ok: true as const,
+      value: {
+        default: { provider: 'test', model: 'test' },
+        routableProviders: [],
+        groups: [],
+        failures: [],
+      },
+    }),
+  }
+}
+
 /** The slice of the fake world the mounted `remote.zotero` namespace reads. */
 export interface RemoteZoteroWorld {
   status(): unknown

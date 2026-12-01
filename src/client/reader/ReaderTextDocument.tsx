@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
+  DisclosureRow,
   IconChevronDownOutlineRegular,
   IconChevronUpOutlineRegular,
+  IconFlatListOutlineRegular,
   Input,
   MarkdownDelegateProvider,
   MarkdownText,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { refFieldsOf } from '../../ref-grammar.ts'
@@ -37,6 +40,7 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly read: ReaderTabFace['readTextAttachment']
   readonly translate?: ReaderTabFace['translate']
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
+  readonly contextMenus?: ContextMenus
 }
 
 export function ReaderTextDocument({
@@ -49,11 +53,13 @@ export function ReaderTextDocument({
   read,
   translate,
   inputActions,
+  contextMenus,
 }: Props) {
   const [attachment, setAttachment] = useState<Attachment>()
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [outline, setOutline] = useState<readonly HTMLElement[]>([])
+  const [outlineOpen, setOutlineOpen] = useState(false)
   const [findQuery, setFindQuery] = useState('')
   const [findMatches, setFindMatches] = useState<readonly Range[]>([])
   const [findIndex, setFindIndex] = useState(0)
@@ -303,18 +309,26 @@ export function ReaderTextDocument({
         )}
       </form>
       {outline.length > 0 && (
-        <details className={css.disclosure}>
-          <summary>{t('outline')}</summary>
-          <ul className={css.annotationList}>
-            {outline.map((heading, index) => (
-              <li key={index}>
-                <Button size="sm" onClick={() => heading.scrollIntoView({ block: 'start' })}>
-                  {excerptPrefix(heading.textContent ?? '', 200)}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <DisclosureRow
+          icon={<IconFlatListOutlineRegular size={14} />}
+          title={t('outline')}
+          open={outlineOpen}
+          expandable
+          expandOnRowClick
+          onToggle={() => setOutlineOpen(!outlineOpen)}
+        >
+          <div className={css.disclosureBody}>
+            <ul className={css.annotationList}>
+              {outline.map((heading, index) => (
+                <li key={index}>
+                  <Button size="sm" onClick={() => heading.scrollIntoView({ block: 'start' })}>
+                    {excerptPrefix(heading.textContent ?? '', 200)}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </DisclosureRow>
       )}
       <ReaderExcerptActions
         t={t}
@@ -325,6 +339,7 @@ export function ReaderTextDocument({
           translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
         }
         onQuote={inputActions && quote}
+        contextMenus={contextMenus}
       />
       <div ref={body} className={css.documentText}>
         {html ? (

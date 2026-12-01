@@ -36,7 +36,41 @@ import type {
 import type { SourceWorkspace } from './sources/model.js'
 import type { SourceFilter } from './sources/filters.js'
 import type { PdfAnnotationSelectionPage, PdfPageRegion } from './reader/evidence.js'
+import type { ResolvedReaderConfig } from './reader/config.js'
 import { ZOTERO_SETTINGS_NAMESPACE, ZOTERO_ENRICHMENT_SERVICE_KEY } from './settings-namespace.js'
+
+export interface ReaderTranslationRoute {
+  readonly provider: string
+  readonly model: string
+}
+
+export interface ReaderTranslationPreferences {
+  readonly target: ResolvedReaderConfig['defaultTranslationTarget']
+  readonly engine: ResolvedReaderConfig['translationEngine']
+  readonly route?: ReaderTranslationRoute
+  readonly invalidRoute?: true
+}
+
+export const DEFAULT_READER_TRANSLATION_PREFERENCES: ReaderTranslationPreferences = {
+  target: 'auto',
+  engine: 'browser',
+}
+
+export function readerTranslationPreferences(
+  config: ResolvedReaderConfig,
+): ReaderTranslationPreferences {
+  const provider = config.translationProvider
+  const model = config.translationModel
+  return {
+    target: config.defaultTranslationTarget,
+    engine: config.translationEngine,
+    ...(provider?.trim() && model?.trim()
+      ? { route: { provider, model } }
+      : provider?.trim() || model?.trim()
+        ? { invalidRoute: true }
+        : {}),
+  }
+}
 
 /** Shared parse and URL-PDF boundary identities. */
 export const ZOTERO_URL_PDF_TYPE_SYMBOL = 'dsh-zotero#ZoteroUrlPdfView'
@@ -1321,6 +1355,13 @@ export interface ZoteroReaderTranslateRequest {
   readonly sessionId: string
   readonly text: string
   readonly target: (typeof import('./constants.js').ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
+  /** `markdown` asks the model to preserve document structure. */
+  readonly format?: 'text' | 'markdown'
+  /**
+   * Bounded reference about the surrounding document. It is never translated
+   * and only helps a long Markdown document keep one vocabulary across chunks.
+   */
+  readonly context?: string
 }
 
 export type ZoteroReaderSuggestAnnotationRequest = Pick<

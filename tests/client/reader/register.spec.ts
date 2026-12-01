@@ -148,6 +148,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
       historyLimit: 3,
       persistReadingState: true,
       defaultTranslationTarget: 'auto',
+      translationEngine: 'browser',
       captureWatermark: false,
     },
   })
@@ -170,6 +171,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
       historyLimit: 3,
       persistReadingState: false,
       defaultTranslationTarget: 'auto',
+      translationEngine: 'browser',
       captureWatermark: false,
     },
   })
@@ -177,19 +179,29 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
   reader.dispose()
 })
 
-it('publishes live reading preferences to an open Reader tab', () => {
+it('publishes live translation preferences to an open Reader tab', () => {
   const reader = register()
-  expect(reader.face?.translationTarget?.getSnapshot()).toBe('auto')
+  expect(reader.face?.translationPreferences?.getSnapshot()).toEqual({
+    target: 'auto',
+    engine: 'browser',
+  })
   expect(reader.face?.defaultCaptureWatermark?.()).toBe(false)
   reader.config.set({
     value: {
       historyLimit: 3,
       persistReadingState: true,
       defaultTranslationTarget: 'fr',
+      translationEngine: 'model',
+      translationProvider: 'deepseek',
+      translationModel: 'deepseek-chat',
       captureWatermark: true,
     },
   })
-  expect(reader.face?.translationTarget?.getSnapshot()).toBe('fr')
+  expect(reader.face?.translationPreferences?.getSnapshot()).toEqual({
+    target: 'fr',
+    engine: 'model',
+    route: { provider: 'deepseek', model: 'deepseek-chat' },
+  })
   expect(reader.face?.defaultCaptureWatermark?.()).toBe(true)
   reader.dispose()
 })

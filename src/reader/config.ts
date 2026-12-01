@@ -7,6 +7,9 @@ import { currentVolatile, schemaChoices } from '../schema-helpers.js'
 const TRANSLATION_TARGETS = ['auto', ...ZOTERO_READER_TRANSLATION_LANGUAGES] as const
 export type ReaderTranslationTarget = (typeof TRANSLATION_TARGETS)[number]
 
+const TRANSLATION_ENGINES = ['browser', 'model'] as const
+export type ReaderTranslationEngine = (typeof TRANSLATION_ENGINES)[number]
+
 export type ReaderConfig = {
   [K in keyof ResolvedReaderConfig]?: ResolvedReaderConfig[K] | Volatile<ResolvedReaderConfig[K]>
 }
@@ -27,6 +30,20 @@ export const ReaderConfigSchema = Schema.object({
     .default('auto')
     .description('Default language for Reader selection translation.')
     .volatile(),
+  translationEngine: schemaChoices(TRANSLATION_ENGINES)
+    .default('browser')
+    .description('Preferred engine for Reader selection translation.')
+    .volatile(),
+  translationProvider: Schema.string()
+    .description(
+      'Registered model provider route for Reader translation; pair it with translationModel.',
+    )
+    .volatile(),
+  translationModel: Schema.string()
+    .description(
+      'Provider-owned model id for Reader translation; pair it with translationProvider.',
+    )
+    .volatile(),
   captureWatermark: Schema.boolean()
     .default(false)
     .description('Include the document title and page labels in the PDF capture footer by default.')
@@ -37,14 +54,29 @@ export interface ResolvedReaderConfig {
   readonly historyLimit: number
   readonly persistReadingState: boolean
   readonly defaultTranslationTarget: ReaderTranslationTarget
+  readonly translationEngine: ReaderTranslationEngine
+  readonly translationProvider?: string
+  readonly translationModel?: string
   readonly captureWatermark: boolean
 }
 
+export {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+  readerTranslationPreferences,
+  type ReaderTranslationPreferences,
+  type ReaderTranslationRoute,
+} from '../contract.js'
+
 export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig {
+  const translationProvider = currentVolatile(config.translationProvider)
+  const translationModel = currentVolatile(config.translationModel)
   return {
     historyLimit: currentVolatile(config.historyLimit) ?? 50,
     persistReadingState: currentVolatile(config.persistReadingState) ?? true,
     defaultTranslationTarget: currentVolatile(config.defaultTranslationTarget) ?? 'auto',
+    translationEngine: currentVolatile(config.translationEngine) ?? 'browser',
+    ...(translationProvider === undefined ? {} : { translationProvider }),
+    ...(translationModel === undefined ? {} : { translationModel }),
     captureWatermark: currentVolatile(config.captureWatermark) ?? false,
   }
 }

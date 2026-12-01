@@ -27,4 +27,4 @@ The following documents are for repository maintainers:
 - [Documentation writing and routing](AGENTS.md): ownership, writing rules, and gates
 - [Test suite rules](../tests/README.md): test lanes and fixture rules
 - [Development notes](development-notes.en.md): upstream patches and replacement opportunities
-- [Research Reader runtime](reader.en.md)
+- [Document Reader](reader.en.md): Document Reader component, document formats, reading state, budgets, and compatibility baseline

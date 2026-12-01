@@ -61,7 +61,12 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import {
   IconSparkleRegular,
   IconCopyOutlineRegular,
+  IconEditOutlineRegular,
+  IconFullscreenOutlineRegular,
+  IconGlobeOutlineRegular,
+  IconListPenOutlineRegular,
   IconPlusOutlineRegular,
+  IconRightUpOutlineRegular,
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZoteroSettingsSection } from './ZoteroSettingsSection.tsx'
@@ -1089,6 +1094,30 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           () => createElement(IconSparkleRegular, { size: 14 }),
         ),
         ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.ask', registrant: REGISTRANT },
+          () => createElement(IconSparkleRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.locate', registrant: REGISTRANT },
+          () => createElement(IconRightUpOutlineRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.capture', registrant: REGISTRANT },
+          () => createElement(IconFullscreenOutlineRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.translate', registrant: REGISTRANT },
+          () => createElement(IconGlobeOutlineRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.highlight', registrant: REGISTRANT },
+          () => createElement(IconListPenOutlineRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
+          { name: 'contextMenu.icon', key: 'zotero.selection.underline', registrant: REGISTRANT },
+          () => createElement(IconEditOutlineRegular, { size: 14 }),
+        ),
+        ctx.slots.register(
           { name: 'contextMenu.icon', key: addToChatIcon, registrant: REGISTRANT },
           () => createElement(IconPlusOutlineRegular, { size: 14 }),
         ),
@@ -1311,7 +1340,18 @@ function registerUi(ctx: ClientContext): void {
   const scholarlyCard = new ScholarlyFormController(scholarlyForm, credentialPort)
   const enrichmentCard = new EnrichmentFormController(enrichmentForm, credentialPort, modelPort)
   const citationCard = new CitationFormController(form)
-  const readerCard = new ReaderSettingsController(readerForm)
+  const readerCard = new ReaderSettingsController(readerForm, async () => {
+    const result = await ctx.remote.session.modelCatalog()
+    if (!result.ok) throw result.error
+    return {
+      groups: result.value.groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        models: group.models.map((model) => ({ id: model.id, name: model.name })),
+      })),
+      failures: result.value.failures.length,
+    }
+  })
   // Live connectivity for the conversation tab's status strip. This fiber is
   // only created once `$mount` published the namespace, so the call site reads
   // it directly. Concurrent probes share one in-flight call: multiple consumers
@@ -1580,6 +1620,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const ui = ctx.inject(
     [
       'remote.zotero',
+      'remote.session',
       'jobs',
       'connection',
       'remote.credentials',

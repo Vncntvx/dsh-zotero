@@ -69,9 +69,12 @@ export function inputActionsStub() {
   return {
     setDraft: vi.fn(),
     persistDraft: vi.fn(),
-    captureInsertion: vi.fn(() => ({ anchor: 0 })),
+    captureInsertion: vi.fn(() => ({ start: 0, end: 0, draftRev: 0 })),
     insertText: vi.fn(() => true),
     insertQuote: vi.fn(() => true),
+    addAttachments: vi.fn(() => true),
+    removeAttachment: vi.fn(),
+    pruneAttachments: vi.fn(),
     submit: vi.fn(),
   }
 }

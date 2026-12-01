@@ -9,7 +9,7 @@ import {
 import { browserTranslationProvider } from './browser-translation.ts'
 import { useReturnFocus } from './return-focus.ts'
 import css from './reader.module.css'
-import { ReaderTranslationTargetContext } from './translation-preferences.ts'
+import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
 
 type TargetLanguage = (typeof LANGUAGE_CODES)[number]
 
@@ -41,10 +41,12 @@ export function ReaderTranslation({
   onClose,
   onQuote,
   onModelRequest,
-  modelTranslation,
+  modelTranslation: requestModelTranslation,
 }: ReaderTranslationProps) {
   useReturnFocus()
-  const preferredTarget = useContext(ReaderTranslationTargetContext)
+  const preferences = useContext(ReaderTranslationPreferencesContext)
+  const modelTranslation = preferences.invalidRoute ? undefined : requestModelTranslation
+  const preferredTarget = preferences.target
   const [source, setSource] = useState('auto')
   const [target, setTarget] = useState<TargetLanguage>(() =>
     preferredTarget === 'auto'
@@ -63,6 +65,22 @@ export function ReaderTranslation({
   useEffect(() => () => request.current?.abort(), [])
   const languages = new Intl.DisplayNames([navigator.language], { type: 'language' })
   const provider = browserTranslationProvider()
+  // The configured engine leads when it is available; the other one stays
+  // reachable as a secondary action.
+  const preferredEngine =
+    preferences.engine === 'model'
+      ? modelTranslation !== undefined
+        ? 'model'
+        : provider
+          ? 'browser'
+          : undefined
+      : provider
+        ? 'browser'
+        : modelTranslation !== undefined
+          ? 'model'
+          : undefined
+  const modelLabel =
+    preferences.route === undefined ? t('translationModel') : t('translationModelPinned')
 
   const translate = async (engine: 'browser' | 'model') => {
     if (request.current || tabSignal.aborted) return
@@ -120,13 +138,23 @@ export function ReaderTranslation({
 
   return (
     <section className={css.translation} aria-label={t('translation')}>
-      {provider && <p>{t('translationLocal')}</p>}
-      <div className={css.controls}>
+      <div className={css.translationHeader}>
+        <div className={css.translationHeading}>
+          <h3 className={css.translationTitle}>{t('translation')}</h3>
+          {provider && preferredEngine === 'browser' && (
+            <p className={css.translationHint}>{t('translationLocal')}</p>
+          )}
+        </div>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+          {t('cancel')}
+        </Button>
+      </div>
+      <div className={css.translationControls}>
         {provider && (
-          <label className={css.fieldLabel}>
+          <label className={css.translationLanguage}>
             {t('translationSource')}
             <select
-              className={css.field}
+              className={css.translationSelect}
               value={source}
               disabled={pending}
               onChange={(event) => {
@@ -144,10 +172,10 @@ export function ReaderTranslation({
             </select>
           </label>
         )}
-        <label className={css.fieldLabel}>
+        <label className={css.translationLanguage}>
           {t('translationTarget')}
           <select
-            className={css.field}
+            className={css.translationSelect}
             value={target}
             disabled={pending}
             onChange={(event) => {
@@ -165,48 +193,51 @@ export function ReaderTranslation({
             ))}
           </select>
         </label>
+        <div className={css.translationActions}>
+          {provider && (
+            <Button
+              size="sm"
+              variant={preferredEngine === 'browser' ? 'primary' : 'outline'}
+              disabled={pending}
+              onClick={() => void translate('browser')}
+            >
+              {t('translate')}
+            </Button>
+          )}
+          {modelTranslation && (
+            <Button
+              size="sm"
+              variant={preferredEngine === 'model' ? 'primary' : 'outline'}
+              disabled={pending || text.length > ZOTERO_READER_TRANSLATION_SOURCE_CHARS}
+              onClick={() => void translate('model')}
+            >
+              {modelLabel}
+            </Button>
+          )}
+          {onModelRequest && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                if (onModelRequest(languages.of(target) ?? target)) onClose()
+                else setNotice('quoteFailed')
+              }}
+            >
+              {t('translateInChat')}
+            </Button>
+          )}
+        </div>
       </div>
-      <div className={css.controls}>
-        <Button type="button" size="sm" variant="outline" onClick={onClose}>
-          {t('cancel')}
-        </Button>
-        {provider && (
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={pending}
-            onClick={() => void translate('browser')}
-          >
-            {t('translate')}
-          </Button>
-        )}
-        {modelTranslation && (
-          <Button
-            size="sm"
-            variant={provider ? 'ghost' : 'primary'}
-            disabled={pending || text.length > ZOTERO_READER_TRANSLATION_SOURCE_CHARS}
-            onClick={() => void translate('model')}
-          >
-            {t('translationModel')}
-          </Button>
-        )}
-        {onModelRequest && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={pending}
-            onClick={() => {
-              if (onModelRequest(languages.of(target) ?? target)) onClose()
-              else setNotice('quoteFailed')
-            }}
-          >
-            {t('translateInChat')}
-          </Button>
-        )}
-      </div>
-      {pending && <p role="status">{t('translationPending')}</p>}
+      {pending && downloadProgress === undefined && (
+        <p className={css.translationStatus} role="status">
+          {t('translationPending')}
+        </p>
+      )}
       {downloadProgress !== undefined && (
         <div
+          className={css.translationProgress}
           role="status"
           aria-label={t('translationDownloadProgress', { percent: downloadProgress })}
         >
@@ -215,26 +246,40 @@ export function ReaderTranslation({
         </div>
       )}
       {modelTranslation && text.length > ZOTERO_READER_TRANSLATION_SOURCE_CHARS && (
-        <p role="status">
+        <p className={css.translationStatus} role="status">
           {t('translationModelLimit', { count: ZOTERO_READER_TRANSLATION_SOURCE_CHARS })}
         </p>
       )}
-      {notice && <p role={notice === 'translationCopied' ? 'status' : 'alert'}>{t(notice)}</p>}
+      {preferences.invalidRoute && (
+        <p className={css.translationStatus} role="alert">
+          {t('translationRouteIncomplete')}
+        </p>
+      )}
+      {notice && (
+        <p
+          className={css.translationStatus}
+          data-tone={notice === 'translationCopied' ? undefined : 'error'}
+          role={notice === 'translationCopied' ? 'status' : 'alert'}
+        >
+          {t(notice)}
+        </p>
+      )}
       {result !== undefined && (
         <>
           <div className={css.translationText}>
-            <div>
-              <h4 className={css.detailsHeading}>{t('translationOriginal')}</h4>
+            <div className={css.translationColumn}>
+              <h4 className={css.translationLabel}>{t('translationOriginal')}</h4>
               <p>{text}</p>
             </div>
-            <div>
-              <h4 className={css.detailsHeading}>{t('translationResult')}</h4>
+            <div className={css.translationColumn}>
+              <h4 className={css.translationLabel}>{t('translationResult')}</h4>
               <p>{result.text}</p>
             </div>
           </div>
-          <div className={css.controls}>
+          <div className={css.translationResultActions}>
             <Button
               size="sm"
+              variant="outline"
               onClick={() => {
                 void writeClipboard(result.text).then(
                   (copied) => setNotice(copied ? 'translationCopied' : 'translationCopyFailed'),
@@ -247,6 +292,7 @@ export function ReaderTranslation({
             {onQuote && (
               <Button
                 size="sm"
+                variant="primary"
                 onClick={() => {
                   if (onQuote(result)) onClose()
                   else setNotice('quoteFailed')

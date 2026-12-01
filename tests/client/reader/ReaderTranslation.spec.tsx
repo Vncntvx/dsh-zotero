@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTranslation } from '../../../src/client/reader/ReaderTranslation.tsx'
-import { ReaderTranslationTargetContext } from '../../../src/client/reader/translation-preferences.ts'
+import { ReaderTranslationPreferencesContext } from '../../../src/client/reader/translation-preferences.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
@@ -61,7 +61,7 @@ it('starts with the configured default target language', () => {
   })
   vi.stubGlobal('Translator', { create })
   render(
-    <ReaderTranslationTargetContext.Provider value="de">
+    <ReaderTranslationPreferencesContext.Provider value={{ target: 'de', engine: 'browser' }}>
       <ReaderTranslation
         t={t}
         text={text}
@@ -69,9 +69,50 @@ it('starts with the configured default target language', () => {
         cache={new Map()}
         onClose={vi.fn()}
       />
-    </ReaderTranslationTargetContext.Provider>,
+    </ReaderTranslationPreferencesContext.Provider>,
   )
   expect(screen.getByLabelText(readerEn.translationTarget)).toHaveProperty('value', 'de')
+})
+
+it('makes the configured engine the primary action while keeping the other reachable', () => {
+  vi.stubGlobal('Translator', { create: vi.fn() })
+  render(
+    <ReaderTranslationPreferencesContext.Provider value={{ target: 'auto', engine: 'model' }}>
+      <ReaderTranslation
+        t={t}
+        text={text}
+        tabSignal={new AbortController().signal}
+        cache={new Map()}
+        onClose={vi.fn()}
+        modelTranslation={vi.fn()}
+      />
+    </ReaderTranslationPreferencesContext.Provider>,
+  )
+  expect(screen.getByRole('button', { name: readerEn.translationModel }).className).toMatch(
+    /_primary_/,
+  )
+  expect(screen.getByRole('button', { name: readerEn.translate }).className).toMatch(/_outline_/)
+  expect(screen.queryByText(readerEn.translationLocal)).toBeNull()
+})
+
+it('labels the model action as the pinned route when one is configured', () => {
+  vi.stubGlobal('Translator', undefined)
+  render(
+    <ReaderTranslationPreferencesContext.Provider
+      value={{ target: 'auto', engine: 'model', route: { provider: 'pinned', model: 'pinned' } }}
+    >
+      <ReaderTranslation
+        t={t}
+        text={text}
+        tabSignal={new AbortController().signal}
+        cache={new Map()}
+        onClose={vi.fn()}
+        modelTranslation={vi.fn()}
+      />
+    </ReaderTranslationPreferencesContext.Provider>,
+  )
+  expect(screen.getByRole('button', { name: readerEn.translationModelPinned })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: readerEn.translationModel })).toBeNull()
 })
 
 it('shows browser language-model download progress', async () => {

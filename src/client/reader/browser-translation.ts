@@ -108,3 +108,136 @@ export function browserTranslationProvider(
     },
   }
 }
+
+const BROWSER_TRANSLATION_START_TIMEOUT_MS = 30_000
+
+/** Reuse one browser translator for a whole document and serialize its calls. */
+export interface BrowserTranslationSession {
+  translate(text: string, signal: AbortSignal): Promise<string>
+  close(): void
+}
+
+/**
+ * Start a browser translator immediately, inside the click that asked for the
+ * translation. A language model that still needs downloading requires that
+ * user gesture; reusing the instance also keeps every chunk on one model.
+ * @param options - the fixed language pair, scope, and download progress.
+ * @param apis - browser translation APIs, injectable for tests.
+ * @returns the session, or nothing when the browser has no translator.
+ */
+export function browserTranslationSession(
+  options: {
+    readonly source: string
+    readonly target: string
+    readonly signal: AbortSignal
+    readonly onDownloadProgress?: (percent: number | undefined) => void
+  },
+  apis: BrowserTranslationApis = globalThis as typeof globalThis & BrowserTranslationApis,
+): BrowserTranslationSession | undefined {
+  const { Translator } = apis
+  if (!Translator) return undefined
+  let translator: Promise<Translator> | undefined
+  let released = false
+  const destroy = () => {
+    const pending = translator
+    if (pending === undefined) return
+    void pending.then(
+      (instance) => instance.destroy(),
+      () => {},
+    )
+  }
+  const load = () => {
+    if (translator !== undefined) return translator
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const armTimeout = () => {
+      if (settled) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        rejectStart(new Error('The browser translation model did not start downloading.'))
+      }, BROWSER_TRANSLATION_START_TIMEOUT_MS)
+    }
+    let rejectStart!: (reason: Error) => void
+    const created = Translator.create({
+      sourceLanguage: options.source,
+      targetLanguage: options.target,
+      signal: options.signal,
+      monitor: progressMonitor((percent) => {
+        armTimeout()
+        options.onDownloadProgress?.(percent)
+      }),
+    })
+    translator = new Promise<Translator>((resolve, reject) => {
+      rejectStart = (reason) => reject(reason)
+      armTimeout()
+      void created.then(
+        (instance) => {
+          if (settled) {
+            instance.destroy()
+            return
+          }
+          settled = true
+          clearTimeout(timer)
+          options.onDownloadProgress?.(undefined)
+          resolve(instance)
+        },
+        (error: unknown) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          reject(error instanceof Error ? error : new Error(String(error)))
+        },
+      )
+    })
+    return translator
+  }
+  // Calling this now, not in the first async chunk, keeps the user activation
+  // alive for a model that the browser still has to download.
+  if (options.source !== options.target) void load().catch(() => {})
+  let queue: Promise<unknown> = Promise.resolve()
+  return {
+    translate(text, signal) {
+      const run = queue.then(async () => {
+        signal.throwIfAborted()
+        if (options.source === options.target) return text
+        const instance = await load()
+        signal.throwIfAborted()
+        return await instance.translate(text, { signal })
+      })
+      queue = run.then(
+        () => undefined,
+        () => undefined,
+      )
+      return run
+    },
+    close() {
+      if (released) return
+      released = true
+      destroy()
+    },
+  }
+}
+
+/**
+ * Guess the source language from the document itself when LanguageDetector is
+ * unavailable. Latin-script documents fall back to English; CJK, Hangul and
+ * Cyrillic documents take their own language so the browser gets a valid pair.
+ * @param text - the document text, sampled near its start.
+ * @returns a BCP 47 language code accepted by the browser translator.
+ */
+export function guessBrowserTranslationSource(text: string): string {
+  const sample = text.slice(0, 20_000)
+  const count = (pattern: RegExp) => sample.match(pattern)?.length ?? 0
+  const han = count(/[\u3400-\u4dbf\u4e00-\u9fff]/gu)
+  const kana = count(/[\u3040-\u30ff]/gu)
+  const hangul = count(/[\uac00-\ud7af]/gu)
+  const cyrillic = count(/[\u0400-\u04ff]/gu)
+  const latin = count(/[A-Za-z]/g)
+  if (kana > 20 || kana > han * 0.1) return 'ja'
+  if (hangul > 0 && hangul >= latin * 0.3) return 'ko'
+  if (han > 0 && han >= latin * 0.3) return 'zh'
+  if (cyrillic > 0 && cyrillic >= latin * 0.3) return 'ru'
+  return 'en'
+}

@@ -2,9 +2,15 @@
 
 export { default, ReaderService } from './service.js'
 export {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
   ReaderConfigSchema,
+  readerTranslationPreferences,
   resolveReaderConfig,
   type ReaderConfig,
+  type ReaderTranslationEngine,
+  type ReaderTranslationPreferences,
+  type ReaderTranslationRoute,
+  type ReaderTranslationTarget,
   type ResolvedReaderConfig,
 } from './config.js'
 export * from './identity.js'

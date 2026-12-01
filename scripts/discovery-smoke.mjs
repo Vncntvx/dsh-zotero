@@ -1756,8 +1756,11 @@ async function verifyReaderFlow(page, fixtureTitle) {
       return node.data.trim()
     })
   const excerpt = await selectFirst()
+  // Selection actions are available from the shared right-click menu.
+  const openSelectionMenu = () => firstText.click({ button: 'right' })
   if (READER_RESULT_NOTE_PREVIEW) {
-    await reader.getByRole('button', { name: 'Translate selection', exact: true }).click()
+    await openSelectionMenu()
+    await page.getByRole('menuitem', { name: 'Translate selection', exact: true }).click()
     const translation = reader.getByRole('region', { name: 'Selection translation', exact: true })
     await translation.getByRole('combobox', { name: 'Target language' }).selectOption('zh')
     await translation.getByRole('button', { name: 'Send excerpt to session model' }).click()
@@ -1766,7 +1769,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await page.locator('[data-composer-quote]').getByText(READER_TRANSLATION).waitFor()
     await selectFirst()
     console.log('browser reader ok: selection translation uses the session model transport')
-    await reader.getByRole('button', { name: 'Add highlight', exact: true }).click()
+    await openSelectionMenu()
+    await page.getByRole('menuitem', { name: 'Add highlight', exact: true }).click()
     const form = reader.getByRole('form', { name: 'Add highlight', exact: true })
     await form
       .getByRole('button', { name: 'Send selection to session model for a comment', exact: true })
@@ -1805,7 +1809,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
     }
     const create = async (/** @type {string} */ message) => {
       await selectFirst()
-      await reader.getByRole('button', { name: 'Add highlight', exact: true }).click()
+      await openSelectionMenu()
+      await page.getByRole('menuitem', { name: 'Add highlight', exact: true }).click()
       if (message) await comment.fill(message)
       await form.getByRole('button', { name: 'Save annotation', exact: true }).click()
     }
@@ -1865,10 +1870,9 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
     await selectFirst()
   }
-  await reader
-    .getByRole('group', { name: 'Selection actions' })
-    .getByRole('button', { name: 'Quote in chat', exact: true })
-    .click()
+  await selectFirst()
+  await openSelectionMenu()
+  await page.getByRole('menuitem', { name: 'Quote in chat', exact: true }).click()
   await page.locator('[data-composer-quote]').getByText(excerpt, { exact: true }).waitFor()
   console.log('browser reader ok: PDF excerpt in the Composer draft')
   await reader.getByRole('button', { name: 'Next page', exact: true }).click()

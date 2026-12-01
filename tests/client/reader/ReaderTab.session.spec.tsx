@@ -5,14 +5,24 @@
  * @module tests/client/reader/ReaderTab.session
  */
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { mountPdf as mountPdfRuntime } from '../../../src/client/reader/pdf-runtime.ts'
 
-import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
+import {
+  menuService,
+  openSelectionMenu,
+  pdfRuntime,
+  propsOf,
+  REF,
+  runSelectionAction,
+  selectionActions,
+  SESSION,
+  t,
+} from './support/reader-tab.ts'
 
 afterEach(() => {
   cleanup()
@@ -185,11 +195,22 @@ describe('ReaderTab session identity', () => {
         { pageIndex: 2, status: 'committed-unverified' },
       ],
     })
+    const menu = menuService()
     render(
-      <ReaderTab {...propsOf({ load: async () => runtime, annotations, createAnnotations })} />,
+      <ReaderTab
+        {...propsOf({
+          load: async () => runtime,
+          annotations,
+          createAnnotations,
+          contextMenus: menu.contextMenus,
+        })}
+      />,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: readerZh.addUnderline }))
+    await act(async () => {})
+    await act(async () => {
+      runSelectionAction(menu, runtime, 'underline')
+    })
     fireEvent.change(screen.getByLabelText(readerZh.annotationComment), {
       target: { value: 'Compare with the results' },
     })
@@ -217,7 +238,8 @@ describe('ReaderTab session identity', () => {
     expect(annotations).toHaveBeenCalledTimes(2)
   })
 
-  it('floats selection actions over the page instead of pushing the page down', async () => {
+  it('keeps the selection out of the page layout and opens it on right-click', async () => {
+    const menu = menuService()
     const runtime = pdfRuntime({
       text: 'Passage',
       pages: [
@@ -233,14 +255,14 @@ describe('ReaderTab session identity', () => {
       canAnnotate: false,
       nearBottom: true,
     })
-    render(<ReaderTab {...propsOf({ load: async () => runtime })} />)
+    render(
+      <ReaderTab {...propsOf({ load: async () => runtime, contextMenus: menu.contextMenus })} />,
+    )
+    await act(async () => {})
 
-    const actions = await screen.findByRole('group', { name: readerZh.selection })
-    // The actions sit on the page surface rather than in a row above it, so
-    // selecting text cannot reflow the document, and a selection low on the page
-    // takes the opposite edge instead of sitting under the bar.
-    expect(actions.parentElement?.contains(runtime.page() ?? null)).toBe(true)
-    expect(actions.getAttribute('data-side')).toBe('top')
+    expect(screen.queryByRole('button', { name: readerZh.copy })).toBeNull()
+    openSelectionMenu(runtime)
+    expect(selectionActions(menu).find(({ id }) => id === 'copy')).toBeTruthy()
     expect(screen.queryByRole('button', { name: readerZh.zoomOut })).toBeNull()
   })
 
@@ -332,15 +354,13 @@ describe('ReaderTab session identity', () => {
         persistDraft: vi.fn(),
         submit: vi.fn(),
       }
-      const props = propsOf({ load: async () => runtime })
+      const menu = menuService()
+      const props = propsOf({ load: async () => runtime, contextMenus: menu.contextMenus })
       render(<ReaderTab {...({ ...props, inputActions } as typeof props)} />)
       await screen.findByRole('textbox', { name: readerZh.page })
-      fireEvent.click(
-        await within(await screen.findByRole('group', { name: readerZh.selection })).findByRole(
-          'button',
-          { name: readerZh.quote },
-        ),
-      )
+      await act(async () => {
+        runSelectionAction(menu, runtime, 'quote')
+      })
       const [draft, quote] = inputActions.insertQuote.mock.calls[0]!
       expect(draft).toContain(`${REF} · 物理页 3`)
       expect(quote.body).toBe(text)

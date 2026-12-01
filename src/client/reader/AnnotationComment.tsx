@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { messageOf } from '../error-text.ts'
 import css from './reader.module.css'
+import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
 
 export function AnnotationComment({
   t,
   signal,
-  suggest,
+  suggest: requestSuggestion,
 }: PropsLocale<'zoteroReader'> & {
   signal: AbortSignal
   suggest?: (signal: AbortSignal) => Promise<string>
 }) {
+  const { route, invalidRoute } = useContext(ReaderTranslationPreferencesContext)
+  const suggest = invalidRoute ? undefined : requestSuggestion
   const [comment, setComment] = useState('')
   const [suggestion, setSuggestion] = useState('')
   const [error, setError] = useState<string>()
@@ -39,6 +42,7 @@ export function AnnotationComment({
           onChange={(event) => setComment(event.target.value)}
         />
       </label>
+      {invalidRoute && requestSuggestion && <p role="alert">{t('translationRouteIncomplete')}</p>}
       {suggest && !suggestion && (
         <Button
           size="sm"
@@ -61,7 +65,13 @@ export function AnnotationComment({
             }
           }}
         >
-          {t(pending ? 'annotationSuggesting' : 'annotationSuggest')}
+          {t(
+            pending
+              ? 'annotationSuggesting'
+              : route
+                ? 'annotationSuggestPinned'
+                : 'annotationSuggest',
+          )}
         </Button>
       )}
       {suggest && error && (

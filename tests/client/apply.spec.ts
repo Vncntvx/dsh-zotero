@@ -26,7 +26,6 @@ import { snapshotWhen } from '../helpers/sync.ts'
 
 // The page imports primitive icons; stub them with the shared DOM face so
 // this wiring-level spec does not load the real bundle (katex css, shiki, …).
-
 describe('the browser-half entry', () => {
   it('declares the services it consumes', () => {
     expect(inject).toEqual([
@@ -291,8 +290,8 @@ describe('the browser-half entry', () => {
     expect(section?.options.id).toBe('zotero-status')
     expect(section?.options.locale).toBe('zotero')
     expect(typeof section?.component).toBe('function')
-    // Typed as the declared face: a registration that drops a member fails to
-    // compile rather than rendering a section that cannot answer its reads.
+    // Type against the declared face so the test checks every member
+    // used by the rendered detail section.
     const face = (section?.options.inject as () => ZoteroDetailFace)()
     expect(typeof face.probe).toBe('function')
     expect(typeof face.diagnostics).toBe('function')
@@ -325,6 +324,7 @@ describe('the browser-half entry', () => {
     expect(world.injectDeps).toEqual([
       [
         'remote.zotero',
+        'remote.session',
         'jobs',
         'connection',
         'remote.credentials',

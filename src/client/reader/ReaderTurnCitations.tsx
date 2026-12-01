@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  DisclosureRow,
+  IconFlatListOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   InjectFace,
@@ -63,6 +67,7 @@ export function ReaderTurnCitations({
     (a, b) => a.length === b.length && a.every((entry, index) => entry === b[index]),
   )
   const request = useRef<AbortController | null>(null)
+  const [citationsOpen, setCitationsOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const noteRequest = useRef<AbortController | null>(null)
@@ -151,63 +156,70 @@ export function ReaderTurnCitations({
     setNote(undefined)
   }
   return (
-    <details className={css.disclosure}>
-      <summary>
-        {t(onlyPdf ? 'turnCitations' : 'turnReaderCitations', { count: readable.length })}
-      </summary>
-      <ul>
-        {readable.map((citation, index) => {
-          const pdf = !('noteRef' in citation) && !('textRange' in citation) ? citation : undefined
-          const ref = pdf && refFieldsOf(pdf.attachmentRef)
-          return (
-            <li key={index}>
-              <Button size="sm" disabled={pending} onClick={() => void open(citation)}>
-                {pdf?.position
-                  ? t('turnCitationPage', {
-                      title: citation.title,
-                      page: pdf.position.pageIndex + 1,
-                    })
-                  : citation.title}
-              </Button>
-              {pdf &&
-                prepareNote &&
-                answer &&
-                canReadDetails &&
-                canWriteNote &&
-                ref?.libraryType === 'user' &&
-                Number(ref.libraryId) === 0 && (
-                  <Button
-                    size="sm"
-                    disabled={preparingNote || !!note}
-                    onClick={() => void saveResult(pdf)}
-                  >
-                    {t('turnResultNote')}
-                  </Button>
-                )}
-            </li>
-          )
-        })}
-      </ul>
-      {failed && <p role="status">{t('unavailable')}</p>}
-      {note && canReadDetails && canWriteNote && (
-        <section aria-label={note.editor.title}>
-          <p>{note.editor.title}</p>
-          <note.editor.Editor
-            t={note.editor.t}
-            action={{ sessionId, ref: note.editor.ref, operation: 'create' }}
-            origin={`turn-${turn.turn}-${seq}`}
-            initialMarkdown={note.markdown}
-            signal={note.signal}
-            write={note.editor.write}
-            onApplied={(message) => {
-              setNoteMessage(message)
-              closeNote()
-            }}
-            onCancel={closeNote}
-          />
-        </section>
-      )}
-      {noteMessage && <p role="status">{noteMessage}</p>}
-    </details>
+    <DisclosureRow
+      icon={<IconFlatListOutlineRegular size={14} />}
+      title={t(onlyPdf ? 'turnCitations' : 'turnReaderCitations', { count: readable.length })}
+      open={citationsOpen}
+      expandable
+      expandOnRowClick
+      onToggle={() => setCitationsOpen(!citationsOpen)}
+    >
+      <div className={css.disclosureBody}>
+        <ul className={css.citationList}>
+          {readable.map((citation, index) => {
+            const pdf =
+              !('noteRef' in citation) && !('textRange' in citation) ? citation : undefined
+            const ref = pdf && refFieldsOf(pdf.attachmentRef)
+            return (
+              <li key={index}>
+                <Button size="sm" disabled={pending} onClick={() => void open(citation)}>
+                  {pdf?.position
+                    ? t('turnCitationPage', {
+                        title: citation.title,
+                        page: pdf.position.pageIndex + 1,
+                      })
+                    : citation.title}
+                </Button>
+                {pdf &&
+                  prepareNote &&
+                  answer &&
+                  canReadDetails &&
+                  canWriteNote &&
+                  ref?.libraryType === 'user' &&
+                  Number(ref.libraryId) === 0 && (
+                    <Button
+                      size="sm"
+                      disabled={preparingNote || !!note}
+                      onClick={() => void saveResult(pdf)}
+                    >
+                      {t('turnResultNote')}
+                    </Button>
+                  )}
+              </li>
+            )
+          })}
+        </ul>
+        {failed && <p role="status">{t('unavailable')}</p>}
+        {note && canReadDetails && canWriteNote && (
+          <section aria-label={note.editor.title}>
+            <p>{note.editor.title}</p>
+            <note.editor.Editor
+              t={note.editor.t}
+              action={{ sessionId, ref: note.editor.ref, operation: 'create' }}
+              origin={`turn-${turn.turn}-${seq}`}
+              initialMarkdown={note.markdown}
+              signal={note.signal}
+              write={note.editor.write}
+              onApplied={(message) => {
+                setNoteMessage(message)
+                closeNote()
+              }}
+              onCancel={closeNote}
+            />
+          </section>
+        )}
+        {noteMessage && <p role="status">{noteMessage}</p>}
+      </div>
+    </DisclosureRow>
   )
 }

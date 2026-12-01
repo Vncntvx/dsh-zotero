@@ -122,14 +122,16 @@ it('passes find direction and zoom factors through the floating controls', () =>
   expect(onZoom.mock.calls).toEqual([[1 / 1.2], [1.2]])
 })
 
-it('exposes fit shortcuts and routes rotation and Zotero actions through the overflow menu', async () => {
+it('routes fit, rotation, and Zotero actions through the overflow menu', async () => {
   const { onFit, onRotate, onOpenZotero } = renderFloat()
   const more = screen.getByRole('button', { name: readerEn.toolbarMore })
-  fireEvent.click(screen.getByRole('button', { name: readerEn.fitWidth, pressed: true }))
-  fireEvent.click(screen.getByRole('button', { name: readerEn.fitPage, pressed: false }))
+  for (const name of [readerEn.fitWidth, readerEn.fitPage]) {
+    fireEvent.click(more)
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
   for (const name of [readerEn.rotate, readerEn.rotateCounterclockwise, readerEn.zotero]) {
     fireEvent.click(more)
-    fireEvent.click(await screen.findByText(name))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
   }
   expect(onFit.mock.calls).toEqual([['page-width'], ['page-fit']])
   expect(onRotate.mock.calls).toEqual([[1], [-1]])

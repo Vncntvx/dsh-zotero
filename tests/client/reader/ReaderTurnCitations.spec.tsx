@@ -48,6 +48,10 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+function revealCitations() {
+  fireEvent.click(screen.getByText(/PDF citations|Reader citations/))
+}
+
 it('reads persisted Composer quotes from the selected turn and validates their library binding', () => {
   const state = snapshot(
     [
@@ -109,6 +113,7 @@ it('keeps a PDF.js-only fingerprint when reopening a saved page citation', async
   } as Props
   render(<ReaderTurnCitations {...props} />)
 
+  revealCitations()
   fireEvent.click(screen.getByRole('button', { name: 'Cited paper · page 3' }))
 
   expect(openCitation).toHaveBeenCalledExactlyOnceWith(
@@ -207,6 +212,7 @@ it('reopens text and note citations with independent note access', async () => {
   } as Props
   render(<ReaderTurnCitations {...props} />)
   expect(screen.queryByRole('button', { name: 'Snapshot' })).toBeNull()
+  revealCitations()
   fireEvent.click(screen.getByRole('button', { name: 'Source note' }))
   expect(openCitation).toHaveBeenCalledExactlyOnceWith(
     's',
@@ -234,6 +240,7 @@ it('cancels the historical attachment lookup when session access is revoked', as
     useRemoteAccess: () => true,
   } as Props
   const { rerender } = render(<ReaderTurnCitations {...props} />)
+  revealCitations()
   fireEvent.click(screen.getByRole('button', { name: 'Cited paper · page 3' }))
   expect(openCitation).toHaveBeenCalledExactlyOnceWith('s', location, expect.any(AbortSignal))
   const signal = openCitation.mock.calls[0]![2]
@@ -293,6 +300,7 @@ it('lets the user edit the settled answer and sends the result only on explicit 
     }),
   } as Props
   render(<ReaderTurnCitations {...props} />)
+  revealCitations()
   fireEvent.click(screen.getByRole('button', { name: readerShellEn.turnResultNote }))
   const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
   expect(input.value).toContain(`"attachmentRef":"${attachment}"`)

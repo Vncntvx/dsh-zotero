@@ -65,7 +65,6 @@ describe('ReaderTab optional actions', () => {
     await act(async () => {})
 
     expect(screen.queryByRole('button', { name: readerZh.annotations })).toBeNull()
-    expect(screen.queryByRole('button', { name: readerZh.translate })).toBeNull()
     expect(screen.queryByRole('button', { name: readerZh.details })).toBeNull()
     expect(screen.getByText(readerZh.unavailable)).toBeTruthy()
   })

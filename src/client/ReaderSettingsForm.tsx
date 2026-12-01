@@ -1,12 +1,9 @@
 /** Visible settings for Reader history and attachment-scoped reading state. */
-import type { ReactNode } from 'react'
-import {
-  SettingsValueField,
-  type SettingsFormActions,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useEffect, type ReactNode } from 'react'
+import { Button, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import { BooleanField } from './fields.tsx'
-import type { ReaderCardState } from './reader-settings-controller.ts'
+import type { ReaderCardFace, ReaderCardState } from './reader-settings-controller.ts'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../constants.ts'
 import { ChoiceField } from './fields.tsx'
 import css from './ZoteroSettingsForm.module.css'
@@ -14,10 +11,23 @@ import css from './ZoteroSettingsForm.module.css'
 interface ReaderSettingsFormProps {
   readonly t: (key: ZoteroLocaleKey) => string
   readonly state: ReaderCardState
-  readonly actions: Pick<SettingsFormActions, 'edit' | 'resetField'>
+  readonly active?: boolean
+  readonly actions: Pick<
+    ReaderCardFace,
+    'edit' | 'resetField' | 'selectTranslationModel' | 'refreshTranslationModels'
+  >
 }
 
-export function ReaderSettingsForm({ t, state, actions }: ReaderSettingsFormProps): ReactNode {
+export function ReaderSettingsForm({
+  t,
+  state,
+  actions,
+  active = true,
+}: ReaderSettingsFormProps): ReactNode {
+  const { refreshTranslationModels } = actions
+  useEffect(() => {
+    if (active && state.available) refreshTranslationModels()
+  }, [active, state.available, refreshTranslationModels])
   const disabled = !state.writable || state.saving
   const languages = new Intl.DisplayNames([navigator.language], { type: 'language' })
   const translationOptions = [
@@ -27,6 +37,25 @@ export function ReaderSettingsForm({ t, state, actions }: ReaderSettingsFormProp
       label: languages.of(value) ?? value,
     })),
   ]
+  const engineOptions = [
+    { value: 'browser', label: t('readerTranslationEngineBrowser') },
+    { value: 'model', label: t('readerTranslationEngineModel') },
+  ]
+  const modelOptions = [
+    { value: '', label: t('readerTranslationModelFollowSession') },
+    ...state.translationModels.map((candidate) => ({
+      value: candidate.key,
+      label: candidate.available
+        ? candidate.label
+        : `${candidate.label} (${t('readerTranslationModelUnavailable')})`,
+    })),
+  ]
+  const modelHint =
+    state.translationModelsStatus === 'loading'
+      ? t('readerTranslationModelLoading')
+      : state.translationModelsStatus === 'error'
+        ? t('readerTranslationModelLoadFailed')
+        : t('readerTranslationModelHint')
   return (
     <section className={css.group} aria-label={t('groupReaderPreferences')}>
       <div className={css.groupHeader}>
@@ -85,6 +114,52 @@ export function ReaderSettingsForm({ t, state, actions }: ReaderSettingsFormProp
           onSelect={(value) => actions.edit('defaultTranslationTarget', value)}
           onReset={() => actions.resetField('defaultTranslationTarget')}
         />
+        <ChoiceField
+          id="reader-settings-translation-engine"
+          label={t('readerTranslationEngine')}
+          hint={t('readerTranslationEngineHint')}
+          value={state.translationEngine.text}
+          options={engineOptions}
+          overridden={state.translationEngine.overridden}
+          invalid={state.translationEngine.invalid}
+          disabled={disabled}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          onSelect={(value) => actions.edit('translationEngine', value)}
+          onReset={() => actions.resetField('translationEngine')}
+        />
+        <ChoiceField
+          id="reader-settings-translation-model"
+          label={t('readerTranslationModel')}
+          hint={modelHint}
+          value={state.translationRoute.value}
+          options={modelOptions}
+          overridden={state.translationRoute.overridden}
+          invalid={state.translationRoute.invalid}
+          disabled={disabled}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          onSelect={(value) => actions.selectTranslationModel(value)}
+          onReset={() => actions.selectTranslationModel('')}
+        />
+        {state.translationRoute.invalid && (
+          <p role="alert" className={css.groupNote}>
+            {t('readerTranslationRoutePair')}
+          </p>
+        )}
+        {(state.translationModelsStatus === 'ready' ||
+          state.translationModelsStatus === 'error') && (
+          <Button size="sm" variant="ghost" onClick={refreshTranslationModels}>
+            {t(
+              state.translationModelsStatus === 'error'
+                ? 'readerTranslationModelRetry'
+                : 'readerTranslationModelRefresh',
+            )}
+          </Button>
+        )}
+        {state.translationModelsPartial && (
+          <p className={css.groupNote}>{t('readerTranslationModelPartial')}</p>
+        )}
       </div>
     </section>
   )

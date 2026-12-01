@@ -11,7 +11,14 @@ afterEach(async () => {
   for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
 })
 
-function host(chunks: readonly StreamChunk[]) {
+interface HostOptions {
+  readonly partialProvider?: string
+  readonly route?: { readonly provider: string; readonly model: string }
+  /** Whether the route's provider is registered on the fake LLM service. */
+  readonly registered?: boolean
+}
+
+function host(chunks: readonly StreamChunk[], options: HostOptions = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   const allows = vi.fn(() => true)
@@ -19,6 +26,19 @@ function host(chunks: readonly StreamChunk[]) {
     yield* chunks
   })
   const prepareCall = vi.fn(async (config: GenerateOptions) => ({ config, stream }))
+  const listProviders = vi.fn(() =>
+    options.route !== undefined && options.registered !== false
+      ? [{ id: options.route.provider }]
+      : [],
+  )
+  class Llm extends Service {
+    constructor(context: Context) {
+      super(context, 'llm')
+    }
+    prepareCall = prepareCall
+    listProviders = listProviders
+  }
+  new Llm(ctx)
   class Access extends Service {
     constructor(context: Context) {
       super(context, 'remoteAccess')
@@ -48,7 +68,17 @@ function host(chunks: readonly StreamChunk[]) {
   }
   new SessionController(ctx)
   new Access(ctx)
-  return { reader: new ReaderService(ctx), allows, prepareCall, stream, resolveAgent }
+  const reader = new ReaderService(
+    ctx,
+    options.route === undefined
+      ? { translationProvider: options.partialProvider }
+      : {
+          translationEngine: 'model',
+          translationProvider: options.route.provider,
+          translationModel: options.route.model,
+        },
+  )
+  return { reader, allows, prepareCall, stream, resolveAgent, listProviders }
 }
 
 it('sends only the selected text to the session model and returns visible translation blocks', async () => {
@@ -75,6 +105,75 @@ it('sends only the selected text to the session model and returns visible transl
     }),
   )
   expect(stream.mock.calls[0]?.[0].tools).toBeUndefined()
+})
+
+it('keeps Markdown structure when the request names a document chunk', async () => {
+  const markdownRequest = {
+    ...request,
+    text: '# Results\n\nBody',
+    format: 'markdown',
+    context: 'Document title: Paper\n\nCurrent section: Results',
+  } as const
+  const { reader, prepareCall, stream } = host([
+    { type: 'text-delta', index: 0, text: '# Résultats\n\nCorps' },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])
+  await expect(reader.readerTranslate(markdownRequest, new AbortController().signal)).resolves.toBe(
+    '# Résultats\n\nCorps',
+  )
+  expect(prepareCall).toHaveBeenCalledWith(
+    expect.objectContaining({ maxTokens: 8192 }),
+    expect.any(AbortSignal),
+  )
+  expect(stream).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      messages: [{ role: 'user', content: [{ type: 'text', text: markdownRequest.text }] }],
+      purpose: 'zotero-reader-translation',
+      system: expect.stringContaining('Preserve every Markdown construct'),
+    }),
+  )
+  expect(stream.mock.calls[0]?.[0].system).toContain('Reference context follows')
+  expect(stream.mock.calls[0]?.[0].system).toContain('Document title: Paper')
+})
+
+it('calls a configured provider route without resolving a live Session agent', async () => {
+  const route = { provider: 'pinned', model: 'pinned-model' }
+  const { reader, prepareCall, stream, resolveAgent } = host(
+    [
+      { type: 'text-delta', index: 0, text: 'Gebundene ' },
+      { type: 'text-delta', index: 0, text: 'Übersetzung' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+    { route },
+  )
+  await expect(reader.readerTranslate(request, new AbortController().signal)).resolves.toBe(
+    'Gebundene Übersetzung',
+  )
+  expect(resolveAgent).not.toHaveBeenCalled()
+  expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
+    { provider: 'pinned', model: 'pinned-model', maxTokens: 4096 },
+    expect.any(AbortSignal),
+  )
+  expect(stream).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      sessionId: request.sessionId,
+      purpose: 'zotero-reader-translation',
+      system: expect.stringContaining('French'),
+    }),
+  )
+})
+
+it('fails closed when the configured provider route is no longer registered', async () => {
+  const { reader, prepareCall } = host([], {
+    route: { provider: 'pinned', model: 'pinned-model' },
+    registered: false,
+  })
+  await expect(reader.readerTranslate(request, new AbortController().signal)).rejects.toMatchObject(
+    {
+      message: 'The selected translation model is unavailable.',
+    },
+  )
+  expect(prepareCall).not.toHaveBeenCalled()
 })
 
 it('denies a session without access before preparing a provider request', async () => {
@@ -143,3 +242,35 @@ it('requests a bounded annotation comment using only selected text and no tools'
   )
   expect(stream.mock.calls[0]?.[0].tools).toBeUndefined()
 })
+
+it('uses the pinned model for annotation suggestions without resolving the session agent', async () => {
+  const route = { provider: 'pinned', model: 'pinned-model' }
+  const { reader, prepareCall, resolveAgent } = host(
+    [
+      { type: 'text-delta', index: 0, text: 'Comment.' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+    { route },
+  )
+  await expect(reader.readerSuggestAnnotation(request, new AbortController().signal)).resolves.toBe(
+    'Comment.',
+  )
+  expect(resolveAgent).not.toHaveBeenCalled()
+  expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
+    { ...route, maxTokens: 512 },
+    expect.any(AbortSignal),
+  )
+})
+
+it.each(['readerTranslate', 'readerSuggestAnnotation'] as const)(
+  'rejects incomplete routing in %s before resolving any model',
+  async (method) => {
+    const { reader, prepareCall, resolveAgent } = host([], { partialProvider: 'pinned' })
+    await expect(reader[method](request, new AbortController().signal)).rejects.toMatchObject({
+      code: 'zotero/invalid-argument',
+      message: expect.stringContaining('translationProvider and translationModel'),
+    })
+    expect(resolveAgent).not.toHaveBeenCalled()
+    expect(prepareCall).not.toHaveBeenCalled()
+  },
+)

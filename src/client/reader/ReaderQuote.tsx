@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   type RefObject,
   useMemo,
@@ -9,7 +10,13 @@ import {
 } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { Button, MenuSurface, formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconCloseOutlineRegular,
+  MenuSurface,
+  Tag,
+  formatQuoteText,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroAnnotationRowView } from '../../contract.ts'
@@ -28,6 +35,7 @@ import {
 import type { PdfOutline, PdfView } from './pdf-runtime.ts'
 import { isCharacterBoundary } from './text-boundary.ts'
 import { useReturnFocus } from './return-focus.ts'
+import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
 
 interface Section {
@@ -98,6 +106,7 @@ export function ReaderQuote({
   onClose,
 }: ReaderQuoteProps) {
   const popover = useRef<HTMLDivElement>(null)
+  const formId = useId()
   const close = useRef(onClose)
   close.current = onClose
   useReturnFocus(anchor)
@@ -411,153 +420,172 @@ export function ReaderQuote({
       aria-label={t(annotation ? 'quoteAnnotation' : 'quoteDocument')}
     >
       <header className={css.quoteSourceHeader}>
-        <span>{source.title}</span>
-        <span className={css.quoteSourceBadge}>{t('quoteAttachmentBadge')}</span>
+        <span className={css.quoteSourceTitle} title={source.title}>
+          {source.title}
+        </span>
+        <Tag tone="outline">{t('quoteAttachmentBadge')}</Tag>
       </header>
       {!annotation && (
         <form
+          id={formId}
+          className={css.quoteForm}
           onSubmit={(event) => {
             event.preventDefault()
             void load()
           }}
         >
-          <fieldset className={`${css.fieldset} ${css.controls}`} disabled={pending}>
-            <label className={css.fieldLabel}>
-              {t('quoteScope')}
-              <select
-                className={css.field}
-                value={scope}
-                onChange={(event) => {
-                  reset()
-                  setScope(event.target.value as QuoteScope)
-                }}
-              >
-                <option value="document">{t('quoteReferenceOnly')}</option>
-                <option value="full">{t('quoteFullPdf')}</option>
-                <option value="pages">{t('quotePageRange')}</option>
-                <option value="characters">{t('quoteCharacterRange')}</option>
-                {!!sections.length && <option value="sections">{t('quoteSectionRange')}</option>}
-              </select>
-            </label>
-            {pageScope && (
-              <>
-                <label className={css.fieldLabel}>
-                  {t('quoteFirstPage')}
-                  <input
-                    className={css.field}
-                    type="number"
-                    min={1}
-                    max={view.count}
-                    required
-                    aria-invalid={pagesInvalid || undefined}
-                    aria-describedby={pagesInvalid ? 'reader-quote-page-error' : undefined}
-                    value={startPage}
-                    onChange={(event) => {
-                      reset()
-                      setStartPage(event.target.value)
-                    }}
-                  />
-                </label>
-                <label className={css.fieldLabel}>
-                  {t('quoteLastPage')}
-                  <input
-                    className={css.field}
-                    type="number"
-                    min={1}
-                    max={view.count}
-                    required
-                    aria-invalid={pagesInvalid || undefined}
-                    aria-describedby={pagesInvalid ? 'reader-quote-page-error' : undefined}
-                    value={endPage}
-                    onChange={(event) => {
-                      reset()
-                      setEndPage(event.target.value)
-                    }}
-                  />
-                </label>
-                {pagesInvalid && (
-                  <p id="reader-quote-page-error" className={css.fieldError}>
-                    {t('quoteInvalidPages', { count: view.count })}
-                  </p>
-                )}
-              </>
-            )}
-            {scope === 'sections' && (
-              <>
-                <label className={`${css.fieldLabel} ${css.quoteSection}`}>
-                  {t('quoteFirstSection')}
-                  <select
-                    className={css.field}
-                    value={startSection?.id}
-                    onChange={(event) => {
-                      reset()
-                      setStartSectionId(event.target.value)
-                      setEndSectionId(event.target.value)
-                    }}
-                  >
-                    {sections.map(({ id, path, start }) => (
-                      <option key={id} value={id}>{`${path.join(' › ')} (${start})`}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className={`${css.fieldLabel} ${css.quoteSection}`}>
-                  {t('quoteLastSection')}
-                  <select
-                    className={css.field}
-                    value={endSection?.id}
-                    onChange={(event) => {
-                      reset()
-                      setEndSectionId(event.target.value)
-                    }}
-                  >
-                    {sections.slice(sections.indexOf(startSection)).map(({ id, path, start }) => (
-                      <option key={id} value={id}>{`${path.join(' › ')} (${start})`}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-            {!documentOnly && (
-              <Button type="submit" size="sm" disabled={!valid}>
-                {t('quotePrepare')}
-              </Button>
+          <fieldset className={css.fieldset} disabled={pending}>
+            <div className={css.quoteFields}>
+              <label className={`${css.fieldLabel} ${css.quoteScopeField}`}>
+                {t('quoteScope')}
+                <select
+                  className={css.field}
+                  value={scope}
+                  onChange={(event) => {
+                    reset()
+                    setScope(event.target.value as QuoteScope)
+                  }}
+                >
+                  <option value="document">{t('quoteReferenceOnly')}</option>
+                  <option value="full">{t('quoteFullPdf')}</option>
+                  <option value="pages">{t('quotePageRange')}</option>
+                  <option value="characters">{t('quoteCharacterRange')}</option>
+                  {!!sections.length && <option value="sections">{t('quoteSectionRange')}</option>}
+                </select>
+              </label>
+              {pageScope && (
+                <>
+                  <label className={css.fieldLabel}>
+                    {t('quoteFirstPage')}
+                    <input
+                      className={css.field}
+                      type="number"
+                      min={1}
+                      max={view.count}
+                      required
+                      aria-invalid={pagesInvalid || undefined}
+                      aria-describedby={pagesInvalid ? 'reader-quote-page-error' : undefined}
+                      value={startPage}
+                      onChange={(event) => {
+                        reset()
+                        setStartPage(event.target.value)
+                      }}
+                    />
+                  </label>
+                  <label className={css.fieldLabel}>
+                    {t('quoteLastPage')}
+                    <input
+                      className={css.field}
+                      type="number"
+                      min={1}
+                      max={view.count}
+                      required
+                      aria-invalid={pagesInvalid || undefined}
+                      aria-describedby={pagesInvalid ? 'reader-quote-page-error' : undefined}
+                      value={endPage}
+                      onChange={(event) => {
+                        reset()
+                        setEndPage(event.target.value)
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+              {scope === 'sections' && (
+                <>
+                  <label className={css.fieldLabel}>
+                    {t('quoteFirstSection')}
+                    <select
+                      className={css.field}
+                      value={startSection?.id}
+                      onChange={(event) => {
+                        reset()
+                        setStartSectionId(event.target.value)
+                        setEndSectionId(event.target.value)
+                      }}
+                    >
+                      {sections.map(({ id, path, start }) => (
+                        <option key={id} value={id}>{`${path.join(' › ')} (${start})`}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={css.fieldLabel}>
+                    {t('quoteLastSection')}
+                    <select
+                      className={css.field}
+                      value={endSection?.id}
+                      onChange={(event) => {
+                        reset()
+                        setEndSectionId(event.target.value)
+                      }}
+                    >
+                      {sections.slice(sections.indexOf(startSection)).map(({ id, path, start }) => (
+                        <option key={id} value={id}>{`${path.join(' › ')} (${start})`}</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              {scope === 'characters' && !!preview?.text && (
+                <>
+                  <label className={css.fieldLabel}>
+                    {t('quoteFirstCharacter')}
+                    <input
+                      className={css.field}
+                      type="number"
+                      min={1}
+                      max={preview.text.length}
+                      value={firstCharacter}
+                      onChange={(event) => setFirstCharacter(event.target.value)}
+                    />
+                  </label>
+                  <label className={css.fieldLabel}>
+                    {t('quoteLastCharacter')}
+                    <input
+                      className={css.field}
+                      type="number"
+                      min={1}
+                      max={preview.text.length}
+                      value={lastCharacter}
+                      onChange={(event) => setLastCharacter(event.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+            {pagesInvalid && (
+              <p id="reader-quote-page-error" className={css.fieldError}>
+                {t('quoteInvalidPages', { count: view.count })}
+              </p>
             )}
           </fieldset>
-          {scope === 'sections' && valid && <p>{t('quoteOutlinePages', { start, end })}</p>}
+          {scope === 'sections' && valid && (
+            <p className={css.quoteStatus}>{t('quoteOutlinePages', { start, end })}</p>
+          )}
           {!documentOnly && (
-            <p>{t('quoteBudget', { pages: MAX_EXCERPT_PAGES, characters: MAX_EXCERPT_TEXT })}</p>
+            <p className={css.quoteHint}>
+              {t('quoteBudget', { pages: MAX_EXCERPT_PAGES, characters: MAX_EXCERPT_TEXT })}
+            </p>
           )}
         </form>
       )}
-      {pending && <p role="status">{t('quoteReading')}</p>}
-      {error && <p role="alert">{error}</p>}
-      {preview && !preview.text && <p role="status">{t('quoteNoText')}</p>}
+      {pending && (
+        <p className={css.quoteStatus} role="status">
+          {t('quoteReading')}
+        </p>
+      )}
+      {error && (
+        <p className={css.quoteError} role="alert">
+          {error}
+        </p>
+      )}
+      {preview && !preview.text && (
+        <p className={css.quoteStatus} role="status">
+          {t('quoteNoText')}
+        </p>
+      )}
       {scope === 'characters' && !!preview?.text && (
         <>
-          <div className={css.controls}>
-            <label className={css.fieldLabel}>
-              {t('quoteFirstCharacter')}
-              <input
-                className={css.field}
-                type="number"
-                min={1}
-                max={preview.text.length}
-                value={firstCharacter}
-                onChange={(event) => setFirstCharacter(event.target.value)}
-              />
-            </label>
-            <label className={css.fieldLabel}>
-              {t('quoteLastCharacter')}
-              <input
-                className={css.field}
-                type="number"
-                min={1}
-                max={preview.text.length}
-                value={lastCharacter}
-                onChange={(event) => setLastCharacter(event.target.value)}
-              />
-            </label>
-          </div>
           <textarea
             className={css.field}
             aria-label={t('quoteExtractedText')}
@@ -572,44 +600,44 @@ export function ReaderQuote({
               }
             }}
           />
-          {!canInsert && <p role="status">{t('quoteInvalidCharacters')}</p>}
+          {!canInsert && (
+            <p className={css.quoteStatus} role="status">
+              {t('quoteInvalidCharacters')}
+            </p>
+          )}
         </>
       )}
       {canInsert && (
         <>
-          <p role="status">
+          <p className={css.quoteStatus} role="status">
             {t('quoteEstimatedTokens', { count: 4 + Math.ceil(formatQuoteText(draft).length / 4) })}
           </p>
-          {truncatedNotice && <p role="status">{truncatedNotice}</p>}
-          {emptyNotice && <p role="status">{emptyNotice}</p>}
+          {truncatedNotice && (
+            <p className={css.quoteStatus} role="status">
+              {truncatedNotice}
+            </p>
+          )}
+          {emptyNotice && (
+            <p className={css.quoteStatus} role="status">
+              {emptyNotice}
+            </p>
+          )}
           <blockquote className={css.quoteText}>
             {text || (annotation ? t('quoteAttachmentBadge') : source.title)}
           </blockquote>
         </>
       )}
-      <div className={css.controls}>
-        <Button type="button" size="sm" variant="outline" onClick={onClose}>
-          {t('cancel')}
-        </Button>
-        {review && canInsert && (
-          <Button type="button" size="sm" onClick={addToReview}>
-            {t('quoteReviewSelect')}
-          </Button>
-        )}
-        {canInsert && (
-          <Button type="button" size="sm" variant="primary" onClick={insert}>
-            {t('quoteAddDraft')}
-          </Button>
-        )}
-      </div>
       {!!selected.length && (
-        <section aria-label={t('quoteReviewScope')}>
-          <ul>
+        <section className={css.quoteReview} aria-label={t('quoteReviewScope')}>
+          <ul className={css.quoteReviewList}>
             {selected.map(({ provenance, label }) => (
-              <li key={provenance.attachmentRef}>
-                {label}{' '}
-                <Button
+              <li key={provenance.attachmentRef} className={css.quoteReviewRow}>
+                <span className={css.quoteReviewTitle} title={label}>
+                  {label}
+                </span>
+                <IconButton
                   size="sm"
+                  icon={<IconCloseOutlineRegular size={14} />}
                   aria-label={t('quoteReviewRemove', { title: label })}
                   onClick={() =>
                     setReview((items) =>
@@ -618,44 +646,69 @@ export function ReaderQuote({
                       ),
                     )
                   }
-                >
-                  {t('quoteReviewRemoveButton')}
-                </Button>
+                />
               </li>
             ))}
           </ul>
           {selected.length >= 2 && (
-            <>
-              <p>
-                {t('quoteEstimatedTokens', {
-                  count: 4 + Math.ceil(formatQuoteText(reviewDraft).length / 4),
-                })}
-              </p>
-              <Button
-                size="sm"
-                onClick={() => {
-                  if (tabSignal.aborted) return
-                  if (
-                    !inputActions.insertQuote(reviewDraft, {
-                      label: t('quoteReviewScope'),
-                      title: t('quoteReviewSources', { count: selected.length }),
-                      body: selected.map(({ label }) => label).join('\n'),
-                    })
-                  ) {
-                    setError(t('quoteInsertFailed'))
-                    return
-                  }
-                  inputActions.persistDraft()
-                  setReview(() => emptyReview)
-                  onClose()
-                }}
-              >
-                {t('quoteReviewDraft')}
-              </Button>
-            </>
+            <p className={css.quoteStatus}>
+              {t('quoteEstimatedTokens', {
+                count: 4 + Math.ceil(formatQuoteText(reviewDraft).length / 4),
+              })}
+            </p>
           )}
         </section>
       )}
+      <div className={css.quoteActions}>
+        <Button type="button" size="sm" variant="outline" onClick={onClose}>
+          {t('cancel')}
+        </Button>
+        {review && canInsert && (
+          <Button type="button" size="sm" variant="outline" onClick={addToReview}>
+            {t('quoteReviewSelect')}
+          </Button>
+        )}
+        {!documentOnly && !canInsert && (
+          <Button
+            type="submit"
+            form={formId}
+            size="sm"
+            variant="primary"
+            disabled={!valid || pending}
+          >
+            {t('quotePrepare')}
+          </Button>
+        )}
+        {selected.length >= 2 && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              if (tabSignal.aborted) return
+              if (
+                !inputActions.insertQuote(reviewDraft, {
+                  label: t('quoteReviewScope'),
+                  title: t('quoteReviewSources', { count: selected.length }),
+                  body: selected.map(({ label }) => label).join('\n'),
+                })
+              ) {
+                setError(t('quoteInsertFailed'))
+                return
+              }
+              inputActions.persistDraft()
+              setReview(() => emptyReview)
+              onClose()
+            }}
+          >
+            {t('quoteReviewDraft')}
+          </Button>
+        )}
+        {canInsert && (
+          <Button type="button" size="sm" variant="primary" onClick={insert}>
+            {t('quoteAddDraft')}
+          </Button>
+        )}
+      </div>
     </MenuSurface>
   )
 }

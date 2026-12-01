@@ -362,136 +362,159 @@ export function ReaderCapture({
           )}
         </div>
       )}
-      <div className={preview ? css.capturePanel : css.captureControls}>
-        {preview && url ? (
-          <>
-            <header className={css.captureHeader}>
-              <h2>{t('capturePreview')}</h2>
-              <Tooltip portal label={t('cancel')}>
-                <IconButton
-                  icon={<IconCloseOutlineRegular size={14} />}
-                  aria-label={t('closeCapture')}
-                  onClick={onClose}
-                />
-              </Tooltip>
-            </header>
-            <p className={css.detailsText}>
-              {source.title} · {t('selectionPages', { pages })}
-            </p>
-            <img className={css.capturePreview} src={url} alt={t('capturePreview')} />
-            {(excerptText || (canReadParsedText && (preview.textIncomplete || !preview.text))) && (
-              <details
-                className={css.disclosure}
-                open={extracted || (!excerptText && canReadParsedText) ? true : undefined}
+      {preview && url ? (
+        <div className={css.capturePanel}>
+          <header className={css.captureHeader}>
+            <h2>{t('capturePreview')}</h2>
+            <Tooltip portal label={t('cancel')}>
+              <IconButton
+                icon={<IconCloseOutlineRegular size={14} />}
+                aria-label={t('closeCapture')}
+                onClick={onClose}
+              />
+            </Tooltip>
+          </header>
+          <div className={css.captureBody} data-has-text={excerptText ? '' : undefined}>
+            <figure className={css.captureFigure}>
+              <img className={css.capturePreview} src={url} alt={t('capturePreview')} />
+              <figcaption className={css.captureSource} title={source.title}>
+                {source.title} · {t('selectionPages', { pages })}
+              </figcaption>
+            </figure>
+            {(excerptText || (canReadParsedText && !preview.text)) && (
+              <section
+                className={css.captureTextBlock}
+                aria-label={t(extracted ? 'captureParsedText' : 'captureText')}
               >
-                <summary>{t(extracted ? 'captureParsedText' : 'captureText')}</summary>
-                {excerptText && <p className={css.detailsText}>{excerptText}</p>}
+                <p className={css.captureLabel}>
+                  {t(extracted ? 'captureParsedText' : 'captureText')}
+                </p>
+                {excerptText ? (
+                  <blockquote className={css.captureText}>{excerptText}</blockquote>
+                ) : (
+                  <p className={css.captureHint}>{t('captureNoText')}</p>
+                )}
                 {canReadParsedText && !extracted && (preview.textIncomplete || !preview.text) && (
                   <Button
                     size="sm"
+                    variant="outline"
                     disabled={parsedPending}
                     onClick={() => void extractParsedText()}
                   >
                     {t(parsedPending ? 'captureParsedLoading' : 'captureExtractParsed')}
                   </Button>
                 )}
-              </details>
+              </section>
             )}
-            {incomplete && <p>{t('captureTextIncomplete')}</p>}
+            {incomplete && <p className={css.captureHint}>{t('captureTextIncomplete')}</p>}
             {inputActions && (
               <p id={hintId} className={css.captureHint}>
                 {t('captureDraftHint')}
               </p>
             )}
-            <div className={css.captureFooter}>
-              {inputActions && (
+            {notice && (
+              <p
+                className={FAILURE_NOTICES.has(notice) ? css.captureError : css.captureHint}
+                role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}
+              >
+                {t(notice)}
+              </p>
+            )}
+          </div>
+          <div className={css.captureFooter}>
+            <Button size="sm" variant="outline" onClick={onClose}>
+              {t('cancel')}
+            </Button>
+            {clipboard && (
+              <Tooltip portal label={t('captureCopyImage')}>
                 <Button
+                  className={css.captureCopyImage}
                   size="sm"
-                  variant="primary"
-                  aria-describedby={hintId}
-                  icon={<IconPaperPlaneOutlineRegular size={14} />}
-                  onClick={quoteCapture}
+                  variant="outline"
+                  icon={<IconCopyOutlineRegular size={14} />}
+                  aria-label={t('captureCopyImage')}
+                  onClick={async () => {
+                    try {
+                      await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
+                      if (!tabSignal.aborted) setNotice('captureImageCopied')
+                    } catch {
+                      if (!tabSignal.aborted) setNotice('copyFailed')
+                    }
+                  }}
                 >
-                  {t('captureQuote')}
+                  <span>{t('captureCopyImage')}</span>
                 </Button>
-              )}
-              <Button size="sm" variant="outline" onClick={onClose}>
-                {t('cancel')}
-              </Button>
-              {clipboard && (
-                <Tooltip portal label={t('captureCopyImage')}>
-                  <Button
-                    className={css.captureCopyImage}
-                    size="sm"
-                    variant="outline"
-                    icon={<IconCopyOutlineRegular size={14} />}
-                    aria-label={t('captureCopyImage')}
-                    onClick={async () => {
-                      try {
-                        await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
-                        if (!tabSignal.aborted) setNotice('captureImageCopied')
-                      } catch {
-                        if (!tabSignal.aborted) setNotice('copyFailed')
-                      }
-                    }}
-                  >
-                    <span>{t('captureCopyImage')}</span>
-                  </Button>
-                </Tooltip>
-              )}
-              <Menu
-                open={actionsOpen}
-                align="end"
-                side="top"
-                autoFocus
-                portal
-                anchor={
-                  <Tooltip portal label={t('toolbarMore')}>
-                    <IconButton
-                      icon={<IconEllipsisOutlineMedium size={14} />}
-                      aria-label={t('toolbarMore')}
-                      aria-expanded={actionsOpen}
-                      onClick={() => setActionsOpen(!actionsOpen)}
-                    />
-                  </Tooltip>
-                }
-                items={actions}
-                onClose={() => setActionsOpen(false)}
-                onSelect={(id) => {
-                  setActionsOpen(false)
-                  if (id === 'download')
-                    downloadBlob(
-                      preview.png,
-                      `zotero-pages-${pageNumbers.join('-')}.png`,
-                      'image/png',
-                    )
-                  else if (id === 'copy-text' && excerptText) copy(excerptText, 'captureTextCopied')
-                  else if (id === 'copy-source')
-                    copy(JSON.stringify(sourceRecord, null, 2), 'captureSourceCopied')
-                  else if (id === 'locate') void openParsed()
-                }}
-              />
-            </div>
-          </>
-        ) : (
-          <>
-            <div className={css.captureControlRow}>
-              <span role="status">{t(pending ? 'capturePending' : 'captureInstructions')}</span>
-              <Checkbox
-                checked={includeSource}
-                disabled={pending}
-                label={t('captureIncludeSource')}
-                onChange={setIncludeSource}
-              />
-              <Tooltip portal label={t('captureRegionTitle')}>
-                <IconButton
-                  icon={<IconEllipsisOutlineMedium size={14} />}
-                  aria-label={t('captureRegionTitle')}
-                  aria-expanded={advanced}
-                  data-capture-advanced
-                  onClick={() => setAdvanced(!advanced)}
-                />
               </Tooltip>
+            )}
+            <Menu
+              open={actionsOpen}
+              align="end"
+              side="top"
+              autoFocus
+              portal
+              anchor={
+                <Tooltip portal label={t('toolbarMore')}>
+                  <IconButton
+                    icon={<IconEllipsisOutlineMedium size={14} />}
+                    aria-label={t('toolbarMore')}
+                    aria-expanded={actionsOpen}
+                    onClick={() => setActionsOpen(!actionsOpen)}
+                  />
+                </Tooltip>
+              }
+              items={actions}
+              onClose={() => setActionsOpen(false)}
+              onSelect={(id) => {
+                setActionsOpen(false)
+                if (id === 'download')
+                  downloadBlob(
+                    preview.png,
+                    `zotero-pages-${pageNumbers.join('-')}.png`,
+                    'image/png',
+                  )
+                else if (id === 'copy-text' && excerptText) copy(excerptText, 'captureTextCopied')
+                else if (id === 'copy-source')
+                  copy(JSON.stringify(sourceRecord, null, 2), 'captureSourceCopied')
+                else if (id === 'locate') void openParsed()
+              }}
+            />
+            {inputActions && (
+              <Button
+                size="sm"
+                variant="primary"
+                aria-describedby={hintId}
+                icon={<IconPaperPlaneOutlineRegular size={14} />}
+                onClick={quoteCapture}
+              >
+                {t('captureQuote')}
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className={css.captureControls}>
+          <div className={css.captureBar}>
+            <span className={css.captureTitle} role="status">
+              {t(pending ? 'capturePending' : 'captureInstructions')}
+            </span>
+            <span className={css.captureExitHint}>{t('captureExitHint')}</span>
+            <span className={css.captureDivider} aria-hidden="true" />
+            <Checkbox
+              checked={includeSource}
+              disabled={pending}
+              label={t('captureIncludeSource')}
+              onChange={setIncludeSource}
+            />
+            <span className={css.captureBarActions}>
+              <Button
+                size="sm"
+                aria-label={t('captureRegionTitle')}
+                aria-expanded={advanced}
+                data-capture-advanced
+                onClick={() => setAdvanced(!advanced)}
+              >
+                {t('captureRegion')}
+              </Button>
               <Tooltip portal label={t('cancel')}>
                 <IconButton
                   icon={<IconCloseOutlineRegular size={14} />}
@@ -499,54 +522,60 @@ export function ReaderCapture({
                   onClick={onClose}
                 />
               </Tooltip>
-            </div>
-            {advanced && (
-              <form
-                className={css.captureForm}
-                aria-label={t('captureRegionTitle')}
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  captureFromFields()
-                }}
-              >
-                <p className={css.captureLegend}>{t('captureRegionTitle')}</p>
-                <div className={css.captureFields}>
-                  {(['left', 'top', 'width', 'height'] as const).map((field) => (
-                    <label className={css.fieldLabel} key={field}>
-                      {t(
-                        field === 'left'
-                          ? 'captureLeft'
-                          : field === 'top'
-                            ? 'captureTop'
-                            : field === 'width'
-                              ? 'captureWidth'
-                              : 'captureHeight',
-                      )}
-                      <input
-                        className={css.field}
-                        type="number"
-                        required
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={percent[field]}
-                        disabled={pending}
-                        onChange={(event) =>
-                          setPercent((current) => ({ ...current, [field]: event.target.value }))
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <Button size="sm" variant="primary" type="submit" disabled={pending}>
-                  {t('captureApply')}
-                </Button>
-              </form>
-            )}
-          </>
-        )}
-        {notice && <p role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}>{t(notice)}</p>}
-      </div>
+            </span>
+          </div>
+          {advanced && (
+            <form
+              className={css.captureForm}
+              aria-label={t('captureRegionTitle')}
+              onSubmit={(event) => {
+                event.preventDefault()
+                captureFromFields()
+              }}
+            >
+              <div className={css.captureFields}>
+                {(['left', 'top', 'width', 'height'] as const).map((field) => (
+                  <label className={css.fieldLabel} key={field}>
+                    {t(
+                      field === 'left'
+                        ? 'captureLeft'
+                        : field === 'top'
+                          ? 'captureTop'
+                          : field === 'width'
+                            ? 'captureWidth'
+                            : 'captureHeight',
+                    )}
+                    <input
+                      className={css.field}
+                      type="number"
+                      required
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={percent[field]}
+                      disabled={pending}
+                      onChange={(event) =>
+                        setPercent((current) => ({ ...current, [field]: event.target.value }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <Button size="sm" variant="primary" type="submit" disabled={pending}>
+                {t('captureApply')}
+              </Button>
+            </form>
+          )}
+          {notice && (
+            <p
+              className={FAILURE_NOTICES.has(notice) ? css.captureError : css.captureHint}
+              role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}
+            >
+              {t(notice)}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

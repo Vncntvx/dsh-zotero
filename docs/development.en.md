@@ -74,7 +74,7 @@ tests/                  # Unit tests and end-to-end test cases
 
 ## Documentation assets
 
-Maintain the 13 zh/en doc pairs under `docs/` together. Terms and boundaries follow the product model. [Product model](product-model.en.md)
+Maintain the 13 zh/en doc pairs under `docs/` together. Terms and boundaries follow the [product model](product-model.en.md).
 
 | Document                                       | Contents                                                                                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -83,10 +83,10 @@ Maintain the 13 zh/en doc pairs under `docs/` together. Terms and boundaries fol
 | [Features](features.en.md)                     | Conversation capabilities, literature trail, literature panel, writing, and scholarly search                              |
 | [Research SOP skills](skills.en.md)            | Eight on-demand research workflows, batch budgets, and evidence boundaries                                                |
 | [Tool reference](tools.en.md)                  | 23 local tools (8 read + 15 write) and 7 scholarly retrieval tools                                                        |
-| [Configuration reference](configuration.en.md) | Five settings namespaces, 77 fields, and the hot-reload mechanism                                                         |
+| [Configuration reference](configuration.en.md) | Five settings namespaces, 80 fields, and the hot-reload mechanism                                                         |
 | [Troubleshooting](troubleshooting.en.md)       | Common issues, causes, and diagnostic steps                                                                               |
 | [Architecture](architecture.en.md)             | Data flow, layer responsibilities, and design boundaries                                                                  |
-| [Research Reader runtime](reader.en.md)        | Reader component, document formats, reading state, budgets, and compatibility baseline                                    |
+| [Document Reader](reader.en.md)                | Document Reader component, document formats, reading state, budgets, and compatibility baseline                           |
 | [Development guide](development.en.md)         | Build, test, debug, and release flows                                                                                     |
 | [Development notes](development-notes.en.md)   | Constraints, behavior boundaries, and migrations to revisit during future development                                     |
 | [Docs index](index.en.md)                      | Entry point for the reader docs                                                                                           |

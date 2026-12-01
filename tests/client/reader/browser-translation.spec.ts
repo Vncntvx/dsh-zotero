@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { browserTranslationProvider } from '../../../src/client/reader/browser-translation.ts'
+import {
+  browserTranslationProvider,
+  browserTranslationSession,
+  guessBrowserTranslationSource,
+} from '../../../src/client/reader/browser-translation.ts'
 
 function fixture() {
   const detector = {
@@ -88,4 +92,79 @@ it('returns the passage when the chosen languages match', async () => {
     provider.translate('Une expérience', 'fr', 'fr', new AbortController().signal),
   ).resolves.toBe('Une expérience')
   expect(apis.Translator.create).not.toHaveBeenCalled()
+})
+
+it('starts one translator with the click and reuses it for every document chunk', async () => {
+  const translator = { translate: vi.fn(async (text: string) => `译:${text}`), destroy: vi.fn() }
+  const create = vi.fn(async () => translator)
+  const session = browserTranslationSession(
+    { source: 'en', target: 'zh', signal: new AbortController().signal },
+    { Translator: { create } },
+  )!
+  expect(create).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ sourceLanguage: 'en', targetLanguage: 'zh' }),
+  )
+  await expect(session.translate('one', new AbortController().signal)).resolves.toBe('译:one')
+  await expect(session.translate('two', new AbortController().signal)).resolves.toBe('译:two')
+  expect(create).toHaveBeenCalledOnce()
+  expect(translator.translate).toHaveBeenCalledTimes(2)
+  session.close()
+  await vi.waitFor(() => expect(translator.destroy).toHaveBeenCalledOnce())
+})
+
+it('serializes chunks on the one browser translator', async () => {
+  let resolveFirst: ((value: string) => void) | undefined
+  const translator = {
+    translate: vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<string>((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce('second'),
+    destroy: vi.fn(),
+  }
+  const session = browserTranslationSession(
+    { source: 'en', target: 'zh', signal: new AbortController().signal },
+    { Translator: { create: vi.fn(async () => translator) } },
+  )!
+  const first = session.translate('one', new AbortController().signal)
+  const second = session.translate('two', new AbortController().signal)
+  await vi.waitFor(() => expect(translator.translate).toHaveBeenCalledOnce())
+  resolveFirst?.('first')
+  await expect(first).resolves.toBe('first')
+  await expect(second).resolves.toBe('second')
+  expect(translator.translate.mock.calls.map(([text]) => text)).toEqual(['one', 'two'])
+  session.close()
+})
+
+it('fails a browser download that never starts instead of hanging the job', async () => {
+  vi.useFakeTimers()
+  const session = browserTranslationSession(
+    { source: 'en', target: 'zh', signal: new AbortController().signal },
+    { Translator: { create: vi.fn(() => new Promise(() => {})) } },
+  )!
+  const pending = expect(session.translate('one', new AbortController().signal)).rejects.toThrow(
+    'did not start',
+  )
+  await vi.advanceTimersByTimeAsync(31_000)
+  await pending
+  session.close()
+  vi.useRealTimers()
+})
+
+it('returns the document when its language already matches the target', async () => {
+  const create = vi.fn()
+  const session = browserTranslationSession(
+    { source: 'zh', target: 'zh', signal: new AbortController().signal },
+    { Translator: { create } },
+  )!
+  await expect(session.translate('中文', new AbortController().signal)).resolves.toBe('中文')
+  expect(create).not.toHaveBeenCalled()
+  session.close()
+})
+
+it('guesses the document source when browser detection is unavailable', () => {
+  expect(guessBrowserTranslationSource('This article examines information systems.')).toBe('en')
+  expect(guessBrowserTranslationSource('本文研究信息系统与组织绩效之间的关系。')).toBe('zh')
+  expect(guessBrowserTranslationSource('これは情報システムの研究です。')).toBe('ja')
+  expect(guessBrowserTranslationSource('정보 시스템 연구입니다.')).toBe('ko')
+  expect(guessBrowserTranslationSource('Исследование информационных систем.')).toBe('ru')
 })

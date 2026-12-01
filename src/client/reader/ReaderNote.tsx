@@ -72,6 +72,7 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly onDeleted: (message: string) => void
   readonly onEdited?: () => void
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
+  readonly contextMenus?: ReaderTabFace['contextMenus']
 }
 
 export function ReaderNote({
@@ -88,6 +89,7 @@ export function ReaderNote({
   onDeleted,
   onEdited,
   inputActions,
+  contextMenus,
 }: ReaderNoteProps) {
   const [note, setNote] = useState<ZoteroReaderNoteView>()
   const [failed, setFailed] = useState(false)
@@ -257,6 +259,7 @@ export function ReaderNote({
         title={note.title}
         tabSignal={tabSignal}
         onQuote={inputActions && quote}
+        contextMenus={contextMenus}
         translate={
           translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
         }

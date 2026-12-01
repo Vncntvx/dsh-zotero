@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
@@ -8,7 +8,7 @@ import type { ZoteroReaderNoteView } from '../../../src/contract.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
-import { propsOf, SESSION } from './support/reader-tab.ts'
+import { menuService, propsOf, SESSION } from './support/reader-tab.ts'
 
 const ref = `${itemRef(NOTE_KEY)}?server=reader-instance`
 const note = {
@@ -78,6 +78,7 @@ it('opens the standalone note editor while the owning conversation is idle betwe
 })
 
 it('translates only selected note text and drafts a citation to the same note revision', async () => {
+  const menu = menuService()
   const translate = vi.fn<ReaderTabFace['translate']>().mockResolvedValue('Notas')
   const inputActions = {
     ...inputActionsStub(),
@@ -88,7 +89,11 @@ it('translates only selected note text and drafts a citation to the same note re
     insertQuote: vi.fn(() => true),
   }
   const props = propsOf(
-    { readNote: vi.fn().mockResolvedValue({ ...note, version: 7 }), translate },
+    {
+      readNote: vi.fn().mockResolvedValue({ ...note, version: 7 }),
+      translate,
+      contextMenus: menu.contextMenus,
+    },
     readerAddress(SESSION, ref, 'note'),
   )
   render(<ReaderTab {...props} inputActions={inputActions} />)
@@ -101,9 +106,14 @@ it('translates only selected note text and drafts a citation to the same note re
   selection.addRange(range)
   fireEvent(document, new Event('selectionchange'))
 
-  const actions = within(screen.getByRole('group', { name: readerZh.documentSelection }))
-  expect(actions.getByRole('button', { name: readerZh.documentCapture })).toBeTruthy()
-  fireEvent.click(actions.getByRole('button', { name: readerZh.translation }))
+  fireEvent.contextMenu(article)
+  expect(menu.actions()).toContainEqual(expect.objectContaining({ id: 'capture' }))
+  act(() =>
+    menu
+      .actions()
+      .find(({ id }) => id === 'translate')!
+      .run?.(),
+  )
   fireEvent.change(screen.getByRole('combobox', { name: readerZh.translationTarget }), {
     target: { value: 'es' },
   })

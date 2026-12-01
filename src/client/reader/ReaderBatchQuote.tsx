@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { Button, Checkbox, formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  Checkbox,
+  DisclosureRow,
+  IconFlatListOutlineRegular,
+  IconListPenOutlineRegular,
+  formatQuoteText,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroAnnotationRowView, ZoteroNoteRowView } from '../../contract.ts'
@@ -33,6 +40,7 @@ type Props = PropsLocale<'zoteroReader'> &
 export function ReaderBatchQuote(props: Props) {
   const { t, kind, tabSignal, inputActions } = props
   const [selected, setSelected] = useState<readonly string[]>([])
+  const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<'quoteBatchAdded' | 'quoteInsertFailed'>()
   const label = t(kind === 'annotation' ? 'quoteAnnotationBatch' : 'quoteNoteBatch')
   const choices = props.entries.flatMap((entry) => {
@@ -105,43 +113,57 @@ export function ReaderBatchQuote(props: Props) {
 
   if (!choices.length) return null
   return (
-    <details className={css.disclosure}>
-      <summary>{label}</summary>
-      <fieldset className={css.fieldset}>
-        <legend>{t('quoteBatchLimit', { count: MAX_BATCH })}</legend>
-        <ul className={css.annotationList}>
-          {choices.map(({ entry: { ref }, text }) => {
-            const checked = selected.includes(ref)
-            return (
-              <li key={ref}>
-                <Checkbox
-                  checked={checked}
-                  disabled={!checked && picked.length >= MAX_BATCH}
-                  label={text.length > 150 ? `${excerptPrefix(text, 150)}…` : text}
-                  onChange={() => {
-                    setNotice(undefined)
-                    const refs = picked.map(({ entry }) => entry.ref)
-                    setSelected(checked ? refs.filter((key) => key !== ref) : [...refs, ref])
-                  }}
-                />
-              </li>
-            )
-          })}
-        </ul>
-      </fieldset>
-      {!!picked.length && (
-        <>
-          <p className={css.quoteText}>{body}</p>
-          <p role="status">
-            {t('quoteEstimatedTokens', { count: 4 + Math.ceil(formattedLength / 4) })}
-          </p>
-        </>
-      )}
-      {tooLong && <p role="status">{t('quoteBatchTooLong')}</p>}
-      <Button size="sm" variant="primary" disabled={!picked.length || tooLong} onClick={insert}>
-        {t('quoteAddDraft')}
-      </Button>
-      {notice && <p role="status">{t(notice)}</p>}
-    </details>
+    <DisclosureRow
+      icon={
+        kind === 'annotation' ? (
+          <IconListPenOutlineRegular size={14} />
+        ) : (
+          <IconFlatListOutlineRegular size={14} />
+        )
+      }
+      title={label}
+      open={open}
+      expandable
+      expandOnRowClick
+      onToggle={() => setOpen(!open)}
+    >
+      <div className={css.disclosureBody}>
+        <fieldset className={css.fieldset}>
+          <legend>{t('quoteBatchLimit', { count: MAX_BATCH })}</legend>
+          <ul className={css.annotationList}>
+            {choices.map(({ entry: { ref }, text }) => {
+              const checked = selected.includes(ref)
+              return (
+                <li key={ref}>
+                  <Checkbox
+                    checked={checked}
+                    disabled={!checked && picked.length >= MAX_BATCH}
+                    label={text.length > 150 ? `${excerptPrefix(text, 150)}…` : text}
+                    onChange={() => {
+                      setNotice(undefined)
+                      const refs = picked.map(({ entry }) => entry.ref)
+                      setSelected(checked ? refs.filter((key) => key !== ref) : [...refs, ref])
+                    }}
+                  />
+                </li>
+              )
+            })}
+          </ul>
+        </fieldset>
+        {!!picked.length && (
+          <>
+            <blockquote className={css.quoteText}>{body}</blockquote>
+            <p role="status">
+              {t('quoteEstimatedTokens', { count: 4 + Math.ceil(formattedLength / 4) })}
+            </p>
+          </>
+        )}
+        {tooLong && <p role="status">{t('quoteBatchTooLong')}</p>}
+        <Button size="sm" variant="primary" disabled={!picked.length || tooLong} onClick={insert}>
+          {t('quoteAddDraft')}
+        </Button>
+        {notice && <p role="status">{t(notice)}</p>}
+      </div>
+    </DisclosureRow>
   )
 }

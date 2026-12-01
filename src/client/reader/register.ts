@@ -4,7 +4,12 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SidebarRightOpenResourceOptions } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type { ZoteroAttachmentLocationView } from '../../contract.ts'
+import {
+  DEFAULT_READER_TRANSLATION_PREFERENCES,
+  readerTranslationPreferences,
+  type ReaderTranslationPreferences,
+  type ZoteroAttachmentLocationView,
+} from '../../contract.ts'
 import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
 import { isPdfContentType } from '../../media-types.ts'
 import type { ResolvedReaderConfig } from '../../reader/config.ts'
@@ -39,9 +44,15 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
       scope.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
         const t = scope.locale.bind('zoteroReaderShell')
         const config = scope.configForms.get<ResolvedReaderConfig>(READER_SETTINGS_NAMESPACE)
-        const translationTarget = createSnapshotStore<
-          ResolvedReaderConfig['defaultTranslationTarget']
-        >(config.getSnapshot().value?.defaultTranslationTarget ?? 'auto')
+        const translationPreferencesOf = (): ReaderTranslationPreferences => {
+          const value = config.getSnapshot().value
+          return value === undefined
+            ? DEFAULT_READER_TRANSLATION_PREFERENCES
+            : readerTranslationPreferences(value)
+        }
+        const translationPreferences = createSnapshotStore<ReaderTranslationPreferences>(
+          translationPreferencesOf(),
+        )
         let active = true
         const history = createReadingHistory(
           () =>
@@ -49,13 +60,14 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
               historyLimit: 50,
               persistReadingState: false,
               defaultTranslationTarget: 'auto',
+              translationEngine: 'browser',
               captureWatermark: false,
             },
           visits,
         )
         const stopConfig = config.subscribe(() => {
           history.refresh()
-          translationTarget.set(config.getSnapshot().value?.defaultTranslationTarget ?? 'auto')
+          translationPreferences.set(translationPreferencesOf())
         })
         history.refresh()
         const refreshStorage = (event: StorageEvent) => {
@@ -76,7 +88,8 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
           Pick<Parameters<typeof ReaderTabLoader>[0], 'loadUi' | 'shellText'> = {
           loadUi,
           shellText: t,
-          translationTarget,
+          contextMenus: scope.contextMenus,
+          translationPreferences,
           defaultCaptureWatermark: () => config.getSnapshot().value?.captureWatermark ?? false,
           load: loadReaderPdf,
           history,
@@ -208,15 +221,6 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
             translate: scope.locale.bind('zotero'),
             read: (request, signal) => scope.remote.zotero.export(request, signal),
           },
-          ...(libraryPreferences === undefined
-            ? {}
-            : {
-                journalMetrics: {
-                  preferences: libraryPreferences,
-                  translate: scope.locale.bind('zotero'),
-                  read: (request, signal) => scope.remote.zotero.journalMetrics(request, signal),
-                },
-              }),
           updateAnnotation: (request, signal) =>
             readerValue(scope.remote.zotero.readerUpdateAnnotation(request, signal)),
           createAnnotations: (request, signal) =>

@@ -8,11 +8,11 @@ dsh-zotero organizes configuration into five settings namespaces. Each namespace
 - Literature panel `library` namespace: `src/library/config.ts`, 15 fields;
 - Scholarly search `scholarly` namespace: `src/scholarly/config.ts`, 9 fields;
 - Document parsing `enrichment` namespace: `src/enrichment/config.ts`, 10 fields.
-- Research Reader `reader` namespace: `src/reader/config.ts`, 4 fields.
+- Document Reader `reader` namespace: `src/reader/config.ts`, 7 fields.
 
-The five groups total 77 fields. Every field is declared `volatile`, and a configuration write lands under `config` on the matching entry (`zotero` / `library` / `scholarly` / `enrichment` / `reader`) in the current profile's `cordis.patch.yml`.
+The five groups total 80 fields. Every field is declared `volatile`, and a configuration write lands under `config` on the matching entry (`zotero` / `library` / `scholarly` / `enrichment` / `reader`) in the current profile's `cordis.patch.yml`.
 
-The settings page directly renders 44 schema fields and 5 write-only secret controls, 49 visible controls in total; the other 33 fields are not rendered in the form and are configured through the configuration file only (see "Settings-page visibility" below).
+The settings page directly renders 47 schema fields and 5 write-only secret controls, 52 visible controls in total; the other 33 fields are not rendered in the form and are configured through the configuration file only (see "Settings-page visibility" below).
 
 ## Settings tabs and visible controls
 
@@ -24,9 +24,9 @@ The configuration area of the plugin detail page is a 5-tab form, split by compo
 | Library          | `library`, `zotero` | 17               | 14 panel preferences for display, details, browsing, PDF reading, citations and conversation, and journal metrics; one EasyScholar secret control; citation defaults: `defaultStyle`, `defaultLocale`                                                                                                                                                       |
 | Scholarly        | `scholarly`         | 8                | Identity and keys: `email` and 3 write-only secret controls; Search & full-text quotas: `maxResults`, `maxContentChars`; Scholarly background tasks: `enableRunInBackground`, `promoteOnTimeout`                                                                                                                                                            |
 | Enrichment       | `enrichment`        | 7                | Mode and output: `mode`, `ocrLanguage`, MinerU Token secret control, `outputDir`; Semantic ranking: `enableSemanticSearch`, `semanticModel`, `semanticDownloadSource`                                                                                                                                                                                       |
-| Document reading | `reader`            | 4                | Reading history limit: `historyLimit`; persist reading position: `persistReadingState`; default translation target: `defaultTranslationTarget`; capture source label by default: `captureWatermark`                                                                                                                                                         |
+| Document reading | `reader`            | 7                | Reading history limit: `historyLimit`; persist reading position: `persistReadingState`; default translation target: `defaultTranslationTarget`; preferred translation engine: `translationEngine`; pinned translation model: `translationProvider`, `translationModel`; capture source label by default: `captureWatermark`                                 |
 
-The visible controls total 49 (44 schema fields + 5 write-only secret controls). The Document reading tab stays visible. Its history, position, default translation target and capture source-label controls are available when the Reader namespace is served, and the tab reports when the component is unavailable. The Library tab keeps the sidebar panel title and Composer button name "Literature panel", and citation defaults live in that tab.
+The visible controls total 52 (47 schema fields + 5 write-only secret controls). The Document reading tab stays visible. Its history, position, translation language and engine, pinned translation model, and capture source-label controls are available when the Reader namespace is served, and the tab reports when the component is unavailable. The Library tab keeps the sidebar panel title and Composer button name "Literature panel", and citation defaults live in that tab.
 
 ### Settings-page visibility
 
@@ -210,7 +210,7 @@ The panel requires a composed component row and `rightSidebarEnabled`; `webEnabl
 
 An acknowledgement is kept per browser: while the component stays on, reloading the page or restarting the host does not disclose again. The client revokes the acknowledgement when it observes the component off, so a later enable discloses again; a toggle that happens entirely while no client is connected is not observed. Only the explicit acknowledgement button records acceptance; Escape and backdrop clicks do not. When storage refuses reads or writes, session state carries acceptance and revocation, and a reload discloses again.
 
-In Library settings, enable journal metrics and save your EasyScholar key. Sign in to create or copy your key on the [Open API page](https://www.easyscholar.cc/console/user/open). The key lives in host credentials, and the configuration keeps its reference. Successful lookups are saved under `$DSH_HOME/cache/zotero-journal-metrics/` for reuse after restart. Disabling the feature hides metrics and cancels pending requests. The list priorities and detail fields are independent. Both use existing results when saved. Legacy arrays still load. Fields are assigned by index, shared ratings carry over to both presets, and an empty group uses its default candidates. A legacy custom order retains its display limit. The former default array picks up the new presets. The `jcr` candidate uses `sci` with `ssci` as its fallback.
+In Library settings, enable journal metrics and save your EasyScholar key. Sign in to create or copy your key on the [Open API page](https://www.easyscholar.cc/console/user/open). The key lives in host credentials, and the configuration keeps its reference. Successful lookups are saved under `$DSH_HOME/cache/zotero-journal-metrics/` for reuse after restart. Disabling the feature hides metrics and cancels pending requests. Configure list candidates and detail fields separately; changes take effect on save, and updated display fields reuse existing results. Saved legacy field arrays map into the international and Chinese-core groups by index family. Shared ratings appear in both groups; empty groups use their defaults, and the saved array length becomes the display limit. An array matching the former default maps to the new defaults for both groups. The `jcr` candidate reads `sci`, then falls back to `ssci`.
 
 Library settings ask you to confirm external sharing before enabling lookups. Setting `library.journalMetricsEnabled: true` enables lookups and skips that confirmation.
 
@@ -319,3 +319,19 @@ Error classification:
 All parsing failures propagate directly to the caller as an explicit error.
 
 The [official MinerU API documentation](https://mineru.net/apiManage/docs) defines language support. Local validation checks the code shape; a remote refusal remains explicit. Editing this setting does not submit a background task.
+
+## Document Reader component configuration (`dsh-zotero/reader`)
+
+`dsh-zotero/reader` is disabled by default. When enabled, the Document reading tab offers these settings.
+
+| Field                      | Default   | Purpose                                                                                        |
+| -------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| `historyLimit`             | `50`      | Browser reading history entry limit, from 1 to 500                                             |
+| `persistReadingState`      | `true`    | Save attachment reading position and view preferences and publish reading history              |
+| `defaultTranslationTarget` | `auto`    | Choose Chinese or English from the browser locale, or select a specific language from Settings |
+| `translationEngine`        | `browser` | Preferred translation engine, `browser` or `model`                                             |
+| `translationProvider`      | Unset     | Registered provider for the pinned route                                                       |
+| `translationModel`         | Unset     | Model ID on that provider                                                                      |
+| `captureWatermark`         | `false`   | Include the title and page labels in the PDF capture footer by default                         |
+
+Set both `translationProvider` and `translationModel` to pin the route for model translation and annotation suggestions. Leave both blank to follow the current Session model. With only one set, Settings asks you to complete or clear the pair and model calls return `zotero/invalid-argument`. A pinned route requires session access and works without a live Session Agent. An unregistered provider returns `zotero/capability-unavailable`. Entering Document reading settings loads the model catalog. You can also refresh it manually. [Document Reader](reader.en.md#budgets-and-limits) defines translation and storage budgets.

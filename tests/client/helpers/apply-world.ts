@@ -17,6 +17,7 @@ import {
   createRemoteAccessStub,
   createRemoteZoteroStub,
   createParseRuntimeStub,
+  createSessionRemoteStub,
 } from './remote-stubs.ts'
 import { fakeScope } from './fake-scope.ts'
 import { createFakeContextMenus, type FakeContextMenuRegistration } from './fake-context-menus.ts'
@@ -37,7 +38,6 @@ export interface FakeInjectedEntry {
   /** False once the disposer the inject call returned has run (withdrawn). */
   active: boolean
 }
-
 export interface FakeApplyWorld {
   ctx: unknown
   dictionaries: Array<{ ns: string; dict: unknown }>
@@ -199,6 +199,7 @@ export function fakeWorld(
       },
       $on: (_event: string, _listener: (payload: unknown) => void) => () => undefined,
       credentials: emptyCredentialPort,
+      session: createSessionRemoteStub(),
       zotero: createRemoteZoteroStub(world),
     },
     /**
@@ -338,7 +339,6 @@ export function fakeWorld(
   world.ctx = ctx
   return world
 }
-
 /**
  * Run the entry and settle it the way the kernel does: the mount resolves and
  * the UI fiber loads, so the returned disposer owns both halves.
