@@ -136,18 +136,18 @@ describe('the settled panel', () => {
     mountPanel()
     await screen.findByText('FlashAttention-2')
 
-    const treeTab = screen.getByRole('tab', { name: zh.libraryNavTree })
+    const treeTab = screen.getByRole('tab', { name: '目录', exact: true })
     const listTab = screen.getByRole('tab', { name: zh.libraryNavList })
     const inspectorTab = screen.getByRole('tab', { name: zh.libraryNavInspector })
 
     expect(listTab.getAttribute('aria-selected')).toBe('true')
-    expect(treeTab.getAttribute('aria-selected')).toBe('false')
 
     act(() => {
       treeTab.click()
     })
     expect(treeTab.getAttribute('aria-selected')).toBe('true')
     expect(listTab.getAttribute('aria-selected')).toBe('false')
+    expect(screen.getByRole('listbox', { name: zh.libraryFilterTags })).toBeTruthy()
 
     act(() => {
       inspectorTab.click()

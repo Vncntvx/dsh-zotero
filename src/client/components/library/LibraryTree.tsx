@@ -21,6 +21,7 @@ import {
   IconDeliverDocMedium,
   IconFolderCloseMedium,
   IconFolderOpenMedium,
+  IconFolderOpenOutlineMedium,
   IconTrashOutlineMedium,
   IconUserOutlineMedium,
   Tag,
@@ -31,6 +32,7 @@ import { lanePageOf } from './library-model.ts'
 import { IconButton } from '../IconButton.tsx'
 import { ContentButton } from '../ContentButton.tsx'
 import css from './library.module.css'
+import inspector from '../inspector/inspector.module.css'
 import { LibraryLaneControls } from './LibraryLaneControls.tsx'
 
 /** The fixed scope rows, in display order; the label keys live in locales. */
@@ -309,7 +311,6 @@ function LibraryTreeBody({
                 sameFixedScope(selection, fixed) && css.treeRowWrapActive,
               )}
             >
-              <span className={css.treeExpanderPlaceholder} />
               <ContentButton
                 type="button"
                 size="sm"
@@ -318,7 +319,9 @@ function LibraryTreeBody({
                 aria-current={sameFixedScope(selection, fixed) ? 'page' : undefined}
                 onClick={() => selectScope(fixed)}
               >
-                <Icon />
+                <span className={css.treeMarker} aria-hidden="true">
+                  <Icon />
+                </span>
                 <span className={css.treeRowLabel}>{t(labelKey)}</span>
               </ContentButton>
             </div>
@@ -328,10 +331,10 @@ function LibraryTreeBody({
 
       {/* Collections Section */}
       <div className={css.treeSectionHeader}>
-        <p className={clsx(css.caption, css.treeSection)}>{t('libraryCollections')}</p>
+        <p className={clsx(inspector.caption, css.treeSection)}>{t('libraryCollections')}</p>
       </div>
       {rootLane?.phase === 'ready' && flatTree.length === 0 && (
-        <p className={clsx(css.caption, css.treeNote)}>{t('libraryNoCollections')}</p>
+        <p className={clsx(inspector.caption, css.treeNote)}>{t('libraryNoCollections')}</p>
       )}
 
       <div {...scroll} className={css.virtualViewport}>
@@ -378,17 +381,30 @@ function LibraryTreeBody({
                   className={clsx(css.treeRowWrap, isSelected && css.treeRowWrapActive)}
                   style={{ '--tree-depth': depth } as React.CSSProperties}
                 >
-                  {childless ? (
-                    <span className={css.treeExpanderPlaceholder} />
-                  ) : (
+                  {!childless && (
                     <IconButton
                       size="sm"
                       shape="square"
                       tabIndex={-1}
                       aria-expanded={isExpanded}
                       aria-label={row.name}
-                      className={clsx(css.treeExpander, isExpanded && css.treeExpanderOpen)}
-                      icon={<IconChevronRightOutlineMedium className={css.chevronSvg} />}
+                      className={css.treeExpander}
+                      icon={
+                        <>
+                          {isExpanded ? (
+                            <IconFolderOpenMedium
+                              className={clsx(css.treeRowIcon, css.markerFolder)}
+                            />
+                          ) : (
+                            <IconFolderOpenOutlineMedium
+                              className={clsx(css.treeRowIcon, css.markerFolder)}
+                            />
+                          )}
+                          <IconChevronRightOutlineMedium
+                            className={clsx(css.markerChevron, isExpanded && css.markerChevronOpen)}
+                          />
+                        </>
+                      }
                       onClick={() => {
                         buttons.current.get(row.ref)?.focus()
                         toggleCollection(row.ref)
@@ -425,11 +441,9 @@ function LibraryTreeBody({
                         selectScope({ kind: 'collection', ref: row.ref, name: row.name })
                       }
                     >
-                      {isExpanded ? (
-                        <IconFolderOpenMedium className={css.treeRowIcon} />
-                      ) : (
-                        <IconFolderCloseMedium className={css.treeRowIcon} />
-                      )}
+                      <span className={css.treeMarker} aria-hidden="true">
+                        {childless && <IconFolderCloseMedium className={css.treeRowIcon} />}
+                      </span>
                       <span className={css.treeRowLabel}>{row.name}</span>
                       {/* Show the direct item count reported by Zotero. */}
                       {row.itemCount !== undefined && row.itemCount > 0 && (
