@@ -839,10 +839,10 @@ def project_overview(s):
         ["条目 · 合集", "PDF · 批注"], ["Items · Collections", "PDFs · Annotations"],
     ), "small muted", 20)
     s.end()
-    s.text(30, 291, ("写入需审批", "Writes require approval"), "small muted")
+    s.text(30, 284, ("写入需审批", "Writes require approval"), "small muted")
 
     s.group("harness-workspace")
-    s.rect(212, 16, 610, 308, "pane border", 8)
+    s.rect(212, 16, 610, 360, "pane border", 8)
     s.text(230, 43, "DeepSeek Harness", "lead")
     s.group("research-question")
     s.rect(230, 55, 574, 35, "chrome", 5)
@@ -862,46 +862,60 @@ def project_overview(s):
     s.end()
 
     s.group("session-literature-trail")
-    s.rect(530, 112, 274, 132, "select border", 6)
-    s.icon("link", 544, 123)
-    s.text(569, 137, TRAIL, "lead accent")
-    s.text(544, 162, ("本会话 · 只读", "Session · Read-only"), "small accent")
-    s.line(547, 180, 547, 225)
+    s.rect(542, 112, 262, 132, "select border", 6)
+    s.icon("link", 556, 123)
+    s.text(581, 137, TRAIL, "lead accent")
+    s.text(556, 162, ("本会话 · 只读", "Session · Read-only"), "small accent")
+    s.line(559, 180, 559, 225)
     for y, value in [
         (187, ("检索条件 · 范围", "Queries · Scope")),
         (208, ("摘录 · 出处 · 覆盖度", "Passages · Sources · Coverage")),
         (229, ("BibTeX 与引用去重汇总", "Deduplicated BibTeX & citations")),
     ]:
-        s.dot(547, y - 5)
-        s.text(560, y, value, "small")
+        s.dot(559, y - 5)
+        s.text(572, y, value, "small")
     s.end()
 
     s.group("independent-library-panel")
-    s.rect(230, 275, 574, 33, "paper border", 5)
-    s.icon("folder", 244, 283)
-    s.text(268, 297, PANEL, "lead")
-    s.text(428, 297, ("独立浏览文献库 · 阅读 PDF · 复制引用",
-                     "Browse independently · Read PDFs · Copy citations"), "small muted")
+    s.rect(230, 280, 234, 80, "paper border", 6)
+    s.icon("folder", 244, 291)
+    s.text(269, 305, PANEL, "lead")
+    s.text(244, 332, ("浏览文献库 · 复制引用", "Browse library · Copy citations"), "small muted")
     s.end()
-    s.text(497, 136, "Zotero", "small muted", "middle")
-    s.text(497, 154, ("工具结果", "results"), "small muted", "middle")
-    s.text(365, 266, ("文献引用填入会话草稿", "Insert references into chat draft"), "small muted")
+
+    s.group("document-reader")
+    s.rect(542, 280, 262, 80, "paper border", 6)
+    s.icon("doc", 556, 291)
+    s.text(581, 305, ("文档阅读器", "Document Reader"), "lead")
+    s.text(556, 327, ("可选启用 · 右侧栏", "Opt-in · Right sidebar"), "small accent")
+    s.text(556, 348, ("阅读 PDF 与笔记 · 添加标注", "Read PDFs & notes · Annotate"), "small muted")
+    s.end()
+
+    s.text(503, 136, "Zotero", "small muted", "middle")
+    s.text(503, 154, ("工具结果", "results"), "small muted", "middle")
+    s.text(360, 267, ("引用填入会话草稿", "Add reference to chat draft"), "small muted")
+    s.text(687, 267, ("核对原文", "Verify passage"), "small muted")
+    s.text(503, 305, ("打开附件", "Open"), "small muted", "middle")
+    if s.lang == 1:
+        s.text(503, 321, "attachment", "small muted", "middle")
     s.end()
 
     s.group("research-connections")
     connect("M182 83H195V133H224", dashed=True)
     connect("M225 129l4 4-4 4M182 178H229m-4-4 4 4-4 4")
-    connect("M202 178V291H229m-4-4 4 4-4 4")
-    connect("M346 91v20m-4-4 4 4 4-4M464 168H529m-4-4 4 4-4 4")
-    connect("M346 274V250", dashed=True)
+    connect("M202 178V320H229m-4-4 4 4-4 4")
+    connect("M346 91v20m-4-4 4 4 4-4M464 168H541m-4-4 4 4-4 4")
+    connect("M346 279V250", dashed=True)
     connect("M342 249l4-4 4 4")
+    connect("M673 245V279m-4-4 4 4 4-4")
+    connect("M464 337H541m-4-4 4 4-4 4")
     s.dot(202, 178)
     s.end()
 
     s.group("optional-document-parsing")
-    s.rect(18, 339, 804, 31, "pane border", 5)
-    s.text(31, 359, ("可选解析", "Opt-in parsing"), "small label accent")
-    s.text(149, 359, (
+    s.rect(18, 391, 804, 31, "pane border", 5)
+    s.text(31, 411, ("可选解析", "Opt-in parsing"), "small label accent")
+    s.text(149, 411, (
         "用户主动提交 PDF 至 MinerU 解析，生成的 Markdown 可供后续研读复用。",
         "Users submit PDFs to MinerU for parsing. Later reads can reuse the resulting Markdown.",
     ), "small muted")
@@ -928,8 +942,8 @@ def main():
 
     scenes = (
         (project_overview, ("dsh-zotero 科研工作流架构", "dsh-zotero research workflow architecture"),
-         ("研究问题进入 DeepSeek Harness 会话。Agent 动态加载研究 SOP，按阶段预算和终止条件调用 Zotero 工具及可选的外部学术检索。文献轨迹汇总本会话的工具结果，供核对摘录、出处和覆盖度，并提供 BibTeX 与引用的去重导出。文献面板支持独立浏览文献库，并将选中条目的引用填入会话草稿。写入需审批。用户可主动提交 PDF 至 MinerU 解析，生成的 Markdown 可供后续研读复用。",
-          "A research question enters a DeepSeek Harness session. The agent dynamically loads a research SOP and follows its stage budgets and exit criteria when using Zotero tools and opt-in scholarly search. The session literature trail collects tool results for passage, source, and coverage review, and offers deduplicated BibTeX and citation exports. The literature panel lets users browse the library independently and insert references to selected items into the chat draft. Library writes require approval. Users can submit PDFs to MinerU for parsing, and later reads can reuse the resulting Markdown.")),
+         ("研究问题进入 DeepSeek Harness 会话。Agent 动态加载研究 SOP，按阶段预算和终止条件调用 Zotero 工具及可选的外部学术检索。文献轨迹汇总本会话的工具结果，供核对摘录、出处和覆盖度，并提供 BibTeX 与引用的去重导出。文献面板支持独立浏览文献库，并将选中条目的引用填入会话草稿。启用文档阅读器后，用户可从文献面板打开附件，也可从文献轨迹或会话引用跳到原文。阅读器在右侧栏显示 PDF、笔记等文档。写入 Zotero（包括修改标注与笔记）需审批。用户可主动提交 PDF 至 MinerU 解析，生成的 Markdown 可供后续研读复用。",
+          "A research question enters a DeepSeek Harness session. The agent dynamically loads a research SOP and follows its stage budgets and exit criteria when using Zotero tools and opt-in scholarly search. The session literature trail collects tool results for passage, source, and coverage review, and offers deduplicated BibTeX and citation exports. The literature panel lets users browse the library independently and insert references to selected items into the chat draft. With Document Reader enabled, users can open attachments from the panel and jump to source passages from the Literature Trail or a conversation citation. Reader opens PDFs, notes, and other documents in the right sidebar. Zotero writes, including annotation and note edits, require approval. Users can submit PDFs to MinerU for parsing, and later reads can reuse the resulting Markdown.")),
         (chat_search, ("Agent 对话中的 Zotero 检索", "Zotero search in chat"),
          ("本地库检索问题、工具调用，以及五个查询的文献与笔记命中数。", "A local library question, tool calls, and paper and note counts for five queries.")),
         (chat_answer, ("摘要证据与论文时间线", "Abstract evidence and paper timeline"),
@@ -967,7 +981,7 @@ def main():
     for draw, title, desc in scenes:
         for lang, suffix in enumerate(("zh", "en")):
             if draw == project_overview:
-                scene = Scene(lang, width=840, height=386)
+                scene = Scene(lang, width=840, height=438)
             else:
                 scene = Scene(lang, width=1000 if draw == panel_full else 800)
             draw(scene)

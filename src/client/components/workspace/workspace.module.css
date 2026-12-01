@@ -399,9 +399,9 @@
   cursor: pointer;
 }
 
-/* The claim composer is a section, not another panel row: a separator and a
- * 12/10 rhythm separate it from the list, and every field stacks its label
- * over a 32px control on the host's field language. */
+/* The claim composer reads as its own section: a separator and a 12/10 rhythm
+ * separate it from the list, and every field stacks its label over a 32px
+ * control on the host's field language. */
 .claimComposer {
   display: flex;
   flex-direction: column;

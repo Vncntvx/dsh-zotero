@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "dsh-zotero",
-    "description": "dsh-zotero is an AI-native research workflow plugin for DeepSeek Harness, built around your local Zotero library. Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, you can browse collections, read PDFs, and copy citations directly.",
+    "description": "Core component: connects to the local Zotero library. In chat, the agent searches library items, locates source passages, checks reference lists against the library, and exports citations; the Literature Trail at the top of the session records search criteria, source passages, and exports. Write access must be enabled in settings, and each submission requires session approval.",
     "detail": "docs/plugin-detail.en.md"
   }
 }

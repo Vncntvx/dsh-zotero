@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-zotero/reader",
-    "description": "用于阅读 Zotero 文献与核验原文证据的可选组件。"
+    "description": "文档阅读器：阅读 Zotero 附件与笔记，支持 PDF、网页快照、Markdown 与纯文本。可查找内容、按目录跳转、恢复上次阅读位置、翻译选区与全文，并从文献轨迹定位原文核对证据；划词标注与笔记编辑需开启写入并经会话审批。默认关闭。"
   }
 }

@@ -4,7 +4,7 @@
 
 <img
   src="docs/images/readme/project-overview.en.svg"
-  alt="dsh-zotero research workflow architecture showing dynamic research SOP loading, Zotero tool calls, the session literature trail, and independent library browsing"
+  alt="dsh-zotero research workflow from Zotero tool calls to the session Literature Trail, with the Literature panel and an optional Document Reader for opening attachments and verifying passages"
 />
 <p align="center">
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&amp;logo=deepseek&amp;logoColor=white" alt="powered by dsh" style="max-width:100%;"></a>
@@ -30,13 +30,13 @@
   <a href="#license">License</a>
 </p>
 
-**dsh-zotero is an AI-native research workflow plugin for DeepSeek Harness, built around your local Zotero library.** Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, you can browse collections, read PDFs, and copy citations directly.
+**dsh-zotero is a research workflow plugin that brings your local Zotero library into DeepSeek Harness.** Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, browse collections, read PDFs, and copy citations.
 
 The agent selects and loads research SOPs during the session for single-paper digests, evidence synthesis, manuscript reference audits, and library governance. With scholarly retrieval enabled, it can also survey a topic across indexes, trace citation networks, and verify references.
 
 ## Research workflows in practice
 
-**Find papers for a research question.** Asked about the origins of the Transformer, the agent searches the local library and traces each paper's contribution over time using the retrieved evidence. Passages taken from abstracts are labelled as such.
+**Find papers for a research question.** Given a question about the origins of the Transformer, the agent searches the local library and traces each paper's contribution over time using the retrieved evidence. Passages taken from abstracts are labelled as such.
 
 | Question and search                                                                                    | Evidence and conclusion                                                                          |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
@@ -48,7 +48,7 @@ The agent selects and loads research SOPs during the session for single-paper di
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | ![Multi-head attention question with PDF provenance](docs/images/readme/chat-formulas-prompt.en.svg) | ![Quoted attention definitions and the scaled dot-product attention equation](docs/images/readme/chat-formulas-def.en.svg) |
 
-**Check the evidence and export citations.** Open the literature trail at the top of the session to review the passages, annotations, search origins, full-text coverage, and skipped sources. The export view groups and deduplicates the session's BibTeX and citations by format for copying or downloading.
+**Check the evidence and export citations.** Open the literature trail at the top of the session to review the passages, annotations, search origins, full-text coverage, and skipped sources. The export view groups the session's BibTeX and citations by format, deduplicates them, and offers copy and download.
 
 | Trail item inspector                                                                                            | Export summary                                                                          |
 | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -64,13 +64,13 @@ The agent selects and loads research SOPs during the session for single-paper di
 | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | ![One result for diffusion in the literature panel](docs/images/readme/panel-search.en.svg) | ![Attention Is All You Need open in a separate PDF tab](docs/images/readme/panel-pdf.en.svg) |
 
-**Extend a search to scholarly indexes** (optional component). The agent searches arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP, merging results for the same paper by relevance. It can read open-access full text, trace citation networks, or verify references. Results report why an index did not respond. Selected papers can be saved to the personal library with approval.
+**Extend a search to scholarly indexes** (optional component). The agent searches arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP, merging results for the same paper by relevance. It can read open-access full text, trace citation networks, or verify references. An index that did not answer is listed with its reason. Selected papers can be saved to the personal library with approval.
 
 | Question and tool calls                                                                         | Search parameters and results                                                                                           |
 | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | ![Agent scholarly tool calls and index rate limits](docs/images/readme/scholarly-search.en.svg) | ![Reported scholarly search criteria, sources, and representative results](docs/images/readme/scholarly-results.en.svg) |
 
-**Bring a parsed passage into the conversation** (optional component). Before a PDF is submitted, a confirmation card explains that the document will be sent to MinerU. Once parsing finishes, the Markdown full text is available in a tab named after the paper. Select a passage and choose "Explain" to add the passage, paper details, and a request to check the quotation into the conversation draft. Manage parsed docs supports filtering, reparsing, and batch deletion.
+**Bring a parsed passage into the conversation** (optional component). Before a PDF is submitted, a confirmation card explains that the document will be sent to MinerU. Once parsing finishes, the Markdown full text is available in a tab named after the paper. Select a passage and choose "Explain"; the passage, paper details, and a request to check the quotation go into the conversation draft. Manage parsed docs supports filtering, reparsing, and batch deletion.
 
 | Before submitting                                                                                                             | Reading Markdown                                                                                  |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -94,9 +94,9 @@ The agent selects and loads research SOPs during the session for single-paper di
   - **Export summary**: Citations and BibTeX from the session are collected across items, split by format, and deduplicated, ready to copy or download for writing; failed exports are listed separately.
 - **Literature panel (right sidebar)**
   - **Browsing and filtering**: Switch libraries, expand the collection tree on demand, and open saved searches, My Publications, and the Trash. The item list searches metadata or full text, sorts by several fields, and filters by type, tag, year, and attachment presence.
-  - **Details and reading**: View metadata, collections, and tags. Attachments, notes, and annotations page independently. With the Research Reader enabled, local PDFs open in its tab; otherwise they use the native preview. With `allowUrlPdfRead`, URL attachments already in the library also open.
-  - **Journal metrics**: Enable lookups in panel settings and save an EasyScholar key to see metrics such as JCR quartiles, impact factors, CAS quartiles, and Chinese core indexes. Choose list candidates and detail fields separately.
-  - **Citations and handoff**: Copy a citation, bibliography, or BibTeX from the action row. You can insert references to selected items into the chat draft. The composer's Zotero button and bibliography deliverables open the panel directly.
+  - **Details and reading**: View metadata, collections, and tags; attachments, notes, and annotations page independently. With the Document Reader enabled, local PDFs open in its tab, otherwise in the native preview. With `allowUrlPdfRead`, URL attachments already in the library also open.
+  - **Journal metrics**: Enable lookups in panel settings and save an EasyScholar key to see metrics such as JCR quartiles, impact factors, CAS quartiles, and Chinese core indexes; list candidates and detail fields are configured separately.
+  - **Citations and handoff**: Copy a citation, bibliography, or BibTeX from the action row, or insert references to selected items into the chat draft. The composer's Zotero button and bibliography deliverables open the panel directly.
   - **State restoration**: Per Zotero instance, the panel remembers the selected item, active section, expanded collection branches, scroll position, and child pagination.
   - **Parsed reading**: With the document parsing component enabled, the action row opens a tab named after the paper (full text, figures, selection actions); Manage parsed docs lists every artifact with filters, per-row open or reparse, and batch discard.
 - **Optional capabilities (off by default)**
@@ -104,7 +104,7 @@ The agent selects and loads research SOPs during the session for single-paper di
   - **Scholarly retrieval** (`dsh-zotero/scholarly`): Seven tools cover arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP, fusing and deduplicating results and marking what the library already holds. They read open-access full text, follow citation networks, fetch authoritative citations from the DOI registry, verify references and retraction status, and save results into the personal library when you ask.
   - **Document parsing** (`dsh-zotero/enrichment`): Enabling the component accepts MinerU document egress for documents you explicitly submit; a parse needs one specific Zotero PDF attachment or public PDF URL, and afterwards ordinary and scholarly full-text reads reuse the Markdown artifact with its figures.
   - **Semantic ranking** (`dsh-zotero/enrichment`): Local semantic ranking runs six CPU-only embedding tiers, fused with BM25 through RRF, and labels each passage lexical, semantic, or hybrid; the tiers can be downloaded, verified, and deleted in settings.
-  - **Research Reader** (`dsh-zotero/reader`): Opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes in a right-sidebar tab, displays and edits native annotations and notes, and supports selection translation, region capture, citations, and evidence navigation. Native writes still pass session approval and plan review.
+  - **Document Reader** (`dsh-zotero/reader`): Opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes in a right-sidebar tab, displays and edits native annotations and notes, and supports selection translation, region capture, citations, and evidence navigation. Native writes still pass session approval and plan review.
 
 For details on interaction patterns, UI roles, and runtime boundaries, see the [product model](docs/product-model.en.md).
 

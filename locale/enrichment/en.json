@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-zotero/enrichment",
-    "description": "Optional document-enrichment component for DeepSeek Harness. Enabling it allows the specific PDF you submit to be sent to MinerU (mineru.net) for Markdown extraction, with the artifact stored locally; it also provides local semantic ranking and embedding-model management. Disabled by default."
+    "description": "Document parsing and semantic search: after a user explicitly submits a specific Zotero PDF attachment or public PDF link, MinerU parses the document into Markdown. Parsed output is stored locally and reused by later searches; semantic ranking runs locally, and models can be downloaded in settings. Off by default; enabling it authorizes sending documents to MinerU."
   }
 }

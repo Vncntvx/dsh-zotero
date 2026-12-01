@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "dsh-zotero",
-    "description": "dsh-zotero 是一款以本地 Zotero 文献库为基础的 AI 原生科研工作流插件，运行于 DeepSeek Harness。从研究问题出发，Agent 检索文献、提取有出处的证据、比较论文并生成引用。你可以在文献轨迹中核对检索范围、原文摘录与被跳过的来源，也可以在文献面板中浏览合集、阅读 PDF 和复制引用。",
+    "description": "插件主体：连接本机 Zotero 文献库。Agent 在对话中检索条目、定位原文片段、核对参考文献并导出引用；会话顶部的文献轨迹记录查询条件、出处与导出结果。写入需在设置中开启，每次提交前经会话审批。",
     "detail": "docs/plugin-detail.md"
   }
 }

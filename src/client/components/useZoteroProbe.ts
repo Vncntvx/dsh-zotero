@@ -1,8 +1,6 @@
 /**
- * The shared live-probe hook behind the plugin-detail status card and the
- * other status surfaces. All of them read the same `zoteroStatus` endpoint and
- * none may stack calls on it, so the in-flight and unmount guards live here
- * rather than in each caller.
+ * Shares the `zoteroStatus` probe across status surfaces and centralizes its
+ * overlap and unmount guards.
  *
  * @module dsh-zotero/client/useZoteroProbe
  */
@@ -43,18 +41,6 @@ function probeStateOf(status: ZoteroStatusView): ZoteroProbeState {
   }
 }
 
-/**
- * Shared hook to manage live Zotero connectivity probe state.
- *
- * Provides:
- * - An in-flight guard, so rapid clicks never stack probes. It is the only
- *   concurrency mechanism here: a second call returns before it can start, so
- *   there is never a second response to race the first.
- * - Unmount safety, so a late probe resolution leaves state untouched. No spec
- *   covers it: React 18 and later do not warn about a setState on an unmounted
- *   component, so the skip is unobservable from outside.
- * - Full ZoteroStatusView data preservation so all telemetry fields can update live.
- */
 export function useZoteroProbe(
   probe?: () => Promise<RemoteResult<ZoteroStatusView>>,
   options?: UseZoteroProbeOptions,
