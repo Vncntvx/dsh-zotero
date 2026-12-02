@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { lstat, mkdtemp, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { mapWithConcurrency } from '../concurrency.js'
+import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
+import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
 import {
   isNotFoundError,
   ZoteroError,
@@ -18,10 +19,12 @@ import { formatRef, parseSupportedRef } from '../refs.js'
 import { raceWithSignal } from '../race-signal.js'
 import type { ZoteroService } from '../service.js'
 import type { SupportedLocalLibrary } from '../types.js'
-import type {
-  ParsedArtifactStore,
-  SourceIndexRecord,
-  StoredArtifactMeta,
+import {
+  InvalidArtifactMarkdown,
+  InvalidArtifactMetadata,
+  type ParsedArtifactStore,
+  type SourceIndexRecord,
+  type StoredArtifactMeta,
 } from './artifact-store.js'
 import type { IndexOperation, IndexedDocument, IndexedPassage } from './parsed-index-worker.js'
 import { resolveSafeDirectory } from './safe-directory.js'
@@ -36,7 +39,9 @@ export type ParsedScope =
   | { kind: 'collection'; ref: string }
   | { kind: 'artifacts'; artifactIds: readonly string[] }
 
-type Provider = ReturnType<ZoteroService['parsedSearchProvider']>
+type ParsedProvider = ReturnType<ZoteroService['parsedSearchProvider']>
+type Provider = Omit<ParsedProvider, 'parsedSearchAttachments'> &
+  Partial<Pick<ParsedProvider, 'parsedSearchAttachments'>>
 type Attachment = Awaited<ReturnType<Provider['parsedSearchAttachment']>>
 type Snapshot = Awaited<ReturnType<ParsedArtifactStore['snapshot']>>
 type SearchRequest = {
@@ -62,13 +67,25 @@ type Candidate = {
   }
   readonly attachment?: Attachment
 }
+type ArtifactInventoryEntry = {
+  readonly artifactId: string
+  readonly stored?: StoredArtifactMeta
+  readonly document?: IndexedDocument
+  readonly corrupt?: boolean
+}
 type Entry =
   | { readonly candidate: Candidate }
   | { readonly gap: 'stale' | 'missing'; readonly collectionKeys?: readonly string[] }
   | undefined
 
+type SearchOperation = SharedOperation<unknown> & {
+  readonly resolve: (value: unknown) => void
+  readonly reject: (error: unknown) => void
+}
+
 interface SearchDependencies {
   readonly store: ParsedArtifactStore
+  readonly sink?: DiagnosticSink | undefined
   readonly provider: () => Provider
   readonly probe: (
     ref: string,
@@ -200,7 +217,13 @@ export class ParsedIndex {
   private readonly databases = new Map<string, { connection: IndexConnection; users: number }>()
   private latestPath?: string
   private readonly shutdown = new AbortController()
-  private active = false
+  private activeSearch = false
+  private readonly queuedSearches: Array<{
+    readonly key: string
+    readonly operation: SearchOperation
+    readonly task: (signal: AbortSignal) => Promise<unknown>
+  }> = []
+  private readonly searchFlights = new Map<string, SharedOperation<unknown>>()
   private rebuildProgress?: {
     root: string
     done: number
@@ -412,31 +435,120 @@ export class ParsedIndex {
     )
   }
 
+  private pumpSearches(): void {
+    if (this.activeSearch) return
+    const queued = this.queuedSearches.shift()
+    if (queued === undefined) return
+    if (queued.operation.controller.signal.aborted) {
+      queued.operation.settled = true
+      this.searchFlights.delete(queued.key)
+      this.pumpSearches()
+      return
+    }
+    this.activeSearch = true
+    void queued
+      .task(queued.operation.controller.signal)
+      .then(
+        (value) => {
+          queued.operation.settled = true
+          queued.operation.resolve(value)
+        },
+        (error) => {
+          queued.operation.settled = true
+          queued.operation.reject(error)
+        },
+      )
+      .finally(() => {
+        this.activeSearch = false
+        if (this.searchFlights.get(queued.key) === queued.operation)
+          this.searchFlights.delete(queued.key)
+        this.pumpSearches()
+      })
+  }
+
+  private scheduleSearch<T>(
+    key: string,
+    signal: AbortSignal,
+    task: (taskSignal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    signal.throwIfAborted()
+    const existing = this.searchFlights.get(key)
+    if (existing !== undefined && !existing.controller.signal.aborted && !existing.settled)
+      return awaitSharedOperation(existing, signal) as Promise<T>
+    if (this.queuedSearches.length >= 4)
+      throw new ZoteroError(
+        'Too many parsed document searches are waiting. Retry after one completes.',
+        ZOTERO_PROVIDER_UNAVAILABLE,
+      )
+    let resolve!: (value: unknown) => void
+    let reject!: (error: unknown) => void
+    const operation: SearchOperation = {
+      controller: new AbortController(),
+      promise: new Promise<unknown>((res, rej) => {
+        resolve = res
+        reject = rej
+      }),
+      waiters: 0,
+      settled: false,
+      resolve,
+      reject,
+    }
+    this.searchFlights.set(key, operation)
+    const queued = { key, operation, task: (taskSignal: AbortSignal) => task(taskSignal) }
+    this.queuedSearches.push(queued)
+    operation.controller.signal.addEventListener(
+      'abort',
+      () => {
+        const position = this.queuedSearches.indexOf(queued)
+        if (position >= 0) {
+          this.queuedSearches.splice(position, 1)
+          operation.settled = true
+        }
+        if (this.searchFlights.get(key) === operation) this.searchFlights.delete(key)
+      },
+      { once: true },
+    )
+    this.pumpSearches()
+    return awaitSharedOperation(operation, signal) as Promise<T>
+  }
+
   async search(deps: SearchDependencies, request: SearchRequest, externalSignal: AbortSignal) {
     const signal = AbortSignal.any([externalSignal, this.shutdown.signal])
     signal.throwIfAborted()
-    if (this.active)
-      throw new ZoteroError(
-        'A parsed document search is already running. Retry after it completes.',
-        ZOTERO_PROVIDER_UNAVAILABLE,
-      )
-    this.active = true
-    try {
-      const path = await this.path(deps.store.root, true)
-      return await this.useDatabase(path, (connection) =>
-        this.searchActive(deps, request, connection, signal),
-      )
-    } catch (error) {
-      signal.throwIfAborted()
-      if (error instanceof ZoteroError) throw error
-      throw new ZoteroError(
-        'The parsed document index could not complete the search.',
-        ZOTERO_FILE_UNREADABLE,
-        { cause: error },
-      )
-    } finally {
-      this.active = false
-    }
+    const scope =
+      request.scope.kind === 'artifacts'
+        ? // A cold reconciliation assigns SQLite row ids in artifact order; those
+          // ids break score ties. Reordered inputs must retain separate flights.
+          { kind: 'artifacts', artifactIds: [...new Set(request.scope.artifactIds)] }
+        : request.scope.kind === 'collection'
+          ? {
+              kind: 'collection',
+              ref: formatRef(parseSupportedRef(request.scope.ref, ['collection'])),
+            }
+          : { kind: 'library', library: [request.scope.library.type, request.scope.library.id] }
+    const key = JSON.stringify([
+      deps.store.root,
+      scope,
+      request.query,
+      request.variants ?? [],
+      request.limit,
+    ])
+    return await this.scheduleSearch(key, signal, async (taskSignal) => {
+      try {
+        const path = await this.path(deps.store.root, true)
+        return await this.useDatabase(path, (connection) =>
+          this.searchActive(deps, request, connection, taskSignal),
+        )
+      } catch (error) {
+        taskSignal.throwIfAborted()
+        if (error instanceof ZoteroError) throw error
+        throw new ZoteroError(
+          'The parsed document index could not complete the search.',
+          ZOTERO_FILE_UNREADABLE,
+          { cause: error },
+        )
+      }
+    })
   }
 
   async publish(store: ParsedArtifactStore, artifactId: string): Promise<void> {
@@ -452,20 +564,11 @@ export class ParsedIndex {
     artifactId: string,
     connection: IndexConnection,
     signal: AbortSignal,
-    expected?: IndexedDocument,
   ): Promise<void> {
     await store.withSourcePublicationLock(async () => {
       const stored = await store.metaFor(artifactId)
       if (stored === undefined) return
       const document = indexedDocument(artifactId, stored.meta)
-      if (
-        expected !== undefined &&
-        (document.generation !== expected.generation || document.digest !== expected.digest)
-      )
-        throw new ZoteroError(
-          'A parsed document changed during indexing. Run the query again.',
-          ZOTERO_PROVIDER_UNAVAILABLE,
-        )
       const markdown = await readMarkdown(store, { document, meta: stored.meta })
       // Keep the filesystem lock until SQLite settles even if the caller
       // cancels. Otherwise a discard could overtake an in-flight put.
@@ -477,6 +580,92 @@ export class ParsedIndex {
         markdown,
       })
     }, signal)
+  }
+
+  private async indexCurrentMany(
+    store: ParsedArtifactStore,
+    documents: readonly ArtifactInventoryEntry[],
+    stale: readonly IndexedDocument[],
+    connection: IndexConnection,
+    signal: AbortSignal,
+  ): Promise<ReadonlySet<string>> {
+    const unreadable = new Set<string>()
+    if (documents.length === 0 && stale.length === 0) return unreadable
+    await store.withSourcePublicationLock(async () => {
+      const absent = await mapWithConcurrency(
+        stale,
+        8,
+        async (doc) => ((await store.metadataMatches(doc.artifactId, undefined)) ? doc : undefined),
+        { signal },
+      )
+      signal.throwIfAborted()
+      const staleRows = absent.filter((doc) => doc !== undefined)
+      if (documents.length === 0) {
+        await connection.run({ kind: 'prune', partition: PARTITION, stale: staleRows })
+        signal.throwIfAborted()
+        return
+      }
+      const scratch = await mkdtemp(join(store.root, '.index-reconcile-'))
+      const path = join(scratch, 'incoming.db')
+      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+      const cancel = () => Atomics.store(cancelled, 0, 1)
+      signal.addEventListener('abort', cancel, { once: true })
+      let attached = false
+      try {
+        await (await open(path, 'wx', 0o600)).close()
+        signal.throwIfAborted()
+        await connection.run({ kind: 'reconcile-start', path })
+        attached = true
+        for (let start = 0; start < documents.length; start += 4) {
+          const rows = await mapWithConcurrency(
+            documents.slice(start, start + 4),
+            4,
+            async ({ artifactId, document, stored }) => {
+              if (!(await store.metadataMatches(artifactId, stored)))
+                throw new ZoteroError(
+                  'A parsed document changed during indexing. Run the query again.',
+                  ZOTERO_PROVIDER_UNAVAILABLE,
+                )
+              try {
+                return {
+                  document: document!,
+                  markdown: await readMarkdown(store, { document: document!, meta: stored!.meta }),
+                }
+              } catch (error) {
+                if (!(error instanceof InvalidArtifactMarkdown) && !isNotFoundError(error))
+                  throw error
+                unreadable.add(artifactId)
+                return undefined
+              }
+            },
+            { signal },
+          )
+          signal.throwIfAborted()
+          await connection.run({
+            kind: 'reconcile-stage',
+            documents: rows.filter((row) => row !== undefined),
+          })
+        }
+        signal.throwIfAborted()
+        // Commit under the publication lock; a failed commit rolls back before the lock releases.
+        await connection.run({
+          kind: 'reconcile-commit',
+          partition: PARTITION,
+          stale: staleRows,
+          cancelled,
+        })
+      } finally {
+        signal.removeEventListener('abort', cancel)
+        try {
+          if (attached && !this.shutdown.signal.aborted)
+            await connection.run({ kind: 'reconcile-drop' }).catch(() => connection.close())
+        } finally {
+          await rm(scratch, { recursive: true, force: true })
+        }
+      }
+      signal.throwIfAborted()
+    }, signal)
+    return unreadable
   }
 
   private async searchActive(
@@ -501,45 +690,68 @@ export class ParsedIndex {
               ...(await store.listArtifactDirectories()),
             ]),
           ]
-    const inventory = await mapWithConcurrency(
-      ids,
-      8,
-      async (artifactId) => ({
-        artifactId,
-        stored: await store.metaFor(artifactId),
-      }),
-      { signal },
+    const inventory = await measurePerformance(
+      deps.sink,
+      'parsed.search.inventory',
+      () =>
+        mapWithConcurrency<string, ArtifactInventoryEntry>(
+          ids,
+          8,
+          async (artifactId) => {
+            let stored: StoredArtifactMeta | undefined
+            try {
+              stored = await store.metaFor(artifactId)
+            } catch (error) {
+              if (error instanceof InvalidArtifactMetadata) return { artifactId, corrupt: true }
+              throw error
+            }
+            return {
+              artifactId,
+              stored,
+              document: stored === undefined ? undefined : indexedDocument(artifactId, stored.meta),
+            }
+          },
+          { signal },
+        ),
+      () => ({ artifacts: ids.length }),
     )
     const stale: IndexedDocument[] = []
-    const present = new Set<string>()
-    for (const { artifactId, stored } of inventory) {
-      if (stored === undefined) continue
-      present.add(artifactId)
-      const document = indexedDocument(artifactId, stored.meta)
+    const inventoryById = new Map(inventory.map((entry) => [entry.artifactId, entry]))
+    const changed = inventory.filter(({ artifactId, document }) => {
       const old = versions.get(artifactId)
-      if (old?.generation !== document.generation || old.digest !== document.digest)
-        await this.indexCurrent(store, artifactId, connection, signal, document)
-    }
-    const requested = new Set(ids)
-    for (const doc of known)
-      if (!present.has(doc.artifactId) && (!explicit || requested.has(doc.artifactId)))
+      return (
+        document !== undefined &&
+        (old?.generation !== document.generation || old.digest !== document.digest)
+      )
+    })
+    for (const doc of known) {
+      const entry = inventoryById.get(doc.artifactId)
+      if (
+        entry?.stored === undefined &&
+        entry?.corrupt !== true &&
+        (!explicit || entry !== undefined)
+      )
         stale.push(doc)
-    if (stale.length !== 0)
-      await store.withSourcePublicationLock(async () => {
-        const absent: IndexedDocument[] = []
-        for (const doc of stale)
-          if ((await store.metaFor(doc.artifactId)) === undefined) absent.push(doc)
-        signal.throwIfAborted()
-        await connection.run({ kind: 'prune', partition, stale: absent })
-      }, signal)
+    }
+    const unreadable = await measurePerformance(
+      deps.sink,
+      'parsed.search.reconcile',
+      () => this.indexCurrentMany(store, changed, stale, connection, signal),
+      () => ({ written: changed.length, stale: stale.length }),
+    )
     let entries: readonly Entry[]
     let collection: string | undefined
-    let verifyAuthority: (() => Promise<string>) | undefined
+    let verifyAuthority: (() => Promise<void>) | undefined
     if (request.scope.kind === 'artifacts') {
-      entries = inventory.map(({ artifactId, stored }) => {
-        return stored === undefined
-          ? { gap: 'missing' as const }
-          : { candidate: { document: indexedDocument(artifactId, stored.meta), meta: stored.meta } }
+      entries = inventory.map(({ document, stored, corrupt }) => {
+        return stored === undefined || document === undefined || unreadable.has(document.artifactId)
+          ? {
+              gap:
+                corrupt === true || stored !== undefined
+                  ? ('stale' as const)
+                  : ('missing' as const),
+            }
+          : { candidate: { document, meta: stored.meta } }
       })
     } else {
       const collectionRef =
@@ -558,23 +770,43 @@ export class ParsedIndex {
         collectionRef?.serverId,
         signal,
       )
-      verifyAuthority = () => provider.parsedSearchAuthority(library, collection, server, signal)
+      const origins = inventory.flatMap(({ artifactId, stored }) => {
+        const origin =
+          stored === undefined
+            ? undefined
+            : sourceOriginOf(snapshot!, library, server, artifactId, stored.meta)
+        return origin === undefined ? [] : [{ artifactId, origin }]
+      })
+      const byArtifact = new Map(origins.map(({ artifactId, origin }) => [artifactId, origin]))
+      const attachments = await provider.parsedSearchAttachments?.(
+        library,
+        origins.map(({ origin }) => origin.ref),
+        server,
+        signal,
+      )
+      verifyAuthority = async () => {
+        await provider.parsedSearchAuthority(library, collection, server, signal)
+        await attachments?.verify()
+      }
       entries = await mapWithConcurrency(
         inventory,
         8,
         async ({ artifactId, stored }, workSignal) => {
           const meta = stored?.meta
-          if (meta === undefined) return undefined
-          return await this.libraryEntry(
+          const origin = byArtifact.get(artifactId)
+          if (meta === undefined || origin === undefined) return undefined
+          const entry = await this.libraryEntry(
             deps,
             provider,
-            snapshot!,
-            library,
-            server,
+            origin,
+            attachments?.entries,
             artifactId,
             meta,
             workSignal,
           )
+          return unreadable.has(artifactId) && entry !== undefined && 'candidate' in entry
+            ? { gap: 'stale' as const, collectionKeys: entry.candidate.attachment?.collectionKeys }
+            : entry
         },
         { signal },
       )
@@ -609,14 +841,42 @@ export class ParsedIndex {
       coverage.status = coverage.searchable === 0 ? 'unavailable' : 'partial'
 
     const variants = queryTextsOf(request.query, request.variants).map(queryTermsOf)
-    const matched = await run<IndexedPassage[]>({
-      kind: 'match',
-      partition,
-      allowed,
-      variants,
-      limit: request.limit,
-      isolate: request.scope.kind === 'artifacts',
-    })
+    const isolatedScope = request.scope.kind === 'artifacts' || collection !== undefined
+    const scopeKey = isolatedScope
+      ? digest(
+          JSON.stringify([
+            request.scope.kind,
+            collection,
+            [...allowed].sort((a, b) => a.artifactId.localeCompare(b.artifactId)),
+          ]),
+        ) + digest('parsed-scope')
+      : undefined
+    const matched = await measurePerformance(
+      deps.sink,
+      'parsed.search.match',
+      async () => {
+        const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+        const cancel = () => Atomics.store(cancelled, 0, 1)
+        signal.addEventListener('abort', cancel, { once: true })
+        try {
+          signal.throwIfAborted()
+          return await connection.run<IndexedPassage[]>({
+            kind: 'match',
+            partition,
+            allowed,
+            variants,
+            limit: request.limit,
+            isolate: isolatedScope,
+            cancelled,
+            ...(scopeKey === undefined ? {} : { scopeKey }),
+          })
+        } finally {
+          signal.removeEventListener('abort', cancel)
+        }
+      },
+      () => ({ allowed: allowed.length, restricted: isolatedScope }),
+    )
+    const validationStarted = performance.now()
     const current = explicit ? undefined : await store.snapshot()
     const hits = []
     // SQLite is derived data. Resolve passages from the current verified
@@ -631,11 +891,9 @@ export class ParsedIndex {
     for (const [artifactId, passages] of byArtifact) {
       signal.throwIfAborted()
       const candidate = documents.get(artifactId)!
-      const latest = await store.metaFor(artifactId)
       const origin = candidate.origin
       if (
-        latest?.meta.generation !== candidate.document.generation ||
-        latest.meta.markdownSha256 !== candidate.document.digest ||
+        !(await store.metadataMatches(artifactId, inventoryById.get(artifactId)!.stored)) ||
         (origin !== undefined && !sameRecord(origin.record, current!.sources[origin.key]))
       )
         throw new ZoteroError(
@@ -647,7 +905,7 @@ export class ParsedIndex {
         if (
           fresh.item?.ref !== candidate.attachment?.item?.ref ||
           (collection !== undefined && !fresh.collectionKeys?.includes(collection)) ||
-          !(await deps.probe(origin.ref, origin.record, latest.meta, signal))
+          !(await deps.probe(origin.ref, origin.record, candidate.meta, signal))
         )
           throw new ZoteroError(
             'The source or collection changed during parsed search. Run the query again.',
@@ -690,6 +948,11 @@ export class ParsedIndex {
     }
     await verifyAuthority?.()
     signal.throwIfAborted()
+    deps.sink?.debug('parsed.search.delivery', 'Validated parsed passages', {
+      elapsedMs: performance.now() - validationStarted,
+      artifacts: byArtifact.size,
+      passages: hits.length,
+    })
     return {
       query: request.query,
       queryTerms: [...new Set(variants.flat())],
@@ -703,36 +966,26 @@ export class ParsedIndex {
   private async libraryEntry(
     deps: SearchDependencies,
     provider: Provider,
-    snapshot: Snapshot,
-    library: SupportedLocalLibrary,
-    server: string,
+    origin: NonNullable<Candidate['origin']>,
+    attachments: ReadonlyMap<string, Attachment> | undefined,
     artifactId: string,
     meta: ParsedArtifactMeta,
     signal: AbortSignal,
   ): Promise<Entry> {
-    if (!meta.identity.startsWith('zotero://')) return undefined
-    const ref = parseSupportedRef(meta.identity, ['attachment'])
-    if (
-      ref.library.type !== library.type ||
-      ref.library.id !== library.id ||
-      (ref.serverId !== undefined && ref.serverId !== server)
-    )
-      return undefined
-    const qualified = formatRef({ ...ref, serverId: server })
-    const boundKey = sourceKeyOf(qualified)
-    const key = snapshot.sources[boundKey] === undefined ? meta.sourceId : boundKey
-    const record = snapshot.sources[key]
-    // Superseded or orphaned artifacts are available by explicit id only.
-    if (record?.cacheKey !== artifactId) return undefined
+    const { ref, record } = origin
     let attachment: Attachment | undefined
     try {
-      attachment = await provider.parsedSearchAttachment(qualified, signal)
+      attachment =
+        attachments === undefined
+          ? await provider.parsedSearchAttachment(ref, signal)
+          : attachments.get(ref)
+      if (attachment === undefined) return { gap: 'missing' }
       if (
         record.generation !== meta.generation ||
         record.fingerprint !== meta.contentFingerprint ||
         record.parser !== meta.parser ||
         record.format !== meta.format ||
-        !(await deps.probe(qualified, record, meta, signal))
+        !(await deps.probe(ref, record, meta, signal))
       )
         return { gap: 'stale', collectionKeys: attachment.collectionKeys }
       return {
@@ -740,7 +993,7 @@ export class ParsedIndex {
           document: indexedDocument(artifactId, meta),
           meta,
           attachment,
-          origin: { key, record, ref: qualified },
+          origin,
         },
       }
     } catch (error) {
@@ -754,4 +1007,26 @@ export class ParsedIndex {
       throw error
     }
   }
+}
+
+function sourceOriginOf(
+  snapshot: Snapshot,
+  library: SupportedLocalLibrary,
+  server: string,
+  artifactId: string,
+  meta: ParsedArtifactMeta,
+): Candidate['origin'] {
+  if (!meta.identity.startsWith('zotero://')) return undefined
+  const ref = parseSupportedRef(meta.identity, ['attachment'])
+  if (
+    ref.library.type !== library.type ||
+    ref.library.id !== library.id ||
+    (ref.serverId !== undefined && ref.serverId !== server)
+  )
+    return undefined
+  const qualified = formatRef({ ...ref, serverId: server })
+  const boundKey = sourceKeyOf(qualified)
+  const key = snapshot.sources[boundKey] === undefined ? meta.sourceId : boundKey
+  const record = snapshot.sources[key]
+  return record?.cacheKey === artifactId ? { key, record, ref: qualified } : undefined
 }

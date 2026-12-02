@@ -7,6 +7,9 @@ import { ZoteroError, ZOTERO_NOT_FOUND, ZOTERO_UNEXPECTED } from '../errors.js'
 import type { SupportedLocalLibrary, ZoteroFulltextItem } from '../types.js'
 import { assertAttachmentTarget } from './detail.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
+import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
+import type { LocalApiLimits } from './limits.js'
+import { listingRevision } from './search-index.js'
 
 export interface FulltextIdentity {
   readonly serverId: string | undefined
@@ -23,6 +26,121 @@ function activeCollections(data: Record<string, unknown> | undefined): string[] 
   if (!Array.isArray(data.collections) || !data.collections.every(isObjectKey))
     throw new ZoteroError('Zotero returned invalid collection membership.', ZOTERO_UNEXPECTED)
   return data.collections
+}
+
+/** Resolve active attachment rows and their bibliographic parents at one library revision. */
+export async function parsedFulltextIdentities(
+  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  library: SupportedLocalLibrary,
+  refs: readonly string[],
+  serverId: string,
+  signal: AbortSignal,
+): Promise<{ entries: ReadonlyMap<string, FulltextIdentity>; verify: () => Promise<void> }> {
+  const parsedRefs = refs.map((ref) => parseSupportedRef(ref, ['attachment']))
+  if (refs.length === 0) return { entries: new Map(), verify: async () => {} }
+  const options = {
+    serverId,
+    signal,
+    onMissingKey: 'throw' as const,
+    mapRow: asRecord,
+    requireRevision: true,
+  }
+  const attachments = await fetchItemKeyBatches(
+    deps,
+    library,
+    parsedRefs.map(({ key }) => key),
+    {
+      ...options,
+      what: 'parsed attachment metadata',
+    },
+  )
+  if (attachments.libraryVersion === undefined) {
+    throw new ZoteroError(
+      'Zotero did not identify the version of parsed search attachments.',
+      ZOTERO_UNEXPECTED,
+    )
+  }
+  const candidates = new Map<string, { parent?: string; attachment: FulltextIdentity }>()
+  for (const ref of parsedRefs) {
+    const data = asRecord(attachments.byKey.get(ref.key)?.data)
+    if (data === undefined || data.deleted === true || data.deleted === 1) continue
+    assertAttachmentTarget(asString(data.itemType) ?? '', ref.key)
+    const collectionKeys = activeCollections(data)
+    const attachmentRef = formatRef(ref)
+    const rawParent = data.parentItem
+    const parent =
+      rawParent === undefined || rawParent === '' || rawParent === false ? undefined : rawParent
+    if (parent !== undefined && (typeof parent !== 'string' || !isObjectKey(parent)))
+      throw new ZoteroError(
+        'Zotero returned an invalid parent for the fulltext attachment.',
+        ZOTERO_UNEXPECTED,
+      )
+    candidates.set(attachmentRef, {
+      parent,
+      attachment: {
+        serverId,
+        attachmentRef,
+        collectionKeys,
+        attachmentContentType: asString(data.contentType),
+      },
+    })
+  }
+  const parentKeys = [...candidates.values()].flatMap(({ parent }) =>
+    parent === undefined ? [] : [parent],
+  )
+  const parents = await fetchItemKeyBatches(deps, library, parentKeys, {
+    ...options,
+    what: 'parsed attachment parents',
+    requiredLibraryVersion: attachments.libraryVersion,
+  })
+  const result = new Map<string, FulltextIdentity>()
+  for (const [ref, { parent, attachment }] of candidates) {
+    if (parent === undefined) {
+      result.set(ref, attachment)
+      continue
+    }
+    const row = parents.byKey.get(parent)
+    const data = asRecord(row?.data)
+    if (data === undefined || data.deleted === true || data.deleted === 1) continue
+    const itemType = asString(data.itemType)
+    if (!itemType || ['attachment', 'note', 'annotation'].includes(itemType))
+      throw new ZoteroError(
+        'Zotero returned invalid parent metadata for a parsed attachment.',
+        ZOTERO_UNEXPECTED,
+      )
+    const {
+      ref: itemRef,
+      title,
+      creatorSummary,
+      year,
+      venue,
+    } = normalizeSearchItem(row, { library, serverId })
+    result.set(ref, {
+      ...attachment,
+      collectionKeys: activeCollections(data),
+      item: {
+        ref: itemRef,
+        title,
+        creatorSummary,
+        ...(year === undefined ? {} : { year }),
+        ...(venue === undefined ? {} : { venue }),
+      },
+    })
+  }
+  return {
+    entries: result,
+    verify: async () => {
+      const revision = await listingRevision(
+        deps.client,
+        `${libraryPrefix(library)}/items`,
+        new URLSearchParams(),
+        serverId,
+        signal,
+      )
+      if (revision.serverId !== serverId || revision.libraryVersion !== attachments.libraryVersion)
+        throw new ItemBatchVersionDriftError('parsed search membership')
+    },
+  }
 }
 
 export async function fulltextIdentityOf(

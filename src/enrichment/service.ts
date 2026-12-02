@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { refFieldsOf } from '../ref-grammar.js'
+import { acquireSlot, ConcurrencyGate } from '../concurrency.js'
 import type { DisplayArtifactLookup } from './artifact-reads.js'
 import {
   discardParsedDocument,
@@ -37,7 +38,7 @@ import { Context } from '@deepseek-ai/cordis'
 // Type-only: brings the `ctx.settings` Context merge into this program.
 import type {} from '@deepseek-ai/dsh-settings'
 import { LRUCache } from 'lru-cache'
-import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import {
   errorMessageOf,
   domainCall,
@@ -75,6 +76,8 @@ import type {
   ZoteroListParsedDocumentsResultView,
   ZoteroDiscardParsedDocumentRequestView,
   ZoteroDiscardParsedDocumentResultView,
+  ZoteroDiscardParsedDocumentsRequestView,
+  ZoteroDiscardParsedDocumentOutcomeView,
   ZoteroBatchCatalogRequestView,
   ZoteroBatchCatalogView,
   ZoteroBatchPdfView,
@@ -323,6 +326,7 @@ export class EnrichmentService extends TypertRemoteService {
   private readonly parsing: EnrichmentParseJobs
   private readonly management: ArtifactManagementDeps
   private readonly parsedIndex: ParsedIndex
+  private readonly artifactDiscards = new ConcurrencyGate(4)
   private readonly pdfCatalogs = new LRUCache<
     string,
     {
@@ -634,6 +638,7 @@ export class EnrichmentService extends TypertRemoteService {
           return await this.parsedIndex.search(
             {
               store,
+              sink: ctx.get('zotero')?.diagnostics?.sink,
               provider: () => {
                 const core = ctx.get('zotero')
                 if (core === undefined)
@@ -802,13 +807,69 @@ export class EnrichmentService extends TypertRemoteService {
   ): Promise<ZoteroDiscardParsedDocumentResultView> {
     return await domainCall(async () => {
       this.parsing.authorizeManagement(request.sessionId, 'discardParsedDocument', this.ctx)
-      const result = await discardParsedDocument(this.management, request.artifactId, signal)
-      // The artifact's files are gone (or its aliases were): retire the
-      // document cache alongside the readers, so a discard is never followed
-      // by a window read from bytes that no longer exist.
-      if (result.kind === 'discarded') this.documents.retire(request.artifactId)
-      return result
+      return await this.discardArtifact(request.artifactId, signal)
     })
+  }
+
+  async *discardParsedDocuments(
+    request: ZoteroDiscardParsedDocumentsRequestView,
+    signal: AbortSignal,
+  ): RemoteStream<ZoteroDiscardParsedDocumentOutcomeView> {
+    const controller = new AbortController()
+    const batchSignal = AbortSignal.any([signal, controller.signal])
+    const authorize = () =>
+      this.parsing.authorizeManagement(request.sessionId, 'discardParsedDocuments', this.ctx)
+    const pending = request.artifactIds.values()
+    const running = new Map<string, Promise<ZoteroDiscardParsedDocumentOutcomeView>>()
+    const discard = async (artifactId: string): Promise<ZoteroDiscardParsedDocumentOutcomeView> => {
+      try {
+        return {
+          artifactId,
+          result: await this.discardArtifact(artifactId, batchSignal, authorize),
+        }
+      } catch (error) {
+        return {
+          artifactId,
+          result: { kind: 'failed', message: errorMessageOf(error).slice(0, 512) },
+        }
+      }
+    }
+    try {
+      for (;;) {
+        batchSignal.throwIfAborted()
+        authorize()
+        while (running.size < 4) {
+          const next = pending.next()
+          if (next.done) break
+          running.set(next.value, discard(next.value))
+        }
+        if (running.size === 0) return
+        const outcome = await Promise.race(running.values())
+        running.delete(outcome.artifactId)
+        batchSignal.throwIfAborted()
+        authorize()
+        yield outcome
+      }
+    } finally {
+      controller.abort()
+      await Promise.allSettled(running.values())
+    }
+  }
+
+  private readonly discardArtifact = async (
+    artifactId: string,
+    signal: AbortSignal,
+    authorize?: () => void,
+  ) => {
+    const release = await acquireSlot(this.artifactDiscards, signal)
+    try {
+      authorize?.()
+      const result = await discardParsedDocument(this.management, artifactId, signal)
+      if (result.kind === 'discarded') this.documents.retire(artifactId)
+      return result
+    } finally {
+      release()
+    }
   }
 
   async parsedIndexStatus(

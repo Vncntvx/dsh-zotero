@@ -85,7 +85,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   const sessionId = target?.sessionId ?? ''
   const { management, parse, openParsed, discarded, notify } = props
   const listAllowed = props.useAccess('zotero/listParsedDocuments')
-  const discardAllowed = props.useAccess('zotero/discardParsedDocument')
+  const discardAllowed = props.useAccess('zotero/discardParsedDocuments')
   const startAllowed = props.useAccess('zotero/startDocumentParse')
   const readAllowed = props.useAccess('zotero/documentArtifact')
   const cancelAllowed = props.useAccess('job/kill')
@@ -274,10 +274,9 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   }
 
   /**
-   * Discard one or many artifacts in sequence: one request per id, so a
-   * failure is attributable and the survivors stay selected. The window is
-   * re-read at its previous size, so a removal never strands the reader on a
-   * page that no longer holds anything.
+   * Discard one or many artifacts in one request, with an outcome per id.
+   * Failed artifacts stay selected. The window is re-read at its previous
+   * size, shrinking with the removals.
    */
   const discardRows = async (ids: readonly string[], loaded: number) => {
     if (discardAbort.current !== null) return
@@ -289,40 +288,51 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
     setProgress({ done: 0, total: ids.length })
     let discardedCount = 0
     let goneCount = 0
-    const failed: string[] = []
+    const remaining = new Set(ids)
+    const seen = new Set<string>()
     try {
-      for (const artifactId of ids) {
-        try {
-          const value = typedRemoteResult(
-            await management.discardParsedDocument({ sessionId, artifactId }, abort.signal),
-          )
-          if (abort.signal.aborted) return
-          if (value.kind === 'discarded') {
-            discardedCount += 1
-            discarded(sessionId, artifactId)
-          } else goneCount += 1
-        } catch (cause) {
-          if (abort.signal.aborted) return
-          failed.push(artifactId)
-          if (generation === listGeneration.current) setError(messageOf(cause))
+      try {
+        const outcomes = management.discardParsedDocuments(
+          { sessionId, artifactIds: ids },
+          abort.signal,
+        )
+        for await (const { artifactId, result } of outcomes) {
+          if (abort.signal.aborted || generation !== listGeneration.current) return
+          if (!remaining.has(artifactId) || seen.has(artifactId))
+            throw new Error('Unexpected parsed document deletion result.')
+          seen.add(artifactId)
+          if (result.kind === 'failed') {
+            setError(result.message)
+          } else {
+            remaining.delete(artifactId)
+            if (result.kind === 'discarded') {
+              discardedCount += 1
+              discarded(sessionId, artifactId)
+            } else {
+              goneCount += 1
+            }
+          }
+          setProgress({ done: seen.size, total: ids.length })
         }
-        if (generation === listGeneration.current)
-          setProgress({ done: discardedCount + goneCount + failed.length, total: ids.length })
+      } catch (cause) {
+        if (abort.signal.aborted || generation !== listGeneration.current) return
+        setError(messageOf(cause))
       }
-      if (generation === listGeneration.current) setSelected(new Set(failed))
+      if (abort.signal.aborted || generation !== listGeneration.current) return
+      setSelected(remaining)
       const removed = discardedCount + goneCount
-      if (ids.length === 1) {
+      if (ids.length === 1 && remaining.size === 0) {
         notify(
           props.t(discardedCount === 1 ? 'parsedManagerDeleted' : 'parsedManagerMissing'),
           discardedCount === 1 ? 'success' : undefined,
         )
-      } else if (failed.length === 0) {
+      } else if (remaining.size === 0) {
         notify(props.t('parsedManagerBatchDeleted', { count: removed }), 'success')
       } else {
-        notify(props.t('parsedManagerBatchPartial', { removed, failed: failed.length }))
+        notify(props.t('parsedManagerBatchPartial', { removed, failed: remaining.size }))
       }
+      if (removed > 0) setIndexRevision((previous) => previous + 1)
       await reloadWindow(Math.max(0, loaded - removed), abort.signal, generation)
-      if (!abort.signal.aborted && removed > 0) setIndexRevision((previous) => previous + 1)
     } catch (cause) {
       if (!abort.signal.aborted && generation === listGeneration.current) setError(messageOf(cause))
     } finally {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ZoteroBatchParseView } from '../../../src/contract.ts'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -66,11 +66,13 @@ it('retains manual selections across pages and retries an ambiguous submit with 
   fireEvent.click(ui.getByRole('button', { name: en.batchPrevious }))
   const first = await ui.findByRole<HTMLInputElement>('checkbox', { name: 'PDF 1' })
   expect(first.checked).toBe(true)
-  fireEvent.click(ui.getByRole('button', { name: en.batchReview }))
+  const review = () => ui.getByRole<HTMLButtonElement>('button', { name: en.batchReview })
+  await waitFor(() => expect(review().disabled).toBe(false))
+  fireEvent.click(review())
   await ui.findByRole('button', { name: 'Submit 2 PDFs to MinerU' }, { timeout: 5_000 })
   fireEvent.click(ui.getByRole('button', { name: en.batchBack }))
-  await ui.findByRole('checkbox', { name: 'PDF 1' })
-  fireEvent.click(ui.getByRole('button', { name: en.batchReview }))
+  await waitFor(() => expect(review().disabled).toBe(false))
+  fireEvent.click(review())
   const submit = await ui.findByRole(
     'button',
     { name: 'Submit 2 PDFs to MinerU' },

@@ -120,19 +120,26 @@ export function world(options: WorldOptions = {}) {
           : await options.pendingList()
       },
     ),
-    discardParsedDocument: vi.fn(
-      async (
-        request: { readonly sessionId: string; readonly artifactId: string },
-        signal?: AbortSignal,
-      ) => {
-        if (options.discardImpl !== undefined) return await options.discardImpl(request, signal)
+    discardParsedDocuments: vi.fn(async function* (
+      request: { readonly sessionId: string; readonly artifactIds: readonly string[] },
+      signal?: AbortSignal,
+    ) {
+      for (const artifactId of request.artifactIds) {
         const answers = options.discards
-        if (answers === undefined) return options.discard ?? DISCARDED
-        const answer = answers[Math.min(discardIndex, answers.length - 1)] ?? DISCARDED
-        discardIndex += 1
-        return answer
-      },
-    ),
+        const answer =
+          options.discardImpl !== undefined
+            ? await options.discardImpl({ sessionId: request.sessionId, artifactId }, signal)
+            : answers === undefined
+              ? (options.discard ?? DISCARDED)
+              : (answers[Math.min(discardIndex++, answers.length - 1)] ?? DISCARDED)
+        yield {
+          artifactId,
+          result: answer.ok
+            ? answer.value
+            : { kind: 'failed' as const, message: answer.error.message },
+        }
+      }
+    }),
   }
   const deployment = {
     mounted: options.mounted ?? true,

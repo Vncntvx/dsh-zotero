@@ -112,12 +112,12 @@ describe('parsed document manager tab', () => {
     await screen.findByText(TITLE)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDelete })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteConfirm }).at(-1)!)
-    await vi.waitFor(() => expect(w.management.discardParsedDocument).toHaveBeenCalledTimes(1))
-    expect(w.management.discardParsedDocument).toHaveBeenCalledWith(
-      { sessionId: SESSION, artifactId: ID },
+    await vi.waitFor(() => expect(w.management.discardParsedDocuments).toHaveBeenCalledTimes(1))
+    expect(w.management.discardParsedDocuments).toHaveBeenCalledWith(
+      { sessionId: SESSION, artifactIds: [ID] },
       expect.any(AbortSignal),
     )
-    expect(w.discarded).toHaveBeenCalledWith(SESSION, ID)
+    await vi.waitFor(() => expect(w.discarded).toHaveBeenCalledWith(SESSION, ID))
     // The report leaves through the shell overlay, so it outlives this tab.
     await vi.waitFor(() =>
       expect(w.notify).toHaveBeenCalledWith(en.parsedManagerDeleted, 'success'),
@@ -129,7 +129,7 @@ describe('parsed document manager tab', () => {
     await screen.findByText(TITLE)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDelete })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteConfirm }).at(-1)!)
-    await vi.waitFor(() => expect(w.management.discardParsedDocument).toHaveBeenCalled())
+    await vi.waitFor(() => expect(w.management.discardParsedDocuments).toHaveBeenCalled())
     expect(w.discarded).not.toHaveBeenCalled()
     expect(await screen.findByText(TITLE)).toBeDefined()
   })
@@ -140,7 +140,7 @@ describe('parsed document manager tab', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDelete })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteCancel }).at(-1)!)
     expect(await screen.findByText(TITLE)).toBeDefined()
-    expect(w.management.discardParsedDocument).not.toHaveBeenCalled()
+    expect(w.management.discardParsedDocuments).not.toHaveBeenCalled()
   })
 
   it('shows the guiding empty state without any row actions', async () => {

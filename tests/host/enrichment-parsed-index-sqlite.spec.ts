@@ -1,5 +1,5 @@
 /** The worker's SQLite operations against real files, including rejected state transitions. */
-import { chmod, symlink } from 'node:fs/promises'
+import { chmod, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -18,6 +18,121 @@ const match = {
   limit: 3,
   isolate: false,
 } satisfies IndexOperation
+
+it('reuses a restricted materialization across reopen and drops it with its artifact', async () => {
+  await withTempDir(async (root) => {
+    const path = join(root, 'index.db')
+    const scope = { ...match, scopeKey: 'b'.repeat(128), isolate: true }
+    const markdown = '洪峰 at o’clock'
+    {
+      using db = openParsedIndex(path)
+      db.execute({ kind: 'put', partition, document, markdown })
+      expect(db.execute(scope)).toMatchObject([{ artifactId: document.artifactId }])
+    }
+    using db = openParsedIndex(path)
+    expect(db.execute(scope)).toMatchObject([{ artifactId: document.artifactId }])
+    using inspect = new DatabaseSync(path)
+    expect(inspect.prepare('SELECT rowCount FROM parsed_scopes').all()).toEqual([{ rowCount: 1 }])
+    db.execute({ kind: 'discard', root: partition.slice(0, 64), artifactId: document.artifactId })
+    expect(inspect.prepare('SELECT rowCount FROM parsed_scopes').all()).toEqual([])
+  })
+})
+
+it('evicts the least recently used materialization and rolls back a failed match', async () => {
+  await withTempDir(async (root) => {
+    const path = join(root, 'index.db')
+    using db = openParsedIndex(path)
+    using inspect = new DatabaseSync(path)
+    db.execute({ kind: 'put', partition, document, markdown: '洪峰 at o’clock' })
+    const search = (scope: number, limit = 1) =>
+      db.execute({
+        ...match,
+        scopeKey: scope.toString(16).padStart(128, '0'),
+        isolate: true,
+        limit,
+      })
+    const scopes = () => inspect.prepare('SELECT name FROM parsed_scopes ORDER BY lastUsed').all()
+    for (let scope = 0; scope < 8; scope++) search(scope)
+    const original = scopes()
+    expect(original).toHaveLength(8)
+    expect(() => search(8, 1.5)).toThrow('datatype mismatch')
+    expect(scopes()).toEqual(original)
+    search(0)
+    expect(search(8)).toMatchObject([{ artifactId: document.artifactId }])
+    expect(scopes().slice(0, 7)).toEqual([...original.slice(2), original[0]])
+    expect(scopes()).toHaveLength(8)
+    expect(
+      inspect.prepare('SELECT 1 FROM sqlite_schema WHERE name = ?').get(`${original[1]?.name}_fts`),
+    ).toBeUndefined()
+  })
+})
+
+it('rolls back every write in a failed reconciliation batch', async () => {
+  await withTempDir(async (root) => {
+    using db = openParsedIndex(join(root, 'index.db'))
+    db.execute({ kind: 'put', partition, document, markdown: 'Original' })
+    const invalid = { ...replacement, artifactId: null as unknown as string }
+    expect(() =>
+      db.execute({
+        kind: 'putMany',
+        partition,
+        documents: [
+          { document: replacement, markdown: 'Replacement' },
+          { document: invalid, markdown: 'Invalid' },
+        ],
+      }),
+    ).toThrow('NOT NULL')
+    expect(db.execute(lookup)).toEqual([document])
+  })
+})
+
+it('publishes staged additions and pruning together, or leaves the old generation on cancellation', async () => {
+  await withTempDir(async (root) => {
+    const staging = join(root, 'incoming.db')
+    await writeFile(staging, '', { mode: 0o600 })
+    using db = openParsedIndex(join(root, 'index.db'))
+    const deleted = { ...document, artifactId: 'deleted', sourceId: 'deleted' }
+    db.execute({ kind: 'put', partition, document, markdown: 'Original reservoir' })
+    db.execute({ kind: 'put', partition, document: deleted, markdown: 'Deleted reservoir' })
+    db.execute({ kind: 'reconcile-start', path: staging })
+    db.execute({
+      kind: 'reconcile-stage',
+      documents: [{ document: replacement, markdown: 'Updated reservoir' }],
+    })
+    const cancelled = new Int32Array(new SharedArrayBuffer(4))
+    const commit = { kind: 'reconcile-commit', partition, stale: [deleted], cancelled } as const
+    Atomics.store(cancelled, 0, 1)
+    expect(() => db.execute(commit)).toThrow('reconciliation cancelled')
+    expect(db.execute(lookup)).toEqual([document, deleted])
+    Atomics.store(cancelled, 0, 0)
+    db.execute(commit)
+    db.execute({ kind: 'reconcile-drop' })
+    expect(db.execute(lookup)).toEqual([replacement])
+    expect(
+      db.execute({
+        ...match,
+        allowed: [document, deleted, replacement],
+        variants: [['reservoir']],
+      }),
+    ).toMatchObject([{ artifactId: replacement.artifactId, generation: replacement.generation }])
+  })
+})
+
+it('isolates full-scope ranking when the index contains an unauthorized generation', async () => {
+  await withTempDir(async (root) => {
+    using db = openParsedIndex(join(root, 'index.db'))
+    const second = { ...document, artifactId: 'second', sourceId: 'second' }
+    const foreign = { ...document, artifactId: 'foreign', sourceId: 'foreign' }
+    const search = { ...match, allowed: [document, second], variants: [['flood', 'aquifer']] }
+    db.execute({ kind: 'put', partition, document, markdown: 'Flood flood' })
+    db.execute({ kind: 'put', partition, document: second, markdown: 'Aquifer aquifer' })
+    const isolated = db.execute(search)
+    db.execute({ kind: 'put', partition, document: foreign, markdown: 'Flood flood flood' })
+    expect(
+      db.execute({ ...search, allowed: [document, second, { ...foreign, generation: 'stale' }] }),
+    ).toEqual(isolated)
+  })
+})
 
 it('replaces a complete generation and fences stale pruning and matching', async () => {
   await withTempDir(async (root) => {
@@ -106,7 +221,7 @@ it.runIf(process.platform !== 'win32')(
 )
 
 it.each([
-  ['PRAGMA user_version=2', 'unknown owner or schema version'],
+  ['PRAGMA user_version=4', 'unknown owner or schema version'],
   ["INSERT INTO parsed_partitions VALUES ('bad')", 'invalid partition'],
   [`DROP INDEX parsed_${partition}_artifact`, 'unexpected partition schema'],
 ])('rejects mismatched persisted catalog state: %s', async (mutation, message) => {

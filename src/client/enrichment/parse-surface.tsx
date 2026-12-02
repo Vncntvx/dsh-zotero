@@ -26,8 +26,8 @@ import type {
   ZoteroParseReceiptView,
   ZoteroListParsedDocumentsRequestView,
   ZoteroListParsedDocumentsResultView,
-  ZoteroDiscardParsedDocumentRequestView,
-  ZoteroDiscardParsedDocumentResultView,
+  ZoteroDiscardParsedDocumentsRequestView,
+  ZoteroDiscardParsedDocumentOutcomeView,
   ZoteroDocumentMaintenanceRemote,
 } from '../../contract.ts'
 import { artifactIdOf } from '../../contract.ts'
@@ -61,10 +61,10 @@ export interface ParsedDocumentManagementRemote {
     request: ZoteroListParsedDocumentsRequestView,
     signal?: AbortSignal,
   ): Promise<RemoteResult<ZoteroListParsedDocumentsResultView>>
-  discardParsedDocument(
-    request: ZoteroDiscardParsedDocumentRequestView,
+  discardParsedDocuments(
+    request: ZoteroDiscardParsedDocumentsRequestView,
     signal?: AbortSignal,
-  ): Promise<RemoteResult<ZoteroDiscardParsedDocumentResultView>>
+  ): AsyncIterable<ZoteroDiscardParsedDocumentOutcomeView>
 }
 
 /** Kept separate from the five-member shared Zotero client face. */

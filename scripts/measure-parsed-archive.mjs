@@ -1,9 +1,49 @@
 /** Compare Host event-loop delay for the same valid 128 MiB figure archive. */
 import { performance } from 'node:perf_hooks'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, realpath, stat } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { zipSync } from 'fflate'
 import { ArchiveProcessor } from '../lib/enrichment/archive-worker.js'
 import { extractParsedFiles } from '../lib/enrichment/zip.js'
+
+const mount = '/Volumes/Work'
+const scratch = join(mount, 'tmp')
+const [volume, parent] = await Promise.all([stat(mount), stat(dirname(mount))])
+if (volume.dev === parent.dev || (await realpath(scratch)) !== scratch)
+  throw new Error('Mount /Volumes/Work and check its tmp directory before running the benchmark.')
+const args = process.argv.slice(2)
+if (args.length !== 0 && (args.length !== 2 || args[0] !== '--output' || !args[1]))
+  throw new Error('Usage: node scripts/measure-parsed-archive.mjs [--output <path>]')
+let outputPath = args[1]
+if (outputPath === undefined) {
+  for (const directory of [process.env.TMPDIR, process.env.TMP, process.env.TEMP]) {
+    if (!directory) continue
+    const candidate = resolve(directory)
+    if (candidate !== scratch && !candidate.startsWith(scratch + '/')) continue
+    if ((await realpath(candidate).catch(() => undefined)) !== candidate) continue
+    if (!(await stat(candidate).catch(() => undefined))?.isDirectory()) continue
+    outputPath = join(candidate, 'dsh-zotero-archive-performance.json')
+    break
+  }
+}
+if (outputPath === undefined)
+  throw new Error('Set TMPDIR to /Volumes/Work/tmp or pass --output <path>.')
+const output = resolve(outputPath)
+if (!output.startsWith(scratch + '/'))
+  throw new Error('Pass --output with a path under /Volumes/Work/tmp.')
+let ancestor = dirname(output)
+for (;;) {
+  const actual = await realpath(ancestor).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+    return undefined
+  })
+  if (actual !== undefined) {
+    if (actual !== ancestor) throw new Error('Archive output directories cannot be symlinks.')
+    break
+  }
+  ancestor = dirname(ancestor)
+}
 
 const figureCount = 16
 const figureBytes = 8 * 1024 * 1024
@@ -82,6 +122,6 @@ const report = {
     worker: median(samples.worker, 'maxDelayMs'),
   },
 }
-const output = process.argv[2] ?? '/tmp/dsh-zotero-archive-performance.json'
-await writeFile(output, JSON.stringify(report, null, 2) + '\n')
+await mkdir(dirname(output), { recursive: true, mode: 0o700 })
+await writeFileAtomic(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
 console.log(JSON.stringify({ output, ...report }, null, 2))

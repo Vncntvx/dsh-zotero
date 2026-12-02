@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyEntry, fakeWorld } from './helpers/apply-world.ts'
 import { parsedTabAddress } from '../../src/client/parsed-tab.ts'
+import { collectStream } from '../helpers/sync.ts'
 
 type Wire = { ok: boolean; value: unknown }
 interface PanelFaceSlice {
@@ -48,7 +49,10 @@ interface ManagerFaceSlice {
       offset: number
       limit: number
     }) => Promise<Wire>
-    discardParsedDocument: (request: { sessionId: string; artifactId: string }) => Promise<Wire>
+    discardParsedDocuments: (request: {
+      sessionId: string
+      artifactIds: readonly string[]
+    }) => AsyncIterable<{ artifactId: string; result: { kind: 'missing' } }>
   }
   discarded: (sessionId: string, artifactId: string) => void
 }
@@ -164,11 +168,14 @@ describe('the manager face', () => {
       limit: 50,
     })
     expect(listed.ok).toBe(true)
-    const discarded = await manager.management.discardParsedDocument({
-      sessionId: 's1',
-      artifactId: 'a'.repeat(64),
-    })
-    expect((discarded.value as { kind: string }).kind).toBe('discarded')
+    const artifactId = 'a'.repeat(64)
+    const discarded = await collectStream(
+      manager.management.discardParsedDocuments({
+        sessionId: 's1',
+        artifactIds: [artifactId],
+      }),
+    )
+    expect(discarded).toEqual([{ artifactId, result: { kind: 'missing' } }])
     manager.discarded('s1', 'a'.repeat(64))
   })
 })

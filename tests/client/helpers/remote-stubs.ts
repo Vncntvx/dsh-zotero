@@ -128,6 +128,13 @@ export function createRemoteZoteroStub(world: RemoteZoteroWorld) {
       value: { kind: 'discarded' as const, removedAliases: 0, removedReceipts: 0 },
       request,
     }),
+    discardParsedDocuments: async function* (request: {
+      sessionId: string
+      artifactIds: readonly string[]
+    }) {
+      for (const artifactId of request.artifactIds)
+        yield { artifactId, result: { kind: 'missing' as const } }
+    },
     deleteSemanticModel: async () => ({
       ok: true as const,
       value: {

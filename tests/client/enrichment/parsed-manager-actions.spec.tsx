@@ -49,13 +49,17 @@ function world(
         ? await options.list()
         : (options.list ?? { ok: true, value: { rows: [row], total: 1 } }),
     ),
-    discardParsedDocument: vi.fn(
-      async (_request, signal?: AbortSignal) =>
-        options.discard ?? {
-          ok: true,
-          value: { kind: 'discarded', removedAliases: 1, removedReceipts: 0 },
+    discardParsedDocuments: vi.fn(async function* () {
+      if (options.discard?.ok === false) throw options.discard.error
+      yield {
+        artifactId: ID,
+        result: options.discard?.value ?? {
+          kind: 'discarded',
+          removedAliases: 1,
+          removedReceipts: 0,
         },
-    ),
+      }
+    }),
   }
   const DEPLOYMENT = { mounted: true }
   const props = {
@@ -102,10 +106,10 @@ describe('parsed document manager actions', () => {
     const signals: AbortSignal[] = []
     const management = {
       listParsedDocuments: vi.fn(async () => ({ ok: true, value: { rows: [row], total: 1 } })),
-      discardParsedDocument: vi.fn(async (_request, signal?: AbortSignal) => {
+      discardParsedDocuments: vi.fn(async function* (_request, signal?: AbortSignal) {
         signals.push(signal!)
         await release.promise
-        return { ok: true, value: { kind: 'discarded', removedAliases: 1, removedReceipts: 0 } }
+        yield { artifactId: ID, result: { kind: 'discarded' } }
       }),
     }
     const props = {
@@ -168,7 +172,7 @@ describe('parsed document manager edge inputs', () => {
   const propsOf = (address: string) => {
     const management = {
       listParsedDocuments: vi.fn(async () => ({ ok: true, value: { rows: [], total: 0 } })),
-      discardParsedDocument: vi.fn(async () => ({ ok: true, value: { kind: 'missing' } })),
+      discardParsedDocuments: vi.fn(),
     }
     const DEPLOYMENT = { mounted: true }
     return {
@@ -228,10 +232,7 @@ describe('parsed document manager edge inputs', () => {
           total: 1,
         },
       })),
-      discardParsedDocument: vi.fn(async () => ({
-        ok: true,
-        value: { kind: 'discarded', removedAliases: 1, removedReceipts: 0 },
-      })),
+      discardParsedDocuments: vi.fn(),
     }
     const DEPLOYMENT = { mounted: true }
     const openParsed = vi.fn()
@@ -268,7 +269,7 @@ describe('parsed document manager edge inputs', () => {
   it('reports a non-error list refusal', async () => {
     const management = {
       listParsedDocuments: vi.fn(async () => Promise.reject('gateway blip')),
-      discardParsedDocument: vi.fn(async () => ({ ok: true, value: { kind: 'missing' } })),
+      discardParsedDocuments: vi.fn(),
     }
     const DEPLOYMENT = { mounted: true }
     render(
@@ -303,10 +304,7 @@ describe('parsed document manager edge inputs', () => {
     let tabVisible = true
     const management = {
       listParsedDocuments: vi.fn(async () => ({ ok: true, value: { rows: [row], total: 1 } })),
-      discardParsedDocument: vi.fn(async () => ({
-        ok: true,
-        value: { kind: 'discarded', removedAliases: 1, removedReceipts: 0 },
-      })),
+      discardParsedDocuments: vi.fn(),
     }
     const props = {
       t: makeTranslate(en),

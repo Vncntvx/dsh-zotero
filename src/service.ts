@@ -788,7 +788,7 @@ export class ZoteroService extends Service {
   /** Internal read authority for the enrichment-owned parsed Markdown index. */
   parsedSearchProvider(): Pick<
     LocalApiProvider,
-    'parsedSearchAuthority' | 'parsedSearchAttachment'
+    'parsedSearchAuthority' | 'parsedSearchAttachment' | 'parsedSearchAttachments'
   > {
     return this.parsedLibraryProvider()
   }

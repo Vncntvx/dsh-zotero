@@ -154,7 +154,7 @@ export function parseIntegrationWorld(overrides: Partial<DocumentParseRemote> = 
     }),
     management: {
       listParsedDocuments: async () => ({ ok: true, value: { rows: [], total: 0 } }),
-      discardParsedDocument: async () => ({ ok: true, value: { kind: 'missing' } }),
+      discardParsedDocuments: async function* () {},
     },
     parse: port,
     openParsed: () => {},
@@ -201,9 +201,6 @@ export function managementStubs() {
       ok: true as const,
       value: { rows: [], total: 0 },
     })),
-    discardParsedDocument: vi.fn(async () => ({
-      ok: true as const,
-      value: { kind: 'discarded' as const, removedAliases: 0, removedReceipts: 0 },
-    })),
+    discardParsedDocuments: vi.fn(async function* () {}),
   }
 }

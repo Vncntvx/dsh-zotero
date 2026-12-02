@@ -37,10 +37,7 @@ function fixture() {
           ok: true as const,
           value: { rows: [], total: 0 },
         }),
-        discardParsedDocument: async () => ({
-          ok: true as const,
-          value: { kind: 'discarded' as const, removedAliases: 0, removedReceipts: 0 },
-        }),
+        discardParsedDocuments: async function* () {},
       },
     },
   )

@@ -46,6 +46,7 @@ async function smokeParsedIndexWorker(packedRoot, staging) {
       variants: [['aquifer']],
       limit: 1,
       isolate: true,
+      scopeKey: '1'.repeat(128),
     })
     if (!Array.isArray(result) || result[0]?.artifactId !== document.artifactId)
       throw new Error('Packed parsed index Worker could not find the indexed document')

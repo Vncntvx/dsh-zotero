@@ -12,11 +12,12 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { constants } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
+import { ConcurrencyGate } from '../concurrency.js'
 import {
   artifactMetaSchema,
   SHA256,
@@ -44,6 +45,17 @@ function verifyDigest(bytes: Uint8Array, expected: string | undefined): void {
     throw new Error('The stored parsed artifact does not match its metadata digest')
 }
 
+export class InvalidArtifactMetadata extends Error {}
+export class InvalidArtifactMarkdown extends Error {}
+
+function parseArtifactMetadata(bytes: Uint8Array): z.infer<typeof artifactMetaSchema> {
+  try {
+    return artifactMetaSchema.parse(JSON.parse(decoder.decode(bytes)))
+  } catch (cause) {
+    throw new InvalidArtifactMetadata('The parsed artifact contains invalid metadata.', { cause })
+  }
+}
+
 export type { SourceIndexRecord } from './artifact-schema.js'
 
 /** External filesystem and cross-process lock ports. */
@@ -54,6 +66,7 @@ export interface ArtifactStoreDeps {
   readonly rename: (from: string, to: string) => Promise<void>
   readonly rm: (path: string, options: { recursive: boolean; force: boolean }) => Promise<void>
   readonly readArtifactFile?: (path: string, maxBytes: number) => Promise<Uint8Array>
+  readonly readArtifactMeta?: typeof readIndexFileWithStat
   readonly readSourceIndex?: (path: string, maxBytes: number) => Promise<Uint8Array>
   readonly withSourceLock?: typeof withFileLock
   /**
@@ -98,6 +111,7 @@ async function hostWriteAtomic(
 export interface StoredArtifactMeta {
   readonly meta: z.infer<typeof artifactMetaSchema>
   readonly committedAt: number
+  readonly fileRevision?: string
 }
 
 /** One inventory row: an artifact's cached meta, or the fact that it is unreadable. */
@@ -154,26 +168,38 @@ const hostSourceLock: typeof withFileLock = async (path, operation, options) => 
 
 /** Bound allocation and streaming reads even if the index grows after stat. */
 async function readIndexFile(path: string, maxBytes: number): Promise<Uint8Array> {
+  return (await readIndexFileWithStat(path, maxBytes)).bytes
+}
+
+async function readIndexFileWithStat(path: string, maxBytes: number) {
   await sourceDirectory(path)
   await requireRegular(path)
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
-    const info = await file.stat()
-    if (!info.isFile() || info.size > maxBytes)
+    const info = await file.stat({ bigint: true })
+    if (!info.isFile() || info.size > BigInt(maxBytes))
       throw new Error('The parsed source index is too large or is not a file')
-    const buffer = Buffer.alloc(Math.min(maxBytes + 1, info.size + 1))
+    const buffer = Buffer.alloc(Number(info.size) + 1)
     let length = 0
     for (;;) {
       if (length === buffer.byteLength)
         throw new Error('The parsed source index changed size while reading')
       const { bytesRead } = await file.read(buffer, length, buffer.byteLength - length, null)
-      if (bytesRead === 0) return buffer.subarray(0, length)
+      if (bytesRead === 0) {
+        if (BigInt(length) !== info.size)
+          throw new Error('The parsed source index changed size while reading')
+        return { bytes: buffer.subarray(0, length), info }
+      }
       length += bytesRead
       if (length > maxBytes) throw new Error('The parsed source index is too large')
     }
   } finally {
     await file.close()
   }
+}
+
+function metadataRevision(info: BigIntStats): string {
+  return [info.dev, info.ino, info.size, info.ctimeNs, info.mtimeNs].join(':')
 }
 
 const hostDeps: ArtifactStoreDeps = {
@@ -188,6 +214,7 @@ const hostDeps: ArtifactStoreDeps = {
   rm,
   readSourceIndex: readIndexFile,
   readArtifactFile: readIndexFile,
+  readArtifactMeta: readIndexFileWithStat,
   withSourceLock: hostSourceLock,
   writeAtomic: hostWriteAtomic,
   // Directory enumeration, mtime and realpath fall through to node:fs when
@@ -225,6 +252,7 @@ type ParseTaskRecord = z.infer<typeof taskReceipt>
 
 export class ParsedArtifactStore {
   private rootEnsured: Promise<void> | undefined
+  private readonly sourcePublications = new ConcurrencyGate(1)
   /** Every attempted write advances this; per-generation read caches invalidate on it. */
   #writes = 0
   private inventoryCache:
@@ -508,11 +536,17 @@ export class ParsedArtifactStore {
     sha256: string,
   ): Promise<string> {
     const bytes = await this.readBounded(join(this.dir(cacheKey), 'full.md'), byteCount)
-    verifyDigest(bytes, sha256)
-    const text = decoder.decode(bytes)
-    if (bytes.byteLength !== byteCount || text.trim() === '' || text.length !== characterCount)
-      throw new Error('The stored parsed Markdown does not match its metadata')
-    return text
+    try {
+      verifyDigest(bytes, sha256)
+      const text = decoder.decode(bytes)
+      if (bytes.byteLength === byteCount && text.trim() !== '' && text.length === characterCount)
+        return text
+    } catch (cause) {
+      throw new InvalidArtifactMarkdown('The stored parsed Markdown does not match its metadata', {
+        cause,
+      })
+    }
+    throw new InvalidArtifactMarkdown('The stored parsed Markdown does not match its metadata')
   }
 
   /** The caller supplies metadata captured by its source-bound read snapshot. */
@@ -578,15 +612,48 @@ export class ParsedArtifactStore {
   async metaFor(cacheKey: string): Promise<StoredArtifactMeta | undefined> {
     const path = join(this.dir(cacheKey), 'meta.json')
     try {
-      const meta = artifactMetaSchema.parse(
-        JSON.parse(decoder.decode(await this.readBounded(path, META_JSON_MAX_BYTES))),
-      )
+      if (this.deps.readArtifactMeta !== undefined) {
+        const { bytes, info } = await this.deps.readArtifactMeta(path, META_JSON_MAX_BYTES)
+        const meta = parseArtifactMetadata(bytes)
+        return {
+          meta,
+          committedAt: Number(info.mtimeNs) / 1e6,
+          fileRevision: metadataRevision(info),
+        }
+      }
+      const meta = parseArtifactMetadata(await this.readBounded(path, META_JSON_MAX_BYTES))
       const info = this.deps.stat
         ? await this.deps.stat(path)
         : { mtimeMs: (await stat(path)).mtimeMs }
       return { meta, committedAt: info.mtimeMs }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+      throw error
+    }
+  }
+
+  /** Check that `meta.json` has not changed since the inventory read. */
+  async metadataMatches(
+    cacheKey: string,
+    expected: StoredArtifactMeta | undefined,
+  ): Promise<boolean> {
+    if (
+      this.deps.readArtifactMeta === undefined ||
+      (expected !== undefined && expected.fileRevision === undefined)
+    ) {
+      const current = await this.metaFor(cacheKey)
+      return expected === undefined
+        ? current === undefined
+        : current?.meta.generation === expected.meta.generation &&
+            current.meta.markdownSha256 === expected.meta.markdownSha256
+    }
+    const path = join(this.dir(cacheKey), 'meta.json')
+    try {
+      await sourceDirectory(path)
+      const info = await lstat(path, { bigint: true })
+      return info.isFile() && metadataRevision(info) === expected?.fileRevision
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return expected === undefined
       throw error
     }
   }
@@ -724,10 +791,19 @@ export class ParsedArtifactStore {
     signal?.throwIfAborted()
     await this.ensureRoot()
     await this.deps.mkdir(join(this.root, 'sources'))
-    return await (this.deps.withSourceLock ?? withFileLock)(this.indexPath(), operation, {
-      waitMs: 60_000,
-      ...(signal !== undefined ? { signal } : {}),
+    const release = await this.sourcePublications.acquire(signal).catch((error) => {
+      signal?.throwIfAborted()
+      throw error
     })
+    try {
+      signal?.throwIfAborted()
+      return await (this.deps.withSourceLock ?? withFileLock)(this.indexPath(), operation, {
+        waitMs: 60_000,
+        ...(signal !== undefined ? { signal } : {}),
+      })
+    } finally {
+      release()
+    }
   }
 
   /** Remove every alias of one artifact; the caller holds the publication lock. */

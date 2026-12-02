@@ -30,6 +30,13 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
+/** Materialize a finite async iterable; the ES2022 spec target predates `Array.fromAsync`. */
+export async function collectStream<T>(stream: AsyncIterable<T>): Promise<T[]> {
+  const items: T[] = []
+  for await (const item of stream) items.push(item)
+  return items
+}
+
 /** One test-owned synchronization point for code that reports its own progress. */
 export interface Progress {
   /** Report that the observed state may have changed. */

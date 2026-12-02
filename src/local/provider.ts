@@ -40,7 +40,7 @@ import { parentKeyOf, truncateText } from '../normalize-context.js'
 import { normalizeSearchItem, parsedYearOf } from '../normalize-search.js'
 import { formatCreatorsList } from '../creators.js'
 import { fetchItemKeyBatches } from './item-batch.js'
-import { fulltextIdentityOf } from './fulltext-identity.js'
+import { fulltextIdentityOf, parsedFulltextIdentities } from './fulltext-identity.js'
 import { ZOTERO_DIAGNOSIS_OK } from '../contract.js'
 import { errorChain } from '@deepseek-ai/dsh-llm'
 import {
@@ -437,6 +437,15 @@ export class LocalApiProvider implements ZoteroProvider {
 
   async parsedSearchAttachment(ref: string, signal: AbortSignal) {
     return await fulltextIdentityOf(this.client, ref, signal, true)
+  }
+
+  async parsedSearchAttachments(
+    library: SupportedLocalLibrary,
+    refs: readonly string[],
+    serverId: string,
+    signal: AbortSignal,
+  ) {
+    return await parsedFulltextIdentities(this.deps(), library, refs, serverId, signal)
   }
 
   /** Enumerate PDFs and their parent metadata in one versioned library snapshot. */

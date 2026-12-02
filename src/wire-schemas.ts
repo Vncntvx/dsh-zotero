@@ -45,6 +45,8 @@ import type {
   ZoteroListParsedDocumentsResultView,
   ZoteroDiscardParsedDocumentRequestView,
   ZoteroDiscardParsedDocumentResultView,
+  ZoteroDiscardParsedDocumentsRequestView,
+  ZoteroDiscardParsedDocumentOutcomeView,
   ZoteroParseReceiptView,
 } from './contract.js'
 import {
@@ -1872,6 +1874,31 @@ export const zoteroDiscardParsedDocumentResultSchema = lazySchema(() =>
   ]),
 ) satisfies z.ZodType<ZoteroDiscardParsedDocumentResultView>
 
+const zoteroDiscardParsedDocumentsRequestSchema = lazySchema(() =>
+  z
+    .object({
+      sessionId: z.string().min(1).max(256),
+      artifactIds: z
+        .array(z.string().regex(ZOTERO_ARTIFACT_ID_PATTERN))
+        .min(1)
+        .max(200)
+        .refine((ids) => new Set(ids).size === ids.length, 'Artifact IDs must be unique'),
+    })
+    .strict(),
+) satisfies z.ZodType<ZoteroDiscardParsedDocumentsRequestView>
+
+const zoteroDiscardParsedDocumentOutcomeSchema = lazySchema(() =>
+  z
+    .object({
+      artifactId: z.string().regex(ZOTERO_ARTIFACT_ID_PATTERN),
+      result: z.union([
+        zoteroDiscardParsedDocumentResultSchema,
+        z.object({ kind: z.literal('failed'), message: z.string().max(512) }).strict(),
+      ]),
+    })
+    .strict(),
+) satisfies z.ZodType<ZoteroDiscardParsedDocumentOutcomeView>
+
 const count = lazySchema(() => z.number().int().nonnegative())
 const batchPdf = lazySchema(() =>
   z
@@ -2051,6 +2078,17 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     strictCodec(
       ZOTERO_DISCARD_PARSED_DOCUMENT_RESULT_TYPE_SYMBOL,
       zoteroDiscardParsedDocumentResultSchema,
+    ),
+  ),
+  discardParsedDocuments: zoteroDocumentParseInvocation(
+    'discardParsedDocuments',
+    strictCodec(
+      'dsh-zotero#ZoteroDiscardParsedDocumentsRequestView',
+      zoteroDiscardParsedDocumentsRequestSchema,
+    ),
+    strictCodec(
+      'dsh-zotero#ZoteroDiscardParsedDocumentOutcomeView',
+      zoteroDiscardParsedDocumentOutcomeSchema,
     ),
   ),
   semanticModelStatus: zoteroSemanticModelStatusInvocation(

@@ -1,6 +1,7 @@
 /** Enrichment-owned SQLite worker. Every write transaction publishes a complete generation. */
+import { createHash } from 'node:crypto'
 import { closeSync, lstatSync, openSync } from 'node:fs'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { parentPort, workerData } from 'node:worker_threads'
 import { chunkText, tokenize } from '../evidence.js'
 import { markdownHeadingsOf } from '../parsed-title.js'
@@ -28,7 +29,25 @@ export type IndexOperation =
   | { kind: 'rebuild-stage'; document: IndexedDocument; markdown: string }
   | { kind: 'rebuild-commit'; partition: string; cancelled: Int32Array }
   | { kind: 'put'; partition: string; document: IndexedDocument; markdown: string }
+  | {
+      kind: 'putMany'
+      partition: string
+      documents: readonly { document: IndexedDocument; markdown: string }[]
+      stale?: readonly IndexedDocument[]
+    }
   | { kind: 'prune'; partition: string; stale: readonly IndexedDocument[] }
+  | { kind: 'reconcile-start'; path: string }
+  | { kind: 'reconcile-drop' }
+  | {
+      kind: 'reconcile-stage'
+      documents: readonly { document: IndexedDocument; markdown: string }[]
+    }
+  | {
+      kind: 'reconcile-commit'
+      partition: string
+      stale: readonly IndexedDocument[]
+      cancelled: Int32Array
+    }
   | { kind: 'discard'; root: string; artifactId: string }
   | {
       kind: 'match'
@@ -37,10 +56,15 @@ export type IndexOperation =
       variants: readonly (readonly string[])[]
       limit: number
       isolate: boolean
+      scopeKey?: string
+      cancelled?: Int32Array
     }
 
 const APP_ID = 0x44535a50
-const CATALOG = 'CREATE TABLE parsed_partitions (name TEXT PRIMARY KEY) STRICT'
+const PARTITION_CATALOG = 'CREATE TABLE parsed_partitions (name TEXT PRIMARY KEY) STRICT'
+const SCOPE_CATALOG =
+  'CREATE TABLE parsed_scopes (name TEXT PRIMARY KEY, scopeKey TEXT UNIQUE NOT NULL, rowCount INTEGER NOT NULL, lastUsed INTEGER NOT NULL) STRICT'
+const CATALOG = `${PARTITION_CATALOG}; ${SCOPE_CATALOG}`
 const TABLE_PREFIX = 'parsed_'
 const TOKEN_SETTINGS = "tokenize='unicode61 remove_diacritics 0'"
 const schemaOf = (name: string) => ({
@@ -97,14 +121,27 @@ function openIndex(path: string): DatabaseSync {
       const version = db.prepare('PRAGMA user_version').get()?.user_version
       const objects = db.prepare('SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL').all()
       if (id === 0 && version === 0 && objects.length === 0) {
-        db.exec(`${CATALOG}; PRAGMA application_id=${APP_ID}; PRAGMA user_version=1`)
+        db.exec(`${CATALOG}; PRAGMA application_id=${APP_ID}; PRAGMA user_version=3`)
         return
       }
       const definitions = new Map(objects.map(({ name, sql }) => [name, sql]))
-      if (id !== APP_ID || version !== 1 || definitions.get('parsed_partitions') !== CATALOG)
+      if (id !== APP_ID || (version !== 1 && version !== 3))
         throw new Error('The parsed index has an unknown owner or schema version.')
+      if (definitions.get('parsed_partitions') !== PARTITION_CATALOG)
+        throw new Error('The parsed index has an unexpected partition catalog.')
       definitions.delete('parsed_partitions')
-      for (const { name } of db.prepare('SELECT name FROM parsed_partitions').all()) {
+      if (version === 1) {
+        db.exec(`${SCOPE_CATALOG}; PRAGMA user_version=3`)
+        definitions.set('parsed_scopes', SCOPE_CATALOG)
+      }
+      if (definitions.get('parsed_scopes') !== SCOPE_CATALOG)
+        throw new Error('The parsed index has an unexpected scope catalog.')
+      definitions.delete('parsed_scopes')
+      for (const { name } of db
+        .prepare(
+          'SELECT name FROM parsed_partitions WHERE name NOT IN (SELECT name FROM parsed_scopes)',
+        )
+        .all()) {
         if (typeof name !== 'string' || !/^parsed_[a-f0-9]{128}$/.test(name))
           throw new Error('The parsed index has an invalid partition.')
         const schema = schemaOf(name)
@@ -116,6 +153,23 @@ function openIndex(path: string): DatabaseSync {
         ] as const) {
           if (definitions.get(name + suffix) !== schema[key])
             throw new Error('The parsed index has an unexpected partition schema.')
+          definitions.delete(name + suffix)
+        }
+        for (const suffix of ['_data', '_idx', '_docsize', '_config'])
+          definitions.delete(name + '_fts' + suffix)
+      }
+      for (const { name } of db.prepare('SELECT name FROM parsed_scopes').all()) {
+        if (typeof name !== 'string' || !/^parsed_[a-f0-9]{128}$/.test(name))
+          throw new Error('The parsed index has an invalid scope materialization.')
+        const schema = schemaOf(name)
+        for (const [key, suffix] of [
+          ['documents', '_doc'],
+          ['passages', '_passage'],
+          ['byArtifact', '_artifact'],
+          ['fts', '_fts'],
+        ] as const) {
+          if (definitions.get(name + suffix) !== schema[key])
+            throw new Error('The parsed index has an unexpected scope schema.')
           definitions.delete(name + suffix)
         }
         for (const suffix of ['_data', '_idx', '_docsize', '_config'])
@@ -217,68 +271,182 @@ function discard(db: DatabaseSync, name: string, artifactId: string) {
   db.prepare(`DELETE FROM ${name}_doc WHERE artifactId=?`).run(artifactId)
 }
 
+function putDocument(
+  db: DatabaseSync,
+  name: string,
+  document: IndexedDocument,
+  markdown: string,
+): void {
+  const present = db
+    .prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
+    .get(document.artifactId)
+  if (present?.generation === document.generation && present.digest === document.digest) return
+  if (present !== undefined) dropScopesFor(db, document.artifactId)
+  discard(db, name, document.artifactId)
+  insertDocument(db, name, document, markdown)
+}
+
 function match(
   db: DatabaseSync,
   name: string,
   operation: Extract<IndexOperation, { kind: 'match' }>,
 ) {
   if (operation.allowed.length === 0 || operation.variants.length === 0) return []
-  db.exec(
-    'CREATE TEMP TABLE IF NOT EXISTS allowed (artifactId TEXT PRIMARY KEY, generation TEXT, digest TEXT) STRICT',
-  )
-  const insert = db.prepare('INSERT INTO temp.allowed VALUES (?,?,?)')
-  const authorized = `JOIN ${name}_doc d ON d.artifactId=p.artifactId
-    JOIN temp.allowed a ON a.artifactId=d.artifactId AND a.generation=d.generation AND a.digest=d.digest`
-  db.exec('BEGIN')
-  try {
-    for (const doc of operation.allowed) insert.run(doc.artifactId, doc.generation, doc.digest)
-    // FTS5 uses corpus-wide length and frequency statistics. A JOIN filters
-    // rows, but cannot prevent out-of-scope documents from changing ranking.
-    const isolate =
-      operation.isolate ||
-      db
-        .prepare(
-          `SELECT 1 FROM ${name}_doc d
-          LEFT JOIN temp.allowed a ON a.artifactId=d.artifactId AND a.generation=d.generation AND a.digest=d.digest
-          WHERE a.artifactId IS NULL LIMIT 1`,
-        )
-        .get() !== undefined
-    const fts = isolate ? 'isolated_fts' : name + '_fts'
-    if (isolate) {
-      db.exec(`CREATE VIRTUAL TABLE temp.isolated_fts USING fts5(terms,${TOKEN_SETTINGS},content='');
-        INSERT INTO temp.isolated_fts (rowid,terms)
-        SELECT p.id,p.terms FROM ${name}_passage p ${authorized}`)
-    }
-    const variants = operation.variants.filter((terms) => terms.length > 0)
-    if (variants.length === 0) return []
-    const args: SQLInputValue[] = variants.map((terms) => terms.map(encoded).join(' OR '))
+  const variants = operation.variants.filter((terms) => terms.length > 0)
+  if (variants.length === 0) return []
+  const check = () => {
+    if (operation.cancelled !== undefined && Atomics.load(operation.cancelled, 0) !== 0)
+      throw new Error('Parsed search cancelled.')
+  }
+  check()
+  const query = (corpus: string) => {
+    const fts = corpus + '_fts'
+    const args = variants.map((terms) => terms.map(encoded).join(' OR '))
     const hits = variants.map(
-      () => `SELECT id,
-      1.0/(60 + ROW_NUMBER() OVER (ORDER BY relevance,id)) AS vote
-      FROM (SELECT p.id,${fts}.rank AS relevance FROM ${fts}
-        JOIN ${name}_passage p ON p.id=${fts}.rowid ${authorized} WHERE ${fts} MATCH ?)`,
+      () => `SELECT rowid AS id,
+      1.0/(60 + ROW_NUMBER() OVER (ORDER BY rank,rowid)) AS vote
+      FROM ${fts} WHERE ${fts} MATCH ?`,
     )
-    return db
+    const result = db
       .prepare(
         `WITH votes AS (${hits.join(' UNION ALL ')}),
       scores AS (SELECT id,SUM(vote) AS score FROM votes GROUP BY id),
       ordered AS (
         SELECT p.artifactId,d.generation,p.start,p.end,p.heading,p.id,s.score,
           ROW_NUMBER() OVER (PARTITION BY p.sourceId ORDER BY s.score DESC,p.id) AS passageRank
-        FROM scores s JOIN ${name}_passage p ON p.id=s.id ${authorized}
+        FROM scores s JOIN ${corpus}_passage p ON p.id=s.id
+        JOIN ${corpus}_doc d ON d.artifactId=p.artifactId
       )
       SELECT artifactId,generation,start,end,heading FROM ordered WHERE passageRank<=3
       ORDER BY score DESC,id LIMIT ?`,
       )
       .all(...args, operation.limit)
-  } finally {
-    // The allowlist and any isolated FTS table contain one request's data only.
-    db.exec('ROLLBACK')
+    check()
+    return result
+  }
+  if (
+    operation.isolate !== (operation.scopeKey !== undefined) ||
+    (operation.scopeKey !== undefined && !/^[a-f0-9]{128}$/.test(operation.scopeKey))
+  )
+    throw new Error('Invalid parsed search scope.')
+  return transaction(db, () => {
+    const published = db.prepare(`SELECT artifactId,generation,digest FROM ${name}_doc`).all()
+    const authorized = new Map(operation.allowed.map((document) => [document.artifactId, document]))
+    const allowed = published.flatMap(({ artifactId, generation, digest }) => {
+      const document = authorized.get(String(artifactId))
+      return document?.generation === generation && document?.digest === digest ? [document!] : []
+    })
+    check()
+    if (allowed.length === 0) return []
+    if (!operation.isolate && allowed.length === published.length) return query(name)
+    // FTS5 ranks with corpus-wide statistics, so restricted queries read a
+    // materialized table holding only the allowed generations.
+    const fingerprint = createHash('sha512')
+      .update(JSON.stringify([name, operation.scopeKey, allowed]))
+      .digest('hex')
+    return query(ensureScope(db, name, fingerprint, allowed, check))
+  })
+}
+
+function ensureScope(
+  db: DatabaseSync,
+  partitionName: string,
+  scopeKey: string,
+  allowed: readonly IndexedDocument[],
+  check: () => void,
+): string {
+  const name = TABLE_PREFIX + scopeKey
+  const lastUsed = db.prepare('SELECT MAX(lastUsed) AS time FROM parsed_scopes').get()?.time
+  const touched = Math.max(Date.now(), (typeof lastUsed === 'number' ? lastUsed : 0) + 1)
+  if (
+    db
+      .prepare('UPDATE parsed_scopes SET lastUsed=? WHERE name=? AND scopeKey=?')
+      .run(touched, name, scopeKey).changes !== 0
+  )
+    return name
+  db.exec(Object.values(schemaOf(name)).join(';'))
+  const insertDocument = db.prepare(
+    `INSERT INTO ${name}_doc SELECT d.* FROM ${partitionName}_doc d WHERE d.artifactId=? AND d.generation=? AND d.digest=?`,
+  )
+  for (const document of allowed) {
+    check()
+    if (insertDocument.run(document.artifactId, document.generation, document.digest).changes !== 1)
+      throw new Error('A parsed artifact changed before scope materialization.')
+  }
+  db.exec(
+    `INSERT INTO ${name}_passage SELECT p.* FROM ${partitionName}_passage p JOIN ${name}_doc d ON d.artifactId=p.artifactId;
+       INSERT INTO ${name}_fts (rowid,terms) SELECT id,terms FROM ${name}_passage;`,
+  )
+  const count = db.prepare(`SELECT COUNT(*) AS count FROM ${name}_passage`).get()!.count
+  db.prepare('INSERT INTO parsed_scopes VALUES (?,?,?,?)').run(name, scopeKey, count!, touched)
+  const old = db
+    .prepare(
+      `
+      SELECT name FROM parsed_scopes WHERE name <> ? ORDER BY lastUsed DESC, name LIMIT -1 OFFSET 7
+    `,
+    )
+    .all(name)
+  for (const { name: oldName } of old) dropScope(db, oldName)
+  return name
+}
+
+function dropScope(db: DatabaseSync, name: unknown): void {
+  if (typeof name !== 'string' || !/^parsed_[a-f0-9]{128}$/.test(name))
+    throw new Error('Invalid parsed search scope partition.')
+  db.exec(`DROP TABLE ${name}_fts; DROP TABLE ${name}_passage; DROP TABLE ${name}_doc`)
+  db.prepare('DELETE FROM parsed_scopes WHERE name=?').run(name)
+}
+
+function dropScopesFor(db: DatabaseSync, artifactId?: string): void {
+  for (const { name } of db.prepare('SELECT name FROM parsed_scopes').all()) {
+    if (typeof name !== 'string' || !/^parsed_[a-f0-9]{128}$/.test(name))
+      throw new Error('Invalid parsed search scope partition.')
+    if (
+      artifactId === undefined ||
+      db.prepare(`SELECT 1 FROM ${name}_doc WHERE artifactId=?`).get(artifactId)
+    )
+      dropScope(db, name)
+  }
+}
+
+function prune(db: DatabaseSync, name: string, stale: readonly IndexedDocument[]): void {
+  const lookup = db.prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
+  for (const doc of stale) {
+    const row = lookup.get(doc.artifactId)
+    if (doc.generation === row?.generation && doc.digest === row.digest) {
+      discard(db, name, doc.artifactId)
+      dropScopesFor(db, doc.artifactId)
+    }
   }
 }
 
 function execute(db: DatabaseSync, operation: IndexOperation): unknown {
   const staging = schemaOf('rebuild')
+  if (operation.kind === 'reconcile-start') {
+    if (!ensureRegularFile(operation.path)) throw new Error('Missing prepared reconcile file.')
+    db.prepare('ATTACH DATABASE ? AS reconcile').run(operation.path)
+    try {
+      const schema = schemaOf('incoming')
+      db.exec(`PRAGMA reconcile.journal_mode=MEMORY;
+        ${schema.documents.replace('CREATE TABLE ', 'CREATE TABLE reconcile.')};
+        ${schema.passages.replace('CREATE TABLE ', 'CREATE TABLE reconcile.')}`)
+    } catch (error) {
+      db.exec('DETACH DATABASE reconcile')
+      throw error
+    }
+    return
+  }
+  if (operation.kind === 'reconcile-drop') {
+    db.exec('DETACH DATABASE reconcile')
+    return
+  }
+  if (operation.kind === 'reconcile-stage') {
+    transaction(db, () => {
+      for (const { document, markdown } of operation.documents)
+        insertDocument(db, 'reconcile.incoming', document, markdown, true)
+    })
+    return
+  }
   if (operation.kind === 'rebuild-start') {
     if (!ensureRegularFile(operation.path)) throw new Error('Missing prepared rebuild file.')
     db.prepare('ATTACH DATABASE ? AS stage').run(operation.path)
@@ -314,6 +482,7 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
         .prepare('SELECT name FROM parsed_partitions WHERE name GLOB ?')
         .all(TABLE_PREFIX + operation.root + '*')
       for (const { name } of partitions) discard(db, String(name), operation.artifactId)
+      dropScopesFor(db, operation.artifactId)
     })
     return
   }
@@ -331,13 +500,14 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
     case 'put':
       transaction(db, () => {
         const { document, markdown } = operation
-        const present = db
-          .prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
-          .get(document.artifactId)
-        if (present?.generation === document.generation && present.digest === document.digest)
-          return
-        discard(db, name, document.artifactId)
-        insertDocument(db, name, document, markdown)
+        putDocument(db, name, document, markdown)
+      })
+      return
+    case 'putMany':
+      transaction(db, () => {
+        for (const { document, markdown } of operation.documents)
+          putDocument(db, name, document, markdown)
+        if (operation.stale !== undefined) prune(db, name, operation.stale)
       })
       return
     case 'rebuild-commit':
@@ -346,6 +516,7 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
           if (Atomics.load(operation.cancelled, 0)) throw new Error('Index rebuild cancelled.')
         }
         check()
+        dropScopesFor(db)
         db.exec(`DROP TABLE ${name}_fts;
           ${schemaOf(name).fts};
           DELETE FROM ${name}_doc;
@@ -355,15 +526,43 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
         check()
       })
       return
-    case 'prune':
+    case 'reconcile-commit':
       transaction(db, () => {
-        const lookup = db.prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
-        for (const doc of operation.stale) {
-          const row = lookup.get(doc.artifactId)
-          if (doc.generation === row?.generation && doc.digest === row.digest)
-            discard(db, name, doc.artifactId)
+        const check = () => {
+          if (Atomics.load(operation.cancelled, 0))
+            throw new Error('Parsed index reconciliation cancelled.')
         }
+        check()
+        const addDocument = db.prepare(`INSERT INTO ${name}_doc
+          SELECT * FROM reconcile.incoming_doc WHERE artifactId=?`)
+        const addPassages =
+          db.prepare(`INSERT INTO ${name}_passage (artifactId,sourceId,start,end,heading,terms)
+          SELECT artifactId,sourceId,start,end,heading,terms FROM reconcile.incoming_passage WHERE artifactId=? ORDER BY id`)
+        const addTerms = db.prepare(`INSERT INTO ${name}_fts (rowid,terms)
+          SELECT id,terms FROM ${name}_passage WHERE artifactId=?`)
+        const changed = db
+          .prepare(
+            `SELECT incoming.artifactId FROM reconcile.incoming_doc incoming
+          LEFT JOIN ${name}_doc current ON incoming.artifactId=current.artifactId
+          AND incoming.generation=current.generation AND incoming.digest=current.digest
+          WHERE current.artifactId IS NULL ORDER BY incoming.rowid`,
+          )
+          .all()
+        for (const row of changed) {
+          check()
+          const artifactId = String(row.artifactId)
+          dropScopesFor(db, artifactId)
+          discard(db, name, artifactId)
+          addDocument.run(artifactId)
+          addPassages.run(artifactId)
+          addTerms.run(artifactId)
+        }
+        prune(db, name, operation.stale)
+        check()
       })
+      return
+    case 'prune':
+      transaction(db, () => prune(db, name, operation.stale))
       return
     case 'match':
       return match(db, name, operation)

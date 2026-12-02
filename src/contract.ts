@@ -22,7 +22,11 @@ import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
  * @module dsh-zotero/contract
  */
 
-import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type {
+  InvocationDescriptor,
+  RemoteResult,
+  RemoteStreamHandle,
+} from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroErrorCode } from './error-codes.js'
 import type { JournalMetricFailure } from './journal-metrics.js'
 import type {
@@ -799,6 +803,7 @@ export function zoteroDocumentParseInvocation(
     | typeof ZOTERO_DOCUMENT_PARSE_RECEIPT_METHOD
     | typeof ZOTERO_LIST_PARSED_DOCUMENTS_METHOD
     | typeof ZOTERO_DISCARD_PARSED_DOCUMENT_METHOD
+    | 'discardParsedDocuments'
     | 'parsedIndexStatus'
     | 'rebuildParsedIndex'
     | 'batchPdfCatalog'
@@ -813,6 +818,7 @@ export function zoteroDocumentParseInvocation(
     service: ZOTERO_ENRICHMENT_SERVICE_KEY,
     namespace: ZOTERO_SETTINGS_NAMESPACE,
     method,
+    ...(method === 'discardParsedDocuments' ? { mode: 'stream' } : {}),
     invocation: { kind: ZOTERO_STATUS_INVOCATION_KIND },
     cancellation: { parameter: 'signal' },
     parameters: [{ name: 'request', wire: 'request', source: 'json', codec: param }],
@@ -882,6 +888,17 @@ export type ZoteroDiscardParsedDocumentResultView =
       readonly removedAliases: number
       readonly removedReceipts: number
     }
+
+export interface ZoteroDiscardParsedDocumentsRequestView {
+  readonly sessionId: string
+  readonly artifactIds: readonly string[]
+}
+
+export interface ZoteroDiscardParsedDocumentOutcomeView {
+  readonly artifactId: string
+  readonly result:
+    ZoteroDiscardParsedDocumentResultView | { readonly kind: 'failed'; readonly message: string }
+}
 
 export const ZOTERO_LIST_PARSED_DOCUMENTS_METHOD = 'listParsedDocuments'
 export const ZOTERO_DISCARD_PARSED_DOCUMENT_METHOD = 'discardParsedDocument'
@@ -1972,6 +1989,10 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: ZoteroDiscardParsedDocumentRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroDiscardParsedDocumentResultView>>
+  discardParsedDocuments: (
+    request: ZoteroDiscardParsedDocumentsRequestView,
+    signal?: AbortSignal,
+  ) => RemoteStreamHandle<ZoteroDiscardParsedDocumentOutcomeView, never>
   semanticModelStatus: (
     request: ZoteroSemanticModelStatusRequestView,
     signal?: AbortSignal,

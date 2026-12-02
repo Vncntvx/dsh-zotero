@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { ParsedArtifactStore } from '../../src/enrichment/artifact-store.ts'
+import { DiagnosticsRecorder } from '../../src/diagnostics.ts'
 import { sourceKeyOf } from '../../src/enrichment/source-stamp.ts'
 import {
   ZoteroError,
@@ -120,16 +121,28 @@ it('counts disappeared files only within their current collection and refuses a 
       creatorSummary: '',
     }
     let active = true
+    const diagnostics = new DiagnosticsRecorder()
+    diagnostics.setThreshold('debug')
+    const attachment = (ref: string) => ({
+      serverId: 'S1',
+      attachmentRef: ref,
+      item,
+      collectionKeys:
+        ref === identities[2] || (ref === identities[0] && !active) ? [] : [collection],
+    })
+    const verify = vi.fn(async () => {
+      if (!active)
+        throw new ZoteroError('Collection membership changed', ZOTERO_PROVIDER_UNAVAILABLE)
+    })
     const deps = {
       store,
+      sink: diagnostics.sink,
       provider: () => ({
         parsedSearchAuthority: async () => 'S1',
-        parsedSearchAttachment: async (ref: string) => ({
-          serverId: 'S1',
-          attachmentRef: ref,
-          item,
-          collectionKeys:
-            ref === identities[2] || (ref === identities[0] && !active) ? [] : [collection],
+        parsedSearchAttachment: vi.fn(async (ref: string) => attachment(ref)),
+        parsedSearchAttachments: async (_library: unknown, refs: readonly string[]) => ({
+          entries: new Map(refs.map((ref) => [ref, attachment(ref)])),
+          verify,
         }),
       }),
       probe: vi.fn(async (ref: string) => {
@@ -152,6 +165,15 @@ it('counts disappeared files only within their current collection and refuses a 
         coverage: { status: 'partial', discovered: 2, missing: 1 },
         passages: [{ itemRef: item.ref, attachmentRef: identities[0] }],
       })
+      expect(verify).toHaveBeenCalled()
+      expect(diagnostics.snapshot().entries.map(({ event }) => event)).toEqual(
+        expect.arrayContaining([
+          'parsed.search.inventory',
+          'parsed.search.reconcile',
+          'parsed.search.match',
+          'parsed.search.delivery',
+        ]),
+      )
       deps.probe.mockImplementation(async (ref) => {
         if (ref === identities[0]) active = false
         return true

@@ -1,5 +1,5 @@
-/** Real SQLite worker, committed artifact revisions, and scope fences. */
-import { chmod, symlink } from 'node:fs/promises'
+/** Covers committed artifact revisions and scope fences in the SQLite worker. */
+import { chmod, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -67,7 +67,7 @@ it('indexes all sections and verifies a reopened artifact index against committe
       const definitions = db
         .prepare('SELECT sql FROM sqlite_schema WHERE sql LIKE ?')
         .all('%USING fts5%')
-      expect(definitions).toHaveLength(1)
+      expect(definitions).toHaveLength(2)
     } finally {
       db.close()
     }
@@ -78,6 +78,39 @@ it('indexes all sections and verifies a reopened artifact index against committe
       const result = await index.search({ store, provider, probe }, request, signal)
       expect(result.coverage).toMatchObject({ status: 'unavailable', missing: 1 })
       expect(result.passages).toEqual([])
+    } finally {
+      await index.close()
+    }
+  })
+})
+
+it('reconciles healthy artifacts while excluding newly discovered corrupt Markdown', async () => {
+  await withTempDir(async (root) => {
+    const index = indexOf()
+    const store = new ParsedArtifactStore(join(root, 'artifacts'))
+    const broken = 'b'.repeat(64)
+    try {
+      await store.put(CACHE_KEY, ARTIFACT)
+      await store.put(broken, ARTIFACT)
+      const originalBytes = Buffer.byteLength(ARTIFACT.markdown)
+      await writeFile(join(store.root, broken, 'full.md'), 'x'.repeat(originalBytes))
+      const result = await index.search(
+        {
+          store,
+          provider: () => {
+            throw new Error('explicit search contacted Zotero')
+          },
+          probe: async () => false,
+        },
+        {
+          query: 'parsed',
+          scope: { kind: 'artifacts', artifactIds: [CACHE_KEY, broken] },
+          limit: 5,
+        },
+        AbortSignal.any([]),
+      )
+      expect(result.coverage).toMatchObject({ status: 'partial', searchable: 1, stale: 1 })
+      expect(result.passages).toMatchObject([{ artifactId: CACHE_KEY }])
     } finally {
       await index.close()
     }
@@ -323,13 +356,15 @@ it('releases query admission after the caller cancels source validation', async 
     }
     try {
       const pending = index.search(deps, request, controller.signal)
-      const rejection = expect(pending).rejects.toBe(error)
+      const rejection = expect(pending).rejects.toMatchObject({ code: 'ABORTED' })
       const admitted = await received.promise
-      await expect(index.search(deps, request, new AbortController().signal)).rejects.toMatchObject(
-        { code: ZOTERO_PROVIDER_UNAVAILABLE },
-      )
+      const joinedController = new AbortController()
+      const joined = index.search(deps, request, joinedController.signal)
       controller.abort(error)
       await rejection
+      expect(admitted.aborted).toBe(false)
+      joinedController.abort(error)
+      await expect(joined).rejects.toMatchObject({ code: 'ABORTED' })
       expect(admitted.aborted).toBe(true)
       const result = await index.search(
         deps,

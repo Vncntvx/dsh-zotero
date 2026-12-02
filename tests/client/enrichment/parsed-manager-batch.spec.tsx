@@ -88,7 +88,37 @@ describe('parsed document manager narrowing', () => {
 })
 
 describe('parsed document manager selection', () => {
-  it('selects every loaded row and discards one request per row', async () => {
+  it('shows each completed row while a single batch is still in flight', async () => {
+    const second = deferred<DiscardResult>()
+    const w = world({
+      list: listOf([row, secondRow]),
+      discardImpl: async ({ artifactId }) =>
+        artifactId === SECOND_ID ? await second.promise : DISCARDED,
+    })
+    await screen.findByText(TITLE)
+    fireEvent.click(selectRow(TITLE))
+    fireEvent.click(selectRow(SECOND_TITLE))
+    fireEvent.click(screen.getByRole('button', { name: en.parsedManagerDeleteSelected }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: en.parsedManagerDeleteConfirm,
+      }),
+    )
+    try {
+      expect(
+        await screen.findByText(
+          en.parsedManagerBatchDeleting.replace('{done}', '1').replace('{total}', '2'),
+        ),
+      ).toBeDefined()
+      expect(w.management.discardParsedDocuments).toHaveBeenCalledTimes(1)
+      expect(w.management.listParsedDocuments).toHaveBeenCalledTimes(1)
+    } finally {
+      second.resolve(DISCARDED)
+    }
+    await vi.waitFor(() => expect(w.management.listParsedDocuments).toHaveBeenCalledTimes(2))
+  })
+
+  it('selects every loaded row and discards them in one request', async () => {
     const w = world({ list: listOf([row, secondRow]) })
     await screen.findByText(TITLE)
     fireEvent.click(screen.getByRole('button', { name: en.parsedManagerSelectAll }))
@@ -98,16 +128,10 @@ describe('parsed document manager selection', () => {
       await screen.findByText(en.parsedManagerBatchDeleteTitle.replace('{count}', '2')),
     ).toBeDefined()
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteConfirm }).at(-1)!)
-    await vi.waitFor(() => expect(w.management.discardParsedDocument).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(w.management.discardParsedDocuments).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(w.discarded).toHaveBeenCalledTimes(2))
-    expect(w.management.discardParsedDocument).toHaveBeenNthCalledWith(
-      1,
-      { sessionId: SESSION, artifactId: row.artifactId },
-      expect.any(AbortSignal),
-    )
-    expect(w.management.discardParsedDocument).toHaveBeenNthCalledWith(
-      2,
-      { sessionId: SESSION, artifactId: SECOND_ID },
+    expect(w.management.discardParsedDocuments).toHaveBeenCalledWith(
+      { sessionId: SESSION, artifactIds: [row.artifactId, SECOND_ID] },
       expect.any(AbortSignal),
     )
     await vi.waitFor(() =>
@@ -258,7 +282,7 @@ describe('parsed document manager selection', () => {
     await screen.findByText(TITLE)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDelete })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteConfirm }).at(-1)!)
-    await vi.waitFor(() => expect(w.management.discardParsedDocument).toHaveBeenCalled())
+    await vi.waitFor(() => expect(w.management.discardParsedDocuments).toHaveBeenCalled())
     w.unmount()
     release.reject(new Error('locked'))
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
