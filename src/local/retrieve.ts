@@ -73,6 +73,7 @@ import type {
   ZoteroRetrieveResult,
 } from '../types.js'
 import { snapshotExpired } from './fulltext-snapshots.js'
+import type { FulltextPublicationCheck } from './fulltext-enhancer.js'
 import type { EvidenceMatchKind } from '../evidence-item.js'
 
 /** The order `sourcesSkipped` reports in; stable regardless of the request order. */
@@ -511,15 +512,15 @@ async function readFulltextMode(
       : undefined
   if (snapshot !== undefined && request.start === 0 && continuation !== undefined)
     throw snapshotExpired()
-  const publicationChecks: Array<() => boolean> = []
+  let publication: FulltextPublicationCheck | undefined
   const document =
     snapshot !== undefined && previous !== undefined
-      ? snapshot.registry.read(snapshot, request.source, previous)
+      ? await snapshot.registry.read(snapshot, request.source, previous, signal)
       : await readFulltextDocument(
           deps,
           request.source,
           signal,
-          snapshot === undefined ? undefined : (valid) => publicationChecks.push(valid),
+          snapshot === undefined ? undefined : (valid) => (publication = valid),
         )
   signal?.throwIfAborted()
   const { read, boundedText } = fulltextWindowOf(
@@ -537,21 +538,32 @@ async function readFulltextMode(
     if (proof !== undefined && previous !== undefined) assertFulltextContinuation(current, proof)
     if (read.isTruncated) nextContinuation = fulltextContinuationOf(current)
   }
+  const serverId = document.serverId
+  const client = deps.client
+  const instanceCurrent = () => serverId === undefined || client.serverId === serverId
+  const valid: FulltextPublicationCheck = async (signal) =>
+    instanceCurrent() &&
+    (publication === undefined || (await publication(signal))) &&
+    instanceCurrent()
+  if (snapshot !== undefined && previous === undefined) {
+    const current = await valid(signal)
+    signal?.throwIfAborted()
+    if (!current || !snapshot.current()) throw snapshotExpired()
+  }
   // One spill per read: only the first window pays for it, and only when
   // another window follows. Whether the document is large enough to be worth
   // a handle is the sink's decision (the tool layer prices it against the
   // inline token budget); the domain only decides when the attempt happens.
-  const spillRef =
-    request.start === 0 && read.isTruncated && deps.spill !== undefined
-      ? await deps.spill(boundedText)
-      : undefined
+  const spill = request.start === 0 && read.isTruncated ? deps.spill : undefined
+  const spillRef = spill === undefined ? undefined : await spill(boundedText)
   signal?.throwIfAborted()
   if (snapshot !== undefined) {
-    const serverId = document.serverId
-    const valid = () =>
-      (serverId === undefined || deps.client.serverId === serverId) &&
-      publicationChecks.every((check) => check())
-    if (!snapshot.current() || !valid()) throw snapshotExpired()
+    if (spill !== undefined && !(await valid(signal))) {
+      signal?.throwIfAborted()
+      throw snapshotExpired()
+    }
+    signal?.throwIfAborted()
+    if (!snapshot.current() || !instanceCurrent()) throw snapshotExpired()
     if (read.isTruncated) {
       nextContinuation =
         previous ??

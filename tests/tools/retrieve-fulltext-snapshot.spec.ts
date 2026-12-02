@@ -10,6 +10,7 @@ import {
 } from '../helpers/retrieve-fixtures.js'
 import { attachmentRef } from '../helpers/server/keys.js'
 import { serveFulltext, serveItemGraph } from '../helpers/server/serve.js'
+import { deferred } from '../helpers/sync.js'
 import type { ZoteroFulltextRetrieveResult } from '../../src/types.js'
 
 const REF = attachmentRef(RETRIEVE_ATTACHMENT.key)
@@ -141,5 +142,29 @@ describe('session fulltext snapshots', () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it('rejects a continuation whose component goes away during publication validation', async () => {
+    const started = deferred()
+    const finish = deferred()
+    const validate = vi.fn(async () => true)
+    lane.ctx.zotero.setFulltextEnhancer({
+      lookup: async (_input, _signal, observe) => {
+        observe?.(validate)
+        return fulltextHit('a'.repeat(32), REF)
+      },
+    })
+    const page = await read()
+    validate.mockImplementationOnce(async () => {
+      started.resolve()
+      await finish.promise
+      return true
+    })
+    const continuation = lane.runTool('zotero_retrieve', { ...request, ...next(page) })
+    await started.promise
+    lane.ctx.zotero.setFulltextEnhancer(undefined)
+    finish.resolve()
+    const rejected = await continuation
+    expect(rejected.error?.info).toMatchObject({ code: 'ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED' })
   })
 })

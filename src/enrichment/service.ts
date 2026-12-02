@@ -95,6 +95,7 @@ import {
   type FulltextEnhancer,
   type FulltextEnhancerInput,
   type FulltextLookupResult,
+  type FulltextPublicationCheck,
   type FulltextPublicationObserver,
 } from '../local/fulltext-enhancer.js'
 import type { ArtifactId } from '../contract.js'
@@ -126,7 +127,7 @@ import { canonicalSourceIdentityOf } from './identity.js'
 import { ParsedIndex } from './parsed-index.js'
 import { registerParsedSearchTool } from './search-parsed-tool.js'
 import { parseTargetOf } from './parse-target.js'
-import { limitsFor, type ParsedArtifactMeta } from './types.js'
+import { limitsFor } from './types.js'
 import {
   AttachmentResolutionCache,
   probeAttachments,
@@ -270,15 +271,37 @@ interface CachedDocument {
   readonly pageCount?: number
 }
 
+type DocumentEntry = {
+  readonly document: CachedDocument
+  readonly stored: StoredArtifactMeta
+  readonly markdownRevision: string | undefined
+}
+
+async function sameArtifactRevision(
+  store: ParsedArtifactStore,
+  id: string,
+  stored: StoredArtifactMeta,
+  markdownRevision: string | undefined,
+): Promise<boolean> {
+  // The in-memory store ports publish through the same store generation.
+  if (stored.fileRevision === undefined) return true
+  const [metaMatches, markdown] = await Promise.all([
+    store.metadataMatches(id, stored),
+    store.markdownRevision(id),
+  ])
+  return metaMatches && markdown !== undefined && markdown === markdownRevision
+}
+
 /** A store change invalidates outstanding fills as well as already cached reads. */
 class DocumentCache {
   private store: ParsedArtifactStore | undefined
   private epoch = 0
   private disposed = false
-  private readonly entries = new LRUCache<string, CachedDocument>({
+  private readonly entries = new LRUCache<string, DocumentEntry>({
     max: 2,
     maxSize: 64 * 1024 * 1024,
-    sizeCalculation: ({ text }) => 2 * text.length,
+    sizeCalculation: ({ document: { text, ...display }, stored }) =>
+      2 * (text.length + JSON.stringify(display).length + JSON.stringify(stored).length) + 512,
     ttl: 120_000,
     ttlAutopurge: true,
   })
@@ -295,19 +318,27 @@ class DocumentCache {
     return this.epoch
   }
 
-  hit(id: ArtifactId): CachedDocument | undefined {
-    if (this.generation !== undefined) return this.entries.get(id)
+  async hit(id: ArtifactId, epoch: number): Promise<DocumentEntry | undefined> {
+    const store = this.store
+    if (store === undefined || !this.current(epoch)) return undefined
+    const entry = this.entries.get(id)
+    if (entry === undefined) return undefined
+    if (!(await sameArtifactRevision(store, id, entry.stored, entry.markdownRevision)))
+      return undefined
+    if (this.current(epoch) && this.entries.peek(id) === entry) return entry
   }
 
-  put(id: ArtifactId, epoch: number, hit: CachedDocument): void {
-    if (
-      this.disposed ||
-      epoch !== this.epoch ||
-      this.generation === undefined ||
-      this.generation !== this.store?.stableGeneration
+  put(id: ArtifactId, epoch: number, entry: DocumentEntry): void {
+    if (this.current(epoch)) this.entries.set(id, entry)
+  }
+
+  private current(epoch: number): boolean {
+    return (
+      !this.disposed &&
+      epoch === this.epoch &&
+      this.generation !== undefined &&
+      this.generation === this.store?.stableGeneration
     )
-      return
-    this.entries.set(id, hit)
   }
 
   retire(id: string): void {
@@ -607,8 +638,7 @@ export class EnrichmentService extends TypertRemoteService {
     }
 
     this.enhancer = {
-      lookup: async (input, signal, observe) =>
-        await this.lookup(input, signal, undefined, observe),
+      lookup: async (input, signal, observe) => await this.lookup(input, signal, observe),
       lookupArtifact: async (artifactId, signal, observe) =>
         await this.lookupArtifact(artifactId, signal, observe),
     }
@@ -1258,18 +1288,13 @@ export class EnrichmentService extends TypertRemoteService {
   private async lookup(
     input: FulltextEnhancerInput,
     signal?: AbortSignal,
-    snapshot?: EnrichmentPreferences,
     observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult> {
     try {
-      const cfg = snapshot ?? resolveEnrichmentConfig(this.config)
+      const cfg = resolveEnrichmentConfig(this.config)
       if (!isPdfCandidateContentType(input.contentType)) return { kind: 'miss', reason: 'absent' }
       const store = await this.storeFactory(cfg, false)
-      const generation = store.stableGeneration
-      const result = await this.lookupSource(input, store, signal)
-      if (result.kind === 'hit' && observe !== undefined)
-        this.#observePublication(store, generation, cfg.outputDir, observe)
-      return result
+      return await this.lookupSource(input, store, cfg, signal, observe)
     } catch (error) {
       return lookupFailureOf(error, signal)
     }
@@ -1288,47 +1313,84 @@ export class EnrichmentService extends TypertRemoteService {
     try {
       const cfg = resolveEnrichmentConfig(this.config)
       const store = await this.storeFactory(cfg, false)
-      const generation = store.stableGeneration
-      const result = await this.lookupArtifactFrom(artifactId, store, signal)
-      if (result.kind === 'hit' && observe !== undefined)
-        this.#observePublication(store, generation, cfg.outputDir, observe)
-      return result
+      return await this.lookupArtifactFrom(artifactId, store, cfg, signal, observe)
     } catch (error) {
       return lookupFailureOf(error, signal)
     }
   }
 
-  #observePublication(
+  #publicationCheck(
     store: ParsedArtifactStore,
     generation: ParsedArtifactStore['stableGeneration'],
     outputDir: EnrichmentPreferences['outputDir'],
-    observe: FulltextPublicationObserver,
-  ): void {
-    observe(
-      () =>
-        generation !== undefined &&
-        store.stableGeneration === generation &&
-        resolveEnrichmentConfig(this.config).outputDir === outputDir &&
-        (this.resolvedStore === undefined || this.resolvedStore.store === store),
-    )
+    id: string,
+    stored: StoredArtifactMeta,
+    markdownRevision: string | undefined,
+    source?: { key: string; indexRevision: string | undefined },
+  ): FulltextPublicationCheck {
+    const current = () =>
+      generation !== undefined &&
+      store.stableGeneration === generation &&
+      resolveEnrichmentConfig(this.config).outputDir === outputDir &&
+      (this.resolvedStore === undefined || this.resolvedStore.store === store)
+    return async (signal) => {
+      signal?.throwIfAborted()
+      if (!current()) return false
+      try {
+        if ((await this.storeFactory(resolveEnrichmentConfig(this.config), false)) !== store)
+          return false
+        if (source !== undefined) {
+          const revision = await store.sourceIndexRevision()
+          if (revision === undefined || revision !== source.indexRevision) {
+            const record = await store.sourceRecord(source.key)
+            if (record?.cacheKey !== id || record.generation !== stored.meta.generation)
+              return false
+          }
+          if (!(await sameArtifactRevision(store, id, stored, markdownRevision))) return false
+          return (await store.sourceIndexRevision()) === revision && current()
+        }
+        return (await sameArtifactRevision(store, id, stored, markdownRevision)) && current()
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+        throw artifactReadFailureOf(error)
+      } finally {
+        signal?.throwIfAborted()
+      }
+    }
   }
 
   /**
    * The artifactId read with its read-through cache. The cache entry carries
    * everything a committed artifact's window read needs — the resolved source
    * facts, provenance and Markdown — scoped to the store instance and its
-   * stable generation. A hit answers with zero file reads; a miss resolves the
-   * target once and fills the entry.
+   * stable generation. A hit checks both file revisions without reading their
+   * contents; a miss resolves the target once and fills the entry.
    */
   private async lookupArtifactFrom(
     artifactId: ArtifactId,
     store: ParsedArtifactStore,
+    cfg: EnrichmentPreferences,
     signal?: AbortSignal,
+    observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult> {
     signal?.throwIfAborted()
+    const generation = store.stableGeneration
     const epoch = this.documents.select(store)
-    const cached = this.documents.hit(artifactId)
-    if (cached !== undefined) return { kind: 'hit', ...cached }
+    const cached = await this.documents.hit(artifactId, epoch)
+    signal?.throwIfAborted()
+    if (cached !== undefined) {
+      observe?.(
+        this.#publicationCheck(
+          store,
+          generation,
+          cfg.outputDir,
+          artifactId,
+          cached.stored,
+          cached.markdownRevision,
+        ),
+      )
+      return { kind: 'hit', ...cached.document }
+    }
     const resolved = await resolveArtifactTarget(artifactId, store)
     const input = resolved.target.input
     // The resolved target carries the safe display label and the concrete
@@ -1341,7 +1403,10 @@ export class EnrichmentService extends TypertRemoteService {
       sourceLabel: resolved.target.targetLabel,
       ...(input.source.kind === 'local' ? { attachmentRef: input.source.attachmentRef } : {}),
     }
-    const meta = resolved.stored.meta
+    const { stored } = resolved
+    const meta = stored.meta
+    const markdownRevision =
+      stored.fileRevision === undefined ? undefined : await store.markdownRevision(artifactId)
     const markdown = await store.readMarkdown(
       artifactId,
       meta.characterCount,
@@ -1365,31 +1430,27 @@ export class EnrichmentService extends TypertRemoteService {
       },
       ...(meta.pageCount !== undefined ? { pageCount: meta.pageCount } : {}),
     }
-    this.documents.put(artifactId, epoch, hit)
+    this.documents.put(artifactId, epoch, { document: hit, stored, markdownRevision })
+    observe?.(
+      this.#publicationCheck(
+        store,
+        generation,
+        cfg.outputDir,
+        artifactId,
+        stored,
+        markdownRevision,
+      ),
+    )
     return { kind: 'hit', ...hit }
   }
 
-  /**
-   * Shared read-only lookup kernel for both direct and artifact-addressed
-   * reads. `display` names the stored source when the caller already knows it
-   * (an artifactId handle does not); `record` skips the source-index read when
-   * the caller just resolved it. `probe` decides whether the live source is
-   * revalidated before the stored bytes are trusted: a direct lookup names a
-   * live source and checks it, while an artifactId read addresses the stored
-   * artifact itself and never contacts the origin (AGENTS.md grants the
-   * token-free HEAD to `lookup`, not to `lookupArtifact`).
-   */
+  /** Direct lookup checks the indexed source before reading the committed artifact. */
   private async lookupSource(
     input: FulltextEnhancerInput,
     store: ParsedArtifactStore,
+    cfg: EnrichmentPreferences,
     signal?: AbortSignal,
-    display?: Pick<
-      Extract<FulltextLookupResult, { kind: 'hit' }>,
-      'sourceKind' | 'sourceLabel' | 'attachmentRef'
-    >,
-    record?: SourceIndexRecord,
-    captured?: StoredArtifactMeta,
-    probe: boolean = true,
+    observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult> {
     signal?.throwIfAborted()
     const identity = canonicalSourceIdentityOf(input.key)
@@ -1398,25 +1459,28 @@ export class EnrichmentService extends TypertRemoteService {
     )
     if (identity !== sourceIdentity) throw new Error('The parsed source identity is inconsistent')
     const sourceKey = sourceKeyOf(identity)
-    const candidate = record ?? (await store.sourceRecord(sourceKey))
+    const generation = store.stableGeneration
+    const indexRevision = observe === undefined ? undefined : await store.sourceIndexRevision()
+    const candidate = await store.sourceRecord(sourceKey)
     signal?.throwIfAborted()
     if (candidate === undefined) return { kind: 'miss', reason: 'absent' }
-    const meta = captured?.meta ?? (await store.metadataFor(candidate))
+    const stored = observe === undefined ? undefined : await store.metaFor(candidate.cacheKey)
+    if (observe !== undefined && stored === undefined) return { kind: 'miss', reason: 'expired' }
+    const meta = await store.metadataFor(candidate, stored)
     signal?.throwIfAborted()
     if (meta === undefined) return { kind: 'miss', reason: 'expired' }
-    if (probe) {
-      const stamp = await probeSource(
-        input,
-        limitsFor(meta.mode).maxBytes,
-        hostSourceBytesDeps(this.resolveAttachment, this.client),
-        signal,
-      )
-      signal?.throwIfAborted()
-      if (!stampMatches(candidate.stamp, stamp)) return { kind: 'miss', reason: 'expired' }
-    }
-    // The meta (captured by the caller's resolution or read here) validates
-    // the record before the bytes are read; the artifact read enforces the
-    // meta's own byte and character counts.
+    const stamp = await probeSource(
+      input,
+      limitsFor(meta.mode).maxBytes,
+      hostSourceBytesDeps(this.resolveAttachment, this.client),
+      signal,
+    )
+    signal?.throwIfAborted()
+    if (!stampMatches(candidate.stamp, stamp)) return { kind: 'miss', reason: 'expired' }
+    const markdownRevision =
+      stored?.fileRevision === undefined
+        ? undefined
+        : await store.markdownRevision(candidate.cacheKey)
     const markdown = await store.readMarkdown(
       candidate.cacheKey,
       meta.characterCount,
@@ -1425,34 +1489,29 @@ export class EnrichmentService extends TypertRemoteService {
     )
     signal?.throwIfAborted()
     if (markdown.trim() === '') throw new Error('The parsed artifact has no Markdown')
-    return this.hitResultOf(candidate, meta, markdown, display, input)
-  }
-
-  /** The fulltext hit the lookup kernel returns, from validated meta and text. */
-  private hitResultOf(
-    candidate: SourceIndexRecord,
-    meta: ParsedArtifactMeta,
-    markdown: string,
-    display?: Pick<
-      Extract<FulltextLookupResult, { kind: 'hit' }>,
-      'sourceKind' | 'sourceLabel' | 'attachmentRef'
-    >,
-    input?: FulltextEnhancerInput,
-  ): Extract<FulltextLookupResult, { kind: 'hit' }> {
-    // A direct lookup knows its own source; an artifactId read receives the
-    // facts from the resolved target instead.
+    if (stored !== undefined)
+      observe?.(
+        this.#publicationCheck(
+          store,
+          generation,
+          cfg.outputDir,
+          candidate.cacheKey,
+          stored,
+          markdownRevision,
+          { key: sourceKey, indexRevision },
+        ),
+      )
     const sourceFacts =
-      display ??
-      (input?.source.kind === 'url'
+      input.source.kind === 'url'
         ? {
             sourceKind: 'url' as const,
             sourceLabel: `${new URL(input.source.url).origin}/…`,
           }
         : {
             sourceKind: 'attachment' as const,
-            sourceLabel: input !== undefined ? input.source.attachmentRef : candidate.cacheKey,
-            ...(input !== undefined ? { attachmentRef: input.source.attachmentRef } : {}),
-          })
+            sourceLabel: input.source.attachmentRef,
+            attachmentRef: input.source.attachmentRef,
+          }
     return {
       kind: 'hit',
       text: markdown,

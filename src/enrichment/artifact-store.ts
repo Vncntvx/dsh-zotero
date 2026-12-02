@@ -480,18 +480,21 @@ export class ParsedArtifactStore {
   /** Read metadata against the already validated source-index pointer. */
   async metadataFor(
     record: SourceIndexRecord,
+    stored?: StoredArtifactMeta,
   ): Promise<z.infer<typeof artifactMetaSchema> | undefined> {
     const candidate = sourceRecordSchema.parse(record)
-    let meta: z.infer<typeof artifactMetaSchema>
-    try {
-      const bytes = await this.readBounded(
-        join(this.dir(candidate.cacheKey), 'meta.json'),
-        META_JSON_MAX_BYTES,
-      )
-      meta = artifactMetaSchema.parse(JSON.parse(decoder.decode(bytes)))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-      throw error
+    let meta = stored?.meta
+    if (meta === undefined) {
+      try {
+        const bytes = await this.readBounded(
+          join(this.dir(candidate.cacheKey), 'meta.json'),
+          META_JSON_MAX_BYTES,
+        )
+        meta = artifactMetaSchema.parse(JSON.parse(decoder.decode(bytes)))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+        throw error
+      }
     }
     if (
       meta.contentFingerprint !== candidate.fingerprint ||
@@ -670,6 +673,28 @@ export class ParsedArtifactStore {
       return info.isFile() && metadataRevision(info) === expected?.fileRevision
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return expected === undefined
+      throw error
+    }
+  }
+
+  /** A cheap fence for already verified Markdown, including writes by another store. */
+  async markdownRevision(cacheKey: string): Promise<string | undefined> {
+    return await this.fileRevision(join(this.dir(cacheKey), 'full.md'))
+  }
+
+  /** Recheck the source mapping only when the index file has changed. */
+  async sourceIndexRevision(): Promise<string | undefined> {
+    if (this.deps.readArtifactMeta === undefined) return undefined
+    return await this.fileRevision(this.indexPath())
+  }
+
+  private async fileRevision(path: string): Promise<string | undefined> {
+    try {
+      await sourceDirectory(path)
+      const info = await lstat(path, { bigint: true })
+      return info.isFile() ? metadataRevision(info) : undefined
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
       throw error
     }
   }

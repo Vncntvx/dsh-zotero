@@ -128,7 +128,7 @@ ZIP 先验证目录、local header、数据描述符与条目范围一致，再�
 
 SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解析输出目录在 `<outputDir>/index.db` 保存独立的 SQLite 数据库。FTS5 分区使用固定名称，可随目录迁移，通过 WAL 事务发布完整代次。解析提交和删除维护索引，库或合集检索会回填已有产物。核验后的库存按稳定发布代次复用。补录提交通过暂存段落表的产物索引定位行，并在同一事务发布新增和删除。候选在排名前按当前 Zotero 实例、有效来源与合集成员资格过滤，返回的偏移量以已校验的 Markdown 为准。受限范围使用独立的文档长度和词频统计，范围外产物不参与排名。单篇证据排序使用内存 BM25 和可选的本地 ONNX，解析索引负责跨文档候选召回。真实 SQLite 的代次、范围及原文区间由 `tests/host/enrichment-parsed-index.spec.ts` 验证。
 
-`lookupArtifact` 按 store 实例、稳定发布代次与产物 ID 缓存 Markdown。读取期间若代次发生变化，则不写入缓存。目录切换、丢弃和卸载均使旧正文失效。缓存最多保留两篇文档，总量不超过 64 MiB（按 UTF-16 计量）。全文工具可显式保留已授权的有界正文十分钟，每会话最多四份、全局最多十六份及 32 MiB。令牌绑定会话、provider、来源和当前产物代次。`tests/tools/retrieve-fulltext-snapshot.spec.ts` 验证续读请求数、会话隔离、过期和撤权。
+`lookupArtifact` 按 store 实例、稳定发布代次与产物 ID 缓存 Markdown。缓存命中时核对元数据和正文的文件修订，以捕获同目录中其他 store 的写入。读取期间若代次发生变化，则不写入缓存。目录切换、丢弃和卸载均使旧正文失效。缓存最多保留两篇文档，总量不超过 64 MiB（按 UTF-16 计量）。`tests/host/enrichment-publication-reads.spec.ts` 验证同目录的替换、失败发布和删除。全文工具可显式保留已授权的有界正文十分钟，每会话最多四份、全局最多十六份及 32 MiB。令牌绑定会话、provider、来源和当前产物代次。`tests/tools/retrieve-fulltext-snapshot.spec.ts` 验证续读请求数、会话隔离、过期和撤权。
 
 ### 结果交付与收据
 

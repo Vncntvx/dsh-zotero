@@ -69,8 +69,9 @@ export interface FulltextEnhancer {
   ): Promise<FulltextLookupResult>
 }
 
-/** Capture the store generation at the read's starting point. */
-export type FulltextPublicationObserver = (valid: () => boolean) => void
+/** Revalidate the publication that supplied the original read. */
+export type FulltextPublicationCheck = (signal?: AbortSignal) => boolean | Promise<boolean>
+export type FulltextPublicationObserver = (valid: FulltextPublicationCheck) => void
 
 /**
  * Whether a source is a PDF `candidate`: an absent MIME type counts, because

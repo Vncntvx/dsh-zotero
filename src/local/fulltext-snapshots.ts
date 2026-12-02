@@ -4,6 +4,7 @@ import { ZoteroError, ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED } from '../errors.js'
 import { detachUtf16 } from '../json.js'
 import { formatRef, parseSupportedRef } from '../refs.js'
 import type { ZoteroFulltextSource } from '../types.js'
+import type { FulltextPublicationCheck } from './fulltext-enhancer.js'
 import type { FulltextDocument } from './retrieve-fulltext.js'
 
 const TTL = 10 * 60_000
@@ -21,7 +22,7 @@ interface Snapshot {
   readonly source: string
   readonly document: FulltextDocument
   readonly bytes: number
-  readonly valid: () => boolean
+  readonly valid: FulltextPublicationCheck
 }
 
 export function snapshotExpired(): ZoteroError {
@@ -62,11 +63,11 @@ export class FulltextSnapshots {
     access: FulltextSnapshotAccess,
     source: ZoteroFulltextSource,
     input: FulltextDocument,
-    valid: () => boolean,
+    valid: FulltextPublicationCheck,
   ): string {
     const { text, ...metadata } = input
     const bytes = 2 * (text.length + JSON.stringify(metadata).length) + 512
-    if (!access.current() || !valid() || bytes > MAX_BYTES) throw snapshotExpired()
+    if (!access.current() || bytes > MAX_BYTES) throw snapshotExpired()
     const owned = [...this.entries.entries()].filter(
       ([, row]) => row.sessionId === access.sessionId,
     )
@@ -82,11 +83,12 @@ export class FulltextSnapshots {
     return token
   }
 
-  read(
+  async read(
     access: FulltextSnapshotAccess,
     source: ZoteroFulltextSource,
     token: string,
-  ): FulltextDocument {
+    signal?: AbortSignal,
+  ): Promise<FulltextDocument> {
     if (!access.current() || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw snapshotExpired()
     const row = this.entries.peek(token)
     if (
@@ -95,7 +97,14 @@ export class FulltextSnapshots {
       row.source !== sourceKeyOf(source)
     )
       throw snapshotExpired()
-    if (this.entries.getRemainingTTL(token) <= 0 || !row.valid()) {
+    const valid = this.entries.getRemainingTTL(token) > 0 && (await row.valid(signal))
+    signal?.throwIfAborted()
+    if (
+      !valid ||
+      !access.current() ||
+      this.entries.peek(token) !== row ||
+      this.entries.getRemainingTTL(token) <= 0
+    ) {
       this.entries.delete(token)
       throw snapshotExpired()
     }
