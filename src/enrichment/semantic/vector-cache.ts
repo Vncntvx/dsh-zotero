@@ -303,13 +303,18 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
         if (hit !== undefined) results[index] = hit
         else missing.set(key!, [...(missing.get(key!) ?? []), index])
       }
-      const associations =
-        artifacts?.flatMap((group, index) =>
-          group.map(({ artifactId, generation, chunkIndex }) => ({
-            index,
-            key: `${textKeys[index]}|${artifactId}|${generation}|${chunkIndex}`,
-          })),
-        ) ?? []
+      const associations = Array.from(
+        new Map(
+          (
+            artifacts?.flatMap((group, index) =>
+              group.map(({ artifactId, generation }) => ({
+                index,
+                key: `${textKeys[index]}|${artifactId}|${generation}`,
+              })),
+            ) ?? []
+          ).map((association) => [association.key, association]),
+        ).values(),
+      )
       const toWrite: typeof associations = []
       if (persistence !== undefined && associations.length > 0 && missing.size > 0) {
         const lookup = associations.filter(({ index }) => missing.has(keys[index]!))

@@ -168,7 +168,7 @@ ZIP 解包、引用分析与内容列表校验在独立 Worker 完成；父线�
 
 ONNX Worker 运行在宿主拥有的子进程中。子进程通过 IPC 接收当前 Harness 包解析表，Worker 使用正式的 profile bootstrap。推理保持校准时的批次划分和张量形状，每段分词一次，只读取池化所需输出。到达模型打开或推理截止时间时，宿主结束子进程并等待退出，WASM 堆随进程释放。
 
-每模型独立 worker：打开上限 180 秒，单次推理上限 120 秒；超时终止实际线程，等待退出后才允许后继模型打开；取消只结束调用方等待。worker 返回的向量逐批核对个数、Float32 类型、维度与有限值；终止的 resident 不再服务新 scope，新请求从磁盘重新打开。bundle 校验、tokenizer 与 ONNX session 归 worker 所有；manifest 单次有界读取（64 KiB），拒绝符号链接，逐文件 SHA-256。查询与改写每条最多 2,000 字符；嵌入文本连同前缀限制为 131,072 字符；含 padding 的批次按 32,768 token 拆分，保留全部行且每条只编码一次；每代向量缓存最多一个推理 batch 在途，跨请求最多 16,384 项 / 64 MiB。
+每个模型使用独立 worker：打开时限 180 秒，单次推理时限 120 秒。超时后终止线程并等待退出，再打开下一个模型；取消操作只结束调用方的等待。worker 返回的向量逐批核对数量、Float32 类型、维度和有限值。终止的常驻模型不再服务新 scope；后续请求从磁盘重新打开。bundle 校验、tokenizer 和 ONNX session 均由 worker 持有；manifest 单次读取上限为 64 KiB，拒绝符号链接，并逐文件校验 SHA-256。查询与改写每条最多 2,000 字符；含前缀的嵌入文本最多 131,072 字符。含 padding 的批次按 32,768 token 拆分，保留所有行且每行只编码一次。每代向量缓存最多允许一个推理 batch 在途，跨请求最多 16,384 项 / 64 MiB。持久向量库 `vectors-v2.sqlite` 以 `(artifact, generation, model, digest)` 为行键，其中 `digest` 标识分块文本；相同文本跨 chunk 复用向量，不受位置影响。每个产物最多保留 2,048 条唯一文本向量；全库上限为 96 MiB，按 `touched` 淘汰。升级时删除旧 `vectors.sqlite`，缓存因此冷启动一次。
 
 确定性缺失或损坏的 bundle 最多缓存 16 个身份快照；复用前重新比较规范目录、catalog 指纹及目录、manifest、全部 pinned 文件的 identity（dev/ino/size/mtime/ctime 或缺失）。路径安全拒绝、I/O、运行时、取消和超时不缓存；排名失败不回退到词法结果。
 

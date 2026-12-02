@@ -50,10 +50,60 @@ it('has a disk hit after cache recreation and recomputes a changed chunk or gene
   })
 })
 
+it('stores one vector per unique text even when it recurs in several chunks', async () => {
+  await withTempDir(async (root) => {
+    const artifactId = 'a'.repeat(64)
+    const generation = randomUUID()
+    const run = vi.fn(async (texts: readonly string[]) =>
+      texts.map((text) => new Float32Array([text.length, 1])),
+    )
+    const backing = createPersistentVectorStore(root)
+    const written: string[] = []
+    const store = {
+      read: (keys: readonly string[], signal?: AbortSignal) => backing.read(keys, signal),
+      write: (keys: readonly string[], vectors: readonly Float32Array[], signal?: AbortSignal) => {
+        written.push(...keys)
+        return backing.write(keys, vectors, signal)
+      },
+    }
+    const cache = createVectorCache(identity)
+    try {
+      const texts = ['same', 'same']
+      const result = await cache.embed(texts, 'document', run, undefined, undefined, {
+        store,
+        artifacts: texts.map((_, chunkIndex) => [{ artifactId, generation, chunkIndex }]),
+      })
+      expect(run).toHaveBeenCalledOnce()
+      expect(written).toHaveLength(1)
+      expect(result[0]).toEqual(result[1])
+      expect(await backing.read(written)).toEqual([result[0]])
+    } finally {
+      cache.dispose()
+    }
+  })
+})
+
+it('keeps one row per artifact for the same text', async () => {
+  await withTempDir(async (root) => {
+    const store = createPersistentVectorStore(root)
+    const digest = 'b'.repeat(64)
+    const generation = randomUUID()
+    const keyFor = (artifact: string) =>
+      `${'a'.repeat(64)}|document|${digest}|${artifact}|${generation}`
+    const first = keyFor('1'.repeat(64))
+    const second = keyFor('2'.repeat(64))
+    await store.write([first, second], [new Float32Array([1, 0]), new Float32Array([0, 1])])
+    expect(await store.read([first, second])).toEqual([
+      new Float32Array([1, 0]),
+      new Float32Array([0, 1]),
+    ])
+  })
+})
+
 it('rolls back a vector batch when a later association is invalid', async () => {
   await withTempDir(async (root) => {
     const store = createPersistentVectorStore(root)
-    const key = `${'a'.repeat(64)}|document|${'b'.repeat(64)}|${'c'.repeat(64)}|${randomUUID()}|0`
+    const key = `${'a'.repeat(64)}|document|${'b'.repeat(64)}|${'c'.repeat(64)}|${randomUUID()}`
     const vector = new Float32Array([1, 0])
     await expect(store.write([key, 'invalid'], [vector, vector])).rejects.toThrow(
       'Invalid persistent',

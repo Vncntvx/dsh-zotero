@@ -1,4 +1,4 @@
-import { mkdir, open, realpath, lstat } from 'node:fs/promises'
+import { mkdir, open, realpath, lstat, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -21,34 +21,42 @@ export interface PersistentVectorStore {
 }
 
 const MAX_ARTIFACTS = 128
-const MAX_CHUNKS = 2048
+/** Per-artifact limit for vectors keyed by unique chunk text. */
+const MAX_TEXTS_PER_ARTIFACT = 2048
 const MAX_BYTES = 96 * 1024 * 1024
 const MAX_VECTOR_BYTES = 16_384
 
 function fieldsOf(key: string) {
-  const [model, side, digest, artifact, generation, position] = key.split('|')
+  const [model, side, digest, artifact, generation] = key.split('|')
   if (
     side !== 'document' ||
     model === undefined ||
     digest === undefined ||
     artifact === undefined ||
     generation === undefined ||
-    position === undefined ||
     ![model, digest, artifact].every((value) => /^[a-f0-9]{64}$/.test(value)) ||
-    !/^[a-f0-9-]{36}$/i.test(generation) ||
-    !/^\d+$/.test(position)
+    !/^[a-f0-9-]{36}$/i.test(generation)
   )
     throw new Error('Invalid persistent semantic vector key.')
-  return { model, digest, artifact, generation, position: Number(position) }
+  return { model, digest, artifact, generation }
 }
 
 export function createPersistentVectorStore(root: string): PersistentVectorStore {
   const directory = resolve(root, '.semantic-vectors')
-  const path = join(directory, 'vectors.sqlite')
+  const path = join(directory, 'vectors-v2.sqlite')
+  const legacyPath = join(directory, 'vectors.sqlite')
+  let legacyRemoved = false
   const use = async <T>(operation: (db: DatabaseSync) => T, signal?: AbortSignal): Promise<T> => {
     await mkdir(directory, { recursive: true, mode: 0o700 })
     if ((await realpath(directory)) !== directory)
       throw new Error('Unsafe semantic vector directory')
+    if (!legacyRemoved) {
+      legacyRemoved = true
+      // Start with a clean schema because v1 includes an unused `position`
+      // column. Its rows used the same four-field key, so removal only causes
+      // a cold cache.
+      await rm(legacyPath, { force: true })
+    }
     try {
       await (await open(path, 'wx', 0o600)).close()
     } catch (error) {
@@ -66,7 +74,7 @@ export function createPersistentVectorStore(root: string): PersistentVectorStore
         PRAGMA max_page_count=32768;
         CREATE TABLE IF NOT EXISTS vectors (
           artifact TEXT NOT NULL, generation TEXT NOT NULL, model TEXT NOT NULL,
-          digest TEXT NOT NULL, position INTEGER NOT NULL, data BLOB NOT NULL, touched INTEGER NOT NULL,
+          digest TEXT NOT NULL, data BLOB NOT NULL, touched INTEGER NOT NULL,
           PRIMARY KEY (artifact, generation, model, digest)
         ) STRICT, WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS vectors_recent ON vectors (touched);
@@ -118,19 +126,18 @@ export function createPersistentVectorStore(root: string): PersistentVectorStore
       await use((db) => {
         db.exec('BEGIN IMMEDIATE')
         try {
-          const insert = db.prepare('INSERT OR REPLACE INTO vectors VALUES (?,?,?,?,?,?,?)')
+          const insert = db.prepare('INSERT OR REPLACE INTO vectors VALUES (?,?,?,?,?,?)')
           const now = Date.now()
           for (const [index, key] of keys.entries()) {
             signal?.throwIfAborted()
-            const { artifact, generation, model, digest, position } = fieldsOf(key)
+            const { artifact, generation, model, digest } = fieldsOf(key)
             const vector = vectors[index]!
-            if (position >= MAX_CHUNKS || vector.byteLength > MAX_VECTOR_BYTES) continue
+            if (vector.byteLength > MAX_VECTOR_BYTES) continue
             insert.run(
               artifact,
               generation,
               model,
               digest,
-              position,
               new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength),
               now,
             )
@@ -148,12 +155,12 @@ export function createPersistentVectorStore(root: string): PersistentVectorStore
               SELECT artifact,generation,model,digest FROM (
                 SELECT artifact,generation,model,digest,
                   SUM(length(data)) OVER (ORDER BY touched DESC, artifact, generation, model, digest) AS bytes,
-                  ROW_NUMBER() OVER (PARTITION BY artifact ORDER BY touched DESC, generation, model, digest) AS chunks
+                  ROW_NUMBER() OVER (PARTITION BY artifact ORDER BY touched DESC, generation, model, digest) AS texts
                 FROM vectors
-              ) WHERE bytes > ? OR chunks > ?
+              ) WHERE bytes > ? OR texts > ?
             )
           `,
-          ).run(MAX_BYTES, MAX_CHUNKS)
+          ).run(MAX_BYTES, MAX_TEXTS_PER_ARTIFACT)
           signal?.throwIfAborted()
           db.exec('COMMIT')
         } catch (error) {
