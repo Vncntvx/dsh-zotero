@@ -11,22 +11,22 @@ export const SEMANTIC_OPEN_DEADLINE_MS = 180_000
 export const SEMANTIC_RUN_DEADLINE_MS = 120_000
 export type SemanticWorkerFactory = (spec: SemanticModelEntry, dir: string) => Worker
 
+const SEMANTIC_WORKER_BOOTSTRAP = '@deepseek-ai/dsh-app-boot/worker/profile-resolution-bootstrap'
 const spawnSemanticWorker: SemanticWorkerFactory = (spec, dir) => {
-  const entry = workerEntryUrl(new URL('./model-worker.js', import.meta.url), [
-    '@deepseek-ai/dsh-error',
-    '@deepseek-ai/dsh-tools',
-    '@deepseek-ai/dsh-typert-protocol',
-  ])
+  const entry = workerEntryUrl(new URL('./model-worker.js', import.meta.url))
+  const bootstrap = import.meta.resolve(SEMANTIC_WORKER_BOOTSTRAP)
   return new Worker(entry, {
-    workerData: { spec, dir },
+    workerData: { spec, dir, bootstrap },
     execArgv: [],
     resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 },
   })
 }
 
 interface Pending {
-  readonly count: number
-  readonly finish: (error: unknown, vectors?: Float32Array[]) => void
+  readonly resultType: 'result' | 'scores'
+  readonly rows: number
+  readonly columns: number
+  readonly finish: (error: unknown, vectors?: (Float32Array | Float64Array)[]) => void
   readonly cleanup: () => void
 }
 

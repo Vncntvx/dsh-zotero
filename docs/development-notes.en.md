@@ -4,7 +4,7 @@
 
 <!-- harness-reviewed: 0.2.3-alpha.3 -->
 
-Current host contract review: 2026-11-29, pin `0.2.3-alpha.3`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
+Current host contract review: 2026-12-02, pin `0.2.3-alpha.3`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
 
 ## Position
 
@@ -33,14 +33,14 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Upstream defect**: the notice only asks the model to read the job output; a parse job's output is a receipt (artifactId, character count, bounded preview) with no body or readable path. An idle session is woken by `followup`, the model searches the host filesystem, and it produces an unsolicited report.
 - **Local patch**: `EnrichmentParseJobs` in `src/enrichment/parse-jobs.ts` registers the job with `owner`, leaves `toolCall` empty, and holds overlapping `ctx.jobs.wait` successors (`holdNotice`, `PARSE_NOTICE_WAIT_MS`, `PARSE_NOTICE_REARM_MS`); settlement is marked `awaited`, so the tool-jobs delivery condition skips it. The waiters consume no output, cancel no job, and remove no settlement record.
 - **Why this is a compromise**: `awaited` means "some caller received the terminal projection", not "the model should not know about this job"; any consumer that treats `awaited` as "the model consumed it" receives a false signal. The successor chain relies on Node timer ordering and microtask draining.
-- **Upstream expectation**: add `notify?: false` (or `modelFacing?: false`) to `JobSpec` and carry it to `JobSettledData`; or expose `toolCall` on `JobView` so tool-jobs notifies only tool-created jobs. Either one deletes this patch.
-- **Review trigger**: after every `npm run harness:pin`; search `notify`/`silent`/`modelFacing` in `node_modules/@deepseek-ai/dsh-jobs/src/types.ts`, search `toolCall` in `view.ts`, and check whether tool-jobs still skips only `awaited`.
+- **Upstream expectation**: add `notify?: false` (or `modelFacing?: false`) to `JobSpec` and carry it to `JobSettledData`; or let tool-jobs read `toolCall` from `JobSpec`/`JobSettledData` and notify only tool-created jobs. Either one deletes this patch.
+- **Review trigger**: after every `npm run harness:pin`; search `notify`/`silent`/`modelFacing`/`toolCall` in `node_modules/@deepseek-ai/dsh-jobs/src/types.ts`, and check whether the tool-jobs settlement condition still skips only `awaited`.
 - **Verification**: `tests/host/enrichment-parse-jobs-notice.spec.ts` covers completed, failed, killed, and cross-window cases, all `awaited === true`; deleting `holdNotice` must make them fail.
 - **Follow-up**: use the new declaration or provenance inference; delete `holdNotice` and the two constants; replace the spec assertions with "a panel parse produces no notice, while a model-started background job still notifies"; sync `architecture.md` and `AGENTS.md`.
 
 ## DN-5: Package smoke must escape the parent npm dry-run mode
 
-- **Upstream**: npm 12 lifecycle.
+- **Upstream**: the npm 11 lifecycle (Node 24.22.3 bundles npm 11.19.1).
 - **Upstream feature**: `npm publish --dry-run` runs `prepublishOnly`, and the smoke nests `npm pack`.
 - **Upstream defect**: `npm_config_dry_run=true` is inherited, the nested pack produces zero tarballs, and `verify:pack` fails.
 - **Local patch**: `scripts/smoke-archive-worker.mjs` removes the variable from the child environment; other npm settings still inherit.
@@ -184,7 +184,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-51: Scope Local API exports to requested items
 
-- **Upstream**: the Zotero desktop Local API (`127.0.0.1:23119/api`, observed on `11.0-beta.4`).
+- **Upstream**: the Zotero desktop Local API (`127.0.0.1:23119/api`, observed on `11.0-beta.6`).
 - **Upstream feature**: `GET /users/0/items?itemKey=KEY` returns items by key and includes a parent's children in the response. `include=data,csljson` attaches each object's own CSL JSON export to its JSON row.
 - **Upstream defect**: the extra child rows make exact-set verification fail for bibliography, BibTeX, and similar formats; a direct `format=csljson` request also writes expanded attachments or notes into the export body.
 - **Local patch**: `fetchRawItemBatch` in `src/local/export-domain.ts` keeps only the requested keys and requires each one exactly once. The CSL JSON body is assembled from each verified row's `csljson` field in response order, with `entryIndex` marking each entry; citation keys come from the same rows.
@@ -196,7 +196,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-52: Search whole-library tags by name
 
-- **Upstream**: the Zotero desktop Local API's personal and group library `/tags` endpoints.
+- **Upstream**: the Zotero desktop Local API's personal and group library `/tags` endpoints (observed on `11.0-beta.6`).
 - **Upstream feature**: `/tags` pages the whole library's tags, and the item-scoped `/items/.../tags` endpoints support name queries.
 - **Upstream defect**: whole-library `/tags` ignores `q` and `qmode` and returns the unfiltered tags and total.
 - **Local patch**: whole-library tag search reads the complete paged listing, matches names case-insensitively, then returns the filtered page and total.
@@ -218,14 +218,14 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Verification**: `tests/client/reader/pdf-runtime.spec.ts` asserts the viewer option; `scripts/smoke-reader-pdf.mjs` checks rendering and selection in a browser.
 - **Follow-up**: once upstream handles shadow selections, drop the option and let the shadow theme go back to colours only.
 
-## DN-54: The Harness profile resolver does not reach the semantic Worker
+## DN-55: The deliverables turn-data augmentation is not exported publicly
 
-- **Upstream**: the profile ESM resolver in Harness `0.2.3-alpha.3`.
-- **Upstream feature**: installed plugins resolve declared Harness peers through the active runtime profile.
-- **Upstream defect**: the resolver runs in the host realm. The semantic Worker starts with its own ESM resolver and fails to load shared imports in the packed plugin before it can verify the model bundle.
-- **Local patch**: `src/enrichment/worker-bootstrap.ts` passes host-resolved entry URLs for the semantic Worker's three Harness imports. The Worker hook handles those exact names for imports originating in the plugin directory.
-- **Why this is a compromise**: new Harness imports in that Worker's plugin graph may need an additional entry in the explicit list.
-- **Upstream expectation**: a documented plugin Worker entry or bootstrap can use the active profile's peer resolution.
-- **Review trigger**: after a Harness pin upgrade that changes plugin resolution or adds Worker support, run the installed discovery checks.
-- **Verification**: `scripts/discovery-smoke.mjs` requires an installed Worker to return the typed missing-bundle error. Its optional local ONNX browser run verifies that a ranked excerpt jumps to the matching PDF text.
-- **Follow-up**: adopt upstream Worker resolution once both installed checks pass with it.
+- **Upstream**: `@deepseek-ai/dsh-client-ui-deliverables` (pin `0.2.3-alpha.3`).
+- **Upstream feature**: the deliverables card reads this turn's produced paths, changes, and delivery coordinates through `ConversationTurnDataMap['deliverables']`.
+- **Upstream defect**: the augmentation is declared only inside the package's `src/client/turn-deliverables.ts`; the public `/client` entry does not re-export it, and this repository forbids importing upstream `src/*` subpaths, so the client cannot type that key.
+- **Local patch**: `src/client/deliverables-turn-data.d.ts` restates `ProducedPath`, `PresentedPath`, `ChangesTurnData`, `DeliverablesTurnData`, and the `deliverables` key against the public `PresentedFile` from `@deepseek-ai/dsh-tool-present/types`; `tests/client/deliverables/turn-data-contract.spec.ts` pins the shape to the production reader.
+- **Why this is a compromise**: the shape exists twice, and upstream field changes surface only through the contract test.
+- **Upstream expectation**: the public `/client` entry exports the augmentation, or the package provides a separate public types entry.
+- **Review trigger**: on a pin bump, check the exports of `packages/client/ui-deliverables/src/client/index.ts` and the `declare module` in `turn-deliverables.ts`.
+- **Verification**: `tests/client/deliverables/turn-data-contract.spec.ts`, `tests/client/deliverables/DeliverableZoteroAction.spec.tsx`.
+- **Follow-up**: delete the local declaration and reference the public entry once upstream exports it.

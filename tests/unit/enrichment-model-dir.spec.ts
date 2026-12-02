@@ -13,11 +13,10 @@ import {
 } from '../../src/enrichment/model-dir.js'
 
 describe('resolveSemanticModelRoot', () => {
-  it('defaults to ~/.dsh/models when omitted or empty', () => {
+  it('uses the harness model directory when the plugin path is omitted or empty', () => {
     expect(resolveSemanticModelRoot()).toBe(dshHomePath('models'))
     expect(resolveSemanticModelRoot('')).toBe(dshHomePath('models'))
     expect(resolveSemanticModelRoot('   ')).toBe(dshHomePath('models'))
-    expect(resolveSemanticModelRoot()).toBe(join(homedir(), '.dsh', 'models'))
   })
 
   it('expands ~ for custom directories', () => {

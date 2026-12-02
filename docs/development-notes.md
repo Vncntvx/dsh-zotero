@@ -4,7 +4,7 @@
 
 <!-- harness-reviewed: 0.2.3-alpha.3 -->
 
-当前宿主契约复核：2026-11-29，pin `0.2.3-alpha.3`。本文只保留上游补丁；每条已对照当前实现与测试复核。
+当前宿主契约复核：2026-12-02，pin `0.2.3-alpha.3`。本文只保留上游补丁；每条已对照当前实现与测试复核。
 
 ## 定位
 
@@ -33,14 +33,14 @@
 - **上游缺陷**：通知只要求模型读取 job 输出；解析 job 的输出是回执（artifactId、字符数、有界 preview），没有正文或可读路径。空闲会话被 `followup` 唤醒，模型翻找主机文件并输出没人要求的报告。
 - **本地补丁**：`src/enrichment/parse-jobs.ts` 的 `EnrichmentParseJobs` 以 `owner` 注册 job、`toolCall` 留空，并重叠续挂 `ctx.jobs.wait`（`holdNotice`、`PARSE_NOTICE_WAIT_MS`、`PARSE_NOTICE_REARM_MS`）；结算被记为 `awaited`，tool-jobs 的投递条件跳过它。waiter 不消费输出、不取消 job、不删除结算记录。
 - **为什么是妥协**：`awaited` 的本义是“某个调用方已收到终态投影”，不等于“这个 job 不需要模型知道”；任何把 `awaited` 解释成“模型已消费”的消费者都会收到假信号。续挂依赖 Node 到期 timer 与 microtask 排空顺序。
-- **上游期望**：`JobSpec` 增加 `notify?: false`（或 `modelFacing?: false`）并由 registry 带到 `JobSettledData`；或 `JobView` 暴露 `toolCall`，tool-jobs 只通知工具创建的 job。任一即可删除本补丁。
-- **复核触发**：每次 `npm run harness:pin` 后；在 `node_modules/@deepseek-ai/dsh-jobs/src/types.ts` 搜索 `notify`/`silent`/`modelFacing`，在 `view.ts` 搜索 `toolCall`，并复核 tool-jobs 是否仍只跳过 `awaited`。
+- **上游期望**：`JobSpec` 增加 `notify?: false`（或 `modelFacing?: false`）并由 registry 带到 `JobSettledData`；或 tool-jobs 按 `JobSpec`/`JobSettledData` 中的 `toolCall` 只通知工具创建的 job。任一即可删除本补丁。
+- **复核触发**：每次 `npm run harness:pin` 后；在 `node_modules/@deepseek-ai/dsh-jobs/src/types.ts` 搜索 `notify`/`silent`/`modelFacing`/`toolCall`，并复核 tool-jobs 的结算投递条件是否仍只跳过 `awaited`。
 - **验证**：`tests/host/enrichment-parse-jobs-notice.spec.ts` 覆盖 completed、failed、killed、跨等待窗口，四例均为 `awaited === true`；删除 `holdNotice` 后这些用例必须失败。
 - **后续处理**：改用新声明或按来源推断；删除 `holdNotice` 与两个常量；把 spec 断言换成“面板解析不产生通知、模型主动后台 job 仍通知”；同步 `architecture.md` 与 `AGENTS.md`。
 
 ## DN-5：打包冒烟必须脱离父进程的 npm dry-run 模式
 
-- **上游**：npm 12 生命周期。
+- **上游**：npm 11 生命周期（Node 24.22.3 自带 npm 11.19.1）。
 - **上游特性**：`npm publish --dry-run` 运行 `prepublishOnly`，冒烟内嵌套 `npm pack`。
 - **上游缺陷**：`npm_config_dry_run=true` 被继承，嵌套 pack 产出 0 个 tarball，`verify:pack` 报错。
 - **本地补丁**：`scripts/smoke-archive-worker.mjs` 从子进程环境移除该变量，其余 npm 设置照常继承。
@@ -184,7 +184,7 @@
 
 ## DN-51：按请求条目限定 Local API 导出结果
 
-- **上游**：Zotero 桌面端 Local API（`127.0.0.1:23119/api`，实测 `11.0-beta.4`）。
+- **上游**：Zotero 桌面端 Local API（`127.0.0.1:23119/api`，实测 `11.0-beta.6`）。
 - **上游特性**：`GET /users/0/items?itemKey=KEY` 按 key 返回条目，命中父条目时会一并返回其子项。`include=data,csljson` 在每个对象的 JSON 行内附带该对象的 CSL JSON 导出。
 - **上游缺陷**：响应多出的子项行会让按请求集合核对的书目、BibTeX 等格式校验失败；直接请求 `format=csljson` 时，展开的附件或笔记也会写进正文。
 - **本地补丁**：`src/local/export-domain.ts` 的 `fetchRawItemBatch` 只保留请求 key 的响应行，并要求每个 key 恰好出现一次。CSL JSON 正文逐行取自验证后的 `csljson` 字段，按响应顺序组装，记录 `entryIndex`；引用键来自同一行。
@@ -196,7 +196,7 @@
 
 ## DN-52：全库标签按名称搜索
 
-- **上游**：Zotero 桌面端 Local API 的个人库与群组库 `/tags` 接口。
+- **上游**：Zotero 桌面端 Local API 的个人库与群组库 `/tags` 接口（实测 `11.0-beta.6`）。
 - **上游特性**：`/tags` 分页列出全库标签，条目范围下的 `/items/.../tags` 支持按名称查询。
 - **上游缺陷**：全库 `/tags` 忽略 `q` 和 `qmode`，返回未过滤的标签与总数。
 - **本地补丁**：全库标签查询读取完整分页，按名称进行不区分大小写的匹配，再返回过滤后的分页和总数。
@@ -218,14 +218,14 @@
 - **验证**：`tests/client/reader/pdf-runtime.spec.ts` 断言传入的 viewer 选项；`scripts/smoke-reader-pdf.mjs` 在浏览器里核对渲染与选区。
 - **后续处理**：上游修好 Shadow DOM 选区后，删掉该选项并让影子主题恢复只改取色。
 
-## DN-54：Harness 配置档的解析器在语义 Worker 内不可用
+## DN-55：交付 turn-data 的类型增强不从公共入口导出
 
-- **上游**：Harness `0.2.3-alpha.3` 的配置档 ESM 解析器。
-- **上游特性**：已安装插件通过当前运行配置档解析声明的 Harness peer 依赖。
-- **上游缺陷**：该解析器运行在宿主内，语义 Worker 有独立的 ESM 解析器。打包后，Worker 在校验模型之前就因无法加载共享依赖而失败。
-- **本地补丁**：`src/enrichment/worker-bootstrap.ts` 将语义 Worker 的三个 Harness 依赖入口由宿主解析并传入。Worker 钩子只匹配插件目录内导入的这三个名称。
-- **为什么是妥协**：Worker 的插件模块新增 Harness 导入时，可能需要补充显式依赖列表。
-- **上游期望**：公开的插件 Worker 入口或启动器支持当前配置档的 peer 依赖解析。
-- **复核触发**：Harness 升级涉及插件解析或新增 Worker 支持时，运行安装包发现检查。
-- **验证**：`scripts/discovery-smoke.mjs` 要求已安装的 Worker 在模型缺失时返回对应的类型化错误。可选的本地 ONNX 浏览器检查验证排序摘录能跳转到对应 PDF 原文。
-- **后续处理**：两项安装包检查均可通过上游实现后，改用上游解析器。
+- **上游**：`@deepseek-ai/dsh-client-ui-deliverables`（pin `0.2.3-alpha.3`）。
+- **上游特性**：交付卡片通过 `ConversationTurnDataMap['deliverables']` 读取本轮产出、变更与交付坐标。
+- **上游缺陷**：增强声明只写在包内 `src/client/turn-deliverables.ts` 的 `declare module` 里；公共 `/client` 入口不重导出它，而本仓库禁止导入上游 `src/*` 子路径，客户端拿不到该键的类型。
+- **本地补丁**：`src/client/deliverables-turn-data.d.ts` 以公共 `@deepseek-ai/dsh-tool-present/types` 的 `PresentedFile` 为基座，重述 `ProducedPath`、`PresentedPath`、`ChangesTurnData`、`DeliverablesTurnData` 与 `deliverables` 键；`tests/client/deliverables/turn-data-contract.spec.ts` 把形状钉到生产读取端。
+- **为什么是妥协**：形状有两份，上游字段变化只能靠契约测试发现。
+- **上游期望**：`/client` 公共入口导出该增强，或提供独立的公共类型入口。
+- **复核触发**：pin 升级时检查 `packages/client/ui-deliverables/src/client/index.ts` 的导出与 `turn-deliverables.ts` 的 `declare module`。
+- **验证**：`tests/client/deliverables/turn-data-contract.spec.ts`、`tests/client/deliverables/DeliverableZoteroAction.spec.tsx`。
+- **后续处理**：上游导出后删除本地声明，改引公共入口。
