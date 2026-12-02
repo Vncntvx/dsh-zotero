@@ -4,7 +4,14 @@ import ReaderService from '../../src/reader/index.js'
 import { ZOTERO_INVOCATION_BY_METHOD } from '../../src/wire-schemas.js'
 import { setupHostLane, type HostLane } from '../helpers/lanes/host-lane.js'
 import { expectRequestLines } from '../helpers/server/assert.js'
-import { GROUP_ID, ITEM_KEY, ATTACHMENT_KEY, SERVER_ID, refOf } from '../helpers/server/keys.js'
+import {
+  GROUP_ID,
+  ITEM_KEY,
+  SECOND_ITEM_KEY,
+  ATTACHMENT_KEY,
+  SERVER_ID,
+  refOf,
+} from '../helpers/server/keys.js'
 import { attachment, noteRow, paperItem, versionHeaders } from '../helpers/server/objects.js'
 import { serveJson } from '../helpers/server/serve.js'
 
@@ -52,6 +59,16 @@ it('loads the group parent and sibling attachments through core with Library abs
     attachments: { offset: 2, total: 3, items: [{ ref }] },
     notes: { offset: 0, items: [{ text: 'my note' }] },
   })
+  expect(await host.ctx.reader.readerDetails(request, AbortSignal.any([]))).toEqual(result)
+  expect(
+    host.mock.requests.filter(({ pathname }) => pathname === `${items}/${ATTACHMENT_KEY}`),
+  ).toHaveLength(1)
+  expect(
+    await host.ctx.reader.readerDetails({ ...request, sessionId: 'other' }, AbortSignal.any([])),
+  ).toEqual(result)
+  expect(
+    host.mock.requests.filter(({ pathname }) => pathname === `${items}/${ATTACHMENT_KEY}`),
+  ).toHaveLength(2)
 })
 
 it('serves the attachment itself when Zotero reports no item parent', async () => {
@@ -63,6 +80,40 @@ it('serves the attachment itself when Zotero reports no item parent', async () =
   expect(result.attachments).toBeUndefined()
   expectRequestLines(host.mock, [`${items}/${ATTACHMENT_KEY}`])
 })
+
+it.each([false, true])(
+  're-resolves a warmed attachment mapping after a move, old parent removed: %s',
+  async (removeOldParent) => {
+    let parentKey = ITEM_KEY
+    host.mock.route('GET', `${items}/${ATTACHMENT_KEY}`, (_req, _res, helpers) =>
+      helpers.json(attachment({ data: { parentItem: parentKey } }), versionHeaders()),
+    )
+    for (const key of [ITEM_KEY, SECOND_ITEM_KEY]) {
+      host.mock.route('GET', `${items}/${key}`, (_req, _res, helpers) => {
+        if (removeOldParent && key === ITEM_KEY && parentKey !== ITEM_KEY) {
+          helpers.raw(404, versionHeaders(), 'Parent removed')
+          return
+        }
+        helpers.json(paperItem({ key, data: { key } }), versionHeaders())
+      })
+      host.mock.route('GET', `${items}/${key}/children`, (_req, _res, helpers, query) => {
+        const children =
+          key === parentKey && query.get('itemType') === 'attachment'
+            ? [attachment({ data: { parentItem: key } })]
+            : []
+        helpers.json(children, { ...versionHeaders(), 'Total-Results': String(children.length) })
+      })
+    }
+    const read = () => host.ctx.reader.readerDetails({ ...request, offset: 0 }, AbortSignal.any([]))
+    expect((await read()).ref).toContain(ITEM_KEY)
+    parentKey = SECOND_ITEM_KEY
+    expect((await read()).ref).toContain(SECOND_ITEM_KEY)
+    expect((await read()).ref).toContain(SECOND_ITEM_KEY)
+    expect(
+      host.mock.requests.filter(({ pathname }) => pathname === `${items}/${ATTACHMENT_KEY}`),
+    ).toHaveLength(2)
+  },
+)
 
 it('requests the selected note page independently of the attachment page', async () => {
   const pdf = attachment({ data: { parentItem: ITEM_KEY } })

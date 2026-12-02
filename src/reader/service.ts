@@ -34,8 +34,10 @@ import { ZOTERO_CHILD_PAGE_ROWS, ZOTERO_READER_NOTE_TEXT_CHARS } from '../consta
 import { childPageViewOf, itemRequestOf, itemViewOf } from '../library-views.js'
 import { executeZoteroSessionWrite, requireZoteroWriteSession } from '../library-write.js'
 import { noteTextRuns } from '../local/note-text-edits.js'
-import { parseSupportedRef, requireWritableRef } from '../refs.js'
+import { formatRef, parseSupportedRef, requireWritableRef } from '../refs.js'
 import { requireZoteroService } from '../service.js'
+import { LruTtlCache } from '../ttl-cache.js'
+import { measurePerformance } from '../diagnostics.js'
 import { WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
 import { planValue } from '../write-plan.js'
 import { suggestAnnotation, translateExcerpt } from './translation.js'
@@ -73,12 +75,15 @@ function requireReaderAccess(
 export class ReaderService extends TypertRemoteService {
   static readonly Config = ReaderConfigSchema
   static readonly inject = ['zotero']
+  private readonly parentRefs = new LruTtlCache<{ ref: string; fetchedAt: number }>(128, 30_000)
+  private parentCacheCore?: ReturnType<typeof requireZoteroService>['diagnostics']
 
   constructor(
     ctx: Context,
     public config: ReaderConfig = {},
   ) {
     super(ctx, ZOTERO_READER_SERVICE_KEY, { namespace: ZOTERO_SETTINGS_NAMESPACE })
+    ctx.effect(() => () => this.parentRefs.clear(), 'zotero: reader parent cache teardown')
   }
 
   get currentConfig(): ResolvedReaderConfig {
@@ -91,35 +96,74 @@ export class ReaderService extends TypertRemoteService {
   ): Promise<ZoteroItemDetailView> {
     return await domainCall(async () => {
       signal.throwIfAborted()
-      requireReaderAccess(this.ctx, sessionId, 'readerDetails')
+      try {
+        requireReaderAccess(this.ctx, sessionId, 'readerDetails')
+      } catch (error) {
+        this.parentRefs.clear()
+        throw error
+      }
       const core = requireZoteroService(this.ctx, signal)
-      const attachment = await core.get(
-        { ref: parseSupportedRef(ref, ['attachment']), include: new Set(), includeParentRef: true },
-        signal,
-      )
-      if (!attachment.parentRef) return itemViewOf(attachment)
-      const parent = parseSupportedRef(attachment.parentRef, ['item'])
-      const item = itemViewOf(
-        await core.get(
-          itemRequestOf({
-            ref: attachment.parentRef,
-            include: ['attachments', 'notes'],
-            childPages: {
-              attachments: { offset, limit: ZOTERO_CHILD_PAGE_ROWS },
-              notes: { offset: notesOffset, limit: ZOTERO_CHILD_PAGE_ROWS },
-            },
-          }),
-          signal,
-        ),
-      )
-      return {
-        ...item,
-        ...(core.config.writeEnabled === true &&
-        parent.library.type === 'user' &&
-        parent.library.id === 0
+      // Cordis returns a fresh service proxy for each injection read.
+      if (this.parentCacheCore !== core.diagnostics) {
+        this.parentRefs.clear()
+        this.parentCacheCore = core.diagnostics
+      }
+      const attachmentRef = parseSupportedRef(ref, ['attachment'])
+      const cacheKey = JSON.stringify([sessionId, formatRef(attachmentRef)])
+      const readParent = (parentRef: string) =>
+        measurePerformance(core.diagnostics?.sink, 'reader.details.parent', () =>
+          core.get(
+            itemRequestOf({
+              ref: parentRef,
+              include: ['attachments', 'notes'],
+              childPages: {
+                attachments: { offset, limit: ZOTERO_CHILD_PAGE_ROWS },
+                notes: { offset: notesOffset, limit: ZOTERO_CHILD_PAGE_ROWS },
+              },
+            }),
+            signal,
+          ),
+        )
+      const view = (item: Awaited<ReturnType<typeof readParent>>) => ({
+        ...itemViewOf(item),
+        ...(core.config.writeEnabled === true && attachmentRef.library.type === 'user'
           ? { noteWriteEnabled: true }
           : {}),
+      })
+      const cached = this.parentRefs.get(cacheKey)
+      if (cached !== undefined) {
+        const parent = parseSupportedRef(cached.ref, ['item'])
+        const result = await readParent(
+          formatRef({
+            ...parent,
+            serverId: attachmentRef.serverId,
+          }),
+        ).catch((error: unknown) => {
+          if (error instanceof ZoteroError && error.code === ZOTERO_NOT_FOUND) return undefined
+          throw error
+        })
+        // The fresh child page proves the cached parent still owns this attachment.
+        if (
+          result !== undefined &&
+          result.serverId === parent.serverId &&
+          result.attachments?.items.some(
+            ({ ref }) => parseSupportedRef(ref, ['attachment']).key === attachmentRef.key,
+          )
+        )
+          return view(result)
+        this.parentRefs.delete(cacheKey)
       }
+      const attachment = await measurePerformance(
+        core.diagnostics?.sink,
+        'reader.details.attachment',
+        () => core.get({ ref: attachmentRef, include: new Set(), includeParentRef: true }, signal),
+      )
+      if (!attachment.parentRef) return itemViewOf(attachment)
+      const item = await readParent(attachment.parentRef)
+      signal.throwIfAborted()
+      if (attachment.serverId !== undefined && this.parentCacheCore === core.diagnostics)
+        this.parentRefs.set(cacheKey, { ref: attachment.parentRef, fetchedAt: Date.now() })
+      return view(item)
     })
   }
 

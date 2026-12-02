@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroReaderNoteView, ZoteroReaderWriteNoteRequest } from '../../contract.ts'
 import type { ZoteroNoteTextFormatting } from '../../types.ts'
@@ -114,7 +114,7 @@ export function ReaderNote({
           t={t}
           alt={alt}
           tabSignal={tabSignal}
-          read={(signal) => readImage(SessionId(sessionId), note.ref, ref, signal)}
+          read={(signal) => readImage(sessionId as SessionId, note.ref, ref, signal)}
         />
       )
     })

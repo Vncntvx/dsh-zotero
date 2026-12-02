@@ -291,21 +291,23 @@ it('reloads an already open PDF when the same tab is navigated from citation his
   await screen.findByRole('textbox', { name: readerZh.page })
   const { tab } = props.useTabInfo()
   const position = { pageIndex: 1, rects: [] }
-  rerender(
-    <ReaderTab
-      {...props}
-      useTabInfo={() => ({
-        ...props.useTabInfo(),
-        tab: {
-          ...tab,
-          navigation: {
-            ...tab.navigation,
-            revision: 1,
-            params: { position, expectedFingerprint: fingerprint },
+  await act(async () =>
+    rerender(
+      <ReaderTab
+        {...props}
+        useTabInfo={() => ({
+          ...props.useTabInfo(),
+          tab: {
+            ...tab,
+            navigation: {
+              ...tab.navigation,
+              revision: 1,
+              params: { position, expectedFingerprint: fingerprint },
+            },
           },
-        },
-      })}
-    />,
+        })}
+      />,
+    ),
   )
   await screen.findByRole('textbox', { name: readerZh.page })
   expect(read).toHaveBeenCalledTimes(2)

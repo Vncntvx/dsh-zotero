@@ -32,16 +32,6 @@ export interface ReadingState {
   readonly lastVisitedAt: number
 }
 
-export const DEFAULT_READING_STATE: Omit<ReadingState, 'attachmentRef' | 'lastVisitedAt'> = {
-  pageIndex: 0,
-  pageOffset: 0,
-  zoom: 1,
-  fitMode: 'width',
-  rotation: 0,
-  panels: { outline: false, info: false },
-  readingSeconds: 0,
-}
-
 export function readingStateStorageKeyOf(ref: ReaderDocumentRef): string {
   return `dsh-zotero:reader:state:${documentIdentityKey(ref)}`
 }

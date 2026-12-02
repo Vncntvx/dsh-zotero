@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
@@ -180,8 +180,17 @@ it('retries a failed text read through the same attachment resolution', async ()
 it('sends a selected text range for in-Reader translation only on explicit submission', async () => {
   const translate = vi.fn<ReaderTabFace['translate']>().mockResolvedValue('Translated text')
   const { inputActions, menu } = open('text', 'Snapshot source', true, undefined, { translate })
-  select(await screen.findByText('Snapshot source'), 0, 8)
-  fireEvent.contextMenu(document)
+  const paragraph = await screen.findByText('Snapshot source')
+  await waitFor(() =>
+    expect(menu.sink.contextMenuRegistrations).toContainEqual(
+      expect.objectContaining({
+        target: 'zoteroSelection',
+        id: expect.stringContaining('zotero.reader.text.'),
+      }),
+    ),
+  )
+  select(paragraph, 0, 8)
+  fireEvent.contextMenu(paragraph)
   act(() =>
     menu
       .actions()
