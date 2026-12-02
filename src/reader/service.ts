@@ -72,10 +72,25 @@ function requireReaderAccess(
   })
 }
 
+/**
+ * Resolve the pinned excerpt route outside the service instance. Remote
+ * methods run through a traceable Proxy, which fails ECMAScript #private
+ * brand checks before the method body.
+ */
+function excerptModelRoute(config: ResolvedReaderConfig) {
+  const preferences = readerTranslationPreferences(config)
+  if (preferences.invalidRoute)
+    invalid('Set both translationProvider and translationModel, or clear both.')
+  return preferences.route
+}
+
 export class ReaderService extends TypertRemoteService {
   static readonly Config = ReaderConfigSchema
   static readonly inject = ['zotero']
-  private readonly parentRefs = new LruTtlCache<{ ref: string; fetchedAt: number }>(128, 30_000)
+  private readonly parentRefs = new LruTtlCache<{ ref: string; offset: number; fetchedAt: number }>(
+    128,
+    30_000,
+  )
   private parentCacheCore?: ReturnType<typeof requireZoteroService>['diagnostics']
 
   constructor(
@@ -131,7 +146,11 @@ export class ReaderService extends TypertRemoteService {
           : {}),
       })
       const cached = this.parentRefs.get(cacheKey)
-      if (cached !== undefined) {
+      const includesAttachment = (item: Awaited<ReturnType<typeof readParent>>) =>
+        item.attachments?.items.some(
+          ({ ref }) => parseSupportedRef(ref, ['attachment']).key === attachmentRef.key,
+        ) === true
+      if (cached?.offset === offset) {
         const parent = parseSupportedRef(cached.ref, ['item'])
         const result = await readParent(
           formatRef({
@@ -146,9 +165,7 @@ export class ReaderService extends TypertRemoteService {
         if (
           result !== undefined &&
           result.serverId === parent.serverId &&
-          result.attachments?.items.some(
-            ({ ref }) => parseSupportedRef(ref, ['attachment']).key === attachmentRef.key,
-          )
+          includesAttachment(result)
         )
           return view(result)
         this.parentRefs.delete(cacheKey)
@@ -158,11 +175,17 @@ export class ReaderService extends TypertRemoteService {
         'reader.details.attachment',
         () => core.get({ ref: attachmentRef, include: new Set(), includeParentRef: true }, signal),
       )
+      if (cached !== undefined && attachment.parentRef !== cached.ref)
+        this.parentRefs.delete(cacheKey)
       if (!attachment.parentRef) return itemViewOf(attachment)
       const item = await readParent(attachment.parentRef)
       signal.throwIfAborted()
-      if (attachment.serverId !== undefined && this.parentCacheCore === core.diagnostics)
-        this.parentRefs.set(cacheKey, { ref: attachment.parentRef, fetchedAt: Date.now() })
+      if (
+        attachment.serverId !== undefined &&
+        this.parentCacheCore === core.diagnostics &&
+        includesAttachment(item)
+      )
+        this.parentRefs.set(cacheKey, { ref: attachment.parentRef, offset, fetchedAt: Date.now() })
       return view(item)
     })
   }
@@ -207,7 +230,12 @@ export class ReaderService extends TypertRemoteService {
     return await domainCall(async () => {
       signal.throwIfAborted()
       requireReaderAccess(this.ctx, request.sessionId, 'readerTranslate')
-      return await translateExcerpt(this.ctx, request, signal, this.#excerptModelRoute())
+      return await translateExcerpt(
+        this.ctx,
+        request,
+        signal,
+        excerptModelRoute(this.currentConfig),
+      )
     })
   }
 
@@ -218,15 +246,13 @@ export class ReaderService extends TypertRemoteService {
     return await domainCall(async () => {
       signal.throwIfAborted()
       requireReaderAccess(this.ctx, request.sessionId, 'readerSuggestAnnotation')
-      return await suggestAnnotation(this.ctx, request, signal, this.#excerptModelRoute())
+      return await suggestAnnotation(
+        this.ctx,
+        request,
+        signal,
+        excerptModelRoute(this.currentConfig),
+      )
     })
-  }
-
-  #excerptModelRoute() {
-    const preferences = readerTranslationPreferences(this.currentConfig)
-    if (preferences.invalidRoute)
-      invalid('Set both translationProvider and translationModel, or clear both.')
-    return preferences.route
   }
 
   async readerWriteNote(

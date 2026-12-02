@@ -1,5 +1,11 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type {
+  ConfigureCall,
+  GenerateOptions,
+  LlmResolvedModelInfo,
+  StreamChunk,
+} from '@deepseek-ai/dsh-llm'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ZoteroReaderTranslateRequest } from '../../src/contract.js'
 import { ReaderService } from '../../src/reader/service.js'
@@ -16,6 +22,8 @@ interface HostOptions {
   readonly route?: { readonly provider: string; readonly model: string }
   /** Whether the route's provider is registered on the fake LLM service. */
   readonly registered?: boolean
+  /** Exact model metadata the fake preparation resolves. */
+  readonly model?: LlmResolvedModelInfo
 }
 
 function host(chunks: readonly StreamChunk[], options: HostOptions = {}) {
@@ -25,7 +33,25 @@ function host(chunks: readonly StreamChunk[], options: HostOptions = {}) {
   const stream = vi.fn(async function* (_options: GenerateOptions) {
     yield* chunks
   })
-  const prepareCall = vi.fn(async (config: GenerateOptions) => ({ config, stream }))
+  const prepareCall = vi.fn(
+    async (config: GenerateOptions, _signal?: AbortSignal, configure?: ConfigureCall) => ({
+      config:
+        configure === undefined
+          ? config
+          : {
+              ...config,
+              ...configure(
+                config,
+                options.model ?? {
+                  provider: config.provider,
+                  id: config.model,
+                  name: config.model,
+                },
+              ),
+            },
+      stream,
+    }),
+  )
   const listProviders = vi.fn(() =>
     options.route !== undefined && options.registered !== false
       ? [{ id: options.route.provider }]
@@ -95,6 +121,7 @@ it('sends only the selected text to the session model and returns visible transl
   expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
     { provider: 'test', model: 'technical-translation', maxTokens: 4096 },
     expect.any(AbortSignal),
+    expect.any(Function),
   )
   expect(stream).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -105,6 +132,32 @@ it('sends only the selected text to the session model and returns visible transl
     }),
   )
   expect(stream.mock.calls[0]?.[0].tools).toBeUndefined()
+})
+
+it('asks for the cheapest reasoning effort the route advertises', async () => {
+  const model: LlmResolvedModelInfo = {
+    provider: 'test',
+    id: 'technical-translation',
+    name: 'Technical translation',
+    reasoning: {
+      efforts: [
+        { id: ReasoningEffortId('low'), name: 'Low' },
+        { id: ReasoningEffortId('high'), name: 'High' },
+      ],
+    },
+  }
+  const { reader, stream } = host(
+    [
+      { type: 'text-delta', index: 0, text: 'Extrait limité' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+    { model },
+  )
+  await expect(reader.readerTranslate(request, new AbortController().signal)).resolves.toBe(
+    'Extrait limité',
+  )
+  expect(stream.mock.calls[0]?.[0].reasoningEffort).toBe('low')
+  expect(stream.mock.calls[0]?.[0].maxTokens).toBe(4096)
 })
 
 it('keeps Markdown structure when the request names a document chunk', async () => {
@@ -124,6 +177,7 @@ it('keeps Markdown structure when the request names a document chunk', async () 
   expect(prepareCall).toHaveBeenCalledWith(
     expect.objectContaining({ maxTokens: 8192 }),
     expect.any(AbortSignal),
+    expect.any(Function),
   )
   expect(stream).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -153,6 +207,7 @@ it('calls a configured provider route without resolving a live Session agent', a
   expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
     { provider: 'pinned', model: 'pinned-model', maxTokens: 4096 },
     expect.any(AbortSignal),
+    expect.any(Function),
   )
   expect(stream).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -232,6 +287,7 @@ it('requests a bounded annotation comment using only selected text and no tools'
   expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ maxTokens: 512 }),
     expect.any(AbortSignal),
+    expect.any(Function),
   )
   expect(stream).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -259,6 +315,30 @@ it('uses the pinned model for annotation suggestions without resolving the sessi
   expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
     { ...route, maxTokens: 512 },
     expect.any(AbortSignal),
+    expect.any(Function),
+  )
+})
+
+it.each([
+  ['readerTranslate', 'Bonjour.'],
+  ['readerSuggestAnnotation', 'Comment.'],
+] as const)('answers when dispatched through a proxied receiver in %s', async (method, answer) => {
+  const route = { provider: 'pinned', model: 'pinned-model' }
+  const { reader } = host(
+    [
+      { type: 'text-delta', index: 0, text: answer },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+    { route },
+  )
+  // Remote methods run through a traceable Proxy, which fails #private brand checks.
+  const proxy = new Proxy(reader, {})
+  const invoke = Reflect.get(proxy, method) as (
+    request: ZoteroReaderTranslateRequest,
+    signal: AbortSignal,
+  ) => Promise<string>
+  await expect(Reflect.apply(invoke, proxy, [request, new AbortController().signal])).resolves.toBe(
+    answer,
   )
 })
 
