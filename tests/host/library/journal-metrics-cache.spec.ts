@@ -9,6 +9,7 @@ import {
 } from '../../../src/library/journal-metrics-cache.js'
 import { withTempDir } from '../../helpers/temp-dir.js'
 import { deferred } from '../../helpers/sync.js'
+import * as regularFile from '../../../src/regular-file.js'
 
 const secret = 'test-easyscholar-secret'
 const ready = (value = 'Q1') =>
@@ -210,6 +211,45 @@ it('evicts the oldest snapshot when the journal cache reaches its limit', async 
     expect(await readdir(path)).toHaveLength(JOURNAL_METRICS_CACHE_LIMIT)
     await expect(cache.read('digest', 'Oldest journal')).resolves.toBeUndefined()
     await expect(cache.read('digest', 'New journal')).resolves.toMatchObject({ result })
+  })
+})
+
+it('starts at most eight journal reads and cancels the remaining work', async () => {
+  await withTempDir(async (root) => {
+    const digest = 'test-digest'
+    const result = { status: 'ready', official: [], custom: [], fetchedAt: Date.now() }
+    const journalOf = new Map<string, string>()
+    for (let index = 0; index < JOURNAL_METRICS_CACHE_LIMIT; index++) {
+      const publicationName = `Journal ${index}`
+      const name =
+        createHash('sha256').update(digest).update(publicationName).digest('hex') + '.json'
+      journalOf.set(name, publicationName)
+      await writeFile(join(root, name), JSON.stringify({ publicationName, result }))
+    }
+    const expected = (await readdir(root)).map((name) => journalOf.get(name))
+    const readFile = regularFile.readRegularFile
+    const ready = deferred()
+    const release = deferred()
+    const cancel = new AbortController()
+    const read = vi.spyOn(regularFile, 'readRegularFile').mockImplementation(async (...args) => {
+      if (read.mock.calls.length === 8) ready.resolve()
+      await release.promise
+      return await readFile(...args)
+    })
+    const cache = new JournalMetricsCache(root)
+    try {
+      const pending = expect(cache.journals(digest, cancel.signal)).rejects.toBeDefined()
+      await ready.promise
+      expect(read).toHaveBeenCalledTimes(8)
+      cancel.abort()
+      release.resolve()
+      await pending
+      expect(read).toHaveBeenCalledTimes(8)
+    } finally {
+      release.resolve()
+      read.mockRestore()
+    }
+    expect(await cache.journals(digest, AbortSignal.any([]))).toEqual(expected)
   })
 })
 

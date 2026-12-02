@@ -7,6 +7,7 @@ import { zoteroJournalMetricsReadySchema } from '../wire-schemas.js'
 import { journalNameOf } from '../journal-metrics.js'
 import { asRecord } from '../json.js'
 import type { ZoteroJournalMetricsView } from '../contract.js'
+import { mapWithConcurrency } from '../concurrency.js'
 
 export type ReadyJournalMetrics = Extract<ZoteroJournalMetricsView, { status: 'ready' }>
 export const JOURNAL_METRICS_CACHE_LIMIT = 512
@@ -53,15 +54,21 @@ export class JournalMetricsCache {
       if (error.code === 'ENOENT') return []
       throw error
     })
-    const journals: string[] = []
-    for (const name of names.filter((name) => recordName.test(name))) {
-      signal.throwIfAborted()
-      const path = join(this.root, name)
-      const saved = await this.readPath(path)
-      const journal = saved?.publicationName
-      if (journal && this.path(digest, journal) === path) journals.push(journal)
-    }
-    return journals
+    const candidates = names.filter((name) => recordName.test(name))
+    const journals = await mapWithConcurrency(
+      candidates,
+      8,
+      async (name, workerSignal) => {
+        signal.throwIfAborted()
+        workerSignal.throwIfAborted()
+        const path = join(this.root, name)
+        const saved = await this.readPath(path)
+        const journal = saved?.publicationName
+        return journal && this.path(digest, journal) === path ? journal : undefined
+      },
+      { signal },
+    )
+    return [...new Set(journals.filter((journal): journal is string => journal !== undefined))]
   }
 
   async write(digest: string, journal: string, record: ReadyJournalMetrics): Promise<void> {
