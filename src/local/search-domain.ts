@@ -8,7 +8,6 @@
 
 import type { ZoteroHttpClient } from '../http-client.js'
 import {
-  ZOTERO_FILTERED_ROW_RETENTION,
   ZOTERO_LIBRARY_VERSION_HEADER,
   ZOTERO_LIST_PAGE_ROWS,
   ZOTERO_YEAR_MAX,
@@ -25,6 +24,9 @@ import {
   requireTotalResults,
   nextOffsetOf,
   setPage,
+  listingRevision,
+  ListingVersionDriftError,
+  readOrderedKeyListing,
 } from './pagination.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
@@ -39,12 +41,14 @@ import { plainNoteText } from '../normalize-context.js'
 import { requireSupportedLibraryOfRef } from '../refs.js'
 import {
   attachmentParentKeys,
+  attachmentPresenceOf,
   filteredCandidatesOf,
   attachmentParentsCacheKey,
-  listingRevision,
+  filteredRowOf,
   searchIndexKeyOf,
   searchRowsByKeys,
-  trashedSearchRowKey,
+  probeAttachmentParents,
+  type FilteredRow,
   type FilteredCandidate,
   type FilteredIndex,
   type FilteredSearchIndex,
@@ -290,13 +294,8 @@ const FILTERED_SEARCH_SUPPLEMENT_MESSAGE =
   'Year and attachment filters are panel-only and do not support the note-body supplement.'
 
 /**
- * Serve one filtered page from the candidate index. The first request for a
- * filter definition scans the whole listing once (concurrently by page),
- * applies the year and attachment-existence filters, and stores the accepted
- * keys; every later page of the same filter definition slices those keys and
- * fetches the rows in batched `itemKey=` reads. A stored index is fenced by
- * the library version: a batch whose version differs from the scan drops the
- * index and rescans once, and a second drift fails loud.
+ * Serve a page from the ordered candidate index; retry once if the library
+ * revision drifts.
  */
 async function exactFilteredSearch(
   deps: SearchDeps,
@@ -305,21 +304,92 @@ async function exactFilteredSearch(
   signal: AbortSignal | undefined,
   options: ZoteroSearchOptions,
 ): Promise<ZoteroSearchResult> {
+  const caches = deps.searchCaches
+  const indexKey = searchIndexKeyOf(scope, request, options.cacheGeneration)
+  const active = caches.activePages.get(indexKey) ?? {
+    requests: new Set<ZoteroSearchRequest>(),
+    scans: new Set<number>(),
+  }
+  const waiter = { ...request }
+  active.requests.add(waiter)
+  caches.activePages.set(indexKey, active)
+  try {
+    return await readFilteredPage(deps, scope, request, signal, options, indexKey, active)
+  } finally {
+    active.requests.delete(waiter)
+    if (active.requests.size === 0) {
+      caches.activePages.delete(indexKey)
+      for (const rowScope of active.scans) caches.rows.release(rowScope)
+    }
+  }
+}
+
+async function readFilteredPage(
+  deps: SearchDeps,
+  scope: ResolvedScopeResult,
+  request: ZoteroSearchRequest,
+  signal: AbortSignal | undefined,
+  options: ZoteroSearchOptions,
+  indexKey: string,
+  active: NonNullable<ReturnType<SearchIndexCaches['activePages']['get']>>,
+): Promise<ZoteroSearchResult> {
+  const caches = deps.searchCaches
   const library = libraryOfResolvedScope(scope.resolved)
   const includeTrashed = request.includeTrashed === true || scope.resolved.kind === 'trash'
-  const indexKey = searchIndexKeyOf(scope, request, options.cacheGeneration)
+  const topOnly = scope.path.endsWith('/items/top')
+  const dynamicListing =
+    scope.resolved.kind === 'savedSearch' ||
+    (request.mode === 'everything' && Boolean(request.query?.trim()))
   const persistedKey = searchIndexKeyOf(scope, request, undefined)
+  const rowKey = (rowScope: number | undefined, key: string) => `${rowScope}:${key}`
+  const revisionMatches = async (
+    index: FilteredSearchIndex,
+    loadSignal: AbortSignal,
+  ): Promise<boolean> => {
+    const params = buildSearchParams(request)
+    if (!dynamicListing) {
+      const revision = await listingRevision(
+        deps.client,
+        scope.path,
+        params,
+        scope.serverId,
+        loadSignal,
+      )
+      return (
+        revision.serverId === index.serverId && revision.libraryVersion === index.libraryVersion
+      )
+    }
+    // Fulltext indexing and relative saved searches can change the ordered keys
+    // without changing Last-Modified-Version. Compare one coherent key listing.
+    const keys = await readOrderedKeyListing(
+      deps.client,
+      scope.path,
+      params,
+      { serverId: index.serverId, libraryVersion: index.libraryVersion },
+      'filtered search candidates',
+      loadSignal,
+    )
+    if (keys === undefined) return false
+    if ('page' in index) return await index.matches(keys)
+    return (
+      keys.length === index.candidates.length &&
+      index.candidates.every(({ key }, order) => key === keys[order])
+    )
+  }
+  const validate = (index: FilteredSearchIndex, validationSignal?: AbortSignal) =>
+    sharedRead<boolean>({
+      inFlight: caches.validationInFlight,
+      keys: {
+        flightKey: String(index.rowScope),
+        find: () => undefined,
+        store: () => [],
+      },
+      signal: validationSignal,
+      load: (loadSignal) => revisionMatches(index, loadSignal),
+    })
 
-  let led = false
-  let scanRows: ReadonlyMap<string, ZoteroSearchItem> | undefined
-  let rescanRows: ReadonlyMap<string, ZoteroSearchItem> | undefined
-  // The scan reads the whole candidate stream; two identical listings in
-  // flight (the panel's refresh racing a paging read) share one scan. Only the
-  // caller that ran it keeps the downloaded rows for the fresh-scan fast path;
-  // a sharing caller serves its page through the batched read-back, exactly
-  // like a cache hit.
   const loadIndex = async (loadSignal: AbortSignal): Promise<FilteredIndex> => {
-    const scan = await scanFilteredIndex(
+    const index = await scanFilteredIndex(
       deps,
       scope,
       request,
@@ -327,73 +397,70 @@ async function exactFilteredSearch(
       includeTrashed,
       loadSignal,
       options,
+      active,
     )
-    scanRows ??= scan.rows
-    rescanRows = scan.rows
-    led = true
     loadSignal.throwIfAborted()
-    await deps.searchCaches.persistent?.write(persistedKey, scan.index).catch(() => undefined)
+    if (dynamicListing && !(await revisionMatches(index, loadSignal)))
+      throw new ListingVersionDriftError('filtered search candidates')
+    await caches.persistent?.write(persistedKey, index).catch(() => undefined)
     loadSignal.throwIfAborted()
-    return scan.index
+    return index
   }
-  const memory = deps.searchCaches.filtered.get(indexKey)
+  const readIndex = (load: (loadSignal: AbortSignal) => Promise<FilteredSearchIndex>) =>
+    sharedRead<FilteredSearchIndex>({
+      cache: caches.filtered,
+      inFlight: caches.filteredInFlight,
+      keys: {
+        flightKey: indexKey,
+        find: () => caches.filtered.get(indexKey),
+        store: () => [indexKey],
+      },
+      signal,
+      load,
+    })
+
+  const memory = caches.filtered.get(indexKey)
   if (memory !== undefined)
     deps.sink?.debug('search.filtered.cache', 'Filtered search cache hit', { layer: 'memory' })
   let index =
     memory ??
-    (await sharedRead<FilteredSearchIndex>({
-      cache: deps.searchCaches.filtered,
-      inFlight: deps.searchCaches.filteredInFlight,
-      keys: {
-        flightKey: indexKey,
-        find: () => deps.searchCaches.filtered.get(indexKey),
-        store: () => [indexKey],
-      },
-      ...(signal === undefined ? {} : { signal }),
-      load: async (loadSignal) => {
-        // Generation 0 is a fresh panel or a new instance; only that generation
-        // may reuse the persisted scan.
-        const store =
-          (options.cacheGeneration ?? 0) === 0 ? deps.searchCaches.persistent : undefined
-        const disk = await store?.readRevision(persistedKey).catch(() => undefined)
-        if (store !== undefined && disk !== undefined) {
-          const revision = await listingRevision(
-            deps.client,
-            scope.path,
-            buildSearchParams(request),
-            scope.serverId,
-            loadSignal,
-          )
-          if (
-            revision.serverId === disk.serverId &&
-            revision.libraryVersion === disk.libraryVersion
-          ) {
-            deps.sink?.debug('search.filtered.cache', 'Filtered search cache hit', {
-              layer: 'disk',
-            })
-            return {
-              ...disk,
-              page: (request) => store.readPage(persistedKey, disk, request).catch(() => undefined),
-            }
-          }
+    (await readIndex(async (loadSignal) => {
+      const store = caches.persistent
+      const disk = await store?.readRevision(persistedKey).catch(() => undefined)
+      if (store !== undefined && disk !== undefined) {
+        const candidate = {
+          ...disk,
+          rowScope: caches.nextRowScope(),
+          page: (pageRequest: ZoteroSearchRequest) =>
+            store.readPage(persistedKey, disk, pageRequest).catch(() => undefined),
+          matches: (keys: readonly string[]) =>
+            store.matchesKeys(persistedKey, disk, keys).catch(() => false),
         }
+        if (await revisionMatches(candidate, loadSignal)) {
+          deps.sink?.debug('search.filtered.cache', 'Filtered search cache hit', { layer: 'disk' })
+          return candidate
+        }
+      }
+      try {
         return await loadIndex(loadSignal)
-      },
+      } catch (error) {
+        if (!(
+          error instanceof ItemBatchVersionDriftError || error instanceof ListingVersionDriftError
+        ))
+          throw error
+        deps.sink?.debug('search.filtered.drift', 'Filtered search revision changed')
+        return await loadIndex(loadSignal)
+      }
     }))
-  // Only the caller that actually ran the scan has rows for the fresh-scan
-  // fast path. A caller that joined another flight behaves exactly like a
-  // cache hit, including the drift branch below.
-  const rescanned = led
 
-  /** Serve one page from an index; `undefined` means the index drifted. */
   const servePage = async (
     pageIndex: FilteredSearchIndex,
-    rows?: ReadonlyMap<string, ZoteroSearchItem>,
+    fresh: boolean,
   ): Promise<ZoteroSearchResult | undefined> => {
+    signal?.throwIfAborted()
     let pageKeys: string[]
     let total: number
     if ('page' in pageIndex) {
-      signal?.throwIfAborted()
       const page = await pageIndex.page(request)
       signal?.throwIfAborted()
       if (page === undefined) return undefined
@@ -406,137 +473,85 @@ async function exactFilteredSearch(
         .slice(request.offset, request.offset + request.limit)
         .map(({ key }) => key)
     }
-    const shaped = (items: ZoteroSearchItem[]): ZoteroSearchResult =>
-      searchResultOf(
-        scope.resolved,
-        request,
-        items,
-        total,
-        nextOffsetOf(request.offset, items.length, total),
-      )
-    if (rows !== undefined && pageKeys.every((key) => rows.has(key))) {
-      // Fresh-scan fast path: the page's rows are the scan's own download, so
-      // the result is self-consistent with the index by construction and the
-      // per-key read-back (the trash path's row source and drift fence) has
-      // nothing left to prove.
-      return shaped(pageKeys.map((key) => rows.get(key)!))
+    const byKey = new Map<string, FilteredRow>()
+    const mayReuse =
+      fresh || (pageIndex.serverId !== undefined && pageIndex.libraryVersion !== undefined)
+    const missing = pageKeys.filter((key) => {
+      const row = mayReuse ? caches.rows.get(rowKey(pageIndex.rowScope, key)) : undefined
+      if (row === undefined || (!fresh && row.dynamicAttachment)) return true
+      byKey.set(key, row)
+      return false
+    })
+    if (!fresh && (dynamicListing || missing.length === 0) && !(await validate(pageIndex, signal)))
+      return undefined
+    if (missing.length > 0) {
+      try {
+        const fetched = await sharedRead<Awaited<ReturnType<typeof searchRowsByKeys>>>({
+          inFlight: caches.pageInFlight,
+          keys: {
+            flightKey: JSON.stringify([pageIndex.rowScope, missing]),
+            find: () => undefined,
+            store: () => [],
+          },
+          signal,
+          load: (loadSignal) =>
+            measurePerformance(
+              deps.sink,
+              'search.filtered.keys',
+              () =>
+                searchRowsByKeys(
+                  deps,
+                  library,
+                  pageIndex.serverId,
+                  missing,
+                  includeTrashed,
+                  loadSignal,
+                  pageIndex.libraryVersion,
+                  topOnly,
+                ),
+              () => ({ keys: missing.length, includeTrashed }),
+            ),
+        })
+        if (missing.some((key) => !fetched.byKey.has(key))) return undefined
+        for (const key of missing) {
+          const row = fetched.byKey.get(key)!
+          byKey.set(key, row)
+          caches.rows.set(rowKey(pageIndex.rowScope, key), row)
+        }
+      } catch (error) {
+        if (error instanceof ItemBatchVersionDriftError) return undefined
+        throw error
+      }
     }
-    let provenVersion: number | undefined
-    const mayReuseRows =
-      includeTrashed &&
-      pageKeys.some(
-        (key) =>
-          deps.searchCaches.trashedRows.get(
-            trashedSearchRowKey(library, pageIndex.serverId, key, pageIndex.libraryVersion),
-          ) !== undefined,
-      )
-    if (
-      (mayReuseRows || pageKeys.length === 0) &&
-      pageIndex.serverId !== undefined &&
-      pageIndex.libraryVersion !== undefined
-    ) {
-      const revision = await listingRevision(
-        deps.client,
-        scope.path,
-        buildSearchParams(request),
-        scope.serverId,
-        signal,
-      )
-      if (
-        revision.serverId !== pageIndex.serverId ||
-        revision.libraryVersion !== pageIndex.libraryVersion
-      )
-        return undefined
-      provenVersion = revision.libraryVersion
-    }
-    let pageRows: Awaited<ReturnType<typeof searchRowsByKeys>>
-    try {
-      pageRows = await measurePerformance(
-        deps.sink,
-        'search.filtered.keys',
-        () =>
-          searchRowsByKeys(
-            deps,
-            library,
-            pageIndex.serverId,
-            pageKeys,
-            includeTrashed,
-            signal,
-            pageIndex.libraryVersion,
-            deps.searchCaches.trashedRows,
-            provenVersion !== undefined,
-          ),
-        () => ({ keys: pageKeys.length, includeTrashed }),
-      )
-    } catch (error) {
-      if (error instanceof ItemBatchVersionDriftError) return undefined
-      throw error
-    }
-    const { byKey, libraryVersion } = pageRows
-    if (includeTrashed && provenVersion !== undefined && pageKeys.length > 0) {
-      const revision = await listingRevision(
-        deps.client,
-        scope.path,
-        buildSearchParams(request),
-        scope.serverId,
-        signal,
-      )
-      if (revision.serverId !== pageIndex.serverId || revision.libraryVersion !== provenVersion)
-        return undefined
-    }
-    const drifted =
-      (pageIndex.libraryVersion !== undefined &&
-        pageKeys.length > 0 &&
-        libraryVersion !== pageIndex.libraryVersion) ||
-      pageKeys.some((key) => !byKey.has(key))
-    if (drifted) return undefined
-    return shaped(pageKeys.map((key) => byKey.get(key)!))
+    const items = pageKeys.map((key) => byKey.get(key)!.item)
+    return searchResultOf(
+      scope.resolved,
+      request,
+      items,
+      total,
+      nextOffsetOf(request.offset, items.length, total),
+    )
   }
 
-  let page = await servePage(index, rescanned ? scanRows : undefined)
-  if (page === undefined) {
+  const fresh = memory === undefined && !('page' in index)
+  let page = await servePage(index, memory === undefined)
+  if (page === undefined && !fresh) {
     deps.sink?.debug('search.filtered.drift', 'Filtered search revision changed')
-    if (rescanned) {
-      throw new ZoteroError(
-        'The library changed while a filtered search page was served; retry the request.',
-        ZOTERO_UNEXPECTED,
-      )
-    }
-    deps.searchCaches.filtered.delete(indexKey)
-    // The rescan is a new shared read: concurrent callers that both observe
-    // the drift run one scan, and a caller that joins uses the read-back path.
-    index = await sharedRead<FilteredSearchIndex>({
-      cache: deps.searchCaches.filtered,
-      inFlight: deps.searchCaches.filteredInFlight,
-      keys: {
-        flightKey: indexKey,
-        find: () => deps.searchCaches.filtered.get(indexKey),
-        store: () => [indexKey],
-      },
-      ...(signal === undefined ? {} : { signal }),
-      load: loadIndex,
-    })
-    page = await servePage(index, rescanRows)
-    if (page === undefined) {
-      throw new ZoteroError(
-        'The library changed while a filtered search page was served; retry the request.',
-        ZOTERO_UNEXPECTED,
-      )
-    }
+    if (caches.filtered.get(indexKey) === index) caches.filtered.delete(indexKey)
+    index = await readIndex(loadIndex)
+    page = await servePage(index, !('page' in index))
   }
+  if (page === undefined)
+    throw new ZoteroError(
+      'The library changed while a filtered search page was served; retry the request.',
+      ZOTERO_UNEXPECTED,
+    )
   return page
 }
 
 /**
- * Scan the whole listing once and store the candidate facts. The candidate
- * scan and the attachment-presence walk run concurrently when the request
- * filters on attachment existence; each scan halves the configured
- * concurrency so the total stays inside the caller's budget.
- *
- * Rows normalize once as each page arrives. When the request reads trashed rows,
- * the normalized rows are retained in-request (bounded by
- * `ZOTERO_FILTERED_ROW_RETENTION`) so a fresh scan's first serve can skip
- * the per-key read-back; they never enter the stored index.
+ * Build the ordered index and retain normalized rows within the provider's
+ * byte budget. Resolve uncertain attachment presence within the scan revision.
  */
 async function scanFilteredIndex(
   deps: SearchDeps,
@@ -546,12 +561,20 @@ async function scanFilteredIndex(
   includeTrashed: boolean,
   signal: AbortSignal | undefined,
   options: ZoteroSearchOptions,
-): Promise<{ index: FilteredIndex; rows?: ReadonlyMap<string, ZoteroSearchItem> }> {
+  active: NonNullable<ReturnType<SearchIndexCaches['activePages']['get']>>,
+): Promise<FilteredIndex> {
   const wantParents = request.hasAttachment !== undefined
-  const scanConcurrency = wantParents
-    ? Math.max(1, Math.floor(deps.limits.searchConcurrency / 2))
-    : deps.limits.searchConcurrency
-  let retained: Map<string, ZoteroSearchItem> | undefined = includeTrashed ? new Map() : undefined
+  const canUseAttachmentEvidence =
+    wantParents &&
+    !includeTrashed &&
+    (scope.resolved.kind === 'library' || scope.resolved.kind === 'collection')
+  let needsInventory = wantParents && !canUseAttachmentEvidence
+  const uncertain: string[] = []
+  const rowScope = deps.searchCaches.nextRowScope()
+  active.scans.add(rowScope)
+  const folded = new Map<number, readonly FilteredCandidate[]>()
+  const seen = new Set<string>()
+  const ranks = new WeakMap<ZoteroSearchRequest, ScanPageRank>()
   let rowsSeen = 0
   let pagesSeen = 0
   const scanPromise = measurePerformance(
@@ -561,100 +584,171 @@ async function scanFilteredIndex(
       readPagesConcurrentlyFolded(
         deps.client,
         scope.path,
-        // The scan's own offset/limit are placeholders: every page re-windows
-        // the clone at the standard listing size.
+        // The scan owns its offsets and windows independently of the UI page.
         buildSearchParams(request),
         scope.serverId,
         signal,
         { body: 'filtered search candidates', page: 'filtered search candidates' },
-        scanConcurrency,
-        (rows, _offset, serverId) => {
+        deps.limits.searchConcurrency,
+        (rows, offset, serverId) => {
           pagesSeen += 1
           rowsSeen += rows.length
-          if (rowsSeen > ZOTERO_FILTERED_ROW_RETENTION) retained = undefined
-          return rows.map((row): FilteredCandidate => {
-            const item = normalizeSearchItem(row, {
-              library,
-              ...(serverId === undefined ? {} : { serverId }),
-            })
-            const key = parseRef(item.ref).key
-            retained?.set(key, item)
-            return { key, year: item.year }
+          const normalized = rows.map((row) => {
+            const filtered = filteredRowOf(row, library, serverId)
+            const key = parseRef(filtered.item.ref).key
+            if (seen.has(key)) throw new ListingVersionDriftError('filtered search candidates')
+            seen.add(key)
+            let hasAttachment: boolean | undefined
+            if (canUseAttachmentEvidence && !needsInventory) {
+              const presence = attachmentPresenceOf(row, filtered.item)
+              if (presence === 'inventory') needsInventory = true
+              else if (presence === 'probe') uncertain.push(key)
+              else hasAttachment = presence
+            }
+            return { filtered, candidate: { key, year: filtered.item.year, hasAttachment } }
           })
+          const candidates = normalized.map(({ candidate }) => candidate)
+          const priorities = new Uint8Array(candidates.length)
+          for (const page of active.requests) {
+            const rank = ranks.get(page) ?? { cursor: 0, min: 0, max: 0 }
+            ranks.set(page, rank)
+            while (rank.cursor < offset) {
+              const previous = folded.get(rank.cursor)
+              if (previous === undefined) break
+              for (const candidate of previous) advancePageRank(rank, candidate, page)
+              rank.cursor += previous.length
+            }
+            const bounds = { ...rank, max: rank.max + (offset - rank.cursor) }
+            for (const [i, candidate] of candidates.entries()) {
+              const min = bounds.min
+              const max = bounds.max
+              if (
+                advancePageRank(bounds, candidate, page) &&
+                min < page.offset + page.limit &&
+                max >= page.offset
+              ) {
+                priorities[i] = Math.max(priorities[i]!, min === max && bounds.min > min ? 2 : 1)
+              }
+            }
+          }
+          for (const [i, { candidate, filtered }] of normalized.entries()) {
+            const priority =
+              priorities[i] === 2 ? 'certain' : priorities[i] === 1 ? 'pending' : 'recent'
+            deps.searchCaches.rows.set(`${rowScope}:${candidate.key}`, filtered, priority)
+          }
+          folded.set(offset, candidates)
+          return candidates
         },
+        5_000,
       ),
     () => ({ pages: pagesSeen, rows: rowsSeen }),
   )
+  const scanned = await scanPromise
+  const revision =
+    scanned.serverId !== undefined && scanned.libraryVersion !== undefined
+      ? { serverId: scanned.serverId, libraryVersion: scanned.libraryVersion }
+      : undefined
   const parentScan = () =>
-    attachmentParentKeys(deps, deps.searchCaches, library, scope.serverId, includeTrashed, {
+    attachmentParentKeys(deps, deps.searchCaches, library, scanned.serverId, includeTrashed, {
       cacheGeneration: options.cacheGeneration,
       signal,
-      concurrency: scanConcurrency,
+      revision,
     })
-  const parentsPromise = wantParents && deps.limits.searchConcurrency > 1 ? parentScan() : undefined
-  // A scan that rejects first (an aborted caller, a version drift) must not
-  // leave the concurrent walk's rejection unconsumed; awaiting it below still
-  // surfaces the original rejection.
-  if (parentsPromise !== undefined) void parentsPromise.catch(() => undefined)
-  const scanned = await scanPromise
   let parentSet: ReadonlySet<string> | undefined
-  if (wantParents) {
-    const fetched = await (parentsPromise ?? parentScan())
+  if (
+    wantParents &&
+    !needsInventory &&
+    scanned.serverId !== undefined &&
+    scanned.libraryVersion !== undefined
+  ) {
+    parentSet = await probeAttachmentParents(
+      deps,
+      library,
+      uncertain,
+      scanned.serverId,
+      scanned.libraryVersion,
+      signal,
+    )
+  } else if (wantParents) {
+    needsInventory = true
+    const fetched = await parentScan()
     const drifted =
-      scanned.libraryVersion !== undefined &&
-      fetched.libraryVersion !== undefined &&
-      fetched.libraryVersion !== scanned.libraryVersion
+      fetched.libraryVersion !== scanned.libraryVersion || fetched.serverId !== scanned.serverId
     if (drifted && fetched.fromCache) {
       // A stored presence set read through an older revision: drop it and
       // re-read once before giving up.
       deps.searchCaches.attachmentParents.delete(
-        attachmentParentsCacheKey(library, scope.serverId, includeTrashed, options.cacheGeneration),
+        attachmentParentsCacheKey(
+          library,
+          scanned.serverId,
+          includeTrashed,
+          options.cacheGeneration,
+        ),
       )
       const refetched = await attachmentParentKeys(
         deps,
         deps.searchCaches,
         library,
-        scope.serverId,
+        scanned.serverId,
         includeTrashed,
-        { cacheGeneration: options.cacheGeneration, signal, concurrency: scanConcurrency },
+        { cacheGeneration: options.cacheGeneration, signal, revision },
       )
       if (
-        scanned.libraryVersion !== undefined &&
-        refetched.libraryVersion !== undefined &&
-        refetched.libraryVersion !== scanned.libraryVersion
+        refetched.libraryVersion !== scanned.libraryVersion ||
+        refetched.serverId !== scanned.serverId
       ) {
-        throw new ZoteroError(
-          'The library changed while attachment presence was indexed; retry the request.',
-          ZOTERO_UNEXPECTED,
-        )
+        throw new ItemBatchVersionDriftError('attachment presence index')
       }
       parentSet = refetched.parents
     } else if (drifted) {
-      throw new ZoteroError(
-        'The library changed while attachment presence was indexed; retry the request.',
-        ZOTERO_UNEXPECTED,
-      )
+      throw new ItemBatchVersionDriftError('attachment presence index')
     } else {
       parentSet = fetched.parents
     }
   }
   const candidates = scanned.pages.flatMap((page) => page.value)
   return {
-    index: {
-      candidates:
-        parentSet === undefined
-          ? candidates
-          : candidates.map((candidate) => ({
-              key: candidate.key,
-              year: candidate.year,
-              hasAttachment: parentSet.has(candidate.key),
-            })),
-      ...(scanned.serverId !== undefined ? { serverId: scanned.serverId } : {}),
-      ...(scanned.libraryVersion !== undefined ? { libraryVersion: scanned.libraryVersion } : {}),
-      fetchedAt: Date.now(),
-    },
-    rows: retained,
+    rowScope,
+    candidates:
+      parentSet === undefined
+        ? candidates
+        : candidates.map((candidate) => ({
+            key: candidate.key,
+            year: candidate.year,
+            hasAttachment:
+              (!needsInventory ? candidate.hasAttachment : undefined) ??
+              parentSet.has(candidate.key),
+          })),
+    ...(scanned.serverId !== undefined ? { serverId: scanned.serverId } : {}),
+    ...(scanned.libraryVersion !== undefined ? { libraryVersion: scanned.libraryVersion } : {}),
+    fetchedAt: Date.now(),
   }
+}
+
+interface ScanPageRank {
+  cursor: number
+  min: number
+  max: number
+}
+
+/** Track possible filtered ranks until preceding windows and attachment facts are known. */
+function advancePageRank(
+  rank: ScanPageRank,
+  candidate: FilteredCandidate,
+  request: ZoteroSearchRequest,
+): boolean {
+  const { year, hasAttachment } = candidate
+  if (
+    (request.yearFrom !== undefined && (year === undefined || year < request.yearFrom)) ||
+    (request.yearTo !== undefined && (year === undefined || year > request.yearTo)) ||
+    (request.hasAttachment !== undefined &&
+      hasAttachment !== undefined &&
+      hasAttachment !== request.hasAttachment)
+  )
+    return false
+  rank.max += 1
+  if (request.hasAttachment === undefined || hasAttachment !== undefined) rank.min += 1
+  return true
 }
 
 /** Whether a search request qualifies for the client-side note-body scan. */

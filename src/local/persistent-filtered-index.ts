@@ -1,6 +1,9 @@
+import type { BigIntStats } from 'node:fs'
+import { LRUCache } from 'lru-cache'
 import { lstat, mkdir, open, realpath, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { errnoCodeOf } from '../errors.js'
 import { isObjectKey } from '../json.js'
 import type { FilteredIndex } from './search-index.js'
 import type { ZoteroSearchRequest } from '../types.js'
@@ -15,39 +18,48 @@ const MAX_SNAPSHOTS = 8
 const MAX_CANDIDATES = 1_000_000
 const CANDIDATE_WRITE_BATCH = 256
 
+function fileRevision(file: BigIntStats): string {
+  return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
+}
+
 /** Persist filtered index snapshots with the server id and library revision that produced them. */
 export class FilteredSearchIndexStore {
+  private readonly counts = new LRUCache<string, number>({ max: 64 })
+
   constructor(private readonly root: string) {}
 
-  private async withDatabase<T>(use: (db: DatabaseSync) => T): Promise<T> {
+  private async withDatabase<T>(use: (db: DatabaseSync, stat: BigIntStats) => T): Promise<T> {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
     if ((await realpath(this.root)) !== resolve(this.root))
       throw new Error('Unsafe filtered search cache directory')
     const path = join(this.root, 'search.sqlite')
     try {
-      await this.prepareFile(path)
-      return this.useDatabase(path, use)
+      return this.useDatabase(path, await this.prepareFile(path), use)
     } catch (error) {
       const code = (error as { errcode?: number }).errcode
       if (code === undefined || ![11, 26].includes(code & 0xff)) throw error
       await rm(path, { force: true })
-      await this.prepareFile(path)
-      return this.useDatabase(path, use)
+      return this.useDatabase(path, await this.prepareFile(path), use)
     }
   }
 
-  private async prepareFile(path: string): Promise<void> {
+  private async prepareFile(path: string): Promise<BigIntStats> {
     try {
       await (await open(path, 'wx', 0o600)).close()
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
-    const stat = await lstat(path)
-    if (!stat.isFile() || stat.nlink !== 1 || (stat.mode & 0o077) !== 0)
+    const stat = await lstat(path, { bigint: true })
+    if (!stat.isFile() || stat.nlink !== 1n || (stat.mode & 0o077n) !== 0n)
       throw new Error('Unsafe filtered search cache database')
+    return stat
   }
 
-  private useDatabase<T>(path: string, use: (db: DatabaseSync) => T): T {
+  private useDatabase<T>(
+    path: string,
+    stat: BigIntStats,
+    use: (db: DatabaseSync, stat: BigIntStats) => T,
+  ): T {
     const db = new DatabaseSync(path)
     try {
       db.exec(`
@@ -68,10 +80,31 @@ export class FilteredSearchIndexStore {
           PRIMARY KEY(kind, signature)
         ) STRICT, WITHOUT ROWID;
       `)
-      return use(db)
+      return use(db, stat)
     } finally {
       db.close()
     }
+  }
+
+  async matchesKeys(
+    key: string,
+    expected: ListingRevision,
+    keys: readonly string[],
+  ): Promise<boolean> {
+    return await this.withDatabase((db) => {
+      const rows = db
+        .prepare(
+          `
+        SELECT c.item_key FROM listing AS l JOIN candidate AS c ON c.signature = l.signature
+        WHERE l.signature=? AND l.server_id=? AND l.library_version=? AND l.fetched_at=?
+        ORDER BY c.listing_order
+      `,
+        )
+        .iterate(key, expected.serverId, expected.libraryVersion, expected.fetchedAt)
+      let position = 0
+      for (const { item_key } of rows) if (keys[position++] !== item_key) return false
+      return position === keys.length
+    })
   }
 
   async readPage(
@@ -82,7 +115,8 @@ export class FilteredSearchIndexStore {
       'yearFrom' | 'yearTo' | 'hasAttachment' | 'limit' | 'offset'
     >,
   ): Promise<{ keys: string[]; total: number } | undefined> {
-    return await this.withDatabase((db) => {
+    const result = await this.withDatabase((db, stat) => {
+      const revision = fileRevision(stat)
       db.exec('BEGIN')
       try {
         const listing = db
@@ -108,21 +142,38 @@ export class FilteredSearchIndexStore {
           ...(request.yearTo === undefined ? [] : [request.yearTo]),
           ...(request.hasAttachment === undefined ? [] : [Number(request.hasAttachment)]),
         ]
-        const counts = db
-          .prepare(
-            `
-          SELECT COUNT(*) AS scanned, COUNT(CASE WHEN ${condition} THEN 1 END) AS total,
+        const identity = JSON.stringify([
+          key,
+          expected,
+          listing.row_count,
+          filters,
+          request.yearFrom !== undefined,
+          request.yearTo !== undefined,
+          request.hasAttachment !== undefined,
+          revision,
+        ])
+        const cached = this.counts.get(identity)
+        let total = cached
+        if (total === undefined) {
+          const counts = db
+            .prepare(
+              `
+          SELECT COUNT(*) AS scanned, COUNT(DISTINCT item_key) AS distinct_keys,
+            COUNT(CASE WHEN ${condition} THEN 1 END) AS total,
             COUNT(CASE WHEN length(item_key) <> 8 OR item_key GLOB '*[^A-Z0-9]*' THEN 1 END) AS invalid
           FROM candidate WHERE signature=?
         `,
+            )
+            .get(...filters, key)
+          if (
+            counts?.scanned !== listing.row_count ||
+            counts.distinct_keys !== listing.row_count ||
+            counts.invalid !== 0 ||
+            typeof counts.total !== 'number'
           )
-          .get(...filters, key)
-        if (
-          counts?.scanned !== listing.row_count ||
-          counts.invalid !== 0 ||
-          typeof counts.total !== 'number'
-        )
-          return undefined
+            return undefined
+          total = counts.total
+        }
         const rows = db
           .prepare(
             `
@@ -136,11 +187,26 @@ export class FilteredSearchIndexStore {
           !keys.every((value): value is string => typeof value === 'string' && isObjectKey(value))
         )
           return undefined
-        return { keys, total: counts.total }
+        const expectedPageSize = Math.min(request.limit, Math.max(0, total - request.offset))
+        if (keys.length !== expectedPageSize || new Set(keys).size !== keys.length) return undefined
+        return { page: { keys, total }, identity, revision, reused: cached !== undefined }
       } finally {
         db.exec('ROLLBACK')
       }
     })
+    if (result === undefined) return undefined
+    const stat = await lstat(join(this.root, 'search.sqlite'), { bigint: true }).catch(
+      (error: unknown) => {
+        if (errnoCodeOf(error) === 'ENOENT') return undefined
+        throw error
+      },
+    )
+    // A cached count must still describe the file that supplied the page.
+    // A freshly counted page already validated both inside one transaction.
+    if (stat === undefined || fileRevision(stat) !== result.revision)
+      return result.reused ? undefined : result.page
+    if (!result.reused) this.counts.set(result.identity, result.page.total)
+    return result.page
   }
 
   async readRevision(key: string): Promise<ListingRevision | undefined> {
@@ -242,12 +308,29 @@ export class FilteredSearchIndexStore {
     })
   }
 
-  async writeSnapshot(kind: string, key: string, value: unknown): Promise<void> {
+  async writeSnapshot(
+    kind: string,
+    key: string,
+    value: unknown,
+    revision?: { readonly serverId: string; readonly libraryVersion: number },
+  ): Promise<void> {
     const payload = JSON.stringify(value)
     if (Buffer.byteLength(payload) > 32 * 1024 * 1024) return
     await this.withDatabase((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
+        if (revision !== undefined) {
+          const newer = db
+            .prepare(
+              `SELECT 1 FROM snapshot WHERE kind=? AND signature=? AND CASE WHEN json_valid(payload) THEN
+              json_extract(payload, '$.serverId') = ? AND json_extract(payload, '$.libraryVersion') > ? END`,
+            )
+            .get(kind, key, revision.serverId, revision.libraryVersion)
+          if (newer !== undefined) {
+            db.exec('ROLLBACK')
+            return
+          }
+        }
         db.prepare('INSERT OR REPLACE INTO snapshot VALUES (?, ?, ?, ?)').run(
           kind,
           key,

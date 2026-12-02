@@ -395,6 +395,10 @@ export class ZoteroHttpClient {
     return new URL(this.baseUrlWithSlash).host
   }
 
+  get maxResponseBytes(): number {
+    return this.options.maxResponseBytes
+  }
+
   /**
    * GET a path relative to the API base (no leading slash; `''` is `/api/`).
    * @param path - relative path, e.g. `users/0/items/ABCD1234`.

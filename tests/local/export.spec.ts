@@ -1,3 +1,4 @@
+import { serveExportText } from '../helpers/server/export.js'
 /**
  * The `zotero_export` provider contract and the library panel's text arm:
  * per-ref citations reordered to the requested order, joined bibliography and
@@ -45,10 +46,7 @@ let provider: LocalApiProvider
 let harness: ProviderHarness
 
 function serveCheckedExport(body: string): void {
-  mock.route('GET', `${apiPath()}/items`, (_req, _res, helpers, search) => {
-    if (search.has('format')) helpers.text(body)
-    else helpers.json((search.get('itemKey') ?? '').split(',').map((key) => item({ key })))
-  })
+  serveExportText(mock, body)
 }
 
 beforeEach(async () => {
@@ -126,7 +124,7 @@ describe('export', () => {
   })
 
   it('passes translator bodies through and pairs itemized entries with a bounded metadata batch', async () => {
-    mock.route('GET', `${apiPath()}/items`, (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.has('format')) helpers.text(`exported-as-${search.get('format')}`)
       else helpers.json((search.get('itemKey') ?? '').split(',').map((key) => item({ key })))
     })
@@ -153,7 +151,7 @@ describe('export', () => {
       '@article{customKeyA,\n  title = {Carbon price forecasting},\n}\n\n' +
       '@article{customKeyB,\n  title = {Insight into heterogeneous risks},\n}\n'
     const secondStart = batchText.indexOf('@article{customKeyB,')
-    mock.route('GET', `${apiPath()}/items`, (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.get('format') === 'bibtex') {
         helpers.text(batchText)
       } else {
@@ -269,7 +267,7 @@ describe('export', () => {
 
   it('refuses an unverified body and succeeds after the metadata service recovers', async () => {
     let metadataFails = true
-    mock.route('GET', `${apiPath()}/items`, (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.get('format') === 'bibtex') {
         helpers.text('@article{customKeyA,\\n  title = {Carbon price forecasting},\\n}')
         return
@@ -512,7 +510,7 @@ describe('export tolerances', () => {
     // Hold the metadata response open until the caller cancels the export.
     const batchText = '@article{customKeyA,\n  title = {Carbon price forecasting},\n}\n'
     const metaInFlight = deferred<void>()
-    mock.route('GET', `${apiPath()}/items`, (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.get('format') === 'bibtex') {
         helpers.text(batchText)
         return
@@ -528,7 +526,7 @@ describe('export tolerances', () => {
   })
 
   it('does not deliver an unverified body when the metadata arm fails', async () => {
-    mock.route('GET', `${apiPath()}/items`, (_req, _res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (_req, _res, helpers, search) => {
       if (search.has('format'))
         helpers.text('@article{existing, title={Verified only after metadata}}')
       else helpers.raw(500, { 'Content-Type': 'text/plain' }, 'boom')

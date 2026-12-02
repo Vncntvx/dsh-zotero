@@ -272,16 +272,7 @@ describe('zotero_export jobs', () => {
 
     it('exports references in CSV format', async () => {
       const mockCsv = '"Key","Item Type","Title"\n"ABCD1234","journalArticle","A Study"\n'
-      mock.route('GET', '/api/users/0/items', (_req, _res, helpers, search) => {
-        if (search.get('format') === 'csv') {
-          return helpers.text(mockCsv)
-        }
-        return helpers.json(
-          (search.get('itemKey') ?? '')
-            .split(',')
-            .map((key) => ({ key, data: { key, itemType: 'journalArticle', title: 'CSV item' } })),
-        )
-      })
+      serveExportText(mock, mockCsv)
 
       const result = expectValue(
         await runTool('zotero_export', {

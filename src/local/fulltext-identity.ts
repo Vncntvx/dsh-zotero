@@ -9,7 +9,7 @@ import { assertAttachmentTarget } from './detail.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
 import type { LocalApiLimits } from './limits.js'
-import { listingRevision } from './search-index.js'
+import { listingRevision } from './pagination.js'
 
 export interface FulltextIdentity {
   readonly serverId: string | undefined

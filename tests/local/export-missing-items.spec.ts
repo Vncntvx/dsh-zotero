@@ -21,10 +21,15 @@ afterEach(async () => {
 it.each(['bibliography', 'bibtex', 'biblatex', 'ris', 'csljson', 'csv'] as const)(
   'rejects a missing requested key in %s instead of reporting a complete export',
   async (format) => {
-    harness.mock.route('GET', `${apiPath()}/items`, (_req, _res, helpers, search) => {
-      if (search.has('format')) helpers.text('nonempty export for the first item')
-      else helpers.json([item({ key: ITEM_KEY })])
-    })
+    harness.mock.route(
+      'GET',
+      /^\/api\/users\/0\/items(?:\/top)?$/,
+      (_req, _res, helpers, search) => {
+        if (search.get('format') === 'keys') helpers.text(ITEM_KEY, { 'Total-Results': '1' })
+        else if (search.has('format')) helpers.text('nonempty export for the first item')
+        else helpers.json([item({ key: ITEM_KEY })])
+      },
+    )
     await zoteroError(
       harness.provider.export(exportRequest({ format })),
       ZOTERO_NOT_FOUND,
@@ -35,7 +40,7 @@ it.each(['bibliography', 'bibtex', 'biblatex', 'ris', 'csljson', 'csv'] as const
 
 it('keeps a metadata refusal explicit for the bibliography text endpoint', async () => {
   harness.mock.route('GET', `${apiPath()}/items`, (_req, _res, helpers, search) => {
-    if (search.has('format')) helpers.text('rendered bibliography')
+    if (search.get('format') === 'bib') helpers.text('rendered bibliography')
     else {
       helpers.raw(503, { 'Content-Type': 'text/plain' }, 'unavailable')
     }

@@ -62,6 +62,8 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 读并发由 `searchConcurrency` 与 `graphConcurrency` 约束；候选与附件扫描共享检索预算，预算为 1 时串行；批量 get 在传输容量允许时为交互读取保留一个槽位；笔记正文只在第一页扫描。导出的非 `citation` 格式单次取回全部条目（上限 50），`bibtex`/`biblatex` 另发一次元数据批请求，`citation` 按 50 分批；面板只取渲染文本/引文。
 
+保存搜索和全文查询在发布或复用筛选索引前核对完整的有序候选键。相对日期和全文索引更新都可能在库版本不变时改变候选。探测最多读取 1,000,000 个键，并在服务端缩短页面或响应触及 `maxResponseBytes` 时续读键页，验证实例、库版本、总数及键的唯一性。`tests/local/search/search-persistence.spec.ts` 覆盖索引复用、同版本候选变化和响应上限。
+
 工具 schema 的 `default` 只是不参与验证的 JSON 注解，默认值由工具代码应用；互斥组合按参数是否存在校验（省略 retrieve mode 的契约是 evidence）。
 
 原文检索用 BM25（k1=1.2、b=0.75）按条目内片段语料排序；查询侧去掉功能词与重复词项，零分段落不进入词面路线；`EvidenceRanker` 槽在 enrichment 模型启用时换装词面+语义混合排序器，RRF 只用于排序。`search-text.ts` 保持镜像 Zotero 的 `normalizeForSearch`；`includeTrashed` 不出现在检索工具 schema。

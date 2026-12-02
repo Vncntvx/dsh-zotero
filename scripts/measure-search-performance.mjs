@@ -32,7 +32,8 @@ assert(
 )
 const [, , ...args] = process.argv
 const reopenedProcess = args[0] === '--reopen-local'
-const [outputName, baseline, ...extra] = reopenedProcess ? args.slice(1) : args
+const walkOnly = args[0] === '--filtered-walk'
+const [outputName, baseline, ...extra] = reopenedProcess || walkOnly ? args.slice(1) : args
 assert(
   outputName && extra.length === 0,
   'Pass an output path and optionally a baseline lib directory',
@@ -288,6 +289,10 @@ function localFixture(size, search = runSearch) {
   let version = 100
   let listingReads = 0
   let batchReads = 0
+  let wireBytes = 0
+  let fixtureMs = 0
+  /** @type {Record<string, number>} */
+  let endpoints = {}
   const rows = Array.from({ length: size }, (_, i) => {
     const key = i.toString(36).toUpperCase().padStart(8, '0')
     const date = i % 3 === 0 ? '2023' : '2020'
@@ -299,25 +304,58 @@ function localFixture(size, search = runSearch) {
     }
   })
   const byKey = new Map(rows.map((row) => [row.key, row]))
+  const keys = rows.map(({ key }) => key)
+  const rowBytes = new Map(rows.map((row) => [row.key, Buffer.byteLength(JSON.stringify(row))]))
+  /** @param {string} path @param {string} format @param {number} bytes @param {number} started */
+  const record = (path, format, bytes, started) => {
+    const endpoint = `${path}:${format}`
+    endpoints[endpoint] = (endpoints[endpoint] ?? 0) + 1
+    wireBytes += bytes
+    fixtureMs += performance.now() - started
+  }
+  const headersOf = () =>
+    new Headers({
+      'Total-Results': String(size),
+      'Last-Modified-Version': String(version),
+      'Zotero-Server-ID': 'S1',
+    })
   const transport = {
-    /** @param {string} _path @param {URLSearchParams} [params] @param {{signal?: AbortSignal}} [options] */
-    async getJson(_path, params, { signal } = {}) {
+    /** @param {string} path @param {URLSearchParams} [params] @param {{signal?: AbortSignal}} [options] */
+    async getJson(path, params, { signal } = {}) {
+      const started = performance.now()
       signal?.throwIfAborted()
       const itemKeys = params?.get('itemKey')
       const start = Number(params?.get('start') ?? 0)
       const limit = Number(params?.get('limit') ?? 100)
       if (itemKeys) batchReads++
       else listingReads++
-      return {
-        json: itemKeys
-          ? itemKeys.split(',').map((key) => byKey.get(key))
-          : rows.slice(start, start + limit),
-        headers: new Headers({
-          'Total-Results': String(size),
-          'Last-Modified-Version': String(version),
-          'Zotero-Server-ID': 'S1',
-        }),
-      }
+      const json = itemKeys
+        ? itemKeys.split(',').map((key) => byKey.get(key))
+        : rows.slice(start, start + limit)
+      const headers = headersOf()
+      record(
+        path,
+        itemKeys ? 'itemKey' : 'listing',
+        json.reduce(
+          (n, row) => n + (rowBytes.get(row?.key ?? '') ?? 4),
+          2 + Math.max(0, json.length - 1),
+        ),
+        started,
+      )
+      return { json, headers }
+    },
+    /** @param {string} path @param {URLSearchParams} params @param {{signal?: AbortSignal}} [options] */
+    async get(path, params, { signal } = {}) {
+      const started = performance.now()
+      signal?.throwIfAborted()
+      assert.equal(params.get('format'), 'keys')
+      listingReads++
+      const start = Number(params.get('start') ?? 0)
+      const limit = Number(params.get('limit') ?? keys.length)
+      const body = keys.slice(start, start + limit).join('\n')
+      const headers = headersOf()
+      record(path, 'keys', Buffer.byteLength(body), started)
+      return { body, headers }
     },
   }
   const client = /** @type {import('../lib/http-client.js').ZoteroHttpClient} */ (
@@ -339,19 +377,88 @@ function localFixture(size, search = runSearch) {
     sort: 'dateModified',
     direction: 'desc',
   }
-  /** @param {import('../lib/local/search-index.js').SearchIndexCaches} searchCaches @param {AbortSignal} [signal] */
-  const run = (searchCaches, signal) =>
-    search({ client, limits, searchCaches }, directory, request, signal, {
+  /**
+   * @param {import('../lib/local/search-index.js').SearchIndexCaches} searchCaches
+   * @param {AbortSignal} [signal]
+   * @param {Partial<import('../lib/types.js').ZoteroSearchRequest>} [window]
+   * @param {number} [cacheGeneration]
+   */
+  const run = (searchCaches, signal, window, cacheGeneration) =>
+    search({ client, limits, searchCaches }, directory, { ...request, ...window }, signal, {
       includeSupplemental: false,
+      cacheGeneration,
     })
   return {
     run,
+    keys,
     bumpVersion: () => ++version,
     takeCounts: () => {
       const counts = { listings: listingReads, batches: batchReads }
       listingReads = batchReads = 0
       return counts
     },
+    takeWire: () => {
+      const measurements = { wireBytes, fixtureMs, endpoints }
+      wireBytes = fixtureMs = 0
+      endpoints = {}
+      return measurements
+    },
+  }
+}
+
+/** Walk every filtered page and prove full ordered coverage. @param {number} size */
+async function localWalk(size) {
+  const fixture = localFixture(size)
+  const root = join(temp, String(size))
+  const first = { offset: 0, limit: 50, yearFrom: 2020 }
+  const sizes = await measure(20, async (n) => {
+    const cache = createSearchIndexCaches(join(root, String(n)))
+    const initial = await fixture.run(cache, undefined, first)
+    assert.equal(initial.total, size)
+  })
+  const cold = fixture.takeWire()
+  const cache = createSearchIndexCaches(join(root, '0'))
+  const start = performance.now()
+  const seen = []
+  for (let offset = 0; offset < size; offset += 50) {
+    const page = await fixture.run(cache, undefined, { ...first, offset })
+    assert.equal(page.total, size)
+    assert.equal(page.nextOffset, offset + 50 < size ? offset + 50 : undefined)
+    seen.push(...page.items.map(({ ref }) => new URL(ref).pathname.split('/').at(-1)))
+  }
+  assert.deepEqual(seen, fixture.keys)
+  const pages = {
+    count: Math.ceil(size / 50),
+    ms: performance.now() - start,
+    ...fixture.takeWire(),
+  }
+  assert.equal(pages.endpoints['users/0/items/top:listing'] ?? 0, 0)
+  const refresh = await measure(20, async (generation) => {
+    const page = await fixture.run(cache, undefined, first, generation + 1)
+    assert.equal(page.total, size)
+    assert.equal(page.items.length, 50)
+  })
+  const refreshWire = fixture.takeWire()
+  assert.equal(refreshWire.endpoints['users/0/items/top:listing'] ?? 0, 0)
+  const drift = await measure(20, async () => {
+    fixture.bumpVersion()
+    const page = await fixture.run(cache, undefined, first)
+    assert.equal(page.total, size)
+  })
+  const driftWire = fixture.takeWire()
+  const cancel = await measure(20, async () => {
+    await assert.rejects(fixture.run(cache, AbortSignal.abort(), first))
+  })
+  return {
+    size,
+    cold: sizes,
+    coldWire: cold,
+    pages,
+    refresh,
+    refreshWire,
+    drift,
+    driftWire,
+    cancel,
   }
 }
 
@@ -571,14 +678,25 @@ if (reopenedProcess) {
   console.log(JSON.stringify({ result, requests: takeCounts(), queryMs }))
 } else
   try {
-    const report = {
-      node: process.version,
-      parsed: await parsed(),
-      artifacts: await artifactOperations(),
-      local: [await local(10_000), await local(100_000)],
-      semantic: await semantic(),
-      journals: await journals(),
-    }
+    const report = walkOnly
+      ? {
+          node: process.version,
+          local: [
+            await localWalk(1000),
+            await localWalk(5000),
+            await localWalk(10000),
+            await localWalk(20000),
+          ],
+          rssMiB: process.resourceUsage().maxRSS / 1024,
+        }
+      : {
+          node: process.version,
+          parsed: await parsed(),
+          artifacts: await artifactOperations(),
+          local: [await local(10_000), await local(100_000)],
+          semantic: await semantic(),
+          journals: await journals(),
+        }
     await writeFileAtomic(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
     console.log(JSON.stringify(report, null, 2))
   } finally {

@@ -7,7 +7,7 @@
  */
 
 import { numericHeader } from './wire.js'
-import { ZOTERO_UNEXPECTED, ZoteroError } from '../errors.js'
+import { ZOTERO_RESPONSE_TOO_LARGE, ZOTERO_UNEXPECTED, ZoteroError } from '../errors.js'
 import {
   ZOTERO_ITEMKEY_BATCH,
   ZOTERO_LIBRARY_VERSION_HEADER,
@@ -17,10 +17,110 @@ import {
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { mapWithConcurrency } from '../concurrency.js'
 import type { ZoteroHttpClient } from '../http-client.js'
+import { isObjectKey } from '../json.js'
+
+/** Read the server and library revision from response headers. */
+export async function listingRevision(
+  client: ZoteroHttpClient,
+  path: string,
+  params: URLSearchParams,
+  serverId: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<{ serverId?: string; libraryVersion?: number }> {
+  const query = setPage(new URLSearchParams(params), 0, 1)
+  query.set('format', 'keys')
+  const { headers } = await client.get(path, query, { signal, serverId })
+  const observed = serverIdFromHeaders(headers)
+  assertServerIdMatches(observed, serverId)
+  return {
+    serverId: observed,
+    libraryVersion: numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER),
+  }
+}
+
+/** Parse a complete, ordered `format=keys` response, including an empty set. */
+export function requireCompleteKeys(body: string, headers: Headers, what: string): string[] {
+  const keys = requireKeyRows(body, what)
+  if (keys.length !== requireTotalResults(headers, what))
+    throw new ZoteroError(`Zotero returned an invalid key listing for ${what}`, ZOTERO_UNEXPECTED)
+  return keys
+}
+
+function requireKeyRows(body: string, what: string): string[] {
+  const text = body.replace(/\r?\n$/, '')
+  const keys = text === '' ? [] : text.split(/\r?\n/)
+  if (new Set(keys).size !== keys.length || !keys.every(isObjectKey))
+    throw new ZoteroError(`Zotero returned an invalid key listing for ${what}`, ZOTERO_UNEXPECTED)
+  return keys
+}
 
 /** Full-library scans refuse implausible headers and pathological tiny-page walks. */
 export const MAX_LISTING_ROWS = 1_000_000
 export const MAX_LISTING_PAGES = 10_000
+
+/** One consistent listing could not be assembled across response windows. */
+export class ListingVersionDriftError extends ZoteroError {
+  constructor(what: string) {
+    super(
+      `Zotero's library version changed during the ${what}; the listing cannot be assembled.`,
+      ZOTERO_UNEXPECTED,
+    )
+  }
+}
+
+/** Read a dynamic listing's ordered keys even when it exceeds the response byte cap. */
+export async function readOrderedKeyListing(
+  client: ZoteroHttpClient,
+  path: string,
+  params: URLSearchParams,
+  expected: { serverId: string | undefined; libraryVersion: number | undefined },
+  what: string,
+  signal: AbortSignal,
+): Promise<readonly string[] | undefined> {
+  const query = new URLSearchParams(params)
+  query.set('format', 'keys')
+  const keys = new Set<string>()
+  let total: number | undefined
+  let limit = MAX_LISTING_ROWS
+  for (let attempts = 0; attempts < MAX_LISTING_PAGES; attempts++) {
+    signal.throwIfAborted()
+    const response = await client
+      .get(path, setPage(new URLSearchParams(query), keys.size, limit), {
+        serverId: expected.serverId,
+        signal,
+      })
+      .catch((error: unknown) => {
+        if (limit > 1 && error instanceof ZoteroError && error.code === ZOTERO_RESPONSE_TOO_LARGE)
+          return undefined
+        throw error
+      })
+    if (response === undefined) {
+      limit = Math.min(5_000, Math.floor(limit / 2))
+      continue
+    }
+    const { body, headers } = response
+    if (
+      serverIdFromHeaders(headers) !== expected.serverId ||
+      numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER) !== expected.libraryVersion
+    )
+      return undefined
+    const pageTotal = requireTotalResults(headers, what)
+    total ??= pageTotal
+    if (pageTotal !== total) return undefined
+    const page = requireKeyRows(body, what)
+    const next = nextOffsetOrFail(keys.size, page.length, total, what, limit)
+    if (keys.size === 0 && next === undefined) return page
+    for (const key of page) {
+      if (keys.has(key)) return undefined
+      keys.add(key)
+    }
+    if (next === undefined) return [...keys]
+  }
+  throw new ZoteroError(
+    `Zotero exceeded the ${MAX_LISTING_PAGES}-page limit for ${what}.`,
+    ZOTERO_UNEXPECTED,
+  )
+}
 
 /**
  * Read and validate the `Total-Results` header a server-paged list endpoint
@@ -257,6 +357,7 @@ export async function readPagesConcurrentlyFolded<T>(
   what: { readonly body: string; readonly page: string },
   concurrency: number,
   fold: (rows: readonly unknown[], offset: number, serverId: string | undefined) => T,
+  scanWindow = ZOTERO_LIST_PAGE_ROWS,
 ): Promise<{
   pages: { offset: number; value: T }[]
   total: number
@@ -305,7 +406,24 @@ export async function readPagesConcurrentlyFolded<T>(
     requested: number,
     poolSignal: AbortSignal | undefined,
   ): Promise<readonly unknown[]> => {
-    const { json, headers } = await readPage(offset, requested, poolSignal)
+    const response = await readPage(offset, requested, poolSignal).catch((error: unknown) => {
+      if (
+        requested > ZOTERO_LIST_PAGE_ROWS &&
+        error instanceof ZoteroError &&
+        error.code === ZOTERO_RESPONSE_TOO_LARGE
+      ) {
+        return undefined
+      }
+      throw error
+    })
+    if (response === undefined) {
+      return await readWindow(
+        offset,
+        Math.max(ZOTERO_LIST_PAGE_ROWS, Math.floor(requested / 2)),
+        poolSignal,
+      )
+    }
+    const { json, headers } = response
     const pageServerId = serverIdFromHeaders(headers, observed)
     assertServerIdMatches(pageServerId, observed)
     observed ??= pageServerId
@@ -318,22 +436,34 @@ export async function readPagesConcurrentlyFolded<T>(
     }
     nextOffsetOrFail(offset, pageRows.length, total, what.page)
     if (versionOf(headers) !== version || requireTotalResults(headers, what.body) !== total) {
-      throw new ZoteroError(
-        `Zotero's library version changed during the ${what.page}; the listing cannot be assembled.`,
-        ZOTERO_UNEXPECTED,
-      )
+      throw new ListingVersionDriftError(what.page)
     }
     return pageRows
   }
 
-  const window = firstRows.length
-  if (Math.ceil(total / window) > MAX_LISTING_PAGES)
+  let window = firstRows.length
+  if (scanWindow > window && window === ZOTERO_LIST_PAGE_ROWS && total >= 10 * window) {
+    // Zotero sorts the full matching set before slicing each response. A
+    // larger window avoids repeating that work for every 100 rows. Learn
+    // the server's effective cap before scheduling the remaining offsets.
+    const observedBytes =
+      numericHeader(first.headers, 'content-length') ?? Buffer.byteLength(JSON.stringify(firstRows))
+    const estimatedPages = Math.floor(client.maxResponseBytes / (2 * observedBytes))
+    const expandedWindow = Math.min(total - rowsRead, scanWindow, estimatedPages * window)
+    if (expandedWindow > window) {
+      const expanded = await readWindow(rowsRead, expandedWindow, signal)
+      pages.push({ offset: rowsRead, value: fold(expanded, rowsRead, observed) })
+      rowsRead += expanded.length
+      window = expanded.length
+    }
+  }
+  if (pagesRead + Math.ceil((total - rowsRead) / window) > MAX_LISTING_PAGES)
     throw new ZoteroError(
       `Zotero exceeded the ${MAX_LISTING_PAGES}-page limit for ${what.page}.`,
       ZOTERO_UNEXPECTED,
     )
   const windows: { offset: number; limit: number }[] = []
-  for (let offset = window; offset < total; offset += window) {
+  for (let offset = rowsRead; offset < total; offset += window) {
     windows.push({ offset, limit: Math.min(window, total - offset) })
   }
   const results = await mapWithConcurrency(

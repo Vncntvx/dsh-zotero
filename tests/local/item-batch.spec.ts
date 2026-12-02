@@ -12,7 +12,7 @@ import {
   ZOTERO_UNEXPECTED,
   ZoteroError,
 } from '../../src/errors.js'
-import { fetchItemKeyBatches } from '../../src/local/item-batch.js'
+import { fetchItemKeyBatches, ItemBatchVersionDriftError } from '../../src/local/item-batch.js'
 import { PROVIDER_LIMITS } from '../helpers/provider-harness.js'
 import { searchHit } from '../helpers/server/objects.js'
 
@@ -23,19 +23,37 @@ interface Answer {
   headers?: Headers
 }
 
-function clientOf(respond: (path: string, params: URLSearchParams | undefined) => Answer): {
-  client: ZoteroHttpClient
-  getJson: ReturnType<typeof vi.fn>
-} {
-  const getJson = vi.fn(async (path: string, params?: URLSearchParams) => {
-    const answer = respond(path, params)
+function clientOf(
+  respond: (path: string, params: URLSearchParams | undefined, signal?: AbortSignal) => Answer,
+  listing = () => ({ serverId: 'S1', version: 7 }),
+) {
+  const get = vi.fn(async (path: string, params: URLSearchParams) => {
+    expect(path).toBe('users/0/items')
+    expect(params.get('format')).toBe('keys')
+    expect(params.get('limit')).toBe('1')
+    const { serverId, version } = listing()
     return {
-      json: answer.json,
-      headers:
-        answer.headers ?? new Headers({ 'Zotero-Server-ID': 'S1', 'Last-Modified-Version': '7' }),
+      headers: new Headers({
+        'Zotero-Server-ID': serverId,
+        'Last-Modified-Version': String(version),
+      }),
     }
   })
-  return { client: { getJson } as unknown as ZoteroHttpClient, getJson }
+  const getJson = vi.fn(
+    async (path: string, params?: URLSearchParams, options?: { signal?: AbortSignal }) => {
+      const answer = respond(path, params, options?.signal)
+      return {
+        json: answer.json,
+        headers:
+          answer.headers ??
+          new Headers({
+            'Zotero-Server-ID': 'S1',
+            'Last-Modified-Version': params === undefined ? '3' : '7',
+          }),
+      }
+    },
+  )
+  return { client: { get, getJson } as unknown as ZoteroHttpClient, get, getJson }
 }
 
 const scopeCalls = (getJson: ReturnType<typeof vi.fn>) =>
@@ -102,9 +120,7 @@ describe('fetchItemKeyBatches: scope listings', () => {
         mapRow: (row) => row,
       },
     )
-    // The scope's extra rows land in the map too; the callers look their keys
-    // up, so the invariant that matters is that nothing requested is missing.
-    expect([...result.byKey.keys()].sort()).toEqual(['CHLD0001', 'PARE0001', 'PARE0002'])
+    expect([...result.byKey.keys()].sort()).toEqual(['PARE0001', 'PARE0002'])
     expect(scopeCalls(getJson)).toHaveLength(1)
   })
 
@@ -166,7 +182,7 @@ describe('fetchItemKeyBatches: scope listings', () => {
 
 describe('fetchItemKeyBatches: per-key single reads', () => {
   it('routes includeTrashed reads through GET /items/{key}, not the scope listing', async () => {
-    const { client, getJson } = clientOf((path) => {
+    const { client, getJson, get } = clientOf((path) => {
       expect(path).toBe('users/0/items/A')
       return { json: searchHit({ key: 'A' }) }
     })
@@ -180,6 +196,7 @@ describe('fetchItemKeyBatches: per-key single reads', () => {
     expect(result.byKey.has('A')).toBe(true)
     expect(scopeCalls(getJson)).toHaveLength(0)
     expect(singleCalls(getJson)).toHaveLength(1)
+    expect(get).toHaveBeenCalledTimes(2)
   })
 
   it('answers a trashed key the scope listing cannot see', async () => {
@@ -214,38 +231,101 @@ describe('fetchItemKeyBatches: per-key single reads', () => {
       },
     )
     expect(result.byKey.size).toBe(0)
-    expect(result.libraryVersion).toBeUndefined()
+    expect(result.libraryVersion).toBe(7)
   })
 
   it('refuses a single-object answer that names a different key', async () => {
     const { client } = clientOf(() => ({ json: searchHit({ key: 'OTHER' }) }))
     await expect(
       fetchItemKeyBatches({ client, limits: PROVIDER_LIMITS }, LIBRARY, ['A'], {
+        includeTrashed: true,
         what: 'item batch',
         onMissingKey: 'throw',
         mapRow: (row) => row,
       }),
-    ).rejects.toMatchObject({ code: ZOTERO_UNEXPECTED })
+    ).rejects.toThrow('answered a different object key')
   })
 
-  it('refuses single reads read through different library versions', async () => {
-    let call = 0
+  it('accepts distinct object versions within the same library revision', async () => {
     const { client } = clientOf((path) => {
-      call += 1
+      const key = path.endsWith('/A') ? 'A' : 'B'
+      const version = key === 'A' ? 3 : 5
       return {
-        json: searchHit({ key: path.endsWith('/A') ? 'A' : 'B' }),
+        json: searchHit({ key, version }),
         headers: new Headers({
           'Zotero-Server-ID': 'S1',
-          'Last-Modified-Version': call === 1 ? '7' : '8',
+          'Last-Modified-Version': String(version),
         }),
       }
     })
+    const result = await fetchItemKeyBatches(
+      { client, limits: PROVIDER_LIMITS },
+      LIBRARY,
+      ['A', 'B'],
+      {
+        includeTrashed: true,
+        what: 'item batch',
+        onMissingKey: 'throw',
+        mapRow: (row) => row,
+      },
+    )
+    expect(result.libraryVersion).toBe(7)
+    expect([...result.byKey.values()]).toMatchObject([
+      { key: 'A', version: 3 },
+      { key: 'B', version: 5 },
+    ])
+  })
+
+  it('detects library revision drift after the per-key read', async () => {
+    let version = 6
+    const { client, getJson } = clientOf(
+      () => ({ json: searchHit({ key: 'A' }) }),
+      () => ({ serverId: 'S1', version: ++version }),
+    )
     await expect(
-      fetchItemKeyBatches({ client, limits: PROVIDER_LIMITS }, LIBRARY, ['A', 'B'], {
+      fetchItemKeyBatches({ client, limits: PROVIDER_LIMITS }, LIBRARY, ['A'], {
+        includeTrashed: true,
         what: 'item batch',
         onMissingKey: 'throw',
         mapRow: (row) => row,
       }),
-    ).rejects.toMatchObject({ code: ZOTERO_UNEXPECTED })
+    ).rejects.toBeInstanceOf(ItemBatchVersionDriftError)
+    expect(getJson).toHaveBeenCalledOnce()
+  })
+
+  it('rejects an instance change during the per-key read', async () => {
+    const { client, get } = clientOf(() => ({
+      json: searchHit({ key: 'A' }),
+      headers: new Headers({ 'Zotero-Server-ID': 'S2', 'Last-Modified-Version': '3' }),
+    }))
+    await expect(
+      fetchItemKeyBatches({ client, limits: PROVIDER_LIMITS }, LIBRARY, ['A'], {
+        includeTrashed: true,
+        what: 'item batch',
+        onMissingKey: 'throw',
+        mapRow: (row) => row,
+      }),
+    ).rejects.toMatchObject({ code: ZOTERO_SERVER_MISMATCH })
+    expect(get).toHaveBeenCalledOnce()
+  })
+
+  it('propagates cancellation and skips the final library probe', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancel exact item read')
+    const { client, get } = clientOf((_path, _params, signal) => {
+      controller.abort(reason)
+      expect(signal?.aborted).toBe(true)
+      return { json: searchHit({ key: 'A' }) }
+    })
+    await expect(
+      fetchItemKeyBatches({ client, limits: PROVIDER_LIMITS }, LIBRARY, ['A'], {
+        includeTrashed: true,
+        signal: controller.signal,
+        what: 'item batch',
+        onMissingKey: 'throw',
+        mapRow: (row) => row,
+      }),
+    ).rejects.toMatchObject({ code: 'ABORTED', cause: reason })
+    expect(get).toHaveBeenCalledOnce()
   })
 })

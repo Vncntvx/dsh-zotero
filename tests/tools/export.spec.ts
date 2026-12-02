@@ -141,7 +141,7 @@ describe('zotero_export tool', () => {
       '@article{BBBB1234,\n  title = {Insight into heterogeneous risks},\n}\n'
     const secondStart = batchText.indexOf('@article{BBBB1234,')
     const before = mock.requests.length
-    mock.route('GET', '/api/users/0/items', (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.has('format')) {
         helpers.text(batchText)
       } else {
@@ -214,7 +214,7 @@ describe('zotero_export tool', () => {
     // line, the search hit line, and the get detail all spell a conflict
     // `native=<native>; extra=<extra>` through `formatCitationKeyConflict`.
     const batchText = '@article{ABCD1234,\n  title = {Carbon price forecasting},\n}\n'
-    mock.route('GET', '/api/users/0/items', (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.has('format')) helpers.text(batchText)
       else
         helpers.json([
@@ -253,7 +253,7 @@ describe('zotero_export tool', () => {
 
   it('marks unlocated translator rows instead of implying positional matches', async () => {
     const batchText = '@article{unrelated, title={A different work}}'
-    mock.route('GET', '/api/users/0/items', (req, res, helpers, search) => {
+    mock.route('GET', /^\/api\/users\/0\/items(?:\/top)?$/, (req, res, helpers, search) => {
       if (search.has('format')) helpers.text(batchText)
       else helpers.json([{ key: 'ABCD1234', data: { key: 'ABCD1234', title: 'Requested work' } }])
     })

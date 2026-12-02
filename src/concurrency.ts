@@ -168,7 +168,7 @@ interface SharedReadCache<T> {
  * @returns the cached or freshly loaded value.
  */
 export async function sharedRead<T>(input: {
-  readonly cache: SharedReadCache<T>
+  readonly cache?: SharedReadCache<T>
   readonly inFlight: Map<string, SharedOperation<T>>
   readonly keys: SharedReadKeys<T>
   readonly load: (signal: AbortSignal) => Promise<T>
@@ -187,7 +187,8 @@ export async function sharedRead<T>(input: {
     let created: SharedOperation<T> | undefined
     const promise = (async () => {
       const value = await input.load(controller.signal)
-      for (const key of keys.store(value)) cache.set(key, value)
+      controller.signal.throwIfAborted()
+      if (cache !== undefined) for (const key of keys.store(value)) cache.set(key, value)
       return value
     })().finally(() => {
       if (created === undefined) return

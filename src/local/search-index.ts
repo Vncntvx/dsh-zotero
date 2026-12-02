@@ -7,8 +7,8 @@
  *
  * Two fences keep the served pages correct:
  * - `cacheGeneration`: the panel bumps its data generation on every refresh
- *   and post-write invalidation, and the key carries it, so a bumped
- *   generation rescans instead of serving the previous scan.
+ *   and post-write invalidation. In-memory scans stay within a generation;
+ *   a new generation may reopen a persisted index after revision validation.
  * - `Last-Modified-Version`: a stored index remembers the library version its
  *   scan read through, and serving a page from it compares that version with
  *   the batch read's; any drift drops the index and rescans once.
@@ -17,20 +17,31 @@
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'
-import { asRecord, asString, isObjectKey } from '../json.js'
+import { LRUCache } from 'lru-cache'
+import { asRecord, isNonNegativeSafeInteger, isObjectKey } from '../json.js'
 import { LruTtlCache } from '../ttl-cache.js'
-import { readPagesConcurrentlyFolded, setPage } from './pagination.js'
-import { fetchItemKeyBatches } from './item-batch.js'
+import {
+  chunkItemKeyBatches,
+  listingRevision,
+  MAX_LISTING_PAGES,
+  MAX_LISTING_ROWS,
+  nextOffsetOrFail,
+  readPagesConcurrentlyFolded,
+  requireTotalResults,
+  setPage,
+} from './pagination.js'
+import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
 import { libraryPrefix } from '../refs.js'
 import { normalizeSearchItem } from '../normalize-search.js'
 import type { ResolvedScopeResult } from './scope-directory.js'
 import type { LocalApiLimits } from './limits.js'
-import { sharedRead, type SharedOperation } from '../concurrency.js'
-import type { SupportedLocalLibrary, ZoteroSearchItem, ZoteroSearchRequest } from '../types.js'
-import { FilteredSearchIndexStore } from './persistent-filtered-index.js'
-import { numericHeader } from './wire.js'
+import { mapWithConcurrency, sharedRead, type SharedOperation } from '../concurrency.js'
+import { itemKeyList, numericHeader } from './wire.js'
+import { ZoteroError, ZOTERO_RESPONSE_TOO_LARGE, ZOTERO_UNEXPECTED } from '../errors.js'
 import { ZOTERO_LIBRARY_VERSION_HEADER } from '../constants.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
+import type { SupportedLocalLibrary, ZoteroSearchItem, ZoteroSearchRequest } from '../types.js'
+import { FilteredSearchIndexStore } from './persistent-filtered-index.js'
 
 /** How many distinct filtered listings stay cached; the oldest insertion evicts. */
 const FILTERED_INDEX_LIMIT = 4
@@ -53,16 +64,175 @@ export interface FilteredIndex {
   readonly serverId?: string
   readonly libraryVersion?: number
   readonly fetchedAt: number
+  readonly rowScope?: number
 }
 
 interface PersistedFilteredIndex {
   readonly serverId: string
   readonly libraryVersion: number
   readonly fetchedAt: number
+  readonly rowScope: number
   page(request: ZoteroSearchRequest): Promise<{ keys: string[]; total: number } | undefined>
+  matches(keys: readonly string[]): Promise<boolean>
 }
 
 export type FilteredSearchIndex = FilteredIndex | PersistedFilteredIndex
+
+export interface FilteredRow {
+  readonly item: ZoteroSearchItem
+  readonly dynamicAttachment: boolean
+}
+
+const FILTERED_ROW_BYTES = 16 * 1024 * 1024
+
+/** One provider budget for recent rows and rows needed by a pending page. */
+class FilteredRows {
+  readonly #recent = this.#cache()
+  readonly #pending = this.#cache()
+  readonly #certain = this.#cache()
+
+  #cache() {
+    return new LRUCache<string, FilteredRow>({
+      maxSize: FILTERED_ROW_BYTES,
+      sizeCalculation: ({ item }) => 2 * JSON.stringify(item).length + 256,
+      ttl: SEARCH_INDEX_TTL_MS,
+      ttlAutopurge: true,
+    })
+  }
+
+  get(key: string): FilteredRow | undefined {
+    return this.#certain.get(key) ?? this.#pending.get(key) ?? this.#recent.get(key)
+  }
+
+  set(key: string, row: FilteredRow, priority: 'recent' | 'pending' | 'certain' = 'recent'): void {
+    const size = 2 * JSON.stringify(row.item).length + 256
+    this.#recent.delete(key)
+    this.#pending.delete(key)
+    this.#certain.delete(key)
+    if (size > FILTERED_ROW_BYTES) return
+    let excess =
+      this.#recent.calculatedSize +
+      this.#pending.calculatedSize +
+      this.#certain.calculatedSize +
+      size -
+      FILTERED_ROW_BYTES
+    const tiers = [this.#recent, this.#pending, this.#certain]
+    const tier = priority === 'certain' ? 2 : priority === 'pending' ? 1 : 0
+    for (const cache of tiers.slice(0, tier + 1)) {
+      while (excess > 0 && cache.size > 0) {
+        const before = cache.calculatedSize
+        cache.pop()
+        excess -= before - cache.calculatedSize
+      }
+    }
+    if (excess <= 0) tiers[tier]!.set(key, row, { size })
+  }
+
+  release(scope: number): void {
+    const prefix = `${scope}:`
+    for (const cache of [this.#pending, this.#certain]) {
+      for (const key of [...cache.rkeys()]) {
+        if (!key.startsWith(prefix)) continue
+        const row = cache.peek(key)
+        cache.delete(key)
+        if (row !== undefined) this.set(key, row)
+      }
+    }
+  }
+}
+
+function isRegularType(type: string): boolean {
+  return type !== '' && type !== 'attachment' && type !== 'annotation' && type !== 'note'
+}
+
+export function filteredRowOf(
+  row: unknown,
+  library: SupportedLocalLibrary,
+  serverId: string | undefined,
+): FilteredRow {
+  const item = normalizeSearchItem(row, { library, serverId })
+  const record = asRecord(row)
+  const hasBest = item.bestAttachmentRef !== undefined || item.bestAttachmentType !== undefined
+  // Zotero emits a best attachment for regular items only. For a regular
+  // item with children, a missing file can become available between reads.
+  const dynamicAttachment =
+    hasBest || (isRegularType(item.itemType) && asRecord(record?.meta)?.numChildren !== 0)
+  return { item, dynamicAttachment }
+}
+
+/** Wire evidence valid for regular active items. Other types use the full inventory. */
+export function attachmentPresenceOf(
+  row: unknown,
+  item: ZoteroSearchItem,
+): boolean | 'probe' | 'inventory' {
+  // A standalone attachment can itself appear in the scoped response.
+  // The probe below counts only rows whose parent is a requested key.
+  if (item.itemType === 'attachment') return 'probe'
+  if (!isRegularType(item.itemType)) return 'inventory'
+  if (item.bestAttachmentRef !== undefined) return true
+  const count = asRecord(asRecord(row)?.meta)?.numChildren
+  if (!isNonNegativeSafeInteger(count)) return 'inventory'
+  return count === 0 ? false : 'probe'
+}
+
+export async function probeAttachmentParents(
+  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  library: SupportedLocalLibrary,
+  keys: readonly string[],
+  serverId: string,
+  libraryVersion: number,
+  signal?: AbortSignal,
+): Promise<ReadonlySet<string>> {
+  const path = `${libraryPrefix(library)}/items`
+  const batches = await mapWithConcurrency(
+    chunkItemKeyBatches(keys),
+    deps.limits.searchConcurrency,
+    async (chunk, poolSignal) => {
+      const parents = new Set<string>()
+      const requested = new Set(chunk)
+      const seen = new Set<string>()
+      const { serverId: observed, libraryVersion: version } = await readPagesConcurrentlyFolded(
+        deps.client,
+        path,
+        new URLSearchParams({ itemType: 'attachment', itemKey: itemKeyList(chunk) }),
+        serverId,
+        poolSignal,
+        { body: 'attachment probe', page: 'attachment probe' },
+        1,
+        (rows) => {
+          for (const raw of rows) {
+            const row = asRecord(raw)
+            const data = asRecord(row?.data)
+            if (
+              typeof row?.key !== 'string' ||
+              !isObjectKey(row.key) ||
+              seen.has(row.key) ||
+              data?.itemType !== 'attachment'
+            ) {
+              throw new ZoteroError(
+                'Zotero returned an invalid scoped attachment row.',
+                ZOTERO_UNEXPECTED,
+              )
+            }
+            seen.add(row.key)
+            if (typeof data.parentItem === 'string' && requested.has(data.parentItem))
+              parents.add(data.parentItem)
+            else if (!requested.has(row.key))
+              throw new ZoteroError(
+                'Zotero returned an unrelated scoped attachment.',
+                ZOTERO_UNEXPECTED,
+              )
+          }
+        },
+      )
+      if (version !== libraryVersion || observed !== serverId)
+        throw new ItemBatchVersionDriftError('attachment presence')
+      return parents
+    },
+    { signal },
+  )
+  return new Set(batches.flatMap((parents) => [...parents]))
+}
 
 /** A scan has at most four live filter projections; WeakMap ownership follows its eviction. */
 const filteredProjections = new WeakMap<FilteredIndex, Map<string, readonly FilteredCandidate[]>>()
@@ -98,7 +268,141 @@ export function filteredCandidatesOf(
 interface AttachmentParents {
   readonly parents: ReadonlySet<string>
   readonly libraryVersion?: number
+  readonly serverId?: string
   readonly fetchedAt: number
+}
+
+interface AttachmentManifestRow {
+  readonly key: string
+  readonly version: number
+  readonly parent?: string
+}
+
+function attachmentManifestRow(raw: unknown): AttachmentManifestRow {
+  const row = asRecord(raw)
+  const data = asRecord(row?.data)
+  const parent = data?.parentItem
+  if (
+    typeof row?.key !== 'string' ||
+    !isObjectKey(row.key) ||
+    !isNonNegativeSafeInteger(row.version) ||
+    data?.itemType !== 'attachment' ||
+    (parent !== undefined &&
+      parent !== '' &&
+      parent !== false &&
+      (typeof parent !== 'string' || !isObjectKey(parent)))
+  )
+    throw new ZoteroError('Zotero returned invalid attachment metadata.', ZOTERO_UNEXPECTED)
+  return {
+    key: row.key,
+    version: row.version,
+    ...(typeof parent === 'string' && parent !== '' ? { parent } : {}),
+  }
+}
+
+function readManifest(
+  raw: unknown,
+):
+  | { serverId: string; libraryVersion: number; rows: Map<string, AttachmentManifestRow> }
+  | undefined {
+  const stored = asRecord(raw)
+  if (
+    typeof stored?.serverId !== 'string' ||
+    !isNonNegativeSafeInteger(stored.libraryVersion) ||
+    !Array.isArray(stored.attachments) ||
+    stored.attachments.length > MAX_LISTING_ROWS
+  )
+    return undefined
+  const rows = new Map<string, AttachmentManifestRow>()
+  for (const row of stored.attachments) {
+    if (
+      typeof row?.key !== 'string' ||
+      !isObjectKey(row.key) ||
+      !isNonNegativeSafeInteger(row.version) ||
+      (row.parent !== undefined && (typeof row.parent !== 'string' || !isObjectKey(row.parent))) ||
+      rows.has(row.key)
+    )
+      return undefined
+    rows.set(row.key, row)
+  }
+  return { serverId: stored.serverId, libraryVersion: stored.libraryVersion, rows }
+}
+
+function parentsOf(rows: Iterable<AttachmentManifestRow>): Set<string> {
+  const parents = new Set<string>()
+  for (const { parent } of rows) if (parent !== undefined) parents.add(parent)
+  return parents
+}
+
+/** Read a complete key/version map, splitting windows only as needed. */
+async function readAttachmentVersions(
+  client: ZoteroHttpClient,
+  path: string,
+  initial: URLSearchParams,
+  revision: { serverId: string; libraryVersion: number },
+  signal: AbortSignal,
+): Promise<Map<string, number>> {
+  const params = new URLSearchParams(initial)
+  params.set('format', 'versions')
+  const versions = new Map<string, number>()
+  let total: number | undefined
+  let limit = MAX_LISTING_ROWS
+  for (let attempts = 0; attempts < MAX_LISTING_PAGES; attempts++) {
+    signal.throwIfAborted()
+    const response = await client
+      .getJson<unknown>(path, setPage(new URLSearchParams(params), versions.size, limit), {
+        serverId: revision.serverId,
+        signal,
+      })
+      .catch((error: unknown) => {
+        if (limit > 1 && error instanceof ZoteroError && error.code === ZOTERO_RESPONSE_TOO_LARGE)
+          return undefined
+        throw error
+      })
+    if (response === undefined) {
+      limit = Math.min(5_000, Math.floor(limit / 2))
+      continue
+    }
+    const { json, headers } = response
+    const reported = serverIdFromHeaders(headers)
+    assertServerIdMatches(reported, revision.serverId)
+    if (
+      reported !== revision.serverId ||
+      numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER) !== revision.libraryVersion
+    )
+      throw new ItemBatchVersionDriftError('attachment inventory')
+    const pageTotal = requireTotalResults(headers, 'attachment versions')
+    total ??= pageTotal
+    if (pageTotal !== total) throw new ItemBatchVersionDriftError('attachment inventory')
+    const rows = asRecord(json)
+    if (rows === undefined)
+      throw new ZoteroError(
+        'Zotero returned an invalid attachment version listing.',
+        ZOTERO_UNEXPECTED,
+      )
+    const entries = Object.entries(rows)
+    const next = nextOffsetOrFail(
+      versions.size,
+      entries.length,
+      total,
+      'attachment versions',
+      limit,
+    )
+    for (const [key, version] of entries) {
+      if (versions.has(key)) throw new ItemBatchVersionDriftError('attachment inventory')
+      if (!isObjectKey(key) || !isNonNegativeSafeInteger(version))
+        throw new ZoteroError(
+          'Zotero returned invalid attachment version metadata.',
+          ZOTERO_UNEXPECTED,
+        )
+      versions.set(key, version)
+    }
+    if (next === undefined) return versions
+  }
+  throw new ZoteroError(
+    `Zotero exceeded the ${MAX_LISTING_PAGES}-page limit for attachment versions.`,
+    ZOTERO_UNEXPECTED,
+  )
 }
 
 export interface IndexedNote {
@@ -128,11 +432,16 @@ export interface SearchIndexCaches {
   /** One in-flight attachment walk per library, for the same reason. */
   readonly attachmentParentsInFlight: Map<string, SharedOperation<AttachmentParents>>
   readonly persistent?: FilteredSearchIndexStore
-  readonly trashedRows: LruTtlCache<{ item: ZoteroSearchItem; fetchedAt: number }>
+  readonly rows: FilteredRows
+  readonly activePages: Map<string, { requests: Set<ZoteroSearchRequest>; scans: Set<number> }>
+  readonly pageInFlight: Map<string, SharedOperation<Awaited<ReturnType<typeof searchRowsByKeys>>>>
+  readonly validationInFlight: Map<string, SharedOperation<boolean>>
+  nextRowScope(): number
   readonly notes: LruTtlCache<NoteIndex>
 }
 
 export function createSearchIndexCaches(root?: string): SearchIndexCaches {
+  let rowScope = 0
   return {
     filtered: new LruTtlCache<FilteredSearchIndex>(FILTERED_INDEX_LIMIT, SEARCH_INDEX_TTL_MS),
     attachmentParents: new LruTtlCache<AttachmentParents>(
@@ -141,7 +450,11 @@ export function createSearchIndexCaches(root?: string): SearchIndexCaches {
     ),
     filteredInFlight: new Map(),
     attachmentParentsInFlight: new Map(),
-    trashedRows: new LruTtlCache(512, SEARCH_INDEX_TTL_MS),
+    rows: new FilteredRows(),
+    activePages: new Map(),
+    pageInFlight: new Map(),
+    validationInFlight: new Map(),
+    nextRowScope: () => ++rowScope,
     notes: new LruTtlCache(4, SEARCH_INDEX_TTL_MS),
     ...(root === undefined ? {} : { persistent: new FilteredSearchIndexStore(root) }),
   }
@@ -192,23 +505,6 @@ export function attachmentParentsCacheKey(
   return JSON.stringify([library.type, library.id, serverId, includeTrashed, cacheGeneration ?? 0])
 }
 
-export async function listingRevision(
-  client: ZoteroHttpClient,
-  path: string,
-  params: URLSearchParams,
-  serverId: string | undefined,
-  signal: AbortSignal | undefined,
-): Promise<{ serverId?: string; libraryVersion?: number }> {
-  setPage(params, 0, 1)
-  const { headers } = await client.getJson<unknown>(path, params, { signal, serverId })
-  const observed = serverIdFromHeaders(headers)
-  assertServerIdMatches(observed, serverId)
-  return {
-    serverId: observed,
-    libraryVersion: numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER),
-  }
-}
-
 /**
  * The parent keys of every attachment in one library. Existence filters need
  * the exact set — Zotero's "best attachment" choice cannot prove absence —
@@ -225,14 +521,21 @@ export async function attachmentParentKeys(
     cacheGeneration?: number
     signal?: AbortSignal
     concurrency?: number
+    revision?: { serverId: string; libraryVersion: number }
   },
-): Promise<{ parents: ReadonlySet<string>; libraryVersion?: number; fromCache: boolean }> {
+): Promise<{
+  parents: ReadonlySet<string>
+  serverId?: string
+  libraryVersion?: number
+  fromCache: boolean
+}> {
   const key = attachmentParentsCacheKey(library, serverId, includeTrashed, options.cacheGeneration)
   const persistedKey = attachmentParentsCacheKey(library, serverId, includeTrashed, undefined)
   const cached = caches.attachmentParents.get(key)
   if (cached !== undefined) {
     return {
       parents: cached.parents,
+      serverId: cached.serverId,
       ...(cached.libraryVersion !== undefined ? { libraryVersion: cached.libraryVersion } : {}),
       fromCache: true,
     }
@@ -248,39 +551,75 @@ export async function attachmentParentKeys(
       const initial = new URLSearchParams({ itemType: 'attachment' })
       if (includeTrashed) initial.set('includeTrashed', '1')
       const path = `${libraryPrefix(library)}/items`
-      const stored =
-        (options.cacheGeneration ?? 0) === 0
-          ? asRecord(
-              await caches.persistent
-                ?.readSnapshot('attachments', persistedKey)
-                .catch(() => undefined),
-            )
-          : undefined
-      if (
-        typeof stored?.serverId === 'string' &&
-        typeof stored.libraryVersion === 'number' &&
-        Array.isArray(stored.parents) &&
-        stored.parents.length <= 1_000_000 &&
-        stored.parents.every((parent) => typeof parent === 'string' && isObjectKey(parent))
-      ) {
-        const revision = await listingRevision(
-          deps.client,
-          path,
-          new URLSearchParams(initial),
-          serverId,
-          loadSignal,
-        )
-        if (
-          revision.serverId === stored.serverId &&
-          revision.libraryVersion === stored.libraryVersion
-        )
-          return {
-            parents: new Set<string>(stored.parents),
-            libraryVersion: stored.libraryVersion,
-            fetchedAt: Date.now(),
-          }
+      const stored = readManifest(
+        await caches.persistent?.readSnapshot('attachments', persistedKey).catch(() => undefined),
+      )
+      const publish = async (
+        observed: string,
+        libraryVersion: number,
+        rows: Map<string, AttachmentManifestRow>,
+      ) => {
+        loadSignal.throwIfAborted()
+        await caches.persistent
+          ?.writeSnapshot(
+            'attachments',
+            persistedKey,
+            {
+              serverId: observed,
+              libraryVersion,
+              attachments: [...rows.values()],
+            },
+            { serverId: observed, libraryVersion },
+          )
+          .catch(() => undefined)
+        return {
+          parents: parentsOf(rows.values()),
+          serverId: observed,
+          libraryVersion,
+          fetchedAt: Date.now(),
+        }
       }
-      const parents = new Set<string>()
+      if (stored !== undefined && (serverId === undefined || serverId === stored.serverId)) {
+        const current =
+          options.revision ??
+          (await listingRevision(deps.client, path, initial, serverId, loadSignal))
+        if (current.serverId === stored.serverId && current.libraryVersion !== undefined) {
+          if (current.libraryVersion === stored.libraryVersion)
+            return {
+              parents: parentsOf(stored.rows.values()),
+              ...current,
+              fetchedAt: Date.now(),
+            }
+          const versions = await readAttachmentVersions(
+            deps.client,
+            path,
+            initial,
+            { serverId: current.serverId, libraryVersion: current.libraryVersion },
+            loadSignal,
+          )
+          const changed: string[] = []
+          for (const [key, version] of versions)
+            if (stored.rows.get(key)?.version !== version) changed.push(key)
+          const fresh = await fetchItemKeyBatches(deps, library, changed, {
+            serverId: current.serverId,
+            signal: loadSignal,
+            requiredLibraryVersion: current.libraryVersion,
+            includeTrashed,
+            onMissingKey: 'throw',
+            what: 'attachment inventory',
+            mapRow: attachmentManifestRow,
+          })
+          const rows = new Map<string, AttachmentManifestRow>()
+          for (const [key, version] of versions) {
+            const row = fresh.byKey.get(key) ?? stored.rows.get(key)
+            if (row === undefined || row.version !== version)
+              throw new ItemBatchVersionDriftError('attachment inventory')
+            rows.set(key, row)
+          }
+          return await publish(current.serverId, current.libraryVersion, rows)
+        }
+      }
+      const rows = new Map<string, AttachmentManifestRow>()
       const { libraryVersion, serverId: scanServerId } = await readPagesConcurrentlyFolded(
         deps.client,
         path,
@@ -289,28 +628,29 @@ export async function attachmentParentKeys(
         loadSignal,
         { body: 'attachment index', page: 'attachment index' },
         options.concurrency ?? deps.limits.searchConcurrency,
-        (rows) => {
-          for (const row of rows) {
-            const parent = asString(asRecord(asRecord(row)?.data)?.parentItem)
-            if (parent !== undefined && parent !== '') parents.add(parent)
+        (page) => {
+          for (const raw of page) {
+            const row = attachmentManifestRow(raw)
+            if (rows.has(row.key))
+              throw new ZoteroError('Zotero returned a duplicate attachment.', ZOTERO_UNEXPECTED)
+            rows.set(row.key, row)
           }
           return null
         },
       )
-      if (scanServerId !== undefined && libraryVersion !== undefined) {
-        await caches.persistent
-          ?.writeSnapshot('attachments', persistedKey, {
-            serverId: scanServerId,
-            libraryVersion,
-            parents: [...parents],
-          })
-          .catch(() => undefined)
+      if (scanServerId !== undefined && libraryVersion !== undefined)
+        return await publish(scanServerId, libraryVersion, rows)
+      return {
+        parents: parentsOf(rows.values()),
+        serverId: scanServerId,
+        libraryVersion,
+        fetchedAt: Date.now(),
       }
-      return { parents, libraryVersion, fetchedAt: Date.now() }
     },
   })
   return {
     parents: walked.parents,
+    serverId: walked.serverId,
     ...(walked.libraryVersion !== undefined ? { libraryVersion: walked.libraryVersion } : {}),
     fromCache: false,
   }
@@ -330,42 +670,16 @@ export async function searchRowsByKeys(
   includeTrashed: boolean,
   signal: AbortSignal | undefined,
   indexVersion?: number,
-  cache?: SearchIndexCaches['trashedRows'],
-  revisionProven = false,
-): Promise<{ byKey: Map<string, ZoteroSearchItem>; libraryVersion?: number }> {
-  const byKey = new Map<string, ZoteroSearchItem>()
-  const cacheKey = (key: string) => trashedSearchRowKey(library, serverId, key, indexVersion)
-  const mayStore =
-    includeTrashed && serverId !== undefined && indexVersion !== undefined && cache !== undefined
-  const missing = keys.filter((key) => {
-    const cached = mayStore && revisionProven ? cache.get(cacheKey(key)) : undefined
-    if (cached === undefined) return true
-    byKey.set(key, cached.item)
-    return false
-  })
-  if (missing.length === 0 && byKey.size > 0) return { byKey, libraryVersion: indexVersion }
-  const fetched = await fetchItemKeyBatches(deps, library, missing, {
+  topOnly = false,
+): Promise<{ byKey: Map<string, FilteredRow>; libraryVersion?: number }> {
+  return await fetchItemKeyBatches(deps, library, keys, {
     ...(serverId !== undefined ? { serverId } : {}),
     includeTrashed,
+    topOnly,
+    requiredLibraryVersion: indexVersion,
     ...(signal !== undefined ? { signal } : {}),
     what: 'filtered search page',
     onMissingKey: 'throw',
-    mapRow: (row) =>
-      normalizeSearchItem(row, { library, ...(serverId !== undefined ? { serverId } : {}) }),
+    mapRow: (row) => filteredRowOf(row, library, serverId),
   })
-  for (const [key, item] of fetched.byKey) {
-    byKey.set(key, item)
-    if (mayStore && fetched.libraryVersion === indexVersion)
-      cache.set(cacheKey(key), { item, fetchedAt: Date.now() })
-  }
-  return { byKey, libraryVersion: fetched.libraryVersion }
-}
-
-export function trashedSearchRowKey(
-  library: SupportedLocalLibrary,
-  serverId: string | undefined,
-  key: string,
-  version: number | undefined,
-): string {
-  return JSON.stringify([serverId, library.type, library.id, key, true, version])
 }

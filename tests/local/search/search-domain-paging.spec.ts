@@ -8,9 +8,9 @@
  * @module tests/local/search/search-domain-paging
  */
 
+import { parseRef } from '../../../src/refs.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ZoteroHttpClient } from '../../../src/http-client.js'
-import { ZOTERO_UNEXPECTED } from '../../../src/errors.js'
 import { runSearch } from '../../../src/local/search-domain.js'
 import { createSearchIndexCaches } from '../../../src/local/search-index.js'
 import { ScopeDirectory } from '../../../src/local/scope-directory.js'
@@ -20,7 +20,6 @@ import {
   searchOptions,
   setupProvider,
   teardownProvider,
-  zoteroError,
   type ProviderHarness,
 } from '../../helpers/provider-harness.js'
 import { SERVER_ID, COLLECTION_KEY, collectionRef } from '../../helpers/server/keys.js'
@@ -49,7 +48,9 @@ function yearRows(): ReturnType<typeof searchHit>[] {
 }
 
 function listingReads(): number {
-  return mock.requests.filter((entry) => entry.pathname.endsWith('/items/top')).length
+  return mock.requests.filter(
+    (entry) => entry.pathname.endsWith('/items/top') && !entry.search.has('itemKey'),
+  ).length
 }
 
 function batchRequests(): MockZotero['requests'] {
@@ -90,6 +91,55 @@ describe('search result shaping', () => {
 })
 
 describe('filtered search index lifecycle', () => {
+  it('retains requested cold pages when the full scan exceeds the row budget', async () => {
+    const rows = Array.from({ length: 2100 }, (_, i) =>
+      searchHit({
+        key: `ITEM${String(i).padStart(4, '0')}`,
+        meta: { parsedDate: i % 2 === 0 ? '2023' : '2020', numChildren: 0 },
+        data: { extra: 'x'.repeat(4500) },
+      }),
+    )
+    const first = deferred<void>()
+    const releaseFirst = deferred<void>()
+    mock.route('GET', '/api/users/0/items/top', async (_req, _res, helpers, search) => {
+      const offset = Number(search.get('start') ?? 0)
+      if (offset === 0) {
+        first.resolve()
+        await releaseFirst.promise
+      }
+      helpers.json(rows.slice(offset, offset + Number(search.get('limit'))), {
+        'Total-Results': String(rows.length),
+        'Last-Modified-Version': '7',
+        'Zotero-Server-ID': SERVER_ID,
+      })
+    })
+    const page = (offset: number) =>
+      harness.provider.search(request({ yearFrom: 2023, offset, limit: 5 }), undefined, {
+        includeSupplemental: false,
+      })
+    const home = page(0)
+    await first.promise
+    const followers = [page(0), page(0), page(0), page(0), page(51)]
+    releaseFirst.resolve()
+    const results = await Promise.all([home, ...followers])
+    expect(results.slice(0, 5)).toEqual(Array(5).fill(results[0]))
+    expect(results[0]?.items.map(({ ref }) => parseRef(ref).key)).toEqual(
+      rows
+        .slice(0, 10)
+        .filter((_row, i) => i % 2 === 0)
+        .map(({ key }) => key),
+    )
+    expect(results[5]?.items.map(({ ref }) => parseRef(ref).key)).toEqual(
+      rows
+        .slice(102, 112)
+        .filter((_row, i) => i % 2 === 0)
+        .map(({ key }) => key),
+    )
+    expect(results[5]).toMatchObject({ total: 1050, nextOffset: 56 })
+    expect(listingReads()).toBe(21)
+    expect(batchRequests()).toHaveLength(0)
+  })
+
   it('serves a second page from the stored index without rescanning the listing', async () => {
     const rows = yearRows()
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
@@ -121,10 +171,10 @@ describe('filtered search index lifecycle', () => {
     expect(second.queryWasEmpty).toBe(false)
     expect(second.items.map((entry) => entry.ref)).toEqual(first.items.map((entry) => entry.ref))
     expect(listingReads()).toBe(1)
-    expect(batchRequests()).toHaveLength(2)
+    expect(batchRequests()).toHaveLength(1)
   })
 
-  it('fails loud when the one allowed rescan still disagrees with the stored index', async () => {
+  it('serves the freshly scanned rows when a cached page returns a different revision', async () => {
     const rows = yearRows()
     let batchVersion = '7'
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
@@ -150,12 +200,39 @@ describe('filtered search index lifecycle', () => {
     const filter = { yearFrom: 2023, limit: 1 }
     await harness.provider.search(request(filter), undefined, { includeSupplemental: false })
     batchVersion = '8'
-    await zoteroError(
-      harness.provider.search(request(filter), undefined, { includeSupplemental: false }),
-      ZOTERO_UNEXPECTED,
-      'The library changed while a filtered search page was served',
-    )
+    const result = await harness.provider.search(request(filter), undefined, {
+      includeSupplemental: false,
+    })
+    expect(result.items.map(({ ref }) => parseRef(ref).key)).toEqual(['ITEM0001'])
     expect(listingReads()).toBe(2)
+  })
+
+  it('retries a listing that drifts once and refuses to cache a persistently split revision', async () => {
+    const rows = Array.from({ length: 101 }, (_, i) =>
+      searchHit({ key: `ITEM${String(i).padStart(4, '0')}`, meta: { parsedDate: '2023' } }),
+    )
+    let scan = 0
+    let stable = false
+    mock.route('GET', '/api/users/0/items/top', (_req, _res, helpers, params) => {
+      const offset = Number(params.get('start'))
+      const limit = Number(params.get('limit'))
+      if (offset === 0) scan++
+      helpers.json(rows.slice(offset, offset + limit), {
+        'Total-Results': String(rows.length),
+        'Zotero-Server-ID': SERVER_ID,
+        'Last-Modified-Version': stable || offset > 0 ? '8' : '7',
+      })
+    })
+    const read = () =>
+      harness.provider.search(request({ yearFrom: 2023, limit: 2 }), undefined, {
+        includeSupplemental: false,
+      })
+    await expect(read()).rejects.toMatchObject({ code: 'ZOTERO_UNEXPECTED' })
+    expect(scan).toBe(2)
+    stable = true
+    expect(await read()).toMatchObject({ total: 101, returned: 2, nextOffset: 2 })
+    expect(scan).toBe(3)
+    expect(batchRequests()).toHaveLength(0)
   })
 
   it('serves a page unqualified when the listing reports no instance or version', async () => {
@@ -172,7 +249,7 @@ describe('filtered search index lifecycle', () => {
       includeSupplemental: false,
     })
     expect(result.items.map((entry) => entry.ref)).toEqual(['zotero://user/0/item/ITEM0001'])
-    expect(batchRequests()[0]?.headers['zotero-server-id']).toBeUndefined()
+    expect(batchRequests()).toHaveLength(0)
   })
 })
 

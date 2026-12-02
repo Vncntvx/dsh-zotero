@@ -9,7 +9,7 @@
 
 import type { ZoteroHttpClient } from '../http-client.js'
 import { mapWithConcurrency } from '../concurrency.js'
-import { ZOTERO_ITEMKEY_BATCH } from '../constants.js'
+import { ZOTERO_ITEMKEY_BATCH, ZOTERO_LIBRARY_VERSION_HEADER } from '../constants.js'
 import {
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_NOT_FOUND,
@@ -30,9 +30,11 @@ import {
   requireSupportedLocalRef,
   PERSONAL_LIBRARY,
 } from '../refs.js'
-import { itemKeyList } from './wire.js'
+import { itemKeyList, numericHeader } from './wire.js'
 import { assertUniqueExportRefs } from '../export-limits.js'
-import { chunkItemKeyBatches, requireArrayBody } from './pagination.js'
+import { chunkItemKeyBatches, requireArrayBody, requireCompleteKeys } from './pagination.js'
+import { requireAgreedServerId, serverIdFromHeaders } from './identity.js'
+import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
 import type { LocalApiLimits } from './limits.js'
 import type {
   SupportedLocalLibrary,
@@ -67,7 +69,7 @@ export async function exportText(
   signal?: AbortSignal,
   onProgress?: (progress: ZoteroProgressEvent) => void,
 ): Promise<ZoteroExportTextResult> {
-  const { result } = await exportBody(deps, request, signal, onProgress)
+  const { result } = await exportBody(deps, request, false, signal, onProgress)
   return result
 }
 
@@ -93,7 +95,13 @@ export async function exportItems(
   signal?: AbortSignal,
   onProgress?: (progress: ZoteroProgressEvent) => void,
 ): Promise<ZoteroExportResult> {
-  const { result, refs, rawItems, cslItems } = await exportBody(deps, request, signal, onProgress)
+  const { result, refs, rawItems, cslItems } = await exportBody(
+    deps,
+    request,
+    true,
+    signal,
+    onProgress,
+  )
   if (result.format === 'citation' || result.format === 'bibliography' || result.format === 'csv') {
     return result
   }
@@ -107,11 +115,12 @@ export async function exportItems(
 
 /**
  * The shared pipeline verifies every requested key independently of translator output.
- * Both tool and panel arms use the same existence check.
+ * Formats with itemized entries also need the source metadata.
  */
 async function exportBody(
   deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
   request: ZoteroExportRequest,
+  itemized: boolean,
   signal: AbortSignal | undefined,
   onProgress: ((progress: ZoteroProgressEvent) => void) | undefined,
 ): Promise<ExportBody> {
@@ -186,25 +195,41 @@ async function exportBody(
     request.format === 'csljson'
       ? undefined
       : deps.client.get(`${exportPrefix}/items`, search, { signal, serverId })
-  const verificationBatch = fetchRawItemBatch(
-    deps.client,
-    exportPrefix,
-    verification,
-    refs,
-    signal,
-    serverId,
-  )
   let body: string
   let rawItems: readonly Record<string, unknown>[] = []
   let cslItems: ZoteroExportItem[] | undefined
   if (translation === undefined) {
-    const csl = assembleCslJson(await verificationBatch, refs)
+    const { rows } = await fetchRawItemBatch(
+      deps.client,
+      exportPrefix,
+      verification,
+      refs,
+      signal,
+      serverId,
+    )
+    const csl = assembleCslJson(rows, refs)
     body = csl.text
     cslItems = csl.items
   } else {
+    const verifyMetadata = itemized && request.format !== 'bibliography' && request.format !== 'csv'
+    const verificationBatch = verifyMetadata
+      ? fetchTranslatorMetadata(deps, exportLibrary, verification, refs, signal, serverId)
+      : fetchItemKeys(deps.client, exportPrefix, verification, refs, signal, serverId)
     const [translated, verified] = await Promise.all([translation, verificationBatch])
+    requireAgreedServerId(
+      serverIdFromHeaders(translated.headers),
+      serverIdFromHeaders(verified.headers),
+    )
+    const translatedVersion = numericHeader(translated.headers, ZOTERO_LIBRARY_VERSION_HEADER)
+    const verifiedVersion = numericHeader(verified.headers, ZOTERO_LIBRARY_VERSION_HEADER)
+    if (
+      translatedVersion !== undefined &&
+      verifiedVersion !== undefined &&
+      translatedVersion !== verifiedVersion
+    )
+      throw new ItemBatchVersionDriftError('export')
     body = translated.body
-    rawItems = [...verified.values()]
+    if (verified.rows !== undefined) rawItems = [...verified.rows.values()]
   }
   // Close the progress event the fetch opened: without this the receipt
   // would sit at "Fetching N items…" forever, since the batched read has no
@@ -248,8 +273,16 @@ async function fetchRawItemBatch(
   refs: readonly ZoteroObjectRef[],
   signal: AbortSignal | undefined,
   serverId: string | undefined,
-): Promise<Map<string, Record<string, unknown>>> {
-  const { json } = await client.getJson<unknown>(`${prefix}/items`, search, { signal, serverId })
+  topOnly = false,
+): Promise<{ headers: Headers; rows: Map<string, Record<string, unknown>> }> {
+  const { json, headers } = await client.getJson<unknown>(
+    `${prefix}/items${topOnly ? '/top' : ''}`,
+    search,
+    {
+      signal,
+      serverId,
+    },
+  )
   const expected = new Set(refs.map((ref) => ref.key))
   const matched = new Map<string, Record<string, unknown>>()
   for (const row of requireArrayBody(json, 'export item verification')) {
@@ -262,13 +295,83 @@ async function fetchRawItemBatch(
       throw new ZoteroError('Zotero returned a duplicate export item.', ZOTERO_UNEXPECTED)
     matched.set(key, record)
   }
+  if (!topOnly) requireExportKeys(refs, matched)
+  return { headers, rows: matched }
+}
+
+/** Select top-level metadata entries from an unqualified JSON listing. */
+async function fetchTranslatorMetadata(
+  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  library: SupportedLocalLibrary,
+  search: URLSearchParams,
+  refs: readonly ZoteroObjectRef[],
+  signal: AbortSignal | undefined,
+  serverId: string | undefined,
+): Promise<{ headers: Headers; rows: Map<string, Record<string, unknown>> }> {
+  const prefix = libraryPrefix(library)
+  const top = await fetchRawItemBatch(deps.client, prefix, search, refs, signal, serverId, true)
+  const missing = refs.filter(({ key }) => !top.rows.has(key))
+  if (missing.length === 0) return top
+
+  const observed = serverIdFromHeaders(top.headers, serverId)
+  const revision = numericHeader(top.headers, ZOTERO_LIBRARY_VERSION_HEADER)
+  // Explicit children still have to belong to the active export scope. A
+  // single object request can read trash, which the translator listing omits.
+  const { headers } = await fetchItemKeys(
+    deps.client,
+    prefix,
+    new URLSearchParams({ itemKey: itemKeyList(missing.map(({ key }) => key)) }),
+    missing,
+    signal,
+    observed,
+  )
+  const agreedServer = requireAgreedServerId(observed, serverIdFromHeaders(headers))
+  const childRevision = numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER)
+  if (revision !== childRevision) throw new ItemBatchVersionDriftError('export metadata')
+  const { byKey } = await fetchItemKeyBatches(
+    deps,
+    library,
+    missing.map(({ key }) => key),
+    {
+      includeTrashed: true,
+      serverId: agreedServer,
+      requiredLibraryVersion: childRevision,
+      signal,
+      what: 'export metadata',
+      onMissingKey: 'throw',
+      mapRow: (row) => asRecord(row)!,
+    },
+  )
+  requireExportKeys(missing, byKey)
+  for (const [key, row] of byKey) top.rows.set(key, row)
+  return { headers: agreedServer === observed ? top.headers : headers, rows: top.rows }
+}
+
+async function fetchItemKeys(
+  client: ZoteroHttpClient,
+  prefix: string,
+  search: URLSearchParams,
+  refs: readonly ZoteroObjectRef[],
+  signal: AbortSignal | undefined,
+  serverId: string | undefined,
+): Promise<{ headers: Headers; rows?: never }> {
+  const params = new URLSearchParams(search)
+  params.set('format', 'keys')
+  const { body, headers } = await client.get(`${prefix}/items`, params, { signal, serverId })
+  requireExportKeys(refs, new Set(requireCompleteKeys(body, headers, 'export item verification')))
+  return { headers }
+}
+
+function requireExportKeys(
+  refs: readonly ZoteroObjectRef[],
+  matched: { has(key: string): boolean },
+): void {
   const missing = refs.filter((ref) => !matched.has(ref.key))
   if (missing.length > 0)
     throw new ZoteroError(
       `Zotero did not return requested items: ${missing.map(formatRef).join(', ')}.`,
       ZOTERO_NOT_FOUND,
     )
-  return matched
 }
 
 /** The per-row include is a JSON string containing zero or one CSL record. */

@@ -23,6 +23,7 @@ function setup(total = 250) {
   const rows = Array.from({ length: total }, (_, i) =>
     searchHit({
       key: `ITEM${String(i).padStart(4, '0')}`,
+      version: 1 + (i % 6),
       // Exactly three 2023 candidates, one of which carries an attachment.
       data: { title: `Paper ${i}`, date: i >= 100 && i <= 102 ? '2023' : '2020' },
       meta: { parsedDate: i >= 100 && i <= 102 ? '2023' : '2020' },
@@ -90,7 +91,7 @@ function setup(total = 250) {
       if (perKey !== null && (params?.get('itemKey') ?? null) === null) {
         const row = rows.find((candidate) => candidate.key === perKey[1])
         headers.set('Total-Results', '1')
-        headers.set('Last-Modified-Version', String(batchVersion.current))
+        if (row !== undefined) headers.set('Last-Modified-Version', String(row.version))
         return { json: row ?? null, headers }
       }
       // The candidate listing itself.
@@ -101,7 +102,21 @@ function setup(total = 250) {
       return { json: rows.slice(start, start + limit), headers }
     },
   )
-  const client = { getJson } as unknown as ZoteroHttpClient
+  const get = vi.fn(
+    async (_path: string, params: URLSearchParams, options?: { signal?: AbortSignal }) => {
+      options?.signal?.throwIfAborted()
+      const keys = rows.slice(0, Number(params.get('limit') ?? rows.length)).map(({ key }) => key)
+      return {
+        body: keys.join('\n'),
+        headers: new Headers({
+          'Total-Results': String(rows.length),
+          'Zotero-Server-ID': 'S1',
+          'Last-Modified-Version': String(listingVersion.current),
+        }),
+      }
+    },
+  )
+  const client = { getJson, get } as unknown as ZoteroHttpClient
   const directory = new ScopeDirectory(
     client,
     () => 60_000,
@@ -112,7 +127,7 @@ function setup(total = 250) {
   const searchCaches = createSearchIndexCaches()
   const listingStarts = (): (string | undefined)[] =>
     getJson.mock.calls
-      .filter(([path]) => path.endsWith('/items/top'))
+      .filter(([path, params]) => path.endsWith('/items/top') && !params?.has('itemKey'))
       .map((call) => call[1]?.get('start') ?? undefined)
   const attachmentWalks = (): number =>
     getJson.mock.calls.filter(
@@ -120,6 +135,7 @@ function setup(total = 250) {
     ).length
   return {
     getJson,
+    get,
     listingStarts,
     attachmentWalks,
     listingVersion,
@@ -190,50 +206,28 @@ describe('exact panel filters', () => {
     expect(world.attachmentWalks()).toBe(soloWalks)
   })
 
-  it('lets a caller that joined the in-flight scan take the cache-hit drift path', async () => {
+  it('delivers the same scanned rows to five overlapping consumers without any read-back', async () => {
     const world = setup(250)
-    const listingAdmitted = deferred<void>()
-    const releaseListing = deferred<void>()
-    const batchAdmitted = deferred<void>()
-    const releaseBatch = deferred<void>()
-    let gatedListing = false
-    let gatedBatch = false
+    const admitted = deferred<void>()
+    const release = deferred<void>()
     const original = world.getJson.getMockImplementation()!
     world.getJson.mockImplementation(async (...args) => {
       const [path, params] = args
-      if (!gatedListing && path.endsWith('/items/top') && (params?.get('start') ?? '0') === '0') {
-        gatedListing = true
-        listingAdmitted.resolve()
-        await releaseListing.promise
-      }
-      if (!gatedBatch && params?.get('itemKey') !== null && params?.get('itemKey') !== undefined) {
-        gatedBatch = true
-        batchAdmitted.resolve()
-        await releaseBatch.promise
+      if (path.endsWith('/items/top') && params?.get('start') === '0') {
+        admitted.resolve()
+        await release.promise
       }
       return await original(...args)
     })
-    const query = { yearFrom: 2023, hasAttachment: false }
-    const leader = world.search(query)
-    await listingAdmitted.promise
-    const joiner = world.search(query)
-    // Both callers are inside the shared scan; let it finish with the old
-    // version, then drift the library before either serves its page.
-    releaseListing.resolve()
-    await batchAdmitted.promise
-    world.listingVersion.current = 8
-    world.batchVersion.current = 8
-    releaseBatch.resolve()
-
-    const [leaderResult, joinerResult] = await Promise.allSettled([leader, joiner])
-    // The leader downloaded rows and reports the race; the joiner behaves like
-    // a cache hit: it drops the stale index and rescans once.
-    expect(leaderResult.status).toBe('rejected')
-    if (leaderResult.status === 'rejected') {
-      expect((leaderResult.reason as { code?: string }).code).toBe(ZOTERO_UNEXPECTED)
-    }
-    expect(joinerResult.status).toBe('fulfilled')
-    if (joinerResult.status === 'fulfilled') expect(joinerResult.value.total).toBe(2)
+    const query = { yearFrom: 2023, offset: 1, limit: 2 }
+    const first = world.search(query)
+    await admitted.promise
+    const followers = Array.from({ length: 4 }, () => world.search(query))
+    release.resolve()
+    const [leader, ...joined] = await Promise.all([first, ...followers])
+    for (const result of joined) expect(result).toEqual(leader)
+    expect(world.listingStarts()).toEqual(['0', '100', '200'])
+    expect(world.getJson.mock.calls.some(([, params]) => params?.has('itemKey'))).toBe(false)
   })
 
   it.each(['refresh', 'version drift'] as const)(
@@ -321,9 +315,9 @@ describe('exact panel filters', () => {
     expect(second.items[0]?.ref).toContain('ITEM0102')
     expect(listingStarts()).toEqual(['0', '100', '200'])
     const batchCalls = getJson.mock.calls.filter(([, params]) => params?.get('itemKey') !== null)
-    expect(batchCalls).toHaveLength(2)
-    expect(batchCalls[0]?.[1]?.get('itemKey')).toBe('ITEM0101')
-    expect(batchCalls[1]?.[1]?.get('itemKey')).toBe('ITEM0102')
+    expect(batchCalls).toHaveLength(1)
+    expect(batchCalls[0]?.[0]).toBe('users/0/items/top')
+    expect(batchCalls[0]?.[1]?.get('itemKey')).toBe('ITEM0102')
   })
 
   it('rescans once when the panel bumps its data generation', async () => {
@@ -364,7 +358,7 @@ describe('exact panel filters', () => {
       )
       expect(indexCalls).toHaveLength(1)
       const batchCalls = getJson.mock.calls.filter(([, params]) => params?.get('itemKey') !== null)
-      expect(batchCalls).toHaveLength(1)
+      expect(batchCalls).toHaveLength(0)
     },
   )
 
@@ -396,6 +390,14 @@ describe('exact panel filters', () => {
 
   it('fails loud after one rescan when the library keeps drifting from the index', async () => {
     const world = setup()
+    const query = { yearFrom: 2023, yearTo: 2023, limit: 1 }
+    await world.search(query)
+    // This valid wire row alone exceeds the UTF-16 retention budget.
+    world.rows[100] = searchHit({
+      key: 'ITEM0100',
+      data: { extra: 'a'.repeat(9 * 1024 * 1024) },
+      meta: { parsedDate: '2023' },
+    })
     // The listing keeps reporting the full candidate set, but every batched
     // row read comes back empty: the stored keys can no longer be served, so
     // the index is dropped and rescanned exactly once before the breach is
@@ -423,7 +425,7 @@ describe('exact panel filters', () => {
         }),
       }
     })
-    await expect(world.search({ yearFrom: 2023, yearTo: 2023, limit: 1 })).rejects.toMatchObject({
+    await expect(world.search(query)).rejects.toMatchObject({
       code: ZOTERO_UNEXPECTED,
     })
   })
@@ -505,33 +507,29 @@ describe('exact panel filters', () => {
     batchVersion.current = 8
     await expect(
       search({ yearFrom: 2023, hasAttachment: true, offset: 0, limit: 1 }),
-    ).rejects.toThrow('attachment presence was indexed')
+    ).rejects.toThrow('attachment presence index was fetched')
     expect(attachmentWalks()).toBeGreaterThan(walksAfterFirst)
   })
 
-  it('fails loud when a rescan cannot reconcile the stored index with the rows', async () => {
-    const { search, batchVersion } = setup()
-    const first = await search({ yearFrom: 2023, limit: 1 })
-    expect(first.total).toBe(3)
-    // The stored index reads version 7 while every batched row read now
-    // answers 8: the page drifts, the one allowed rescan rebuilds the index
-    // from the same version-7 listing, and the second serve still drifts.
+  it('returns freshly scanned rows after a warm batch disagrees with its revision', async () => {
+    const { search, batchVersion, listingStarts } = setup()
+    const query = { yearFrom: 2023, offset: 0, limit: 1 }
+    const first = await search(query)
     batchVersion.current = 8
-    await expect(
-      search({ yearFrom: 2023, hasAttachment: false, offset: 0, limit: 1 }),
-    ).rejects.toThrow('The library changed while a filtered search page was served')
+    expect(await search(query)).toEqual(first)
+    expect(listingStarts()).toEqual(['0', '100', '200', '0', '100', '200'])
   })
 })
 
 describe('trash-scope filtered pages', () => {
-  it('rescans once when individual cached-page reads span different library versions', async () => {
+  it('rescans once when the library revision changes across individual reads', async () => {
     const env = setup()
     await env.search({ includeTrashed: true, yearFrom: 2023, yearTo: 2023 })
     const before = env.listingStarts().length
     const read = env.getJson.getMockImplementation()!
     env.getJson.mockImplementation(async (...args) => {
       const response = await read(...args)
-      if (args[0].endsWith('/items/ITEM0101')) response.headers.set('Last-Modified-Version', '8')
+      if (args[0].endsWith('/items/ITEM0101')) env.listingVersion.current = 8
       return response
     })
     const result = await env.search({
@@ -542,24 +540,6 @@ describe('trash-scope filtered pages', () => {
     })
     expect(result.items.map((item) => parseRef(item.ref).key)).toEqual(['ITEM0101', 'ITEM0102'])
     expect(env.listingStarts().length).toBe(before * 2)
-  })
-
-  it('fails with an explicit code after the single rescan still cannot produce a consistent page', async () => {
-    const env = setup(1001)
-    const read = env.getJson.getMockImplementation()!
-    env.getJson.mockImplementation(async (...args) => {
-      const response = await read(...args)
-      if (args[0].endsWith('/items/ITEM0001')) response.headers.set('Last-Modified-Version', '8')
-      return response
-    })
-    await expect(
-      env.search({ includeTrashed: true, yearFrom: 2020, yearTo: 2020 }),
-    ).rejects.toMatchObject({
-      code: ZOTERO_UNEXPECTED,
-      message: 'The library changed while a filtered search page was served; retry the request.',
-    })
-    const singles = env.getJson.mock.calls.filter(([path]) => /\/items\/[A-Z0-9]{8}$/.test(path))
-    expect(singles).toHaveLength(10)
   })
 
   it('serves a fresh trash-filtered page from the scan rows without re-reading keys', async () => {
@@ -579,11 +559,11 @@ describe('trash-scope filtered pages', () => {
     expect(perKey).toHaveLength(2)
   })
 
-  it('falls back to the per-key read-back when the scan exceeds the row retention cap', async () => {
+  it('retains a freshly scanned trash page beyond the old 1,000-row limit', async () => {
     const env = setup(1001)
     const result = await env.search({ includeTrashed: true, yearFrom: 2020, yearTo: 2020 })
     expect(result.returned).toBe(10)
     const perKey = env.getJson.mock.calls.filter(([path]) => /\/items\/[A-Z0-9]{8}$/.test(path))
-    expect(perKey).toHaveLength(10)
+    expect(perKey).toHaveLength(0)
   })
 })

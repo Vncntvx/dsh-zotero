@@ -1,8 +1,76 @@
 /** Concurrent listing pagination: window discovery and short-page gap repair. */
 import { describe, expect, it } from 'vitest'
 import type { ZoteroHttpClient } from '../../src/http-client.js'
-import { ZOTERO_UNEXPECTED } from '../../src/errors.js'
-import { nextOffsetOrFail, readPagesConcurrentlyFolded } from '../../src/local/pagination.js'
+import { ZoteroError, ZOTERO_RESPONSE_TOO_LARGE, ZOTERO_UNEXPECTED } from '../../src/errors.js'
+import {
+  nextOffsetOrFail,
+  readOrderedKeyListing,
+  readPagesConcurrentlyFolded,
+} from '../../src/local/pagination.js'
+
+const orderedRevision = { serverId: 'S1', libraryVersion: 7 }
+
+function orderedKeyPage(body: string, options: { total?: number; version?: number } = {}) {
+  return {
+    body,
+    headers: new Headers({
+      'Zotero-Server-ID': orderedRevision.serverId,
+      'Last-Modified-Version': String(options.version ?? orderedRevision.libraryVersion),
+      'Total-Results': String(options.total ?? 2),
+    }),
+  }
+}
+
+function orderedKeysOf(
+  pages: ReturnType<typeof orderedKeyPage>[],
+  signal = new AbortController().signal,
+) {
+  const windows: number[] = []
+  const client = {
+    get: async (_path: string, params: URLSearchParams) => {
+      expect(params.get('format')).toBe('keys')
+      expect(params.get('q')).toBe('same query')
+      windows.push(Number(params.get('start')))
+      return pages[windows.length - 1]!
+    },
+  } as unknown as ZoteroHttpClient
+  const keys = readOrderedKeyListing(
+    client,
+    '/items/top',
+    new URLSearchParams({ q: 'same query' }),
+    orderedRevision,
+    'filtered search candidates',
+    signal,
+  )
+  return { keys, windows }
+}
+
+it('preserves ordered candidates across short key windows and accepts an empty listing', async () => {
+  const populated = orderedKeysOf([orderedKeyPage('ITEM2222\r\n'), orderedKeyPage('ITEM1111')])
+  await expect(populated.keys).resolves.toEqual(['ITEM2222', 'ITEM1111'])
+  expect(populated.windows).toEqual([0, 1])
+  await expect(orderedKeysOf([orderedKeyPage('', { total: 0 })]).keys).resolves.toEqual([])
+})
+
+it.each([
+  orderedKeyPage('ITEM2222', { version: 8 }),
+  orderedKeyPage('ITEM2222', { total: 3 }),
+  orderedKeyPage('ITEM1111'),
+])('rejects drift or overlapping keys in the second window (%j)', async (secondPage) => {
+  const { keys, windows } = orderedKeysOf([orderedKeyPage('ITEM1111'), secondPage])
+  await expect(keys).resolves.toBeUndefined()
+  expect(windows).toEqual([0, 1])
+})
+
+it('rejects duplicated keys within one response and leaves an already-cancelled read undispatched', async () => {
+  await expect(orderedKeysOf([orderedKeyPage('ITEM1111\nITEM1111')]).keys).rejects.toMatchObject({
+    code: ZOTERO_UNEXPECTED,
+  })
+  const reason = new Error('Superseded query')
+  const { keys, windows } = orderedKeysOf([], AbortSignal.abort(reason))
+  await expect(keys).rejects.toBe(reason)
+  expect(windows).toEqual([])
+})
 
 it.each([
   [0, 3, 2, 10],
@@ -31,6 +99,8 @@ function clientOf(
   rows: readonly { key: string }[],
   options: {
     readonly pageCap?: number
+    readonly responseLimit?: number
+    readonly requested?: number[]
     readonly shortAt?: Map<number, number>
     readonly overlongAt?: Set<number>
     readonly versionAt?: Map<number, number>
@@ -38,9 +108,13 @@ function clientOf(
   } = {},
 ): ZoteroHttpClient {
   return {
+    maxResponseBytes: 16 * 1024 * 1024,
     getJson: async (_path: string, params: URLSearchParams) => {
       const start = Number(params.get('start') ?? '0')
       const limit = Number(params.get('limit') ?? '100')
+      options.requested?.push(limit)
+      if (options.responseLimit !== undefined && limit > options.responseLimit)
+        throw new ZoteroError('Response exceeds byte budget', ZOTERO_RESPONSE_TOO_LARGE)
       const capped = Math.min(limit, options.pageCap ?? limit)
       const short = options.shortAt?.get(start)
       const overlong = options.overlongAt?.has(start) === true
@@ -61,6 +135,29 @@ function clientOf(
 const what = { body: 'listing', page: 'listing' }
 
 describe('readPagesConcurrentlyFolded', () => {
+  it.each([
+    { pageCap: 500, expectedOffsets: [0, 100, 600, 1100] },
+    { responseLimit: 500, expectedOffsets: [0, 100, 600, 1100] },
+    { expectedOffsets: [0, 100, 1100] },
+  ])('uses the largest verified scan stride within server limits (%j)', async (scenario) => {
+    const rows = rowsOf(1_240)
+    const requested: number[] = []
+    const result = await readPagesConcurrentlyFolded(
+      clientOf(rows, { ...scenario, requested }),
+      '/items',
+      new URLSearchParams(),
+      undefined,
+      undefined,
+      what,
+      4,
+      (page) => page,
+      1_000,
+    )
+    expect(requested.slice(0, 2)).toEqual([100, 1_000])
+    expect(result.pages.map((page) => page.offset)).toEqual(scenario.expectedOffsets)
+    expect(result.pages.flatMap((page) => page.value)).toEqual(rows)
+  })
+
   it('walks full pages at the configured window', async () => {
     const rows = rowsOf(250)
     const result = await readPagesConcurrentlyFolded(

@@ -13,7 +13,7 @@ import {
   searchRowsByKeys,
 } from '../../../src/local/search-index.js'
 import { PROVIDER_LIMITS } from '../../helpers/provider-harness.js'
-import { searchHit } from '../../helpers/server/objects.js'
+import { attachment, searchHit } from '../../helpers/server/objects.js'
 
 describe('filtered-search row batches', () => {
   it.each([null, [{ data: { title: 'missing key' } }]])(
@@ -66,12 +66,20 @@ describe('filtered-search row batches', () => {
   it('serves trashed rows through per-key single reads that carry no query', async () => {
     const getJson = vi.fn(async (path: string) => {
       const key = path.split('/items/')[1]!
+      const version = key.endsWith('1') ? 2 : 3
       return {
-        json: searchHit({ key, data: { deleted: true } }),
-        headers: new Headers({ 'Zotero-Server-ID': 'S1', 'Last-Modified-Version': '7' }),
+        json: searchHit({ key, version, data: { deleted: true } }),
+        headers: new Headers({
+          'Zotero-Server-ID': 'S1',
+          'Last-Modified-Version': String(version),
+        }),
       }
     })
-    const client = { getJson } as unknown as ZoteroHttpClient
+    const get = vi.fn(async () => ({
+      body: 'ITEM0001',
+      headers: new Headers({ 'Zotero-Server-ID': 'S1', 'Last-Modified-Version': '7' }),
+    }))
+    const client = { getJson, get } as unknown as ZoteroHttpClient
     const result = await searchRowsByKeys(
       { client, limits: PROVIDER_LIMITS },
       { type: 'user', id: 0 },
@@ -83,6 +91,7 @@ describe('filtered-search row batches', () => {
     expect([...result.byKey.keys()].sort()).toEqual(['ITEM0001', 'ITEM0002'])
     expect(result.libraryVersion).toBe(7)
     expect(getJson).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledTimes(2)
     for (const [path] of getJson.mock.calls) {
       expect(path).toMatch(/^users\/0\/items\/ITEM\d{4}$/)
     }
@@ -90,7 +99,7 @@ describe('filtered-search row batches', () => {
 
   it('includes trashed attachments when building the parent index', async () => {
     const getJson = vi.fn(async (_path: string, params: URLSearchParams) => ({
-      json: [{ data: { parentItem: 'ITEM0001' } }],
+      json: [attachment({ data: { parentItem: 'ITEM0001' } })],
       headers: new Headers({
         'Zotero-Server-ID': 'S1',
         'Last-Modified-Version': '7',

@@ -1,8 +1,42 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import { ConcurrencyGate, GateAbortedError, mapWithConcurrency } from '../../src/concurrency.js'
+import {
+  ConcurrencyGate,
+  GateAbortedError,
+  mapWithConcurrency,
+  sharedRead,
+  type SharedOperation,
+} from '../../src/concurrency.js'
 import { awaitSharedWaiter, raceWithSignal } from '../../src/race-signal.js'
 import { deferred, progress } from '../helpers/sync.js'
+
+it('keeps a late cancelled load from replacing a newer shared cache entry', async () => {
+  const cache = new Map<string, string>()
+  const inFlight = new Map<string, SharedOperation<string>>()
+  const controller = new AbortController()
+  const late = deferred<string>()
+  const keys = { flightKey: 'page', find: () => cache.get('page'), store: () => ['page'] }
+  const prior = sharedRead({
+    cache,
+    inFlight,
+    keys,
+    load: () => late.promise,
+    signal: controller.signal,
+  })
+  const operation = inFlight.get('page')!
+  controller.abort()
+  await expect(prior).rejects.toMatchObject({ code: TOOL_ABORTED })
+  await expect(sharedRead({ cache, inFlight, keys, load: async () => 'current' })).resolves.toBe(
+    'current',
+  )
+  late.resolve('obsolete')
+  await expect(operation.promise).rejects.toBe(operation.controller.signal.reason)
+  const shouldNotReload = vi.fn(async () => 'unexpected')
+  await expect(sharedRead({ cache, inFlight, keys, load: shouldNotReload })).resolves.toBe(
+    'current',
+  )
+  expect(shouldNotReload).not.toHaveBeenCalled()
+})
 
 describe('mapWithConcurrency', () => {
   it('preserves input order under concurrency', async () => {

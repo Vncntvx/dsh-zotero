@@ -4,10 +4,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { expect, it, vi } from 'vitest'
 import type { ZoteroHttpClient } from '../../../src/http-client.js'
 import { DiagnosticsRecorder } from '../../../src/diagnostics.js'
+import { ZoteroError, ZOTERO_RESPONSE_TOO_LARGE } from '../../../src/errors.js'
+import { MAX_LISTING_ROWS } from '../../../src/local/pagination.js'
 import { runSearch } from '../../../src/local/search-domain.js'
 import { createSearchIndexCaches } from '../../../src/local/search-index.js'
 import { ScopeDirectory } from '../../../src/local/scope-directory.js'
-import { FilteredSearchIndexStore } from '../../../src/local/persistent-filtered-index.js'
 import { PROVIDER_LIMITS, request } from '../../helpers/provider-harness.js'
 import { attachment, noteRow, searchHit } from '../../helpers/server/objects.js'
 import { ITEM_KEY, SECOND_ITEM_KEY } from '../../helpers/server/keys.js'
@@ -25,7 +26,7 @@ it('reopens a persisted filtered index with one revision probe and rebuilds afte
     let version = 7
     let revokeOnProbe = false
     const reads: number[] = []
-    const client = {
+    const transport = {
       getJson: vi.fn(async (_path: string, params: URLSearchParams) => {
         const keys = params.get('itemKey')?.split(',')
         const start = Number(params.get('start') ?? 0)
@@ -47,7 +48,12 @@ it('reopens a persisted filtered index with one revision probe and rebuilds afte
           }),
         }
       }),
-    } as unknown as ZoteroHttpClient
+      get: async (path: string, params: URLSearchParams) => {
+        const { json, headers } = await transport.getJson(path, params)
+        return { body: json.map(({ key }) => key).join('\n'), headers }
+      },
+    }
+    const client = transport as unknown as ZoteroHttpClient
     const directory = new ScopeDirectory(
       client,
       () => 10_000,
@@ -81,13 +87,13 @@ it('reopens a persisted filtered index with one revision probe and rebuilds afte
         }),
       ]),
     )
-    expect(await run(reopened, 1)).toEqual(expected)
-    expect(reads.splice(0)).toEqual([100, 100, 50])
-    expect(await run(createSearchIndexCaches(root), 1)).toEqual(expected)
-    expect(reads.splice(0)).toEqual([100, 100, 50])
+    for (let generation = 1; generation <= 10; generation++) {
+      expect(await run(reopened, generation)).toEqual(expected)
+      expect(reads.splice(0)).toEqual([1])
+    }
     ++version
     expect(await run(reopened)).toEqual(expected)
-    expect(reads.splice(0)).toEqual([100, 100, 50])
+    expect(reads.splice(0)).toEqual([1, 100, 100, 50])
     revokeOnProbe = true
     expect(await run()).toEqual(expected)
     expect(reads.splice(0)).toEqual([1, 100, 100, 50])
@@ -98,57 +104,100 @@ it('reopens a persisted filtered index with one revision probe and rebuilds afte
   })
 })
 
-it('preserves the newest complete filtered generation when writes finish out of order or fail', async () => {
+it('compares the ordered fulltext candidate stream at an unchanged library revision', async () => {
   await withTempDir(async (root) => {
-    const store = new FilteredSearchIndexStore(root)
-    const retained = {
-      serverId: 'S1',
-      libraryVersion: 10,
-      fetchedAt: 100,
-      candidates: [{ key: ITEM_KEY }],
-    }
-    const read = () => store.readPage('library', retained, { offset: 0, limit: 10 })
-    await store.write('library', retained)
-    await store.write('library', { ...retained, libraryVersion: 9, candidates: [] })
-    expect(await read()).toEqual({ keys: [ITEM_KEY], total: 1 })
-    await expect(
-      store.write('library', {
-        ...retained,
-        libraryVersion: 11,
-        candidates: [{ key: SECOND_ITEM_KEY }, { key: ITEM_KEY, year: 2024.1 }],
-      }),
-    ).rejects.toThrow('INTEGER')
-    expect(await read()).toEqual({ keys: [ITEM_KEY], total: 1 })
-    await store.write('unversioned', { ...retained, libraryVersion: undefined })
-    expect(await store.readRevision('unversioned')).toBeUndefined()
-    {
-      using db = new DatabaseSync(join(root, 'search.sqlite'))
-      db.exec('DELETE FROM candidate')
-    }
-    expect(await read()).toBeUndefined()
-  })
-})
+    const initialRows = Array.from(
+      { length: 125 },
+      (_, i) => `ITEM${String(i).padStart(4, '0')}`,
+    ).map((key) => searchHit({ key, meta: { parsedDate: '2023', numChildren: 0 } }))
+    let listing = initialRows
+    const headers = new Headers({
+      'Total-Results': String(initialRows.length),
+      'Zotero-Server-ID': 'S1',
+      'Last-Modified-Version': '7',
+    })
+    const readRows = vi.fn(async (_path: string, params: URLSearchParams) => {
+      const keys = params.get('itemKey')?.split(',')
+      return {
+        json:
+          keys === undefined
+            ? listing.slice(
+                Number(params.get('start')),
+                Number(params.get('start')) + Number(params.get('limit')),
+              )
+            : listing.filter(({ key }) => keys.includes(key)),
+        headers,
+      }
+    })
+    const readKeys = vi.fn(async (_path: string, params: URLSearchParams) => {
+      expect(params.get('format')).toBe('keys')
+      const start = Number(params.get('start'))
+      const limit = Number(params.get('limit'))
+      // Model a server that caps even explicitly requested key windows.
+      const keys = listing.slice(start, start + Math.min(limit, 80)).map(({ key }) => key)
+      return { body: keys.join('\n') + (keys.length ? '\n' : ''), headers }
+    })
+    const client = { getJson: readRows, get: readKeys } as unknown as ZoteroHttpClient
+    const scopes = new ScopeDirectory(
+      client,
+      () => 10_000,
+      () => 4,
+    )
+    const searchCaches = createSearchIndexCaches(root)
+    const read = (cacheGeneration: number) =>
+      runSearch(
+        { client, limits: PROVIDER_LIMITS, searchCaches },
+        scopes,
+        request({ yearFrom: 2023, query: 'term', mode: 'everything', limit: 2 }),
+        undefined,
+        { includeSupplemental: false, cacheGeneration },
+      )
+    const cold = await read(0)
+    const refsOf = (rows: typeof initialRows) =>
+      rows.slice(0, 2).map(({ key }) => `zotero://user/0/item/${key}?server=S1`)
+    expect(cold.items.map(({ ref }) => ref)).toEqual(refsOf(initialRows))
+    expect(await read(1)).toEqual(cold)
+    expect(readRows.mock.calls.at(-1)?.[1].has('itemKey')).toBe(true)
+    listing = [...initialRows].reverse()
+    expect((await read(1)).items.map(({ ref }) => ref)).toEqual(refsOf(listing))
+    expect(readRows.mock.calls.at(-1)?.[1].has('itemKey')).toBe(false)
+    expect(readKeys.mock.calls.map(([, params]) => params.get('start'))).toEqual([
+      '0',
+      '80', // confirm the cold scan before serving it
+      '0',
+      '80', // validate the persisted candidates
+      '0',
+      '80', // observe drift at an unchanged revision
+      '0',
+      '80', // confirm the replacement scan
+    ])
 
-it('keeps the last complete note snapshot if a database write fails', async () => {
-  await withTempDir(async (root) => {
-    const store = new FilteredSearchIndexStore(root)
-    const original = { pages: {}, memberships: {}, fetchedAt: 100 }
-    await store.writeSnapshot('notes', 'library', original)
-    {
-      using db = new DatabaseSync(join(root, 'search.sqlite'))
-      db.exec(`CREATE TRIGGER reject_snapshot BEFORE INSERT ON snapshot
-        BEGIN SELECT RAISE(ABORT, 'snapshot write rejected'); END;`)
-    }
-    await expect(
-      store.writeSnapshot('notes', 'library', { ...original, fetchedAt: 200 }),
-    ).rejects.toThrow('snapshot write rejected')
-    expect(await store.readSnapshot('notes', 'library')).toEqual(original)
+    readRows.mockClear()
+    readKeys.mockClear()
+    readKeys.mockRejectedValueOnce(
+      new ZoteroError('Response cap exceeded', ZOTERO_RESPONSE_TOO_LARGE),
+    )
+    expect((await read(1)).items.map(({ ref }) => ref)).toEqual(refsOf(listing))
+    expect(readRows.mock.calls.every(([, params]) => params.has('itemKey'))).toBe(true)
+    expect(readKeys.mock.calls.map(([, params]) => params.get('limit'))).toEqual([
+      String(MAX_LISTING_ROWS),
+      '5000',
+      '5000',
+    ])
+
+    // The iterator must not publish a scan whose ordered keys changed between windows.
+    const stale = [...initialRows.slice(0, 100), ...initialRows.slice(99, 124)]
+    listing = initialRows
+    readRows.mockImplementationOnce(async () => ({ json: stale.slice(0, 100), headers }))
+    readRows.mockImplementationOnce(async () => ({ json: stale.slice(100), headers }))
+    expect(await read(2)).toEqual(cold)
   })
 })
 
 it('independently validates persisted attachment parents before reuse', async () => {
   await withTempDir(async (root) => {
     const rows = [ITEM_KEY, SECOND_ITEM_KEY].map((key) => searchHit({ key }))
+    let objectVersion = 1
     let parent = ITEM_KEY
     let version = 7
     const attachmentFetches: number[] = []
@@ -157,17 +206,36 @@ it('independently validates persisted attachment parents before reuse', async ()
         const attachments = params.get('itemType') === 'attachment'
         const keys = params.get('itemKey')?.split(',')
         const limit = Number(params.get('limit') ?? 100)
-        if (attachments) attachmentFetches.push(limit)
+        if (attachments) attachmentFetches.push(params.get('format') === 'versions' ? -1 : limit)
+        if (keys?.includes('ATCH1234')) attachmentFetches.push(-2)
         return {
-          json: attachments
-            ? [attachment({ data: { parentItem: parent } })]
-            : rows.filter(({ key }) => keys === undefined || keys.includes(key)).slice(0, limit),
+          json:
+            params.get('format') === 'versions'
+              ? { ATCH1234: objectVersion }
+              : attachments || keys?.includes('ATCH1234')
+                ? [
+                    attachment({
+                      key: 'ATCH1234',
+                      version: objectVersion,
+                      data: { parentItem: parent },
+                    }),
+                  ]
+                : rows
+                    .filter(({ key }) => keys === undefined || keys.includes(key))
+                    .slice(0, limit),
           headers: new Headers({
             'Total-Results': attachments ? '1' : '2',
             'Zotero-Server-ID': 'S1',
             'Last-Modified-Version': String(version),
           }),
         }
+      }),
+      get: async () => ({
+        body: ITEM_KEY,
+        headers: new Headers({
+          'Last-Modified-Version': String(version),
+          'Zotero-Server-ID': 'S1',
+        }),
       }),
     } as unknown as ZoteroHttpClient
     const directory = new ScopeDirectory(
@@ -189,14 +257,15 @@ it('independently validates persisted attachment parents before reuse', async ()
     ])
     expect(attachmentFetches.splice(0)).toEqual([100])
     expect((await run('other signature')).items).toEqual(first.items)
-    expect(attachmentFetches.splice(0)).toEqual([1])
+    expect(attachmentFetches.splice(0)).toEqual([])
 
     parent = SECOND_ITEM_KEY
     ++version
+    ++objectVersion
     expect((await run('other signature')).items.map(({ ref }) => ref)).toEqual([
       `zotero://user/0/item/${SECOND_ITEM_KEY}?server=S1`,
     ])
-    expect(attachmentFetches.splice(0)).toEqual([1, 100])
+    expect(attachmentFetches.splice(0)).toEqual([-1, -2])
 
     {
       using db = new DatabaseSync(join(root, 'search.sqlite'))
@@ -257,18 +326,14 @@ it('reuses trashed rows only while the exact listing revision remains proven', a
     let version = 7
     let title = 'First title'
     let objectReads = 0
-    let probesBeforeChange = -1
+
     const client = {
       getJson: vi.fn(async (path: string, params?: URLSearchParams) => {
         const single = path.endsWith(`/${ITEM_KEY}`)
-        if (!single && params?.get('limit') === '1' && --probesBeforeChange === 0) {
-          ++version
-          title = 'Changed at the new revision'
-        }
         const row = searchHit({
           key: ITEM_KEY,
           data: { title, deleted: 1 },
-          meta: { parsedDate: '2023' },
+          meta: { parsedDate: '2023', numChildren: 0 },
         })
         if (single) objectReads++
         else expect(params?.get('includeTrashed')).toBe('1')
@@ -280,6 +345,13 @@ it('reuses trashed rows only while the exact listing revision remains proven', a
             'Last-Modified-Version': String(version),
           }),
         }
+      }),
+      get: async () => ({
+        body: ITEM_KEY,
+        headers: new Headers({
+          'Last-Modified-Version': String(version),
+          'Zotero-Server-ID': 'S1',
+        }),
       }),
     } as unknown as ZoteroHttpClient
     const directory = new ScopeDirectory(
@@ -299,10 +371,11 @@ it('reuses trashed rows only while the exact listing revision remains proven', a
     const first = await run()
     expect(first.items[0]?.title).toBe(title)
     expect(await run()).toEqual(first)
-    expect(objectReads).toBe(1)
+    expect(objectReads).toBe(0)
     expect(await run()).toEqual(first)
-    expect(objectReads).toBe(1)
-    probesBeforeChange = 2
+    expect(objectReads).toBe(0)
+    ++version
+    title = 'Changed at the new revision'
     expect((await run()).items[0]?.title).toBe('Changed at the new revision')
     expect(version).toBe(8)
   })

@@ -16,10 +16,10 @@ import { numericHeader, itemKeyList } from './wire.js'
 import { ZOTERO_LIBRARY_VERSION_HEADER } from '../constants.js'
 import { mapWithConcurrency } from '../concurrency.js'
 import { ZOTERO_NOT_FOUND, ZOTERO_UNEXPECTED, ZoteroError } from '../errors.js'
-import { asRecord, asString } from '../json.js'
+import { asRecord, asString, isNonNegativeSafeInteger } from '../json.js'
 import { libraryPrefix } from '../refs.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
-import { chunkItemKeyBatches, requireArrayBody } from './pagination.js'
+import { chunkItemKeyBatches, listingRevision, requireArrayBody } from './pagination.js'
 import type { ZoteroHttpClient } from '../http-client.js'
 import type { LocalApiLimits } from './limits.js'
 import type { SupportedLocalLibrary } from '../types.js'
@@ -43,6 +43,8 @@ interface ItemKeyBatchOptions<T> {
    * reads, because the `itemKey=` scope cannot answer them.
    */
   readonly includeTrashed?: boolean
+  /** The originating listing proves that every key is top-level. */
+  readonly topOnly?: boolean
   readonly signal?: AbortSignal
   /** The listing label used in body/version errors. */
   readonly what: string
@@ -98,7 +100,7 @@ async function fetchItemKeyScopes<T>(
     async (chunk, poolSignal) => {
       const params = new URLSearchParams({ itemKey: itemKeyList(chunk) })
       const { json, headers } = await deps.client.getJson<unknown>(
-        `${libraryPrefix(library)}/items`,
+        `${libraryPrefix(library)}/items${options.topOnly === true ? '/top' : ''}`,
         params,
         { signal: poolSignal, serverId: options.serverId },
       )
@@ -112,7 +114,10 @@ async function fetchItemKeyScopes<T>(
             serverIdFromHeaders(headers) !== options.serverId))
       )
         throw new ItemBatchVersionDriftError(options.what)
-      return { byKey: rowsByKey(requireArrayBody(json, options.what), options), version }
+      return {
+        byKey: rowsByKey(requireArrayBody(json, options.what), new Set(chunk), options),
+        version,
+      }
     },
     { signal: options.signal },
   )
@@ -131,6 +136,27 @@ async function fetchSingleItemObjects<T>(
   unique: readonly string[],
   options: ItemKeyBatchOptions<T>,
 ): Promise<ItemKeyBatchResult<T>> {
+  const path = `${libraryPrefix(library)}/items`
+  const revision = async () => {
+    const { serverId, libraryVersion: version } = await listingRevision(
+      deps.client,
+      path,
+      new URLSearchParams(),
+      options.serverId,
+      options.signal,
+    )
+    if (
+      (options.requireRevision === true || options.requiredLibraryVersion !== undefined) &&
+      (version === undefined ||
+        serverId === undefined ||
+        (options.serverId !== undefined && serverId !== options.serverId) ||
+        (options.requiredLibraryVersion !== undefined &&
+          version !== options.requiredLibraryVersion))
+    )
+      throw new ItemBatchVersionDriftError(options.what)
+    return { serverId, version }
+  }
+  const before = await revision()
   const singles = await mapWithConcurrency(
     unique,
     deps.limits.searchConcurrency,
@@ -138,21 +164,20 @@ async function fetchSingleItemObjects<T>(
       let json: unknown
       let headers: Headers
       try {
-        const answer = await deps.client.getJson<unknown>(
-          `${libraryPrefix(library)}/items/${key}`,
-          undefined,
-          { signal: poolSignal, serverId: options.serverId },
-        )
+        const answer = await deps.client.getJson<unknown>(`${path}/${key}`, undefined, {
+          signal: poolSignal,
+          serverId: before.serverId ?? options.serverId,
+        })
         json = answer.json
         headers = answer.headers
       } catch (error) {
         if (error instanceof ZoteroError && error.code === ZOTERO_NOT_FOUND) {
-          return { byKey: new Map<string, T>(), version: undefined }
+          return undefined
         }
         throw error
       }
-      assertServerIdMatches(serverIdFromHeaders(headers, options.serverId), options.serverId)
-      const version = numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER)
+      const expected = before.serverId ?? options.serverId
+      assertServerIdMatches(serverIdFromHeaders(headers, expected), expected)
       const row = asRecord(json)
       if (asString(row?.key) !== key) {
         throw new ZoteroError(
@@ -160,15 +185,37 @@ async function fetchSingleItemObjects<T>(
           ZOTERO_UNEXPECTED,
         )
       }
-      return { byKey: rowsByKey([json], options), version }
+      // A single-item header names that object's revision. It can differ
+      // between rows in a perfectly consistent library snapshot.
+      const version = numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER)
+      if (
+        (headers.has(ZOTERO_LIBRARY_VERSION_HEADER) && version === undefined) ||
+        (row?.version !== undefined &&
+          (!isNonNegativeSafeInteger(row.version) ||
+            (version !== undefined && row.version !== version)))
+      )
+        throw new ZoteroError(
+          `Zotero returned an invalid object version for the ${options.what}.`,
+          ZOTERO_UNEXPECTED,
+        )
+      return [key, options.mapRow(json, key)] as const
     },
     { signal: options.signal },
   )
-  return mergeResults(singles, options.what)
+  const after = await revision()
+  if (before.serverId !== after.serverId || before.version !== after.version)
+    throw new ItemBatchVersionDriftError(options.what)
+  const byKey = new Map<string, T>()
+  for (const row of singles) if (row !== undefined) byKey.set(...row)
+  return { byKey, libraryVersion: before.version }
 }
 
 /** Map listing rows to keyed values, honoring the missing-key policy. */
-function rowsByKey<T>(rows: readonly unknown[], options: ItemKeyBatchOptions<T>): Map<string, T> {
+function rowsByKey<T>(
+  rows: readonly unknown[],
+  requested: ReadonlySet<string>,
+  options: ItemKeyBatchOptions<T>,
+): Map<string, T> {
   const byKey = new Map<string, T>()
   for (const row of rows) {
     const key = asString(asRecord(row)?.key)
@@ -179,6 +226,12 @@ function rowsByKey<T>(rows: readonly unknown[], options: ItemKeyBatchOptions<T>)
         ZOTERO_UNEXPECTED,
       )
     }
+    if (!requested.has(key)) continue
+    if (byKey.has(key))
+      throw new ZoteroError(
+        `Zotero returned a duplicate ${options.what} object.`,
+        ZOTERO_UNEXPECTED,
+      )
     byKey.set(key, options.mapRow(row, key))
   }
   return byKey
