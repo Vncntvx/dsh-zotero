@@ -1,5 +1,6 @@
 import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist'
 import type { PdfPageRegion, PdfRect } from '../../reader/evidence.ts'
+import { clipUtf16Prefix } from '../../utf16.ts'
 
 export interface PdfCapture {
   readonly png: Blob
@@ -46,12 +47,6 @@ function pngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   })
 }
 
-function clipText(text: string, limit: number) {
-  // Keep a UTF-16 limit without splitting a supplementary code point.
-  const last = text.codePointAt(limit - 1)
-  return text.slice(0, last !== undefined && last > 0xffff ? limit - 1 : limit)
-}
-
 /** Read the visible text layer in PDF order. For edge runs, keep glyphs whose centers are inside. */
 function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   const parts: string[] = []
@@ -63,7 +58,7 @@ function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   const append = (parts: string[], text: string) => {
     const available = MAX_TEXT_LENGTH - textLength
     if (text.length > available) incomplete = true
-    const bounded = clipText(text, available)
+    const bounded = clipUtf16Prefix(text, available)
     parts.push(bounded)
     textLength += bounded.length
   }
@@ -112,7 +107,7 @@ function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   }
   const text = parts.join('\n\n')
   return {
-    text: clipText(text, MAX_TEXT_LENGTH),
+    text: clipUtf16Prefix(text, MAX_TEXT_LENGTH),
     textIncomplete: incomplete || text.length > MAX_TEXT_LENGTH,
   }
 }
@@ -208,11 +203,16 @@ export async function capturePdfRegion(
       context.fillRect(0, baseline, canvas.width, footer)
       context.fillStyle = '#222'
       context.font = '12px sans-serif'
-      context.fillText(clipText(sourceTitle, 180), 8, baseline + 14, canvas.width - 16)
+      context.fillText(clipUtf16Prefix(sourceTitle, 180), 8, baseline + 14, canvas.width - 16)
       const labels = regions.map(({ pageIndex, pageLabel }) =>
         pageLabel === String(pageIndex + 1) ? pageLabel : `${pageLabel} (${pageIndex + 1})`,
       )
-      context.fillText(clipText(labels.join(' · '), 180), 8, baseline + 28, canvas.width - 16)
+      context.fillText(
+        clipUtf16Prefix(labels.join(' · '), 180),
+        8,
+        baseline + 28,
+        canvas.width - 16,
+      )
     }
     const png = await pngBlob(canvas)
     signal.throwIfAborted()

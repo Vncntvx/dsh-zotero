@@ -17,3 +17,13 @@ export function detachUtf16(text: string): string {
   for (let index = 0; index < text.length; index += 1) codeUnits[index] = text.charCodeAt(index)
   return new TextDecoder('utf-16le').decode(codeUnits)
 }
+
+/**
+ * Returns the longest prefix up to `limit` UTF-16 code units without splitting
+ * a surrogate pair at the end. Lone surrogates elsewhere remain unchanged.
+ */
+export function clipUtf16Prefix(text: string, limit: number): string {
+  const end = Math.max(0, Math.min(limit, text.length))
+  const last = text.charCodeAt(end - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)
+}

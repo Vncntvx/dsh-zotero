@@ -1,13 +1,13 @@
 import type { PDFPageProxy, TextContent } from 'pdfjs-dist/types/src/display/api.d.ts'
 import { raceWithSignal } from '../../race-signal.ts'
 import type { TextRange } from '../../reader/evidence.ts'
-import { textPrefix } from './text-boundary.ts'
+import { clipUtf16Prefix } from '../../utf16.ts'
 
 export const MAX_EXCERPT_PAGES = 32
 export const MAX_EXCERPT_RECTS = 48
 export const MAX_EXCERPT_TEXT = 16_000
 
-export { textPrefix as excerptPrefix }
+export { clipUtf16Prefix as excerptPrefix }
 
 export interface PdfExcerpt {
   readonly text: string
@@ -68,7 +68,7 @@ export async function readPdfExcerpt(
           const content = pageText ? pending : pending.trimStart()
           const budget = Math.max(0, remaining - pageText.length)
           if (content.length > budget) {
-            const tail = textPrefix(content, budget)
+            const tail = clipUtf16Prefix(content, budget)
             omittedText = content.slice(tail.length).trim().length > 0
             pageText += tail
             if (omittedText) break

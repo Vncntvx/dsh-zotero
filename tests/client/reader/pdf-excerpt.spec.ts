@@ -80,6 +80,26 @@ it('cancels the active text stream at the character cap without splitting a surr
   expect(cancel).toHaveBeenCalledOnce()
 })
 
+it('drops an isolated high surrogate at the character cap', async () => {
+  const prefix = 'a'.repeat(MAX_EXCERPT_TEXT - 1)
+  const getPage = vi.fn(async () => ({
+    streamTextContent: () =>
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue({ items: [{ str: `${prefix}\uD800 tail` }] })
+        },
+      }),
+  }))
+  const result = await readPdfExcerpt(
+    { getPage, numPages: 2 },
+    null,
+    1,
+    2,
+    new AbortController().signal,
+  )
+  expect(result.text).toBe(prefix)
+})
+
 it('cancels a blocked PDF.js stream when the reader leaves the preview', async () => {
   const pulled = deferred<void>()
   const cancel = vi.fn()

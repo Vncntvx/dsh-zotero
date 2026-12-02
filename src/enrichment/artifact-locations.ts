@@ -6,6 +6,7 @@ import {
   type ZoteroArtifactRegionTextView,
   type ZoteroArtifactTextRegion,
 } from '../contract.js'
+import { clipUtf16Prefix } from '../utf16.js'
 
 export const ARTIFACT_LOCATION_FILE_BYTES = 256 * 1024
 // Reading, decoding and parsing the bounded JSON may coexist with the frame.
@@ -26,9 +27,7 @@ function boxOf(value: unknown): ZoteroArtifactLocationView['box'] {
 function labelOf(value: unknown): string | undefined {
   const text = typeof value === 'string' ? value.replace(/\s+/gu, ' ').trim() : undefined
   if (!text) return undefined
-  const end = ZOTERO_ARTIFACT_LOCATION_LABEL_CHARS
-  const boundary = text.charCodeAt(end - 1)
-  return text.slice(0, boundary >= 0xd800 && boundary <= 0xdbff ? end - 1 : end)
+  return clipUtf16Prefix(text, ZOTERO_ARTIFACT_LOCATION_LABEL_CHARS)
 }
 
 /** Only whole cached text blocks contained by the capture can be quoted. */

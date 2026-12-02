@@ -17,9 +17,3 @@ function isLowSurrogate(code: number) {
 export function isCharacterBoundary(text: string, index: number): boolean {
   return !(isLowSurrogate(text.charCodeAt(index)) && isHighSurrogate(text.charCodeAt(index - 1)))
 }
-
-/** A prefix of at most `limit` code units that drops a trailing split surrogate. */
-export function textPrefix(text: string, limit: number): string {
-  const last = text.charCodeAt(limit - 1)
-  return text.slice(0, isHighSurrogate(last) ? limit - 1 : limit)
-}
