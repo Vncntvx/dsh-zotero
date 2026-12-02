@@ -164,7 +164,7 @@ ZIP 解包、引用分析与内容列表校验在独立 Worker 完成；父线�
 
 本地 API 只支持环回地址（`127.0.0.1`、`localhost`、`::1`），固定 API 版本 3；`Zotero-Server-ID` 校验实例身份；严格禁止重定向；响应读取受 `maxResponseBytes` 限制。
 
-外部出口按白名单判名，端口只允许 80/443（显式拼写等同默认端口）。离开白名单的开放获取 PDF 臂还要解析主机名并拒绝任何非公网单播地址（含 NAT64/IPv4-mapped 内嵌地址），把已验证地址钉进 undici 连接，逐跳重定向重新过词法门与解析门。fake-IP 例外只适用于已审阅白名单主机的 HTTPS 目标、HTTPS 公网 PDF 与 HTTPS MinerU；明文 HTTP、URL PDF 与模型下载仍要求真实公网地址。代理路由与地址钉住互斥，外部出口只用同一份 undici 的 `publicFetch`；绕行原因与退出条件见 `development-notes.md` 的 DN-13。
+外部出口按白名单判名，端口只允许 80/443（显式拼写等同默认端口）。离开白名单的开放获取 PDF 臂还要解析主机名并拒绝任何非公网单播地址（含 NAT64/IPv4-mapped 内嵌地址），把已验证地址钉进 undici 连接，逐跳重定向重新过词法门与解析门。fake-IP 例外只适用于已审阅白名单主机的 HTTPS 目标、HTTPS 公网 PDF 与 HTTPS MinerU；明文 HTTP、URL PDF 与模型下载仍要求真实公网地址。代理路由与地址钉住互斥，外部出口只用同一份 undici 的 `publicFetch`。两处自持传输带 `proxy-exempt:` 注释；URL PDF 与 MinerU 的代理路由分别由 `tests/host/library/url-pdf-egress.spec.ts`、`tests/host/enrichment-transport-egress.spec.ts` 覆盖。
 
 MinerU API 主机固定为 `mineru.net`，`Authorization` 只发往该主机；签名上传、结果 CDN 与缓存 HEAD 不携带凭据。签名上传不附加任何 header；非 2xx 正文有界截断并去 URL。阶段时限包括 30 分钟总预算、900 次轮询、提交/轮询 60 秒、上传 20 分钟、结果下载 10 分钟、源传输 20 分钟与 HEAD 15 秒；上传前后任务记录满 24 小时过期。
 

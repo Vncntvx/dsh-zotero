@@ -10,6 +10,8 @@
  * @module dsh-zotero/transport-bounds
  */
 
+import { raceWithSignal } from './race-signal.js'
+
 /** Raised when a response body exceeds its byte ceiling. */
 export class ResponseTooLargeError extends Error {
   constructor(public readonly maxBytes: number) {
@@ -29,6 +31,7 @@ export async function readBoundedText(
   response: Response,
   maxBytes: number,
   preserveBOM = false,
+  signal?: AbortSignal,
 ): Promise<string> {
   const reader = response.body?.getReader()
   if (reader === undefined) {
@@ -42,7 +45,8 @@ export async function readBoundedText(
   let total = 0
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      signal?.throwIfAborted()
+      const { done, value } = await raceWithSignal(reader.read(), signal)
       if (done) break
       total += value.byteLength
       if (total > maxBytes) {
@@ -52,6 +56,7 @@ export async function readBoundedText(
       parts.push(decoder.decode(value, { stream: true }))
     }
   } finally {
+    if (signal?.aborted) await reader.cancel(signal.reason).catch(() => undefined)
     reader.releaseLock()
   }
   // One join: repeated concatenation would copy the whole body per chunk.
@@ -65,7 +70,11 @@ export async function readBoundedText(
  * @returns the body bytes.
  * @throws {ResponseTooLargeError} when the body exceeds the ceiling.
  */
-export async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
+export async function readBoundedBytes(
+  response: Response,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   const reader = response.body?.getReader()
   if (reader === undefined) {
     const buffer = await response.arrayBuffer()
@@ -77,7 +86,8 @@ export async function readBoundedBytes(response: Response, maxBytes: number): Pr
   let total = 0
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      signal?.throwIfAborted()
+      const { done, value } = await raceWithSignal(reader.read(), signal)
       if (done) break
       total += value.byteLength
       if (total > maxBytes) {
@@ -87,6 +97,7 @@ export async function readBoundedBytes(response: Response, maxBytes: number): Pr
       chunks.push(value)
     }
   } finally {
+    if (signal?.aborted) await reader.cancel(signal.reason).catch(() => undefined)
     reader.releaseLock()
   }
 

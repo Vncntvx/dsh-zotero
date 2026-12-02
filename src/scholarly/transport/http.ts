@@ -286,7 +286,7 @@ export function createScholarlyHttp(options: CreateScholarlyHttpOptions): Schola
   const requestWithReader = async <T>(
     url: string,
     reqOptions: ScholarlyRequestOptions = {},
-    reader: (response: Response, maxBytes: number) => Promise<T>,
+    reader: (response: Response, maxBytes: number, signal: AbortSignal) => Promise<T>,
   ): Promise<T> => {
     const publicOnly = reqOptions.allowPublicPdf === true
     let currentUrl = url
@@ -484,7 +484,7 @@ export function createScholarlyHttp(options: CreateScholarlyHttpOptions): Schola
           retryDelayMs = 0
         } else if (response.ok) {
           recordSuccess(hostname)
-          return await reader(response, maxBytes)
+          return await reader(response, maxBytes, d.signal)
         } else {
           const status = response.status
           // A 4xx answers one resource, not the host's health: a 404 means the
@@ -611,7 +611,9 @@ export function createScholarlyHttp(options: CreateScholarlyHttpOptions): Schola
     requestWithReader(url, reqOptions, readBoundedBytes)
 
   const text = (url: string, reqOptions?: ScholarlyRequestOptions): Promise<string> =>
-    requestWithReader(url, reqOptions, readBoundedText)
+    requestWithReader(url, reqOptions, (response, maxBytes, signal) =>
+      readBoundedText(response, maxBytes, false, signal),
+    )
 
   const json = async <T = unknown>(
     url: string,

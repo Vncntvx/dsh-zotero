@@ -57,6 +57,7 @@ export const dnsAddressResolver = async (hostname: string): Promise<readonly Res
  * @returns the dispatcher and its pool handle.
  */
 export function createPinnedDispatcher(addresses: readonly ResolvedAddress[]): PinnedDispatcher {
+  // proxy-exempt: callers apply egressRouteFor; this dispatcher pins the validated addresses.
   const agent = new Agent({ connect: { lookup: pinnedLookup(addresses) } })
   return { dispatcher: agent, close: async () => await agent.close() }
 }
@@ -96,6 +97,7 @@ export function createValidatingDispatcher(
   resolver: AddressResolver,
   acceptFakeIpFor?: HostnamePredicate,
 ): PinnedDispatcher {
+  // proxy-exempt: callers apply egressRouteFor; the pool pins each connection through the DNS seam.
   const agent = new Agent({ connect: { lookup: validatingLookup(resolver, acceptFakeIpFor) } })
   return { dispatcher: agent, close: async () => await agent.close() }
 }
