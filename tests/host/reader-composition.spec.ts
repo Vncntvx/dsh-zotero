@@ -22,6 +22,7 @@ it('mounts Reader only when its loader row is enabled and preserves core tools',
       persistReadingState: true,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
+      translationConcurrency: 4,
       captureWatermark: false,
     })
     expect(enabled.registeredToolNames().sort()).toEqual([...ZOTERO_READ_TOOL_NAMES].sort())

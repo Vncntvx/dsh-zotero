@@ -16,6 +16,9 @@ import type { ReaderTranslationEngine, ReaderTranslationTarget } from '../reader
 
 const HISTORY_LIMIT = 'historyLimit'
 const HISTORY_DEFAULT = 50
+const TRANSLATION_CONCURRENCY = 'translationConcurrency'
+const TRANSLATION_CONCURRENCY_DEFAULT = 4
+const TRANSLATION_CONCURRENCY_MAX = 8
 const TRANSLATION_ENGINES: readonly ReaderTranslationEngine[] = ['browser', 'model']
 
 /** One selectable provider/model route from the live model catalog. */
@@ -80,6 +83,17 @@ function fieldSpecs(): SettingsFieldSpec[] {
     },
     settingsTextField('translationProvider'),
     settingsTextField('translationModel'),
+    {
+      field: TRANSLATION_CONCURRENCY,
+      format: (value) => String(value ?? TRANSLATION_CONCURRENCY_DEFAULT),
+      parse: (text) => {
+        if (text.trim() === '') return { kind: 'clear' }
+        const value = Number(text)
+        return Number.isSafeInteger(value) && value >= 1 && value <= TRANSLATION_CONCURRENCY_MAX
+          ? { kind: 'set', value }
+          : undefined
+      },
+    },
   ]
 }
 
@@ -89,6 +103,7 @@ export interface ReaderCardState extends SettingsFormShell {
   readonly captureWatermark: SettingsFieldState
   readonly defaultTranslationTarget: SettingsFieldState
   readonly translationEngine: SettingsFieldState
+  readonly translationConcurrency: SettingsFieldState
   readonly translationRoute: {
     /** Opaque candidate key of the stored route, or the empty string to follow the Session model. */
     readonly value: string
@@ -161,6 +176,7 @@ export class ReaderSettingsController {
       captureWatermark: this.model.field('captureWatermark'),
       defaultTranslationTarget: this.model.field('defaultTranslationTarget'),
       translationEngine: this.model.field('translationEngine'),
+      translationConcurrency: this.model.field(TRANSLATION_CONCURRENCY),
       translationRoute: {
         value: provider.text !== '' && model.text !== '' ? routeKey(provider.text, model.text) : '',
         overridden: provider.overridden || model.overridden,

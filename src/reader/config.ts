@@ -44,6 +44,13 @@ export const ReaderConfigSchema = Schema.object({
       'Provider-owned model id for Reader translation; pair it with translationProvider.',
     )
     .volatile(),
+  translationConcurrency: Schema.number()
+    .default(4)
+    .min(1)
+    .max(8)
+    .step(1)
+    .description('Parallel model translation chunk requests, 1-8.')
+    .volatile(),
   captureWatermark: Schema.boolean()
     .default(false)
     .description('Include the document title and page labels in the PDF capture footer by default.')
@@ -57,6 +64,7 @@ export interface ResolvedReaderConfig {
   readonly translationEngine: ReaderTranslationEngine
   readonly translationProvider?: string
   readonly translationModel?: string
+  readonly translationConcurrency: number
   readonly captureWatermark: boolean
 }
 
@@ -77,6 +85,7 @@ export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig 
     translationEngine: currentVolatile(config.translationEngine) ?? 'browser',
     ...(translationProvider === undefined ? {} : { translationProvider }),
     ...(translationModel === undefined ? {} : { translationModel }),
+    translationConcurrency: currentVolatile(config.translationConcurrency) ?? 4,
     captureWatermark: currentVolatile(config.captureWatermark) ?? false,
   }
 }

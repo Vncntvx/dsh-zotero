@@ -142,6 +142,21 @@ export function ReaderSettingsForm({
           onSelect={(value) => actions.selectTranslationModel(value)}
           onReset={() => actions.selectTranslationModel('')}
         />
+        <SettingsValueField
+          id="reader-settings-translation-concurrency"
+          label={t('readerTranslationConcurrency')}
+          hint={t('readerTranslationConcurrencyHint')}
+          text={state.translationConcurrency.text}
+          overridden={state.translationConcurrency.overridden}
+          invalid={state.translationConcurrency.invalid}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          onEdit={(text) => actions.edit('translationConcurrency', text)}
+          onReset={() => actions.resetField('translationConcurrency')}
+        />
         {state.translationRoute.invalid && (
           <p role="alert" className={css.groupNote}>
             {t('readerTranslationRoutePair')}

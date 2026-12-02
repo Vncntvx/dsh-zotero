@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
 import { saveParsedTranslation } from '../../../src/client/components/library/parsed-translation-storage.ts'
@@ -29,6 +29,7 @@ const config = {
   translationEngine: 'model',
   translationProvider: 'test',
   translationModel: 'test',
+  translationConcurrency: 4,
 } as ResolvedReaderConfig
 
 const text = `# Selected heading\n\n${Array.from(
@@ -36,13 +37,15 @@ const text = `# Selected heading\n\n${Array.from(
   (_, index) => `Selected paragraph ${index}.`,
 ).join('\n\n')}`
 
-async function mount(readerConfigValue: ResolvedReaderConfig = config) {
+async function mount(
+  readerConfigValue: ResolvedReaderConfig = config,
+  translateImpl: (input: { text: string }) => Promise<string> = async ({ text }) =>
+    text.replaceAll('Selected', 'Translated'),
+) {
   const actions = composer()
   const runtime = await parsedRuntime(documentRead(text, { title: 'Paper' }))
   owned.push(runtime)
-  const translate = vi.fn(async ({ text }: { text: string }) =>
-    text.replaceAll('Selected', 'Translated'),
-  )
+  const translate = vi.fn(translateImpl)
   const readerSnapshot = { status: 'ready' as const, value: readerConfigValue }
   const readerConfig = {
     subscribe: () => () => {},
@@ -84,7 +87,7 @@ it('translates the whole Markdown document and switches between source and trans
       sessionId: SESSION,
       target: 'en',
       format: 'markdown',
-      context: expect.stringContaining('Document title: Selected heading'),
+      context: expect.stringContaining('Document title: Paper'),
     }),
     expect.any(AbortSignal),
   )
@@ -115,12 +118,36 @@ it('translates the whole Markdown document and switches between source and trans
   expect(translationScroll.scrollTop).toBe(300)
 
   fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewTranslation') }))
-  expect(screen.getByText('Translated paragraph 0.')).toBeTruthy()
-  expect(screen.queryByText('Selected paragraph 0.')).toBeNull()
+  const translationPanel = screen.getByRole('tabpanel')
+  expect(within(translationPanel).getByText('Translated paragraph 0.')).toBeTruthy()
+  expect(within(translationPanel).queryByText('Selected paragraph 0.')).toBeNull()
 
   fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewOriginal') }))
-  expect(screen.getByText('Selected paragraph 0.')).toBeTruthy()
-  expect(screen.queryByText('Translated paragraph 0.')).toBeNull()
+  const originalPanel = screen.getByRole('tabpanel')
+  expect(within(originalPanel).getByText('Selected paragraph 0.')).toBeTruthy()
+  expect(within(originalPanel).queryByText('Translated paragraph 0.')).toBeNull()
+})
+
+it('runs model chunks at the configured concurrency', async () => {
+  let active = 0
+  let peak = 0
+  const translate = await mount(
+    { ...config, translationConcurrency: 3 },
+    async ({ text: source }) => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      active -= 1
+      return source.replaceAll('Selected', 'Translated')
+    },
+  )
+  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
+  )
+  await screen.findByRole('tablist', { name: mockT('parsedTranslationView') })
+  expect(translate.mock.calls.length).toBeGreaterThanOrEqual(4)
+  await waitFor(() => expect(peak).toBe(3))
 })
 
 it('asks for a translation mode and follows the browser translation choice', async () => {
@@ -238,4 +265,64 @@ it('reports progress and cancels the request', async () => {
   fireEvent.click(screen.getByRole('button', { name: mockT('cancel') }))
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   expect(translate.mock.calls.length).toBeGreaterThan(0)
+})
+
+it('keeps a visited view mounted so returning to it does not rebuild its Markdown', async () => {
+  await mount()
+  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
+  )
+  await screen.findByRole('tablist', { name: mockT('parsedTranslationView') })
+  const originalPanel = () =>
+    document.querySelector('[id$="-original-panel"]') as HTMLElement | null
+  const paragraph = within(originalPanel()!).getByText('Selected paragraph 0.')
+
+  fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewStacked') }))
+  fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewOriginal') }))
+
+  expect(within(originalPanel()!).getByText('Selected paragraph 0.')).toBe(paragraph)
+})
+
+it('raises a failed translation as a shell notice instead of a panel banner', async () => {
+  const actions = composer()
+  const runtime = await parsedRuntime(
+    documentRead('# Heading\n\nOne paragraph.', { title: 'Paper' }),
+  )
+  owned.push(runtime)
+  const translate = vi.fn(async () => {
+    throw new Error('model unavailable')
+  })
+  const readerSnapshot = { status: 'ready' as const, value: config }
+  const readerConfig = {
+    subscribe: () => () => {},
+    getSnapshot: () => readerSnapshot,
+  }
+  const session = {
+    removed: false,
+    subagent: null,
+    running: false,
+    openState: 'open',
+    blank: false,
+  }
+  const defaults = runtime.props({ actions })
+  render(
+    <ParsedDocumentTab
+      {...({
+        ...defaults,
+        readerConfig,
+        translate,
+        useRemoteAccess: () => true,
+        useSession: (selector: (snapshot: typeof session) => unknown) => selector(session),
+      } as typeof defaults)}
+    />,
+  )
+  await screen.findByText('One paragraph.')
+  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
+  )
+
+  await waitFor(() => expect(runtime.notify).toHaveBeenCalledWith(mockT('parsedTranslationFailed')))
+  expect(screen.queryByText(mockT('parsedTranslationFailed'))).toBeNull()
 })

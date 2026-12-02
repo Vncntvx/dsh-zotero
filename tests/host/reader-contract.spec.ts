@@ -64,6 +64,7 @@ describe('Reader contracts', () => {
       persistReadingState: true,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
+      translationConcurrency: 4,
       captureWatermark: false,
     })
   })
@@ -76,9 +77,19 @@ describe('Reader contracts', () => {
       translationEngine: 'model',
       translationProvider: 'deepseek',
       translationModel: 'deepseek-chat',
+      translationConcurrency: 6,
       captureWatermark: true,
     } as const
     expect(resolveReaderConfig(settings)).toEqual(settings)
+  })
+
+  it('bounds model translation concurrency', () => {
+    expect(resolveReaderConfig(ReaderConfigSchema({ translationConcurrency: 8 }))).toMatchObject({
+      translationConcurrency: 8,
+    })
+    expect(() => ReaderConfigSchema({ translationConcurrency: 0 })).toThrow()
+    expect(() => ReaderConfigSchema({ translationConcurrency: 9 })).toThrow()
+    expect(() => ReaderConfigSchema({ translationConcurrency: 2.5 })).toThrow()
   })
 
   it('validates the default translation target against supported Reader languages', () => {

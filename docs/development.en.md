@@ -83,7 +83,7 @@ Maintain the 13 zh/en doc pairs under `docs/` together. Terms and boundaries fol
 | [Features](features.en.md)                     | Conversation capabilities, literature trail, literature panel, writing, and scholarly search                              |
 | [Research SOP skills](skills.en.md)            | Eight on-demand research workflows, batch budgets, and evidence boundaries                                                |
 | [Tool reference](tools.en.md)                  | 23 local tools (8 read + 15 write) and 7 scholarly retrieval tools                                                        |
-| [Configuration reference](configuration.en.md) | Five settings namespaces, 80 fields, and the hot-reload mechanism                                                         |
+| [Configuration reference](configuration.en.md) | Five settings namespaces, 81 fields, and the hot-reload mechanism                                                         |
 | [Troubleshooting](troubleshooting.en.md)       | Common issues, causes, and diagnostic steps                                                                               |
 | [Architecture](architecture.en.md)             | Data flow, layer responsibilities, and design boundaries                                                                  |
 | [Document Reader](reader.en.md)                | Document Reader component, document formats, reading state, budgets, and compatibility baseline                           |

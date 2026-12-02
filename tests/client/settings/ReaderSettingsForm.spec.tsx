@@ -63,8 +63,27 @@ it('edits and saves history and reading-position preferences with validation', a
     }),
   )
 
+  fireEvent.change(screen.getByRole('textbox', { name: zh.readerTranslationConcurrency }), {
+    target: { value: '6' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }))
+  await waitFor(() =>
+    expect(scope.writes).toContainEqual({
+      op: 'set',
+      field: 'translationConcurrency',
+      value: 6,
+    }),
+  )
+
   fireEvent.change(screen.getByRole('textbox', { name: zh.readerHistoryLimit }), {
     target: { value: '501' },
+  })
+  expect(
+    screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }).hasAttribute('disabled'),
+  ).toBe(true)
+
+  fireEvent.change(screen.getByRole('textbox', { name: zh.readerTranslationConcurrency }), {
+    target: { value: '9' },
   })
   expect(
     screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }).hasAttribute('disabled'),

@@ -134,7 +134,7 @@ export const en = {
   parsedViewStacked: 'Stacked',
   parsedTranslationProgress: 'Translating document: {done}/{total}',
   parsedTranslationPreparing: 'Preparing document translation…',
-  parsedTranslationFailed: 'Document translation failed. Switch translation mode or try again.',
+  parsedTranslationFailed: 'Document translation failed. Try again.',
   parsedTranslationBackground: 'Translating in the background',
   parsedTranslationCancel: 'Cancel translation',
   parsedTranslationDone: 'Document translation finished.',
@@ -301,6 +301,9 @@ export const en = {
   readerTranslationModelLoadFailed: 'Could not load the configured models.',
   readerTranslationModelRetry: 'Retry',
   readerTranslationModelRefresh: 'Refresh models',
+  readerTranslationConcurrency: 'Model translation concurrency',
+  readerTranslationConcurrencyHint:
+    'Parallel model chunk requests, 1–8. Higher is faster but can hit provider rate limits.',
   readerTranslationRoutePair: 'Select a provider and model together, or clear both.',
   readerTranslationModelPartial: 'Some provider model lists could not be loaded.',
 
@@ -1155,7 +1158,7 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedViewStacked: '上下对照',
   parsedTranslationProgress: '正在翻译全文：{done}/{total}',
   parsedTranslationPreparing: '正在准备翻译全文…',
-  parsedTranslationFailed: '全文翻译失败，请切换翻译方式后重试',
+  parsedTranslationFailed: '全文翻译失败，请稍后重试',
   parsedTranslationBackground: '后台翻译中',
   parsedTranslationCancel: '取消翻译',
   parsedTranslationDone: '全文翻译已完成',
@@ -1311,6 +1314,8 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   readerTranslationModelLoadFailed: '无法读取已配置的模型',
   readerTranslationModelRetry: '重试',
   readerTranslationModelRefresh: '刷新模型',
+  readerTranslationConcurrency: '模型翻译并发数',
+  readerTranslationConcurrencyHint: '同时请求的模型分块数，1–8；越高越快，但可能触发提供方限流',
   readerTranslationRoutePair: '请选择一组提供方和模型，或清除两项设置',
   readerTranslationModelPartial: '部分 provider 的模型未能加载',
 

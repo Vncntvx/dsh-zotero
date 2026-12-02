@@ -142,7 +142,7 @@ describe('complete parsed-document delivery', () => {
       const read = documentRead('# Prepared')
       await mount(read)
       await ready()
-      expect(screen.getByRole('heading', { level: 2, name: 'Prepared' })).toBeDefined()
+      expect(screen.getByRole('heading', { level: 2, name: 'Paper' })).toBeDefined()
       const opened = read.mock.calls.find(([request]) => request.op === 'open')
       expect(opened).toBeDefined()
       expect(opened![0].op === 'open' ? opened![0].requestId : '').toMatch(

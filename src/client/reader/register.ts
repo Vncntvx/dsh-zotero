@@ -66,6 +66,7 @@ export function registerReader(
               persistReadingState: false,
               defaultTranslationTarget: 'auto',
               translationEngine: 'browser',
+              translationConcurrency: 4,
               captureWatermark: false,
             },
           visits,

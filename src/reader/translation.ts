@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
+import type { LlmResolvedModelInfo, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS,
@@ -116,6 +117,20 @@ async function resolveSessionAgent(
   return { agent, model, llm }
 }
 
+/**
+ * Pick the least reasoning effort the route advertises.
+ *
+ * A reasoning model may spend the whole output budget thinking about a dense
+ * formula chunk, finish with `maxTokens` and no translation. Translation needs
+ * shared terminology, not deliberation, so ask for the cheapest selectable
+ * effort; leave routes without reasoning untouched.
+ * @param info - the exact model resolved for this call.
+ * @returns the least effort, or undefined to keep the route default.
+ */
+function quietReasoningEffort(info: Readonly<LlmResolvedModelInfo>): ReasoningEffortId | undefined {
+  return info.reasoning?.efforts[0]?.id
+}
+
 async function requestExcerptModel(
   ctx: Context,
   id: string,
@@ -159,6 +174,10 @@ async function requestExcerptModel(
         ? { ...sessionAgent!.model, maxTokens: options.maxTokens }
         : { provider: route.provider, model: route.model, maxTokens: options.maxTokens },
       scope,
+      (controls, model) => {
+        const effort = quietReasoningEffort(model)
+        return effort === undefined ? controls : { ...controls, reasoningEffort: effort }
+      },
     )
     scope.throwIfAborted()
     if (!ownsSession()) throw new Error('Session access changed during model preparation.')

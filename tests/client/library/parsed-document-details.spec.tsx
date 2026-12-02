@@ -112,6 +112,17 @@ it('shows unavailable for a foreign tab address and uses artifact title for an u
   expect(screen.getByText(mockT('parsedUnavailable'))).toBeDefined()
 })
 
+it('names the paper from the item title instead of the journal heading in its Markdown', async () => {
+  const read = documentRead('# Information Systems Research\n\n# Real Paper Title\n\nPassage', {
+    title: 'Information Systems Research',
+  })
+  const runtime = await parsedRuntime(read)
+  owned.push(runtime)
+  runtime.mount({ title: 'Real Paper Title' })
+  await tick()
+  expect(screen.getByRole('heading', { level: 2, name: 'Real Paper Title' })).toBeDefined()
+})
+
 it('cites item metadata and its reference in an explanation', async () => {
   const actions = composer()
   const item = vi.fn(async () => ({ ok: true as const, value: ITEM_DETAIL }))

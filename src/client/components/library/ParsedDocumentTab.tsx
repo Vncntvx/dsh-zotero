@@ -1,6 +1,7 @@
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /** One complete parsed-document resource, with host-owned controls and selection menus. */
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -334,6 +335,10 @@ function ParsedDocumentView(
     readerStatus === 'ready' && readerSnapshot?.value !== undefined
       ? readerTranslationPreferences(readerSnapshot.value as ResolvedReaderConfig)
       : DEFAULT_READER_TRANSLATION_PREFERENCES
+  const translationConcurrency =
+    readerStatus === 'ready' && readerSnapshot?.value !== undefined
+      ? ((readerSnapshot.value as ResolvedReaderConfig).translationConcurrency ?? 4)
+      : 4
   const translate =
     readerStatus === 'ready' &&
     !translationPreferences.invalidRoute &&
@@ -391,7 +396,10 @@ function ParsedDocumentView(
     useState<TargetLanguage>()
   const documentTranslationRunTarget =
     documentTranslationDialogTarget ?? documentTranslation?.target ?? documentTranslationTarget
-  const [documentTranslationError, setDocumentTranslationError] = useState(false)
+  // Keep visited views mounted so returning to one only toggles visibility.
+  const [mountedViews, setMountedViews] = useState<ReadonlySet<ParsedViewMode>>(
+    () => new Set<ParsedViewMode>(['original']),
+  )
   const appliedTranslationJob = useRef<string | undefined>(undefined)
   const documentTranslationCache = useRef(new Map<string, Map<string, string>>())
   const stackedSourceScroll = useRef<HTMLDivElement>(null)
@@ -465,8 +473,36 @@ function ParsedDocumentView(
     setDocumentView('original')
     setDocumentTranslationProgress(undefined)
     setDocumentTranslationDownload(undefined)
-    setDocumentTranslationError(false)
   }, [documentArtifactId, documentFingerprint])
+  useEffect(() => {
+    setMountedViews((current) =>
+      current.has(documentView) ? current : new Set(current).add(documentView),
+    )
+  }, [documentView])
+  // Pre-mount the two heaviest comparison views in separate idle slices.
+  useEffect(() => {
+    if (documentTranslation === undefined) return
+    if (typeof requestIdleCallback !== 'function') return
+    let cancelled = false
+    let handle = 0
+    let index = 0
+    const targets: readonly ParsedViewMode[] = ['translation', 'stacked']
+    const idle = (callback: () => void) => requestIdleCallback(callback, { timeout: 2000 })
+    const schedule = () => {
+      if (cancelled || index >= targets.length) return
+      const mode = targets[index++]
+      handle = idle(() => {
+        if (cancelled) return
+        setMountedViews((current) => (current.has(mode) ? current : new Set(current).add(mode)))
+        schedule()
+      })
+    }
+    schedule()
+    return () => {
+      cancelled = true
+      cancelIdleCallback(handle)
+    }
+  }, [documentTranslation])
   useEffect(() => {
     if (documentArtifactId === undefined) return
     const saved = loadLatestParsedTranslation({
@@ -491,7 +527,6 @@ function ParsedDocumentView(
       if (job.status === 'running') {
         setDocumentTranslationProgress({ done: job.done, total: job.total })
         setDocumentTranslationDownload(job.download)
-        setDocumentTranslationError(false)
         return
       }
       setDocumentTranslationProgress(undefined)
@@ -512,7 +547,7 @@ function ParsedDocumentView(
           })
           setDocumentView('split')
         }
-      } else if (job.status === 'failed') setDocumentTranslationError(true)
+      }
     }
     apply(findParsedTranslationJob(documentArtifactId, documentFingerprint))
     return subscribeParsedTranslationJobs(() =>
@@ -815,13 +850,16 @@ function ParsedDocumentView(
   )
   const hasGenericTarget = isGenericParsedTitle(target.title)
   const hasGenericLabel = isGenericParsedTitle(document?.metadata.targetLabel)
+  // The item title names the paper. A parsed PDF's first H1 can be the journal
+  // running header, so the Markdown title only names attachments that carry no
+  // paper identity of their own.
+  const itemTitle = hasGenericTarget ? undefined : target.title
   const displayTitle =
+    itemTitle ||
     extractedTitle ||
-    (!hasGenericTarget
-      ? target.title
-      : (!hasGenericLabel ? document!.metadata.targetLabel : '') ||
-        target.title ||
-        t('tabParsedFallback'))
+    (!hasGenericLabel ? document?.metadata.targetLabel : undefined) ||
+    target.title ||
+    t('tabParsedFallback')
   const excerptTitle = !hasGenericTarget ? target.title : displayTitle
   const explain = async (selection: { text: string }) => {
     if (inputActions === undefined) return
@@ -979,7 +1017,6 @@ function ParsedDocumentView(
     const browser = engine === 'browser' ? browserTranslator : undefined
     if ((engine === 'model' && !model) || (engine === 'browser' && !browser)) return
     setDocumentTranslationPickerOpen(false)
-    setDocumentTranslationError(false)
     setDocumentTranslationProgress({ done: 0, total: 0 })
     setDocumentTranslationDownload(undefined)
     const cacheKey = `${target}:${engine}`
@@ -995,8 +1032,13 @@ function ParsedDocumentView(
       engine,
       title: displayTitle,
       onSettled: (status) => {
+        // Report failures through the shell notice even when the translation panel is open.
+        if (status === 'failed') {
+          props.notify?.(t('parsedTranslationFailed'))
+          return
+        }
         if (translationViewMounted.current) return
-        if (status === 'completed') props.notify?.(t('parsedTranslationDone'), 'success')
+        props.notify?.(t('parsedTranslationDone'), 'success')
       },
       run: (signal, update) => {
         // Start synchronously from the click to preserve user activation for
@@ -1043,7 +1085,7 @@ function ParsedDocumentView(
               ? PARSED_TRANSLATION_TARGET_CHARS
               : PARSED_TRANSLATION_BROWSER_TARGET_CHARS,
           title: displayTitle,
-          concurrency: engine === 'model' ? 2 : 1,
+          concurrency: engine === 'model' ? translationConcurrency : 1,
           retries: engine === 'model' ? 1 : 0,
           retryDelayMs: engine === 'model' ? 500 : 0,
           cache,
@@ -1107,7 +1149,6 @@ function ParsedDocumentView(
               )}
               disabled={documentTranslationPending}
               onClick={() => {
-                setDocumentTranslationError(false)
                 setDocumentTranslationDialogTarget(
                   documentTranslation?.target ?? documentTranslationTarget,
                 )
@@ -1174,11 +1215,6 @@ function ParsedDocumentView(
       {passageStatus && (
         <p role="status" className={css.progress}>
           {t(passageStatus)}
-        </p>
-      )}
-      {documentTranslationError && (
-        <p role="alert" className={css.banner}>
-          {t('parsedTranslationFailed')}
         </p>
       )}
       {document && modelAccess && translationPreferences.invalidRoute && (
@@ -1311,12 +1347,15 @@ function ParsedDocumentView(
               aria-labelledby={`${viewModeId}-${mode}`}
               hidden={mode !== documentView}
             >
-              {mode === documentView &&
-                (documentView === 'original' ? (
-                  <div className={css.documentPane} ref={markdownRef}>
+              {(mode === documentView || mountedViews.has(mode)) &&
+                (mode === 'original' ? (
+                  <div
+                    className={css.documentPane}
+                    ref={documentView === 'original' ? markdownRef : undefined}
+                  >
                     <ParsedMarkdown document={document} labels={labels} />
                   </div>
-                ) : documentView === 'translation' ? (
+                ) : mode === 'translation' ? (
                   <div className={css.documentPane}>
                     <ParsedMarkdown
                       document={document}
@@ -1324,7 +1363,7 @@ function ParsedDocumentView(
                       labels={labels}
                     />
                   </div>
-                ) : documentView === 'stacked' ? (
+                ) : mode === 'stacked' ? (
                   <div className={css.stackedCompare}>
                     <section className={css.stackedPane} data-stacked-pane="source">
                       <p className={css.compareLabel}>{t('parsedViewOriginal')}</p>
@@ -1336,7 +1375,10 @@ function ParsedDocumentView(
                           syncStackedScroll(event.currentTarget, stackedTranslationScroll.current)
                         }
                       >
-                        <div className={css.documentPane} ref={markdownRef}>
+                        <div
+                          className={css.documentPane}
+                          ref={documentView === 'stacked' ? markdownRef : undefined}
+                        >
                           <ParsedMarkdown document={document} labels={labels} />
                         </div>
                       </div>
@@ -1363,8 +1405,12 @@ function ParsedDocumentView(
                   </div>
                 ) : documentTranslation.segments !== undefined &&
                   documentTranslation.segments.length > 0 ? (
-                  <div className={css.compareRows} data-layout={documentView} ref={markdownRef}>
-                    {documentView === 'split' && (
+                  <div
+                    className={css.compareRows}
+                    data-layout={mode}
+                    ref={documentView === 'split' ? markdownRef : undefined}
+                  >
+                    {mode === 'split' && (
                       <div className={css.compareHeader}>
                         <span>{t('parsedViewOriginal')}</span>
                         <span>{t('parsedViewTranslation')}</span>
@@ -1373,7 +1419,7 @@ function ParsedDocumentView(
                     {documentTranslation.segments.map((segment, index) => (
                       <div
                         className={css.compareRow}
-                        data-layout={documentView}
+                        data-layout={mode}
                         data-parsed-compare-row="true"
                         key={index}
                       >
@@ -1399,10 +1445,13 @@ function ParsedDocumentView(
                     ))}
                   </div>
                 ) : (
-                  <div className={css.compareGrid} data-layout={documentView}>
+                  <div className={css.compareGrid} data-layout={mode}>
                     <div className={css.comparePane}>
                       <p className={css.compareLabel}>{t('parsedViewOriginal')}</p>
-                      <div className={css.documentPane} ref={markdownRef}>
+                      <div
+                        className={css.documentPane}
+                        ref={documentView === 'split' ? markdownRef : undefined}
+                      >
                         <ParsedMarkdown document={document} labels={labels} />
                       </div>
                     </div>
@@ -1520,7 +1569,7 @@ function ParsedDocumentView(
   )
 }
 
-function ParsedMarkdown({
+const ParsedMarkdown = memo(function ParsedMarkdown({
   document,
   text = document.text,
   labels,
@@ -1540,4 +1589,4 @@ function ParsedMarkdown({
     [document],
   )
   return <MarkdownText text={display} labels={labels} pathImages={pathImages} />
-}
+})

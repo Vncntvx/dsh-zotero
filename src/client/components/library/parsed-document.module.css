@@ -330,11 +330,21 @@
   min-width: 0;
 }
 
+/* Defer layout and paint for off-screen Markdown blocks. Intrinsic sizes keep
+   the scrollbar stable until each block renders. */
+.documentPane [class*='_markdown'] > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 90px;
+}
+
 .compareRow {
   display: grid;
   gap: 16px;
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
+  /* Defer layout and paint for comparison rows outside the viewport. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 
 .compareRow[data-layout='split'] {
