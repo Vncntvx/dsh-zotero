@@ -229,3 +229,15 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Review trigger**: on a pin bump, check the exports of `packages/client/ui-deliverables/src/client/index.ts` and the `declare module` in `turn-deliverables.ts`.
 - **Verification**: `tests/client/deliverables/turn-data-contract.spec.ts`, `tests/client/deliverables/DeliverableZoteroAction.spec.tsx`.
 - **Follow-up**: delete the local declaration and reference the public entry once upstream exports it.
+
+## DN-56: Cap coalesced PDF.js byte ranges
+
+- **Upstream**: `ChunkedStreamManager.groupChunks` in the PDF.js `6.3.289` Worker.
+- **Upstream feature**: PDF reads coalesce consecutive missing chunks. Cross-reference recovery can request every chunk.
+- **Upstream defect**: Coalesced ranges have no byte ceiling. Recovery can exceed the host RPC budget with one callback.
+- **Local patch**: `scripts/build-reader-pdf.mjs` verifies the Worker digest and the unique expression, then caps coalesced ranges at 1 MiB.
+- **Why this is a compromise**: The patch replaces an internal expression in the pinned release; upgrades must verify the replacement target and digest.
+- **Upstream expectation**: PDF.js honors a configurable maximum transport range in normal reads and cross-reference recovery.
+- **Review trigger**: A `pdfjs-dist` upgrade or a change to the host range limit.
+- **Verification**: `READER_PDF_LARGE_RANGES=1 npm run smoke:reader-pdf` checks the range cap, full fingerprint, and Worker shutdown.
+- **Follow-up**: Use the upstream limit and delete the build-time replacement. Keep the range checks.

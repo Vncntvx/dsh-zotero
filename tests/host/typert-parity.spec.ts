@@ -40,14 +40,13 @@ const NON_WIRE_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   [ZOTERO_READER_SERVICE_KEY]: ['currentConfig'],
   [ZOTERO_LIBRARY_SERVICE_KEY]: ['readResolvedUrlPdf'],
   // `lookup` is the core's FulltextEnhancer seam, `parseWire`/`storeFor` are
-  // component internals, `hitResultOf`/`lookupArtifactFrom` are the read-only
+  // component internals, `lookupArtifactFrom` is the read-only
   // lookup kernel behind the seam, and the cache-generation methods are the
   // in-process protocol the semantic ranker uses to hold a model generation
   // open. None of them is an endpoint.
   [ZOTERO_ENRICHMENT_SERVICE_KEY]: [
     'acquireCacheGeneration',
     'armSemanticIdleRecycle',
-    'hitResultOf',
     'lookup',
     'lookupArtifact',
     'lookupArtifactFrom',

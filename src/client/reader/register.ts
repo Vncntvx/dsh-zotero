@@ -26,6 +26,7 @@ import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'
 import type { HistoricalCitation, HistoricalTextCitation } from './historical-citations.ts'
 import { readerTextFormat, TEXT_ATTACHMENT_BYTES } from './text-document.ts'
 import { parsedArtifactTabAddress } from '../parsed-tab.ts'
+import { openPdfFile } from './pdf-file.ts'
 
 const TAB_ID = 'dsh-zotero#reader'
 
@@ -238,11 +239,41 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
             return { path, ref: resolvedRef, ...(parentRef === undefined ? {} : { parentRef }) }
           },
           async read(sessionId, path, signal) {
-            const result = await scope.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)
-            signal.throwIfAborted()
-            if (!result.ok) throw result.error
-            if (!result.value.eof || result.value.offset !== 0) throw new Error(t('unavailable'))
-            return result.value.data
+            const access = scope.remoteAccess.source(
+              'session',
+              sessionId,
+              'workspaceFiles/readBytes',
+            )
+            const unavailable = () => new Error(t('unavailable'))
+            return await openPdfFile(
+              async (offset, length, request) => {
+                request.throwIfAborted()
+                if (!active || !access.getSnapshot()) throw unavailable()
+                const data = await readerValue(
+                  scope.remote.workspaceFiles.readBytes(
+                    sessionId,
+                    path,
+                    { range: { offset, length } },
+                    request,
+                  ),
+                )
+                request.throwIfAborted()
+                if (!active || !access.getSnapshot()) throw unavailable()
+                return data
+              },
+              signal,
+              unavailable,
+              async (identity, request) => {
+                request.throwIfAborted()
+                if (!active || !access.getSnapshot()) throw unavailable()
+                const digest = await readerValue(
+                  scope.remote.zotero.readerPdfDigest({ sessionId, path, ...identity }, request),
+                )
+                request.throwIfAborted()
+                if (!active || !access.getSnapshot()) throw unavailable()
+                return digest
+              },
+            )
           },
           async readTextAttachment(sessionId, ref, signal) {
             signal.throwIfAborted()

@@ -163,6 +163,7 @@ export default defineConfig({
     setupFiles: ['tests/client/setup.ts'],
     coverage: {
       provider: 'v8',
+      autoAttachSubprocess: true,
       include: ['src/**/*.{ts,tsx}'],
       // The package entry is a pure re-export module; `src/types.ts`, the
       // sources domain model, and the ambient `css-modules.d.ts` are

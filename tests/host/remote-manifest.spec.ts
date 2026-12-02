@@ -45,6 +45,7 @@ describe('the zotero typert manifest', () => {
       'childPage',
       'readerAnnotations',
       'readerDetails',
+      'readerPdfDigest',
       'readerNote',
       'readerTranslate',
       'readerSuggestAnnotation',
@@ -61,6 +62,7 @@ describe('the zotero typert manifest', () => {
         [
           'readerAnnotations',
           'readerDetails',
+          'readerPdfDigest',
           'readerNote',
           'readerTranslate',
           'readerSuggestAnnotation',

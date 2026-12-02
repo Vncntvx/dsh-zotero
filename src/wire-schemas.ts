@@ -2231,6 +2231,25 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     strictCodec('dsh-zotero#ZoteroReaderDetailsRequest', zoteroReaderDetailsRequestSchema),
     strictCodec(ZOTERO_LIBRARY_ITEM_RESULT_TYPE_SYMBOL, zoteroItemDetailSchema),
   ),
+  readerPdfDigest: zoteroReaderInvocation(
+    'readerPdfDigest',
+    strictCodec(
+      'dsh-zotero#ZoteroReaderPdfDigestRequest',
+      lazySchema(() =>
+        z.strictObject({
+          sessionId: z.string().min(1),
+          path: z.string().min(1),
+          absolutePath: z.string().min(1),
+          version: z.string().min(1),
+          length: z.number().int().positive().max(0x7fffffff),
+        }),
+      ),
+    ),
+    strictCodec(
+      'dsh-zotero#ZoteroReaderPdfDigest',
+      lazySchema(() => z.string().regex(/^sha256:[0-9a-f]{64}$/)),
+    ),
+  ),
   readerNote: zoteroReaderInvocation(
     'readerNote',
     strictCodec('dsh-zotero#ZoteroReaderNoteRequest', zoteroReaderNoteRequestSchema),

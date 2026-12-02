@@ -435,7 +435,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 `build:client` 按 UTF-8 字节检查前端包是否超过 800 KiB 上限。CSS Modules 使用相对包根目录的路径生成类名，因此在源码和构建元数据一致时，临时目录与工作区构建的类名和字节数相同。
 
-要同时验收从文献面板打开阅读器，在隔离的 Zotero profile 中为一个具名条目导入至少两页的可搜索 PDF。运行 `npm run smoke:web-composition -- --reader-zotero-base-url http://127.0.0.1:24193/api --reader-fixture-title 'Synthetic Reader verification paper'`，填写隔离实例的端口和父条目完整标题。脚本在一次性的 Harness profile 中启用阅读器，经文献面板打开条目，将 PDF 选区及页段加入草稿，并验证关闭阅读器后恢复第 2 页。环回测试模型完成合成对话轮次。脚本重新加载会话后从历史引用打开第 2 页，再关闭阅读器并验证原生预览。浏览器验收会输出该样本从点击到画布可见的耗时。
+要同时验收从文献面板打开阅读器，在隔离的 Zotero profile 中为一个具名条目导入至少两页的可搜索 PDF。运行 `npm run smoke:web-composition -- --reader-zotero-base-url http://127.0.0.1:24193/api --reader-fixture-title 'Synthetic Reader verification paper'`，填写隔离实例的端口和父条目完整标题。脚本在一次性的 Harness profile 中启用阅读器，经文献面板打开条目，将 PDF 选区及页段加入草稿，并验证关闭阅读器后恢复第 2 页。环回测试模型完成合成对话轮次。脚本重新加载会话后从历史引用打开第 2 页，再停用阅读器并验证原生预览。样本超过隔离 Harness profile 的整文件预览上限时传入 `--reader-native-pdf-limit`。脚本验证阅读器渲染后，原生预览对同一文件返回 `workspace-file/too-large`。用 `shasum -a 256` 计算样本的指纹，将十六进制摘要传给 `--reader-pdf-sha256`，可同时核对持久化指纹及关闭后的 Worker 和画布清理。浏览器验收会输出该样本从点击到画布可见的耗时。
 
 传入 `--reader-note-fixture-title` 和独立笔记在文献列表中的完整标题，可同时验证打开笔记。若父条目恰有一个名为 `Synthetic saved snapshot` 的本地 HTML 附件，且正文含 `Captured methods` 标题，可将父条目完整标题传给 `--reader-snapshot-fixture-title`，验证快照标题可见且图片未激活。
 

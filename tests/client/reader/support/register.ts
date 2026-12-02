@@ -49,14 +49,21 @@ export function register(served = true) {
   const openResourceIn = vi.fn()
   const readAccess = vi.fn(() => true)
   const bytes = new Uint8Array([1, 2, 3])
-  const readBytes = vi
-    .fn()
-    .mockResolvedValue({ ok: true, value: { offset: 0, eof: true, data: bytes } })
+  const fileWindow = {
+    absolutePath: '/workspace/paper.pdf',
+    version: '1',
+    bytes: bytes.length,
+    offset: 0,
+    eof: true,
+    data: bytes,
+  }
+  const readBytes = vi.fn().mockResolvedValue({ ok: true, value: fileWindow })
   const zotero = {
     resolveAttachment: vi.fn().mockResolvedValue({ ok: true, value: ATTACHMENT }),
     documentArtifact: vi.fn(),
     readerAnnotations: vi.fn(),
     readerDetails: vi.fn(),
+    readerPdfDigest: vi.fn(),
     readerNote: vi.fn(),
     readerTranslate: vi.fn(),
     readerSuggestAnnotation: vi.fn(),
@@ -112,6 +119,7 @@ export function register(served = true) {
     closeSlot,
     bytes,
     readBytes,
+    fileWindow,
     zotero,
     registerSlot,
   }

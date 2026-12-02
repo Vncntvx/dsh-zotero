@@ -69,6 +69,8 @@ const HOME = argAfter('--home') ?? mkdtempSync(join(tmpdir(), 'dsh-zotero-home-'
 const PROFILE = 'web' // `dsh web` always boots the web profile
 const ENV = { ...process.env, DSH_HOME: HOME }
 const READER_FIXTURE_TITLE = argAfter('--reader-fixture-title')
+const READER_NATIVE_PDF_LIMIT = process.argv.includes('--reader-native-pdf-limit')
+const READER_PDF_SHA256 = argAfter('--reader-pdf-sha256')
 const READER_NOTE_FIXTURE_TITLE = argAfter('--reader-note-fixture-title')
 const READER_NOTE_EMBEDDED_IMAGE = process.argv.includes('--reader-note-embedded-image')
 const READER_NOTES_PAGINATION = process.argv.includes('--reader-notes-pagination')
@@ -750,6 +752,7 @@ async function main() {
       READER_SNAPSHOT_FIXTURE_TITLE !== undefined ||
       READER_SIBLING_PDF_TITLE !== undefined ||
       READER_RESULT_NOTE_PREVIEW ||
+      READER_NATIVE_PDF_LIMIT ||
       READER_CAPTURE_IMAGE ||
       READER_PARSED_FIXTURE_DIR !== undefined) &&
       READER_FIXTURE_TITLE === undefined) ||
@@ -1540,11 +1543,25 @@ async function verifyReaderFlow(page, fixtureTitle) {
     return start
   }
   const closeReader = async () => {
-    await page
+    const closingWorkers =
+      READER_PDF_SHA256 === undefined
+        ? []
+        : page
+            .workers()
+            .filter((worker) => !baselineWorkers.has(worker))
+            .map((worker) => worker.waitForEvent('close', { timeout: 5_000 }))
+    const closeTab = page
       .locator('[data-sidebar-right-session] [role="tab"][aria-selected="true"]')
       .getByRole('button', { name: 'Close', exact: true })
-      .click()
+    await Promise.all([closeTab.click(), ...closingWorkers])
     await reader.waitFor({ state: 'hidden' })
+    if (READER_PDF_SHA256 !== undefined) {
+      if (
+        page.workers().some((worker) => !baselineWorkers.has(worker)) ||
+        (await reader.locator('canvas').count()) !== 0
+      )
+        throw new Error('Closing Reader left PDF workers or canvases behind')
+    }
   }
   const initialOpen = await openPdf()
   const firstCanvas = reader.locator('.page[data-page-number="1"] canvas').first()
@@ -1984,6 +2001,15 @@ async function verifyReaderFlow(page, fixtureTitle) {
     .locator('time')
     .filter({ hasText: /^Last read/ })
   await lastRead.waitFor()
+  if (READER_PDF_SHA256 !== undefined) {
+    const fingerprint = await page.evaluate(() => {
+      const history = JSON.parse(localStorage.getItem('dsh-zotero:reader:history:v1') ?? '[]')
+      return history[0]?.fingerprint
+    })
+    if (fingerprint !== `sha256:${READER_PDF_SHA256}`)
+      throw new Error('Persisted Reader fingerprint disagrees with the independent file digest')
+    console.log('browser reader ok: independent file digest, worker exit and canvas cleanup')
+  }
   if (narrow) await page.getByRole('tab', { name: 'Inspector', exact: true }).click()
   console.log('browser reader ok: Library shows the last read time')
   const reopen = await openPdf()
@@ -2321,9 +2347,14 @@ async function verifyReaderFlow(page, fixtureTitle) {
   if (await libraryTab.isVisible()) await libraryTab.click()
   else await library.click()
   await openPdf()
-  await page.locator('[data-pdf-page="1"] canvas').first().waitFor()
+  if (READER_NATIVE_PDF_LIMIT) {
+    await page.locator('[data-textpreview-failed="workspace-file/too-large"]').waitFor()
+    console.log('browser reader ok: native preview reports its full-file byte limit')
+  } else {
+    await page.locator('[data-pdf-page="1"] canvas').first().waitFor()
+    console.log('browser reader ok: native fallback after disable')
+  }
   if (await reader.isVisible()) throw new Error('Reader remained visible after disabling it')
-  console.log('browser reader ok: native fallback after disable')
 }
 
 main().catch((error) => {

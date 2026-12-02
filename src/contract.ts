@@ -1368,6 +1368,14 @@ export type ZoteroReaderDetailsRequest = Pick<
 
 export type ZoteroReaderNoteRequest = Pick<ZoteroReaderDetailsRequest, 'ref' | 'sessionId'>
 
+export interface ZoteroReaderPdfDigestRequest {
+  readonly sessionId: string
+  readonly path: string
+  readonly absolutePath: string
+  readonly version: string
+  readonly length: number
+}
+
 export interface ZoteroReaderTranslateRequest {
   readonly sessionId: string
   readonly text: string
@@ -2067,6 +2075,10 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: ZoteroReaderDetailsRequest,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroItemDetailView>>
+  readerPdfDigest: (
+    request: ZoteroReaderPdfDigestRequest,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<string>>
   readerNote: (
     request: ZoteroReaderNoteRequest,
     signal?: AbortSignal,

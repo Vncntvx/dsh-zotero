@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 /// <reference path="../src/client/reader/pdf-assets.d.ts" />
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -160,6 +161,167 @@ function scanFixture() {
     `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     ...pages,
   ])
+}
+
+/**
+ * Exercise the production range adapter and the two packaged Workers in a real browser.
+ * The fixture transport synthesizes only requested ranges, including sparse PDFs.
+ * @param {import('playwright').Page} page
+ */
+async function verifyRangedPdf(page) {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL('../src/client/reader/pdf-file.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'readerPdfFile',
+  })
+  await page.addScriptTag({ content: outputFiles[0].text })
+  const original = fixturePdf()
+  const xrefStart = original.indexOf('xref\n')
+  const objects = original.slice(0, xrefStart)
+  const xref = original.slice(xrefStart)
+  const objectCount = Number(/^xref\n0 (\d+)/.exec(xref)?.[1])
+  const trailerStart = xref.indexOf('trailer\n')
+  const streamEnd = '\nendstream\nendobj\n'
+  const block = Buffer.alloc(1024 * 1024, 32)
+  const sizes = process.env.READER_PDF_LARGE_RANGES === '1' ? [8, 32, 50, 100, 200] : [8]
+  for (const size of sizes) {
+    const length = size * 1024 * 1024
+    const xrefEntries = xref
+      .slice(0, trailerStart)
+      .replace('0 ' + objectCount + '\n', '0 ' + (objectCount + 1) + '\n')
+    const tailXref =
+      xrefEntries +
+      String(xrefStart).padStart(10, '0') +
+      ' 00000 n \n' +
+      xref
+        .slice(trailerStart)
+        .replace('/Size ' + objectCount, '/Size ' + (objectCount + 1))
+        .replace(/startxref\n(\d+)/, 'startxref\n0000000000')
+    const tailOffset = length - tailXref.length - streamEnd.length
+    const tail = Buffer.from(
+      streamEnd +
+        tailXref.replace(
+          'startxref\n0000000000',
+          'startxref\n' + String(tailOffset + streamEnd.length).padStart(10, '0'),
+        ),
+    )
+    const paddedStream = objectCount + ' 0 obj\n<< /Length 0000000000 >>\nstream\n'
+    const bodyStart = objects.length + paddedStream.length
+    const header = Buffer.from(
+      objects +
+        paddedStream.replace('0000000000', String(tailOffset - bodyStart).padStart(10, '0')),
+    )
+    const hash = createHash('sha256').update(header)
+    for (let at = header.length; at < tailOffset; at += block.length)
+      hash.update(block.subarray(0, Math.min(tailOffset - at, block.length)))
+    hash.update(tail)
+    const expectedFingerprint = 'sha256:' + hash.digest('hex')
+    const wire = { count: 0, max: 0, sent: 0 }
+    const endpoint = 'https://reader.test/pdf-window'
+    await page.route(endpoint + '?*', async (route) => {
+      const query = new URL(route.request().url()).searchParams
+      const begin = Number(query.get('offset'))
+      const requested = Number(query.get('length'))
+      const end = Math.min(length, begin + requested)
+      assert.ok(requested > 0 && requested <= block.length)
+      const bytes = Buffer.alloc(Math.max(end - begin, 0), 32)
+      if (begin < header.length) header.copy(bytes, 0, begin, Math.min(end, header.length))
+      if (end > tailOffset)
+        tail.copy(
+          bytes,
+          Math.max(0, tailOffset - begin),
+          Math.max(0, begin - tailOffset),
+          end - tailOffset,
+        )
+      wire.count++
+      wire.max = Math.max(wire.max, requested)
+      wire.sent += bytes.length
+      await route.fulfill({ contentType: 'application/octet-stream', body: bytes })
+    })
+    try {
+      const sample = await page.evaluate(
+        async ({ endpoint, length, expectedFingerprint }) => {
+          const windowFixture = /** @type {Window & {
+          readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts')
+          readerPdfFile?: typeof import('../src/client/reader/pdf-file.ts')
+        }} */ (window)
+          const root = document.querySelector('#reader')
+          if (
+            !(root instanceof HTMLElement) ||
+            !windowFixture.readerRuntime ||
+            !windowFixture.readerPdfFile
+          )
+            throw new Error('The range reader fixture did not load')
+          const controller = new AbortController()
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)])
+          const start = performance.now()
+          let controls
+          try {
+            const file = await windowFixture.readerPdfFile.openPdfFile(
+              async (offset, count, signal) => {
+                const response = await fetch(
+                  endpoint +
+                    '?' +
+                    new URLSearchParams({
+                      offset: String(offset),
+                      length: String(count),
+                    }),
+                  { signal },
+                )
+                const data = new Uint8Array(await response.arrayBuffer())
+                return {
+                  absolutePath: '/fixture.pdf',
+                  version: 'fixed',
+                  bytes: length,
+                  offset,
+                  eof: offset + data.length >= length,
+                  data,
+                }
+              },
+              signal,
+              () => new Error('Invalid PDF range'),
+              async () => expectedFingerprint,
+            )
+            let fingerprint
+            controls = await windowFixture.readerRuntime.mountPdf(root, file, signal, (view) => {
+              fingerprint = view.fingerprint
+            })
+            while (root.shadowRoot?.querySelector('.page canvas') === null) {
+              signal.throwIfAborted()
+              await new Promise(requestAnimationFrame)
+            }
+            const firstCanvasMs = performance.now() - start
+            while (fingerprint === undefined) {
+              signal.throwIfAborted()
+              await new Promise(requestAnimationFrame)
+            }
+            const excerpt = await controls.readExcerpt(1, 1, signal)
+            return {
+              fingerprint,
+              firstCanvasMs,
+              verifiedMs: performance.now() - start,
+              text: excerpt.text,
+            }
+          } finally {
+            controller.abort()
+            await controls?.dispose()
+          }
+        },
+        { endpoint, length, expectedFingerprint },
+      )
+      assert.equal(sample.fingerprint, expectedFingerprint)
+      assert.match(sample.text, /Research Reader/)
+      await Promise.all(
+        page.workers().map((worker) => worker.waitForEvent('close', { timeout: 5_000 })),
+      )
+      assert.equal(page.workers().length, 0)
+      console.log('Reader ranged PDF', { bytes: length, ...wire, ...sample })
+    } finally {
+      await page.unroute(endpoint + '?*')
+    }
+  }
 }
 
 /** @param {import('playwright').Page} page @param {string} bundlePath */
@@ -831,6 +993,7 @@ try {
       remainingWorkers: page.workers().length,
     })
   }
+  await verifyRangedPdf(page)
   await verifyPaperLayout(page)
   await verifyTextCapture(page, bundlePath)
   assert.deepEqual(pageErrors, [])

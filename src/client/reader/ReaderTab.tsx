@@ -148,7 +148,7 @@ export interface ReaderTabFace {
     sessionId: SessionId,
     path: string,
     signal: AbortSignal,
-  ) => Promise<Uint8Array<ArrayBuffer>>
+  ) => Promise<Parameters<typeof mountPdf>[1]>
   readTextAttachment: (
     sessionId: SessionId,
     ref: string,
@@ -488,19 +488,22 @@ function ReaderDocument({
     (canUseSession ||
       translationPreferences.route !== undefined ||
       translationPreferences.invalidRoute === true)
-  const annotationMutationsAllowed = canUseSession && annotationWriteEnabled
+  const annotationMutationsAllowed =
+    canUseSession && annotationWriteEnabled && Boolean(view?.fingerprint)
   const canEditAnnotations = canWriteAnnotations && annotationMutationsAllowed
   const canRemoveAnnotations = canDeleteAnnotations && annotationMutationsAllowed
   const attachment = refFieldsOf(documentRef)
-  const pdfSource = attachment &&
-    view && {
-      attachmentRef: documentRef,
-      itemRef: location?.parentRef,
-      instanceId: attachment.serverId,
-      libraryRef: `zotero://${attachment.libraryType}/${attachment.libraryId}/`,
-      title: tab.navigation.params?.title ?? t('title'),
-      fingerprint: view.fingerprint,
-    }
+  const pdfSource =
+    attachment && view?.fingerprint !== undefined
+      ? {
+          attachmentRef: documentRef,
+          itemRef: location?.parentRef,
+          instanceId: attachment.serverId,
+          libraryRef: `zotero://${attachment.libraryType}/${attachment.libraryId}/`,
+          title: tab.navigation.params?.title ?? t('title'),
+          fingerprint: view.fingerprint,
+        }
+      : undefined
   const canAnnotateSelection =
     canCreateAnnotations &&
     annotationMutationsAllowed &&
@@ -601,10 +604,10 @@ function ReaderDocument({
         signal,
         reportPage,
         {
-          restore(currentFingerprint) {
+          restore(currentFingerprint, userNavigated) {
             fingerprint = currentFingerprint
             saved = history.restore(attachmentRef, fingerprint)
-            updatePanels(saved?.panels ?? { outline: false, info: false })
+            if (!userNavigated) updatePanels(saved?.panels ?? { outline: false, info: false })
             return saved
           },
           onPosition(next) {
@@ -641,6 +644,15 @@ function ReaderDocument({
           },
           onFindStatus(status) {
             if (!signal.aborted) setFindStatus((current) => ({ ...current, ...status }))
+          },
+          onFailure(cause) {
+            if (signal.aborted) return
+            controls.current = null
+            controller.abort()
+            setView(undefined)
+            setSelection(undefined)
+            setPasswordRequest(undefined)
+            setError(messageOf(cause))
           },
         },
       )
@@ -686,16 +698,16 @@ function ReaderDocument({
   }, [tab.visible])
 
   const citationChanged = Boolean(
-    view && expectedFingerprint && view.fingerprint !== expectedFingerprint,
+    view?.fingerprint && expectedFingerprint && view.fingerprint !== expectedFingerprint,
   )
   const citationUnverified = Boolean(
-    view &&
+    view?.fingerprint &&
     expectedFingerprint &&
     (!view.fingerprint.startsWith('sha256:') || !expectedFingerprint.startsWith('sha256:')),
   )
   const targetPageIndex = targetArtifact?.artifactRegion.pageIndex ?? targetPosition?.pageIndex
   const citationMissingPage = Boolean(
-    view &&
+    view?.fingerprint &&
     expectedFingerprint &&
     targetPageIndex !== undefined &&
     (!Number.isInteger(targetPageIndex) || targetPageIndex < 0 || targetPageIndex >= view.count),
@@ -793,7 +805,7 @@ function ReaderDocument({
     return result && { ...result, incomplete: result.incomplete || regions.length !== pages.length }
   }
 
-  const documentReady = view !== undefined
+  const documentReady = Boolean(view?.fingerprint)
   useEffect(() => {
     if (!documentReady || !canReadAnnotations || tabSignal.aborted) {
       setAnnotationRows([])
@@ -1263,21 +1275,25 @@ function ReaderDocument({
             panelTrigger.current = event.currentTarget
             toggleOutline()
           }}
-          capture={{
-            open: captureOpen,
-            toggle: (event) => {
-              captureTrigger.current = event.currentTarget
-              setQuoteTarget(undefined)
-              if (activeDrawer) {
-                if (outlineOpen) toggleOutline()
-                else if (rightPanel) toggleRightPanel(rightPanel)
-              }
-              setCaptureOpen(true)
-            },
-          }}
+          capture={
+            view.fingerprint
+              ? {
+                  open: captureOpen,
+                  toggle: (event) => {
+                    captureTrigger.current = event.currentTarget
+                    setQuoteTarget(undefined)
+                    if (activeDrawer) {
+                      if (outlineOpen) toggleOutline()
+                      else if (rightPanel) toggleRightPanel(rightPanel)
+                    }
+                    setCaptureOpen(true)
+                  },
+                }
+              : undefined
+          }
           inert={captureOpen}
           quote={
-            inputActions
+            inputActions && view.fingerprint
               ? {
                   open: Boolean(quoteTarget && !quoteTarget.annotationRef),
                   toggle: (event) => {

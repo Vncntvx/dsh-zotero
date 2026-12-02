@@ -54,7 +54,7 @@ export function pdfRuntime(
   const mountPdf = vi.fn<typeof mountPdfRuntime>(async (...args) => {
     surface = args[0]
     args[3]({ page: 1, count: 1, fingerprint: 'fingerprint', ...view })
-    args[4]?.restore('fingerprint')
+    args[4]?.restore('fingerprint', false)
     if (selection) args[5]?.onSelection?.(selection)
     return controls
   })
@@ -78,8 +78,10 @@ export function propsOf(
     readTextAttachment: vi.fn(),
     load: () => Promise.resolve(pdfRuntime()),
     openProtocol: vi.fn(async () => true),
+    notify: vi.fn<(text: string, tone?: 'success') => void>(),
     history: {
       visits: emptyVisits,
+      rememberTitles: vi.fn(),
       save: vi.fn(),
       restore: vi.fn(() => undefined),
     } as unknown as ReaderTabFace['history'],

@@ -1,5 +1,6 @@
 /** Build the PDF.js runtime as a Harness package-local browser chunk. */
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import * as esbuild from 'esbuild'
@@ -53,7 +54,18 @@ export async function buildReaderPdf(root, pluginId) {
     external: ['data:*'],
   })
   const stylesheet = `${assets.outputFiles[0].text.replaceAll(':root', ':host')}\n${shadowTheme}`
-  const workerSource = await readFile(join(pdfjs, 'build/pdf.worker.min.mjs'), 'utf8')
+  const upstreamWorker = await readFile(join(pdfjs, 'build/pdf.worker.min.mjs'), 'utf8')
+  const joinChunks = 'if(a>=0&&a+1!==r){t.push({beginChunk:n,endChunk:a+1});n=r}'
+  if (
+    createHash('sha256').update(upstreamWorker).digest('hex') !==
+      '8ab0e5e30031b4a06ecfddd5ae9562f0227f830ee7ec9ed1a968b134243d2386' ||
+    upstreamWorker.split(joinChunks).length !== 2
+  )
+    throw new Error('Review the pinned PDF.js range coalescing patch before updating pdfjs-dist.')
+  const workerSource = upstreamWorker.replace(
+    joinChunks,
+    'if(a>=0&&(a+1!==r||(r-n)*this.chunkSize>=1048576)){t.push({beginChunk:n,endChunk:a+1});n=r}',
+  )
   const output = join(root, 'lib')
   await mkdir(output, { recursive: true })
   const result = await esbuild.build({
@@ -96,6 +108,7 @@ export async function buildReaderPdf(root, pluginId) {
   for (const input of Object.keys(result.metafile.inputs)) {
     if (
       input !== 'src/client/reader/pdf-runtime.ts' &&
+      input !== 'src/client/reader/pdf-file.ts' &&
       input !== 'src/client/reader/annotation-color.ts' &&
       input !== 'src/client/reader/pdf-capture.ts' &&
       input !== 'src/client/reader/pdf-excerpt.ts' &&

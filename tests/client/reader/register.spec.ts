@@ -149,6 +149,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
       persistReadingState: true,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
+      translationConcurrency: 4,
       captureWatermark: false,
     },
   })
@@ -172,6 +173,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
       persistReadingState: false,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
+      translationConcurrency: 4,
       captureWatermark: false,
     },
   })
@@ -194,6 +196,7 @@ it('publishes live translation preferences to an open Reader tab', () => {
       translationEngine: 'model',
       translationProvider: 'deepseek',
       translationModel: 'deepseek-chat',
+      translationConcurrency: 4,
       captureWatermark: true,
     },
   })
@@ -241,118 +244,5 @@ it('rechecks workspace file access before opening a tab after the Reader chunks 
 
   await expect(opening).resolves.toBe(false)
   expect(reader.openResourceIn).not.toHaveBeenCalled()
-  reader.dispose()
-})
-
-it('binds workspace bytes to the exact attachment instance and rejects a partial file', async () => {
-  const reader = register()
-  const face = reader.face!
-  await expect(face.resolve(REF, SIGNAL)).resolves.toEqual({ ref: REF, path: ATTACHMENT.path })
-  await expect(face.read(SESSION, ATTACHMENT.path, SIGNAL)).resolves.toEqual(reader.bytes)
-  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, ATTACHMENT.path, {}, SIGNAL)
-
-  reader.zotero.resolveAttachment.mockResolvedValue({
-    ok: true,
-    value: {
-      ...ATTACHMENT,
-      ref: REF.replace('instance-a', 'instance-b'),
-    },
-  })
-  await expect(face.resolve(REF, SIGNAL)).rejects.toThrow('unavailable')
-  reader.readBytes.mockResolvedValue({
-    ok: true,
-    value: { offset: 0, eof: false, data: reader.bytes },
-  })
-  await expect(face.read(SESSION, ATTACHMENT.path, SIGNAL)).rejects.toThrow('unavailable')
-  reader.dispose()
-})
-
-it('discards PDF and text bytes that finish after their Reader request is aborted', async () => {
-  const reader = register()
-  const face = reader.face!
-  const pdfController = new AbortController()
-  const pdfBytes = deferred<{
-    ok: true
-    value: { offset: number; eof: boolean; data: Uint8Array<ArrayBuffer> }
-  }>()
-  reader.readBytes.mockReturnValueOnce(pdfBytes.promise)
-  const pdfRead = face.read(SESSION, ATTACHMENT.path, pdfController.signal)
-  const pdfReason = new Error('PDF tab closed')
-  pdfController.abort(pdfReason)
-  pdfBytes.resolve({ ok: true, value: { offset: 0, eof: true, data: reader.bytes } })
-  await expect(pdfRead).rejects.toBe(pdfReason)
-
-  const textController = new AbortController()
-  const textBytes = deferred<{
-    ok: true
-    value: { offset: number; eof: boolean; data: Uint8Array<ArrayBuffer> }
-  }>()
-  reader.readBytes.mockReturnValueOnce(textBytes.promise)
-  reader.zotero.resolveAttachment.mockResolvedValueOnce({
-    ok: true,
-    value: { ...ATTACHMENT, contentType: 'text/plain' },
-  })
-  const textRead = face.readTextAttachment(SESSION, REF, textController.signal)
-  await Promise.resolve()
-  expect(reader.readBytes).toHaveBeenCalledTimes(2)
-  const textReason = new Error('Text tab closed')
-  textController.abort(textReason)
-  textBytes.resolve({ ok: true, value: { offset: 0, eof: true, data: reader.bytes } })
-  await expect(textRead).rejects.toBe(textReason)
-  reader.dispose()
-})
-
-it('passes the Reader session and cancellation signal to parent details and note reads', async () => {
-  const reader = register()
-  const face = reader.face!
-  const noteRef = itemRef(NOTE_KEY)
-  const details = { ref: itemRef(), title: 'Paper', notes: { items: [{ ref: noteRef }] } }
-  const note = { ref: noteRef, title: 'Findings', text: 'The sample was small.' }
-  const detailsRequest = { sessionId: SESSION, ref: REF, offset: 0 }
-  const noteRequest = { sessionId: SESSION, ref: noteRef }
-  reader.zotero.readerDetails.mockResolvedValue({ ok: true, value: details })
-  reader.zotero.readerNote.mockResolvedValue({ ok: true, value: note })
-  await expect(face.details(detailsRequest, SIGNAL)).resolves.toBe(details)
-  await expect(face.readNote(noteRequest, SIGNAL)).resolves.toBe(note)
-  expect(reader.zotero.readerDetails).toHaveBeenCalledExactlyOnceWith(detailsRequest, SIGNAL)
-  expect(reader.zotero.readerNote).toHaveBeenCalledExactlyOnceWith(noteRequest, SIGNAL)
-
-  const refusal = { code: 'gateway/access-denied', message: 'Session access is required' }
-  reader.zotero.readerDetails.mockResolvedValue({ ok: false, error: refusal })
-  reader.zotero.readerNote.mockResolvedValue({ ok: false, error: refusal })
-  await expect(face.details(detailsRequest, SIGNAL)).rejects.toBe(refusal)
-  await expect(face.readNote(noteRequest, SIGNAL)).rejects.toBe(refusal)
-  reader.dispose()
-})
-
-it('drops an attachment resolution that finishes after its tab closes', async () => {
-  const reader = register()
-  const face = reader.face!
-  const controller = new AbortController()
-  const pending = deferred<{ ok: true; value: typeof ATTACHMENT }>()
-  reader.zotero.resolveAttachment.mockReturnValue(pending.promise)
-  const resolved = face.resolve(REF, controller.signal)
-  const reason = new Error('Reader tab closed')
-  controller.abort(reason)
-  pending.resolve({ ok: true, value: ATTACHMENT })
-
-  await expect(resolved).rejects.toBe(reason)
-  await expect(face.resolve(REF, controller.signal)).rejects.toBe(reason)
-  expect(reader.zotero.resolveAttachment).toHaveBeenCalledExactlyOnceWith(REF)
-  reader.dispose()
-})
-
-it('relays an ambiguous note receipt once with the session and tab cancellation signal', async () => {
-  const reader = register()
-  const request = {
-    operation: 'create',
-    sessionId: SESSION,
-    ref: itemRef(),
-    markdown: 'A verified finding.',
-  } as const
-  const receipt = { kind: 'committed-unverified', message: 'Check the note in Zotero.' }
-  reader.zotero.readerWriteNote.mockResolvedValue({ ok: true, value: receipt })
-  await expect(reader.face!.writeNote(request, SIGNAL)).resolves.toBe(receipt)
-  expect(reader.zotero.readerWriteNote).toHaveBeenCalledExactlyOnceWith(request, SIGNAL)
   reader.dispose()
 })

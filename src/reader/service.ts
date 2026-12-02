@@ -15,6 +15,7 @@ import {
   type ZoteroReaderDetailsRequest,
   type ZoteroReaderNoteRequest,
   type ZoteroReaderNoteView,
+  type ZoteroReaderPdfDigestRequest,
   type ZoteroReaderSuggestAnnotationRequest,
   type ZoteroReaderTranslateRequest,
   type ZoteroReaderWriteNoteRequest,
@@ -41,6 +42,8 @@ import { measurePerformance } from '../diagnostics.js'
 import { WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
 import { planValue } from '../write-plan.js'
 import { suggestAnnotation, translateExcerpt } from './translation.js'
+import { readerPdfDigest } from './pdf-digest.js'
+import { ConcurrencyGate } from '../concurrency.js'
 import {
   ReaderConfigSchema,
   readerTranslationPreferences,
@@ -92,6 +95,9 @@ export class ReaderService extends TypertRemoteService {
     30_000,
   )
   private parentCacheCore?: ReturnType<typeof requireZoteroService>['diagnostics']
+  private readonly digestSlots = new ConcurrencyGate(4)
+  private readonly digestLifetime = new AbortController()
+  private readonly digests = new Set<Promise<string>>()
 
   constructor(
     ctx: Context,
@@ -99,10 +105,38 @@ export class ReaderService extends TypertRemoteService {
   ) {
     super(ctx, ZOTERO_READER_SERVICE_KEY, { namespace: ZOTERO_SETTINGS_NAMESPACE })
     ctx.effect(() => () => this.parentRefs.clear(), 'zotero: reader parent cache teardown')
+    ctx.effect(
+      () => async () => {
+        this.digestLifetime.abort()
+        await Promise.allSettled(this.digests)
+      },
+      'zotero: reader PDF digests teardown',
+    )
   }
 
   get currentConfig(): ResolvedReaderConfig {
     return resolveReaderConfig(this.config)
+  }
+
+  async readerPdfDigest(
+    request: ZoteroReaderPdfDigestRequest,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const lifetime = AbortSignal.any([signal, this.digestLifetime.signal])
+    const operation = domainCall(async () => {
+      const release = await this.digestSlots.acquire(lifetime)
+      try {
+        return await readerPdfDigest(this.ctx, request, lifetime)
+      } finally {
+        release()
+      }
+    })
+    this.digests.add(operation)
+    try {
+      return await operation
+    } finally {
+      this.digests.delete(operation)
+    }
   }
 
   async readerDetails(

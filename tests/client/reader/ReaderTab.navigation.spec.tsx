@@ -80,6 +80,30 @@ it('retries after a failed file read and sends page, outline, find, and zoom con
   expect(runtime.controls.zoom).toHaveBeenCalledWith(1.2)
 })
 
+it('removes a painted PDF that fails host verification and retries with a fresh read', async () => {
+  const runtime = pdfRuntime()
+  runtime.mountPdf.mockImplementationOnce(async (_node, _bytes, _signal, onPage) => {
+    onPage({ page: 1, count: 2 })
+    return runtime.controls
+  })
+  const props = propsOf({ load: async () => runtime })
+  render(<ReaderTab {...props} />)
+  await screen.findByRole('textbox', { name: readerZh.page })
+  const mounted = runtime.mountPdf.mock.lastCall!
+  const failed = mounted[5]?.onFailure
+  expect(failed).toBeTypeOf('function')
+  act(() => failed?.(new Error('The PDF changed while opening.')))
+  expect((await screen.findByRole('alert')).textContent).toContain('The PDF changed while opening.')
+  expect(mounted[2].aborted).toBe(true)
+  expect(props.history.save).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox', { name: readerZh.page })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: readerZh.retry }))
+  await screen.findByRole('textbox', { name: readerZh.page })
+  expect(props.read).toHaveBeenCalledTimes(2)
+  expect(runtime.mountPdf.mock.lastCall?.[2].aborted).toBe(false)
+})
+
 it('fits and rotates the current PDF while an unavailable outline destination leaves navigation usable', async () => {
   const runtime = pdfRuntime(undefined, { count: 2 })
   runtime.controls.getOutline.mockResolvedValue([
@@ -275,8 +299,10 @@ it.each([
       />,
     )
     await screen.findByRole('textbox', { name: readerZh.page })
-    expect(runtime.controls.setEvidence).toHaveBeenCalledExactlyOnceWith(
-      notice ? undefined : position,
+    await waitFor(() =>
+      expect(runtime.controls.setEvidence).toHaveBeenCalledExactlyOnceWith(
+        notice ? undefined : position,
+      ),
     )
     if (notice) expect(screen.getByText(notice)).toBeTruthy()
   },

@@ -1,5 +1,27 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ATTACHMENT, REF, SESSION, SIGNAL, register } from './support/register.ts'
+import { deferred } from '../../helpers/sync.ts'
+
+it('rejects queued and completed PDF ranges after workspace byte access is revoked', async () => {
+  const reader = register()
+  const pdf = await reader.face!.read(SESSION, 'paper.pdf', SIGNAL)
+  if (pdf instanceof Uint8Array) throw new Error('Expected a versioned PDF range source')
+  reader.readAccess.mockReturnValue(false)
+  await expect(pdf.read(0, 1, SIGNAL)).rejects.toThrow('unavailable')
+  expect(reader.readBytes).toHaveBeenCalledOnce()
+  reader.readAccess.mockReturnValue(true)
+  const response = deferred<{ ok: true; value: typeof reader.fileWindow }>()
+  reader.readBytes.mockImplementationOnce(() => response.promise)
+  const pending = pdf.read(0, 1, SIGNAL)
+  await vi.waitFor(() => expect(reader.readBytes).toHaveBeenCalledTimes(2))
+  reader.readAccess.mockReturnValue(false)
+  response.resolve({
+    ok: true,
+    value: { ...reader.fileWindow, eof: false, data: reader.bytes.slice(0, 1) },
+  })
+  await expect(pending).rejects.toThrow('unavailable')
+  reader.dispose()
+})
 
 it('refuses unsupported attachments, revoked access, and failed reader reads', async () => {
   const reader = register()
@@ -43,15 +65,18 @@ it('refuses unsupported attachments, revoked access, and failed reader reads', a
   await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow('read refused')
   reader.readBytes.mockResolvedValueOnce({
     ok: true,
-    value: { offset: 1, eof: true, data: reader.bytes },
+    value: { ...reader.fileWindow, offset: 1 },
   })
   await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow()
   reader.readBytes.mockResolvedValueOnce({
     ok: true,
-    value: { offset: 0, eof: false, data: reader.bytes },
+    value: { ...reader.fileWindow, eof: false },
   })
   await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow()
-  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).resolves.toEqual(reader.bytes)
+  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).resolves.toMatchObject({
+    length: reader.bytes.length,
+    initialData: reader.bytes,
+  })
 
   reader.zotero.resolveAttachment.mockResolvedValueOnce({
     ok: false,

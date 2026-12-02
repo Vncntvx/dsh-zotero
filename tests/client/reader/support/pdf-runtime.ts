@@ -8,6 +8,7 @@ const pdf = vi.hoisted(() => ({
   destroy: vi.fn(async () => {}),
   destroyBridge: vi.fn(),
   detach: vi.fn(),
+  onDataRange: vi.fn(),
   destination: vi.fn(async () => {}),
   feed: vi.fn(),
   fit: vi.fn(),
@@ -22,6 +23,13 @@ vi.mock('pdfjs-dist', () => ({
   AnnotationMode: { ENABLE: 1 },
   PasswordResponses: { NEED_PASSWORD: 1, INCORRECT_PASSWORD: 2 },
   getDocument: pdf.load,
+  PDFDataRangeTransport: class {
+    onDataRange = pdf.onDataRange
+    constructor(
+      readonly length: number,
+      readonly initialData: Uint8Array,
+    ) {}
+  },
   PDFWorker: { create: () => ({ destroy: pdf.destroyBridge }) },
 }))
 vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {

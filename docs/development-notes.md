@@ -229,3 +229,15 @@
 - **复核触发**：pin 升级时检查 `packages/client/ui-deliverables/src/client/index.ts` 的导出与 `turn-deliverables.ts` 的 `declare module`。
 - **验证**：`tests/client/deliverables/turn-data-contract.spec.ts`、`tests/client/deliverables/DeliverableZoteroAction.spec.tsx`。
 - **后续处理**：上游导出后删除本地声明，改引公共入口。
+
+## DN-56：限制 PDF.js 合并的读取区间
+
+- **上游**：PDF.js `6.3.289` Worker 的 `ChunkedStreamManager.groupChunks`。
+- **上游特性**：读取 PDF 时合并相邻缺失分段。交叉引用恢复还可能请求全部分段。
+- **上游缺陷**：合并区间没有字节上限，恢复时单次回调可超过宿主 RPC 预算。
+- **本地补丁**：`scripts/build-reader-pdf.mjs` 校验 Worker 摘要与唯一表达式，然后限制合并区间为 1 MiB。
+- **为什么是妥协**：补丁替换固定版本中的内部表达式；升级时须复核匹配位置和摘要。
+- **上游期望**：PDF.js 提供可配置、覆盖交叉引用恢复的最大传输区间。
+- **复核触发**：更新 `pdfjs-dist` 或变更宿主分段读取上限。
+- **验证**：`READER_PDF_LARGE_RANGES=1 npm run smoke:reader-pdf` 检查分段上限、正文指纹与 Worker 退出。
+- **后续处理**：采用上游上限并删除构建时替换，保留分段验证。

@@ -3,6 +3,7 @@ import {
   AnnotationMode,
   getDocument,
   PasswordResponses,
+  PDFDataRangeTransport,
   PDFWorker,
 } from 'pdfjs-dist'
 import {
@@ -24,6 +25,7 @@ import type {
 } from '../../reader/evidence.ts'
 import { raceWithSignal } from '../../race-signal.ts'
 import { stylesheet, workerSource } from 'reader-pdf-assets'
+import { PDF_CHUNK_BYTES, type PdfFile } from './pdf-file.ts'
 import { annotationColorOf } from './annotation-color.ts'
 import { capturePdfRegion } from './pdf-capture.ts'
 import {
@@ -188,7 +190,7 @@ function outlineAtPage(items: readonly PdfOutline[], pageIndex: number): PdfOutl
 }
 
 interface PdfPreferences {
-  restore: (fingerprint: string) => PdfPosition | undefined
+  restore: (fingerprint: string, userNavigated: boolean) => PdfPosition | undefined
   onPosition: (position: PdfPosition) => void
 }
 
@@ -196,7 +198,7 @@ export interface PdfView {
   readonly page: number
   readonly count: number
   readonly label?: string
-  readonly fingerprint: string
+  readonly fingerprint?: string
   readonly sectionId?: string
   readonly sectionTitle?: string
 }
@@ -233,15 +235,16 @@ interface PdfInteractions {
   readonly onSelection?: (selection: PdfSelection | undefined) => void
   readonly onAnnotationPick?: (refs: readonly string[]) => void
   readonly onFindStatus?: (status: PdfFindStatus) => void
+  readonly onFailure?: (reason: unknown) => void
 }
 
 export async function mountPdf(
   host: HTMLElement,
-  data: Uint8Array<ArrayBuffer>,
+  data: Uint8Array<ArrayBuffer> | PdfFile,
   signal: AbortSignal,
   onPage: (view: PdfView) => void,
   preferences?: PdfPreferences,
-  { onPassword, onSelection, onAnnotationPick, onFindStatus }: PdfInteractions = {},
+  { onPassword, onSelection, onAnnotationPick, onFindStatus, onFailure }: PdfInteractions = {},
 ) {
   signal.throwIfAborted()
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
@@ -266,7 +269,16 @@ export async function mountPdf(
   const failed = new Promise<never>((_, reject) => {
     rejectFailure = reject
   })
-  const workerFailed = () => rejectFailure(new Error('PDF.js worker failed'))
+  let mounted = false
+  const reportFailure = (error: unknown) => {
+    if (lifetime.signal.aborted) return
+    rejectFailure(error)
+    if (mounted) {
+      void dispose()
+      onFailure?.(error)
+    }
+  }
+  const workerFailed = () => reportFailure(new Error('PDF.js worker failed'))
   let disposal: Promise<void> | undefined
   const dispose = () => {
     if (disposal) return disposal
@@ -297,18 +309,50 @@ export async function mountPdf(
   // Observe cancellation even if the native Worker constructor fails first.
   void failed.catch(() => undefined)
   try {
-    // Web Crypto snapshots the bytes before PDF.js transfers them to its worker.
-    const digest = globalThis.crypto?.subtle?.digest('SHA-256', data).then(
-      (bytes) =>
-        `sha256:${Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')}`,
-      () => undefined,
-    )
+    const ranged = !(data instanceof Uint8Array)
+    // Byte injection is used by the standalone PDF.js smoke fixture.
+    const digest = ranged
+      ? data.digest(lifetime.signal).then((fingerprint) => {
+          if (!/^sha256:[a-f0-9]{64}$/.test(fingerprint))
+            throw new Error('The PDF fingerprint is invalid')
+          return fingerprint
+        })
+      : globalThis.crypto?.subtle?.digest('SHA-256', data).then(
+          (bytes) =>
+            `sha256:${Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')}`,
+          () => undefined,
+        )
+    void digest?.catch(reportFailure)
+    const range = ranged ? new PDFDataRangeTransport(data.length, data.initialData) : undefined
+    if (range !== undefined) {
+      const file = data as PdfFile
+      const cancelled = new AbortController()
+      const rangeSignal = AbortSignal.any([cancelled.signal, lifetime.signal])
+      range.requestDataRange = (begin, end) => {
+        void file
+          .read(begin, end, rangeSignal)
+          .then((bytes) => {
+            if (!rangeSignal.aborted) range.onDataRange(begin, bytes)
+          })
+          .catch((error: unknown) => {
+            if (!rangeSignal.aborted) reportFailure(error)
+          })
+      }
+      range.abort = () => cancelled.abort()
+    }
     worker = new Worker(workerUrl, { type: 'module', name: 'zotero-reader' })
     worker.addEventListener('error', workerFailed, { signal: lifetime.signal })
     worker.addEventListener('messageerror', workerFailed, { signal: lifetime.signal })
     bridge = PDFWorker.create({ port: worker })
     task = getDocument({
-      data,
+      ...(range === undefined
+        ? { data: data as Uint8Array<ArrayBuffer> }
+        : {
+            range,
+            rangeChunkSize: PDF_CHUNK_BYTES,
+            disableAutoFetch: true,
+            disableStream: true,
+          }),
       worker: bridge,
       enableXfa: false,
       useWorkerFetch: false,
@@ -383,9 +427,16 @@ export async function mountPdf(
       enableSelectionRendering: false,
     }
     const viewer = new PDFViewer(options)
-    const fingerprint =
-      (await Promise.race([digest, failed])) ??
-      `pdfjs:${pdf.fingerprints.filter(Boolean).join(':')}`
+    let fingerprint = ranged
+      ? undefined
+      : ((await Promise.race([digest, failed])) ??
+        `pdfjs:${pdf.fingerprints.filter(Boolean).join(':')}`)
+    let userNavigated = false
+    const markNavigation = () => {
+      if (fingerprint === undefined) userNavigated = true
+    }
+    for (const event of ['pointerdown', 'wheel', 'keydown', 'touchstart'])
+      container.addEventListener(event, markNavigation, { signal: lifetime.signal, passive: true })
     let zoomMode: 'fit-width' | 'fit-page' | 'manual' = 'fit-width'
     let widestPage = 0
     let tallestPage = 0
@@ -454,6 +505,7 @@ export async function mountPdf(
         viewer.currentPageNumber = page
     }
     const zoom = (factor: number, origin?: number[]) => {
+      markNavigation()
       zoomMode = 'manual'
       const scale = Math.min(4, Math.max(0.25, viewer.currentScale * factor))
       viewer.updateScale({ scaleFactor: scale / viewer.currentScale, origin })
@@ -841,8 +893,8 @@ export async function mountPdf(
       },
       { signal: lifetime.signal },
     )
-    const restorePosition = async () => {
-      const position = preferences?.restore(fingerprint)
+    const restorePosition = async (verified: string) => {
+      const position = preferences?.restore(verified, userNavigated)
       if (position && position.pageIndex > 0) {
         const target = viewer.getPageView(position.pageIndex) as PDFPageView | undefined
         if (target && !target.pdfPage) {
@@ -854,21 +906,24 @@ export async function mountPdf(
         }
         measurePage(position.pageIndex)
       }
-      if (position) viewer.pagesRotation = position.rotation
-      zoomMode =
-        position?.fitMode === 'free'
-          ? 'manual'
-          : position?.fitMode === 'page'
-            ? 'fit-page'
-            : 'fit-width'
-      measurePage(0)
-      if (zoomMode === 'manual' && position) viewer.currentScaleValue = String(position.zoom)
-      else applyFit()
-      if (position) {
-        goTo(position.pageIndex + 1)
-        const page = pageElement(viewer.currentPageNumber)
-        if (page) container.scrollTop += page.clientHeight * position.pageOffset
+      if (!userNavigated) {
+        if (position) viewer.pagesRotation = position.rotation
+        zoomMode =
+          position?.fitMode === 'free'
+            ? 'manual'
+            : position?.fitMode === 'page'
+              ? 'fit-page'
+              : 'fit-width'
+        measurePage(0)
+        if (zoomMode === 'manual' && position) viewer.currentScaleValue = String(position.zoom)
+        else applyFit()
+        if (position) {
+          goTo(position.pageIndex + 1)
+          const page = pageElement(viewer.currentPageNumber)
+          if (page) container.scrollTop += page.clientHeight * position.pageOffset
+        }
       }
+      fingerprint = verified
       const reportPosition = () => {
         const pageIndex = viewer.currentPageNumber - 1
         const page = pageElement(pageIndex + 1)
@@ -888,12 +943,32 @@ export async function mountPdf(
       eventBus.on('updateviewarea', reportPosition, { signal: lifetime.signal })
       updatePage()
       reportPosition()
-      initialize()
     }
-    eventBus.on('pagesinit', () => void restorePosition().catch(rejectFailure), {
-      once: true,
-      signal: lifetime.signal,
-    })
+    eventBus.on(
+      'pagesinit',
+      () => {
+        if (fingerprint !== undefined) {
+          void restorePosition(fingerprint).then(initialize, reportFailure)
+        } else {
+          measurePage(0)
+          applyFit()
+          updatePage()
+          initialize()
+          void digest!
+            .then((verified) => {
+              lifetime.signal.throwIfAborted()
+              if (verified === undefined)
+                throw new Error('PDF fingerprint verification did not finish')
+              return restorePosition(verified)
+            })
+            .catch(reportFailure)
+        }
+      },
+      {
+        once: true,
+        signal: lifetime.signal,
+      },
+    )
     eventBus.on('pagechanging', updatePage, { signal: lifetime.signal })
     linkService.setDocument(pdf)
     linkService.setViewer(viewer)
@@ -901,9 +976,13 @@ export async function mountPdf(
     if (labels) viewer.setPageLabels(labels)
     await Promise.race([Promise.resolve(viewer.firstPagePromise).then(() => initialized), failed])
     signal.throwIfAborted()
+    mounted = true
 
     return {
-      goTo,
+      goTo(page: number) {
+        markNavigation()
+        goTo(page)
+      },
       pageLabel: (pageIndex: number) => labels?.[pageIndex] || String(pageIndex + 1),
       readExcerpt: (start: number, end: number, excerptSignal: AbortSignal) =>
         readPdfExcerpt(pdf, labels, start, end, AbortSignal.any([excerptSignal, lifetime.signal])),
@@ -1030,12 +1109,14 @@ export async function mountPdf(
       goToOutline: async (destination: NonNullable<PdfOutline['destination']>) =>
         await linkService.goToDestination(destination),
       fit: (mode: 'page-width' | 'page-fit') => {
+        markNavigation()
         zoomMode = mode === 'page-width' ? 'fit-width' : 'fit-page'
         applyFit()
         viewer.update()
       },
       zoom,
       rotate: (step: 1 | -1 = 1) => {
+        markNavigation()
         viewer.pagesRotation = (((viewer.pagesRotation + 90 * step) % 360) + 360) % 360
       },
       closeFind: () => eventBus.dispatch('findbarclose', { source: viewer }),
