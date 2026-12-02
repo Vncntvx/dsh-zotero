@@ -7,9 +7,8 @@ import { ZoteroError, ZOTERO_NOT_FOUND, ZOTERO_UNEXPECTED } from '../errors.js'
 import type { SupportedLocalLibrary, ZoteroFulltextItem } from '../types.js'
 import { assertAttachmentTarget } from './detail.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
-import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
+import { fetchItemKeyBatches } from './item-batch.js'
 import type { LocalApiLimits } from './limits.js'
-import { listingRevision } from './pagination.js'
 
 export interface FulltextIdentity {
   readonly serverId: string | undefined
@@ -38,10 +37,9 @@ export async function parsedFulltextIdentities(
 ): Promise<{
   entries: ReadonlyMap<string, FulltextIdentity>
   libraryVersion?: number
-  verify: () => Promise<void>
 }> {
   const parsedRefs = refs.map((ref) => parseSupportedRef(ref, ['attachment']))
-  if (refs.length === 0) return { entries: new Map(), verify: async () => {} }
+  if (refs.length === 0) return { entries: new Map() }
   const options = {
     serverId,
     signal,
@@ -134,17 +132,6 @@ export async function parsedFulltextIdentities(
   return {
     entries: result,
     libraryVersion: attachments.libraryVersion,
-    verify: async () => {
-      const revision = await listingRevision(
-        deps.client,
-        `${libraryPrefix(library)}/items`,
-        new URLSearchParams(),
-        serverId,
-        signal,
-      )
-      if (revision.serverId !== serverId || revision.libraryVersion !== attachments.libraryVersion)
-        throw new ItemBatchVersionDriftError('parsed search membership')
-    },
   }
 }
 

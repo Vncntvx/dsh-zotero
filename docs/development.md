@@ -257,7 +257,7 @@ node scripts/semantic-calibration/measure-admission.mjs --embeddings /tmp/<key>-
 - **样式门禁**：`scripts/shared/css-syntax.mjs` 用 CSSTree 解析规则、声明、选择器与媒体条件；字体字面量必须来自宿主阶梯，颜色包括命名色、现代函数与变量 fallback，hover 与触屏字号条件在相反能力下必须不匹配，减少动态效果须实际把 transition/animation 置 none。验证：`style-syntax.spec.ts`、`npm run style:check`。
 - **依赖与运行时身份**：ONNX 1.31.1 的独立锚点来自官方 npm 元数据的 tarball SHA-512，归档通过 SRI 后提取三个资产的 SHA-256；许可证固定摘要。vendored harness 包的版本从不可变 pin tag 读取，锁文件解析必须等于声明地板；每个打包声明中的静态 import/export/import type 必须有 consumer dependency、optionalDependency 或 peer。验证：`vendor-onnxruntime` 篡改反例、`harness-vendor-state`、`published-declarations`、`verify:pack`。
 - **scholarly 融合身份语义**：`src/scholarly/fusion.ts` 按 `identityRelationOf` 裁决候选，优先精确匹配正式 DOI，并保留冲突键的多个候选；身份门、强标识集合或仲裁顺序的任何改动必须同步更新 `tests/scholarly/fusion-bridges.spec.ts` 的正反例。验证：`fusion-bridges.spec.ts`、`fusion.spec.ts`、`fusion-identity.spec.ts`。
-- **过滤搜索首扫**：过滤检索在缓存未命中时扫描候选页。活跃文库和合集范围先使用已验证的附件链接与子项计数，再补查不确定的父键。缺乏可靠元数据的范围会读取完整的带版本附件清单。手动刷新可复用经版本校验的 SQLite 快照。使用 `tests/local/search/search-persistence.spec.ts` 和 `node scripts/measure-search-performance.mjs /Volumes/Work/tmp/search-performance.json` 验证。
+- **过滤搜索首扫**。过滤检索在缓存未命中时扫描候选页。活跃文库和合集范围先使用已验证的附件链接与子项计数，再补查不确定的父键。缺乏可靠元数据的范围即使条目较少，也会读取完整的带版本附件清单。清单更新使用分页版本表，精确补读版本变化和新增的附件。手动刷新可复用经版本校验的 SQLite 快照。使用 `tests/local/search/search-persistence.spec.ts`、`tests/local/search/search-attachment-inventory.spec.ts` 和 `node scripts/measure-search-performance.mjs /Volumes/Work/tmp/search-performance.json` 验证。
 - **热点测量存档**（2026-11-21，Node 24，生产源码直载，脚本在审阅工作区）：`normalizeForSearch` 0.61µs/次（3 万次混合语料）；语义准入 `admittedIndexes` 7.2µs@n=500、45.8µs@n=4096（有序）/88.3µs@n=4096（乱序）；inline 结果臂（`estimateContent` O(1) 密度启发式 + `jsonBytes` 单遍编码）整臂 <0.5ms/次工具调用（默认 64KiB 预算）。这三个常被怀疑的热点均非瓶颈，优化前先复测。
 
 ## 本地调试

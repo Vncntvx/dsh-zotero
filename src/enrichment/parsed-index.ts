@@ -939,6 +939,7 @@ export class ParsedIndex {
         origins.map(({ origin }) => origin.ref),
         server,
         signal,
+        true,
       )
       if (provider.parsedSearchAttachments !== undefined) {
         revalidate = async (refs) => {

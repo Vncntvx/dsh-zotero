@@ -134,16 +134,26 @@ it('counts disappeared files only within their current collection and refuses a 
       if (!active)
         throw new ZoteroError('Collection membership changed', ZOTERO_PROVIDER_UNAVAILABLE)
     })
+    const parsedSearchAttachments = vi.fn(
+      async (
+        _library: unknown,
+        refs: readonly string[],
+        _server: string,
+        _signal: AbortSignal,
+        _reuse?: boolean,
+      ) => ({
+        entries: new Map(refs.map((ref) => [ref, attachment(ref)])),
+        libraryVersion: 12,
+        verify,
+      }),
+    )
     const deps = {
       store,
       sink: diagnostics.sink,
       provider: () => ({
         parsedSearchAuthority: async () => 'S1',
         parsedSearchAttachment: vi.fn(async (ref: string) => attachment(ref)),
-        parsedSearchAttachments: async (_library: unknown, refs: readonly string[]) => ({
-          entries: new Map(refs.map((ref) => [ref, attachment(ref)])),
-          verify,
-        }),
+        parsedSearchAttachments,
       }),
       probe: vi.fn(async (ref: string) => {
         if (ref === identities[1]) throw new ZoteroError('PDF disappeared', ZOTERO_NO_ATTACHMENT)
@@ -166,6 +176,12 @@ it('counts disappeared files only within their current collection and refuses a 
         passages: [{ itemRef: item.ref, attachmentRef: identities[0] }],
       })
       expect(verify).toHaveBeenCalled()
+      expect(
+        parsedSearchAttachments.mock.calls.map(([, refs, , , reuse]) => [refs.length, reuse]),
+      ).toEqual([
+        [identities.length, true],
+        [1, undefined],
+      ])
       expect(diagnostics.snapshot().entries.map(({ event }) => event)).toEqual(
         expect.arrayContaining([
           'parsed.search.inventory',

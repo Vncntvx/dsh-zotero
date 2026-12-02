@@ -84,6 +84,53 @@ it.each([
   }
 })
 
+it('reuses initial membership only at the authoritative revision and always rereads selected identities', async () => {
+  const harness = await setupProvider()
+  let revision = 12
+  let title = 'Before'
+  let serverId = 'S1'
+  const requests: string[] = []
+  try {
+    harness.mock.route('GET', `${prefix}/items`, (_req, _res, helpers, params) => {
+      const key = params.get('itemKey')
+      requests.push(key ?? params.get('format') ?? 'unknown')
+      const rows =
+        key === ATTACHMENT_KEY
+          ? [attachment({ data: { parentItem: ITEM_KEY } })]
+          : key === ITEM_KEY
+            ? [parent({ title })]
+            : []
+      helpers.json(rows, versionHeaders(serverId, revision))
+    })
+    const candidate = () =>
+      harness.provider.parsedSearchAttachments(personal, [ref], 'S1', signal, true)
+    const initial = await candidate()
+    expect(initial.entries.get(ref)?.item?.title).toBe('Before')
+    expect(requests.splice(0)).toEqual([ATTACHMENT_KEY, ITEM_KEY])
+
+    const cached = await candidate()
+    expect(cached.entries).toEqual(initial.entries)
+    expect(requests.splice(0)).toEqual(['keys'])
+    const selected = await harness.provider.parsedSearchAttachments(personal, [ref], 'S1', signal)
+    expect(selected.entries).toEqual(initial.entries)
+    expect(requests.splice(0)).toEqual([ATTACHMENT_KEY, ITEM_KEY])
+
+    revision++
+    title = 'After'
+    await expect(cached.verify()).rejects.toThrow('library version changed')
+    expect(requests.splice(0)).toEqual(['keys'])
+    const fresh = await candidate()
+    expect(fresh.entries.get(ref)?.item?.title).toBe('After')
+    expect(requests.splice(0)).toEqual(['keys', ATTACHMENT_KEY, ITEM_KEY])
+
+    serverId = 'S2'
+    await expect(candidate()).rejects.toThrow(/server|instance|database/i)
+    expect(requests).toEqual(['keys'])
+  } finally {
+    await teardownProvider(harness)
+  }
+})
+
 it.each([true, false])('resolves live membership for a child attachment: %s', async (child) => {
   const harness = await setupProvider()
   try {

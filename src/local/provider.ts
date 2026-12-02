@@ -17,6 +17,7 @@
  * @module dsh-zotero/local/provider
  */
 
+import { LRUCache } from 'lru-cache'
 import { readCollectionPath } from './collection-path.js'
 import type {
   ZoteroBatchPdfView,
@@ -33,13 +34,13 @@ import {
 } from '../constants.js'
 import { serverIdFromHeaders } from './identity.js'
 import { refStringFor, libraryPrefix, PERSONAL_LIBRARY } from '../refs.js'
-import { readAllPages } from './pagination.js'
+import { listingRevision, readAllPages } from './pagination.js'
 import { numericHeader } from './wire.js'
 import { asRecord, asString } from '../json.js'
 import { parentKeyOf, truncateText } from '../normalize-context.js'
 import { normalizeSearchItem, parsedYearOf } from '../normalize-search.js'
 import { formatCreatorsList } from '../creators.js'
-import { fetchItemKeyBatches } from './item-batch.js'
+import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
 import { fulltextIdentityOf, parsedFulltextIdentities } from './fulltext-identity.js'
 import { ZOTERO_DIAGNOSIS_OK } from '../contract.js'
 import { errorChain } from '@deepseek-ai/dsh-llm'
@@ -209,6 +210,15 @@ export class LocalApiProvider implements ZoteroProvider {
   private readonly itemSchema: ItemSchemaDirectory
   private readonly getLimits: () => LocalApiLimits
   private readonly searchCaches: SearchIndexCaches
+  private readonly parsedMembership = new LRUCache<
+    string,
+    Awaited<ReturnType<typeof parsedFulltextIdentities>>
+  >({
+    max: 4,
+    maxSize: 16 * 1024 * 1024,
+    sizeCalculation: ({ entries }, key) =>
+      2 * (key.length + JSON.stringify([...entries]).length) + 512 * entries.size,
+  })
   /** One memoized WSL mount-table read per provider instance. */
   private readonly wslMounts = createWslMountsMemo()
   private readonly sink: DiagnosticSink | undefined
@@ -444,8 +454,41 @@ export class LocalApiProvider implements ZoteroProvider {
     refs: readonly string[],
     serverId: string,
     signal: AbortSignal,
+    reuseMembership = false,
   ) {
-    return await parsedFulltextIdentities(this.deps(), library, refs, serverId, signal)
+    const key =
+      reuseMembership && refs.length > 0
+        ? JSON.stringify([library.type, library.id, serverId, refs])
+        : undefined
+    const matchesRevision = async (version: number): Promise<boolean> => {
+      const revision = await listingRevision(
+        this.client,
+        `${libraryPrefix(library)}/items`,
+        new URLSearchParams(),
+        serverId,
+        signal,
+      )
+      signal.throwIfAborted()
+      return revision.serverId === serverId && revision.libraryVersion === version
+    }
+    let snapshot = key === undefined ? undefined : this.parsedMembership.get(key)
+    if (
+      snapshot?.libraryVersion === undefined ||
+      !(await matchesRevision(snapshot.libraryVersion))
+    ) {
+      snapshot = await parsedFulltextIdentities(this.deps(), library, refs, serverId, signal)
+      signal.throwIfAborted()
+      if (key !== undefined && snapshot.libraryVersion !== undefined)
+        this.parsedMembership.set(key, snapshot)
+    }
+    const { libraryVersion } = snapshot
+    return {
+      ...snapshot,
+      verify: async () => {
+        if (libraryVersion !== undefined && !(await matchesRevision(libraryVersion)))
+          throw new ItemBatchVersionDriftError('parsed search membership')
+      },
+    }
   }
 
   /** Enumerate PDFs and their parent metadata in one versioned library snapshot. */
