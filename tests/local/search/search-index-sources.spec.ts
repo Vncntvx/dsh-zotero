@@ -8,6 +8,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
+import { ZoteroError, ZOTERO_RESPONSE_TOO_LARGE } from '../../../src/errors.js'
 import type { ZoteroHttpClient } from '../../../src/http-client.js'
 import {
   attachmentParentKeys,
@@ -21,6 +22,7 @@ import {
 import type { ZoteroSearchRequest } from '../../../src/types.js'
 import { PROVIDER_LIMITS } from '../../helpers/provider-harness.js'
 import { attachment, searchHit } from '../../helpers/server/objects.js'
+import { withTempDir } from '../../helpers/temp-dir.js'
 
 const LIBRARY = { type: 'user', id: 0 } as const
 
@@ -126,6 +128,221 @@ describe('attachmentParentKeys walk', () => {
     expect(first).toEqual({ parents: new Set(['ITEM0001']), serverId: 'S1', fromCache: false })
     expect(second).toEqual({ parents: new Set(['ITEM0001']), serverId: 'S1', fromCache: true })
     expect(getJson).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('attachmentParentKeys inventory integrity', () => {
+  const revision = { serverId: 'S1', libraryVersion: 7 }
+
+  it('refuses a malformed attachment row instead of indexing it', async () => {
+    const getJson = vi.fn(async () => ({
+      json: [attachment({ key: 'ATTA0001', data: { itemType: 'note' } })],
+      headers: new Headers({
+        'Total-Results': '1',
+        'Zotero-Server-ID': 'S1',
+        'Last-Modified-Version': '7',
+      }),
+    }))
+    await expect(
+      attachmentParentKeys(
+        { client: { getJson } as unknown as ZoteroHttpClient, limits: PROVIDER_LIMITS },
+        createSearchIndexCaches(),
+        LIBRARY,
+        'S1',
+        false,
+        { revision },
+      ),
+    ).rejects.toMatchObject({ code: 'ZOTERO_UNEXPECTED' })
+  })
+
+  it('refuses a duplicated attachment key in one inventory walk', async () => {
+    const getJson = vi.fn(async () => ({
+      json: [
+        attachment({ key: 'ATTA0001', data: { parentItem: 'ITEM0001' } }),
+        attachment({ key: 'ATTA0001', data: { parentItem: 'ITEM0001' } }),
+      ],
+      headers: new Headers({
+        'Total-Results': '2',
+        'Zotero-Server-ID': 'S1',
+        'Last-Modified-Version': '7',
+      }),
+    }))
+    await expect(
+      attachmentParentKeys(
+        { client: { getJson } as unknown as ZoteroHttpClient, limits: PROVIDER_LIMITS },
+        createSearchIndexCaches(),
+        LIBRARY,
+        'S1',
+        false,
+        { revision },
+      ),
+    ).rejects.toMatchObject({ code: 'ZOTERO_UNEXPECTED' })
+  })
+
+  it('merges only the attachment versions that moved and republishes the manifest', async () => {
+    await withTempDir(async (root) => {
+      const getJson = vi.fn(async (_path: string, params: URLSearchParams) => {
+        if (params.get('format') === 'versions')
+          return {
+            json: { ATTA0001: 2 },
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        if (params.get('itemKey') === 'ATTA0001')
+          return {
+            json: [attachment({ key: 'ATTA0001', version: 2, data: { parentItem: 'ITEM0002' } })],
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        return {
+          json: [attachment({ key: 'ATTA0001', data: { parentItem: 'ITEM0001' } })],
+          headers: new Headers({
+            'Total-Results': '1',
+            'Zotero-Server-ID': 'S1',
+            'Last-Modified-Version': '7',
+          }),
+        }
+      })
+      const deps = { client: { getJson } as unknown as ZoteroHttpClient, limits: PROVIDER_LIMITS }
+      const first = await attachmentParentKeys(
+        deps,
+        createSearchIndexCaches(root),
+        LIBRARY,
+        'S1',
+        false,
+        {
+          revision,
+        },
+      )
+      expect(first.parents).toEqual(new Set(['ITEM0001']))
+      const second = await attachmentParentKeys(
+        deps,
+        createSearchIndexCaches(root),
+        LIBRARY,
+        'S1',
+        false,
+        { revision: { serverId: 'S1', libraryVersion: 8 } },
+      )
+      expect(second).toMatchObject({ parents: new Set(['ITEM0002']), libraryVersion: 8 })
+      expect(
+        getJson.mock.calls.map(([, params]) => params.get('format') ?? params.get('itemKey')),
+      ).toEqual([null, 'versions', 'ATTA0001'])
+      const third = await attachmentParentKeys(
+        deps,
+        createSearchIndexCaches(root),
+        LIBRARY,
+        'S1',
+        false,
+        { revision: { serverId: 'S1', libraryVersion: 8 } },
+      )
+      expect(third.parents).toEqual(new Set(['ITEM0002']))
+      expect(getJson).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  it('halves the attachment version page after a response-too-large reply', async () => {
+    await withTempDir(async (root) => {
+      const versionLimits: number[] = []
+      const getJson = vi.fn(async (_path: string, params: URLSearchParams) => {
+        if (params.get('format') === 'versions') {
+          const limit = Number(params.get('limit'))
+          versionLimits.push(limit)
+          if (limit > 1) throw new ZoteroError('page too large', ZOTERO_RESPONSE_TOO_LARGE)
+          return {
+            json: { ATTA0001: 2 },
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        }
+        if (params.get('itemKey') === 'ATTA0001')
+          return {
+            json: [attachment({ key: 'ATTA0001', version: 2, data: { parentItem: 'ITEM0002' } })],
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        return {
+          json: [attachment({ key: 'ATTA0001', data: { parentItem: 'ITEM0001' } })],
+          headers: new Headers({
+            'Total-Results': '1',
+            'Zotero-Server-ID': 'S1',
+            'Last-Modified-Version': '7',
+          }),
+        }
+      })
+      const deps = { client: { getJson } as unknown as ZoteroHttpClient, limits: PROVIDER_LIMITS }
+      await attachmentParentKeys(deps, createSearchIndexCaches(root), LIBRARY, 'S1', false, {
+        revision,
+      })
+      const second = await attachmentParentKeys(
+        deps,
+        createSearchIndexCaches(root),
+        LIBRARY,
+        'S1',
+        false,
+        { revision: { serverId: 'S1', libraryVersion: 8 } },
+      )
+      expect(second.parents).toEqual(new Set(['ITEM0002']))
+      expect(versionLimits[0]).toBeGreaterThan(1)
+      expect(versionLimits[1]).toBe(Math.min(5_000, Math.floor(versionLimits[0]! / 2)))
+      expect(versionLimits).toContain(1)
+    })
+  })
+
+  it('refuses a manifest merge whose fetched row disagrees with the version listing', async () => {
+    await withTempDir(async (root) => {
+      let version = 7
+      const getJson = vi.fn(async (_path: string, params: URLSearchParams) => {
+        if (params.get('format') === 'versions')
+          return {
+            json: { ATTA0001: 2 },
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        if (params.get('itemKey') === 'ATTA0001')
+          return {
+            json: [attachment({ key: 'ATTA0001', version: 1, data: { parentItem: 'ITEM0002' } })],
+            headers: new Headers({
+              'Total-Results': '1',
+              'Zotero-Server-ID': 'S1',
+              'Last-Modified-Version': '8',
+            }),
+          }
+        version = 7
+        return {
+          json: [attachment({ key: 'ATTA0001', version, data: { parentItem: 'ITEM0001' } })],
+          headers: new Headers({
+            'Total-Results': '1',
+            'Zotero-Server-ID': 'S1',
+            'Last-Modified-Version': String(version),
+          }),
+        }
+      })
+      const deps = { client: { getJson } as unknown as ZoteroHttpClient, limits: PROVIDER_LIMITS }
+      await attachmentParentKeys(deps, createSearchIndexCaches(root), LIBRARY, 'S1', false, {
+        revision,
+      })
+      await expect(
+        attachmentParentKeys(deps, createSearchIndexCaches(root), LIBRARY, 'S1', false, {
+          revision: { serverId: 'S1', libraryVersion: 8 },
+        }),
+      ).rejects.toMatchObject({ code: 'ZOTERO_UNEXPECTED' })
+      expect(getJson).toHaveBeenCalledTimes(3)
+    })
   })
 })
 

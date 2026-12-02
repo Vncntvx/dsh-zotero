@@ -84,6 +84,58 @@ it.each([
   }
 })
 
+it('requires a library version before parsed membership can be trusted', async () => {
+  const harness = await setupProvider()
+  try {
+    serveJson(harness.mock, `${prefix}/items`, [attachment({ data: { parentItem: ITEM_KEY } })], {
+      'Zotero-Server-ID': 'S1',
+      'Total-Results': '1',
+    })
+    await expect(
+      harness.provider.parsedSearchAttachments(personal, [ref], 'S1', signal),
+    ).rejects.toMatchObject({
+      code: ZOTERO_UNEXPECTED,
+      message: expect.stringContaining('version'),
+    })
+  } finally {
+    await teardownProvider(harness)
+  }
+})
+
+it('requires the active-only attachment read to name its serving database', async () => {
+  const harness = await setupProvider()
+  try {
+    serveJson(harness.mock, attachmentPath, attachment({ data: { parentItem: ITEM_KEY } }), {
+      'Last-Modified-Version': '20',
+    })
+    await expect(harness.provider.parsedSearchAttachment(ref, signal)).rejects.toMatchObject({
+      code: ZOTERO_UNEXPECTED,
+      message: expect.stringContaining('serving database'),
+    })
+  } finally {
+    await teardownProvider(harness)
+  }
+})
+
+it('requires the active-only parent read to name the same serving database', async () => {
+  const harness = await setupProvider()
+  try {
+    serveJson(
+      harness.mock,
+      attachmentPath,
+      attachment({ data: { parentItem: ITEM_KEY } }),
+      versionHeaders('S1', 20),
+    )
+    serveJson(harness.mock, parentPath, parent(), { 'Last-Modified-Version': '20' })
+    await expect(harness.provider.parsedSearchAttachment(ref, signal)).rejects.toMatchObject({
+      code: ZOTERO_UNEXPECTED,
+      message: expect.stringContaining('serving database'),
+    })
+  } finally {
+    await teardownProvider(harness)
+  }
+})
+
 it('reuses initial membership only at the authoritative revision and always rereads selected identities', async () => {
   const harness = await setupProvider()
   let revision = 12

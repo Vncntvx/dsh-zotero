@@ -69,6 +69,39 @@ describe('selection', () => {
     expect(options[0]!.getAttribute('aria-selected')).toBe('false')
   })
 
+  it('selects a claim evidence source from the workspace inspector', () => {
+    const workspace = mixedFixture()
+    const target = workspace.sources[1]!
+    sessionStorage.setItem(
+      'dsh-zotero:claims:v1:s1',
+      JSON.stringify([
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          text: 'A cross-source claim',
+          evidence: [
+            {
+              sourceItem: target.key,
+              sourceRef: target.ref,
+              passage: 'Supporting passage.',
+              relation: 'supports',
+              review: 'verified',
+            },
+          ],
+        },
+      ]),
+    )
+    try {
+      const { view } = mountView(workspace, CONNECTED, undefined, 's1')
+      fireEvent.click(screen.getByText(zh.claimEvidence))
+      fireEvent.click(screen.getByText('A cross-source claim', { selector: 'summary' }))
+      fireEvent.click(screen.getByRole('button', { name: target.ref }))
+      expect(optionAt(view, 1).getAttribute('aria-selected')).toBe('true')
+      expect(optionAt(view, 0).getAttribute('aria-selected')).toBe('false')
+    } finally {
+      sessionStorage.clear()
+    }
+  })
+
   it('moves selection with the arrow keys and jumps with Home/End', () => {
     const workspace = mixedFixture()
     const { view } = mountView(workspace)

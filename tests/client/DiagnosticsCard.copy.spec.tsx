@@ -5,7 +5,7 @@
  * @module tests/client/DiagnosticsCard.copy
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { DiagnosticsCard } from '../../src/client/components/DiagnosticsCard.tsx'
@@ -13,6 +13,7 @@ import type { ZoteroDiagnosticsView, ZoteroStatusView } from '../../src/client/r
 import { zh } from '../../src/client/locales.ts'
 import { entry, okView } from './helpers/diagnostics-fixtures.ts'
 import { statusView } from '../helpers/status-view.ts'
+import { deferred } from '../helpers/sync.ts'
 import { mockT } from './helpers/mock-translate.ts'
 import { zoteroClientStub } from './helpers/zotero-client.ts'
 
@@ -30,7 +31,8 @@ function card(
 
 describe('DiagnosticsCard copy', () => {
   it('copies the diagnostics bundle to the clipboard', async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    const write = deferred<void>()
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockReturnValue(write.promise)
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
       configurable: true,
@@ -47,7 +49,8 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('zotero: - · - · connected')
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
-    expect(await screen.findByText(zh.copied)).toBeTruthy()
+    await act(async () => write.resolve())
+    expect(screen.getByText(zh.copied)).toBeTruthy()
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {
@@ -107,6 +110,24 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain(zh.diagnosticsDebugOn)
     expect(text).toContain('(×3)')
     expect(text).toContain('{"errorCode":"ZOTERO_TIMEOUT"}')
-    expect(container.textContent).toContain(zh.copied)
+    await waitFor(() => expect(container.textContent).toContain(zh.copied))
   })
+})
+
+it('renders the JSON detail with copy controls after expanding it', async () => {
+  const diagnostics = vi.fn(async (): Promise<RemoteResult<ZoteroDiagnosticsView>> =>
+    okView({
+      entries: [{ ...entry(1, 'info', 'transport.built'), detail: { attempt: 1 } }],
+      total: 1,
+    }),
+  )
+  const { container } = render(card(diagnostics))
+  await waitFor(() => expect(container.textContent).toContain('transport.built'))
+  fireEvent.click(screen.getAllByRole('button', { name: zh.diagnosticsDetail })[0]!)
+  const row = container.querySelectorAll('[role="treeitem"]')[0]!
+  fireEvent.mouseOver(row)
+  await waitFor(() => expect(container.querySelector('[data-json-copy-button]')).toBeTruthy())
+  expect(container.querySelector('[data-json-copy-button]')?.getAttribute('title')).toBe(
+    zh.jsonCopyValue,
+  )
 })

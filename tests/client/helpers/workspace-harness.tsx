@@ -33,6 +33,7 @@ export function mountView(
   workspace: SourceWorkspace,
   connection: ConnectionView = CONNECTED,
   setDraft: ((text: string) => void) | undefined = undefined,
+  sessionId: string | undefined = undefined,
 ): { view: ReturnType<typeof render>; onRefresh: ReturnType<typeof vi.fn> } {
   const onRefresh = vi.fn()
   const view = render(
@@ -40,6 +41,7 @@ export function mountView(
       workspace={workspace}
       connection={connection}
       setDraft={setDraft}
+      sessionId={sessionId}
       onRefresh={onRefresh}
       t={mockT}
     />,

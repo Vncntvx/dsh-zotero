@@ -349,4 +349,37 @@ describe('ItemSchemaDirectory schema caching and in-flight deduplication', () =>
     await Promise.resolve()
     await Promise.resolve()
   })
+
+  it('drops unlabeled schema rows and sorts the remaining vocabulary', async () => {
+    const client = stubClient({
+      serverId: 'srv-1',
+      getJson: async (endpoint) => {
+        const json =
+          endpoint === 'itemTypes'
+            ? [{ name: 'report' }, { localized: 'Unnamed type' }, { itemType: 'book' }]
+            : endpoint === 'itemTypeFields'
+              ? [{ field: 'date' }, { localized: 'Unnamed field' }, { field: 'title' }]
+              : [
+                  { creatorType: 'editor' },
+                  { localized: 'Unnamed creator' },
+                  { creatorType: 'author' },
+                ]
+        return {
+          json,
+          headers: new Headers({ [ZOTERO_SERVER_ID_HEADER]: 'srv-1' }),
+        }
+      },
+    })
+    const directory = new ItemSchemaDirectory(client)
+
+    const types = await directory.getItemTypes(undefined, 'srv-1')
+    expect(types.items).toEqual([{ itemType: 'book' }, { itemType: 'report' }])
+    const schema = await directory.getItemFields('book')
+    expect(schema.items).toEqual([
+      { field: 'date' },
+      { field: 'title' },
+      { creatorType: 'author' },
+      { creatorType: 'editor' },
+    ])
+  })
 })

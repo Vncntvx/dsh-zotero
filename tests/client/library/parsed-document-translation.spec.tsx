@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
 import { saveParsedTranslation } from '../../../src/client/components/library/parsed-translation-storage.ts'
@@ -126,6 +126,41 @@ it('translates the whole Markdown document and switches between source and trans
   const originalPanel = screen.getByRole('tabpanel')
   expect(within(originalPanel).getByText('Selected paragraph 0.')).toBeTruthy()
   expect(within(originalPanel).queryByText('Translated paragraph 0.')).toBeNull()
+})
+
+it('pre-mounts translation and stacked views one idle slice at a time', async () => {
+  const idle: Array<() => void> = []
+  const requestIdle = vi.fn((callback: IdleRequestCallback) => {
+    idle.push(() => callback({ didTimeout: false, timeRemaining: () => 50 } as IdleDeadline))
+    return idle.length
+  })
+  vi.stubGlobal('requestIdleCallback', requestIdle)
+  vi.stubGlobal('cancelIdleCallback', vi.fn())
+  const translate = await mount()
+  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
+  )
+  await screen.findByRole('tablist', { name: mockT('parsedTranslationView') })
+  await waitFor(() => expect(idle.length).toBe(1))
+  const panels = screen.getAllByRole('tabpanel', { hidden: true })
+  expect(panels[1]?.textContent).not.toContain('Translated paragraph 0.')
+
+  await act(async () => idle.shift()!())
+  await waitFor(() => expect(idle.length).toBe(1))
+  expect(screen.getAllByRole('tabpanel', { hidden: true })[1]?.textContent).toContain(
+    'Translated paragraph 0.',
+  )
+  expect(screen.getAllByRole('tabpanel', { hidden: true })[3]?.textContent).not.toContain(
+    'Selected paragraph 0.',
+  )
+
+  await act(async () => idle.shift()!())
+  expect(screen.getAllByRole('tabpanel', { hidden: true })[3]?.textContent).toContain(
+    'Selected paragraph 0.',
+  )
+  expect(requestIdle).toHaveBeenCalledTimes(2)
+  expect(translate).toHaveBeenCalled()
 })
 
 it('runs model chunks at the configured concurrency', async () => {

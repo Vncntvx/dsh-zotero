@@ -1,9 +1,110 @@
+import { chmod, mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
 import { FilteredSearchIndexStore } from '../../../src/local/persistent-filtered-index.js'
 import { ITEM_KEY, SECOND_ITEM_KEY } from '../../helpers/server/keys.js'
 import { withTempDir } from '../../helpers/temp-dir.ts'
+
+it('refuses a cache root that resolves through a symlink', async () => {
+  await withTempDir(async (root) => {
+    await mkdir(join(root, 'real'))
+    await symlink('real', join(root, 'cache'))
+    const store = new FilteredSearchIndexStore(join(root, 'cache'))
+    await expect(
+      store.write('library', {
+        serverId: 'S1',
+        libraryVersion: 7,
+        fetchedAt: 100,
+        candidates: [{ key: ITEM_KEY }],
+      }),
+    ).rejects.toThrow('Unsafe filtered search cache directory')
+  })
+})
+
+it('refuses a cache path already occupied by a directory', async () => {
+  await withTempDir(async (root) => {
+    await mkdir(join(root, 'search.sqlite'))
+    const store = new FilteredSearchIndexStore(root)
+    await expect(
+      store.write('library', {
+        serverId: 'S1',
+        libraryVersion: 7,
+        fetchedAt: 100,
+        candidates: [{ key: ITEM_KEY }],
+      }),
+    ).rejects.toThrow('Unsafe filtered search cache database')
+  })
+})
+
+it('drops a cached page when its rows no longer name object keys', async () => {
+  await withTempDir(async (root) => {
+    const store = new FilteredSearchIndexStore(root)
+    const listing = {
+      serverId: 'S1',
+      libraryVersion: 7,
+      fetchedAt: 100,
+      candidates: [{ key: ITEM_KEY }],
+    }
+    await store.write('library', listing)
+    const page = () => store.readPage('library', listing, { offset: 0, limit: 10 })
+    expect(await page()).toEqual({ keys: [ITEM_KEY], total: 1 })
+    {
+      using db = new DatabaseSync(join(root, 'search.sqlite'))
+      db.prepare('UPDATE candidate SET item_key=? WHERE listing_order=0').run('bad')
+    }
+    expect(await page()).toBeUndefined()
+  })
+})
+
+it('reports the open error for an unwritable cache root', async () => {
+  await withTempDir(async (root) => {
+    await chmod(root, 0o500)
+    try {
+      const store = new FilteredSearchIndexStore(root)
+      await expect(
+        store.write('library', {
+          serverId: 'S1',
+          libraryVersion: 7,
+          fetchedAt: 100,
+          candidates: [{ key: ITEM_KEY }],
+        }),
+      ).rejects.toMatchObject({ code: 'EACCES' })
+    } finally {
+      await chmod(root, 0o700)
+    }
+  })
+})
+
+it('skips an oversized snapshot and keeps the cache usable', async () => {
+  await withTempDir(async (root) => {
+    const store = new FilteredSearchIndexStore(root)
+    await store.writeSnapshot('attachments', 'library', {
+      rows: 'x'.repeat(33 * 1024 * 1024),
+    })
+    expect(await store.readSnapshot('attachments', 'library')).toBeUndefined()
+    await store.writeSnapshot('attachments', 'library', { rows: [] })
+    expect(await store.readSnapshot('attachments', 'library')).toEqual({ rows: [] })
+  })
+})
+
+it('never overwrites a newer snapshot with an older source revision', async () => {
+  await withTempDir(async (root) => {
+    const store = new FilteredSearchIndexStore(root)
+    const newer = { serverId: 'S1', libraryVersion: 10, rows: [] }
+    await store.writeSnapshot('attachments', 'library', newer, {
+      serverId: 'S1',
+      libraryVersion: 10,
+    })
+    await store.writeSnapshot(
+      'attachments',
+      'library',
+      { serverId: 'S1', libraryVersion: 9, rows: ['stale'] },
+      { serverId: 'S1', libraryVersion: 9 },
+    )
+    expect(await store.readSnapshot('attachments', 'library')).toEqual(newer)
+  })
+})
 
 it('preserves the newest complete filtered generation when writes finish out of order or fail', async () => {
   await withTempDir(async (root) => {

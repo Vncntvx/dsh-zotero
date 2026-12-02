@@ -112,6 +112,35 @@ it('re-probes only the unknown rows on a page turn and honours the cache', async
   view.unmount()
 })
 
+it('keeps badges unknown after a failed probe and retries on the next revision', async () => {
+  let fail = true
+  const read = vi.fn(async (request: { op: string; refs?: readonly string[] }) => {
+    if (request.op !== 'probe') throw new Error(`unexpected ${request.op}`)
+    if (fail) {
+      fail = false
+      throw new Error('probe unavailable')
+    }
+    return {
+      ok: true as const,
+      value: {
+        kind: 'probed' as const,
+        results: (request.refs ?? []).map((ref) => ({ ref, state: 'ready' as const })),
+      },
+    }
+  })
+  const view = render(
+    <ProbeHost items={items([REF])} face={{ sessionId: 's1', read: read as never, revision: 0 }} />,
+  )
+  await act(async () => {})
+  expect(screen.queryByText(REF)).toBeNull()
+  view.rerender(
+    <ProbeHost items={items([REF])} face={{ sessionId: 's1', read: read as never, revision: 1 }} />,
+  )
+  await act(async () => {})
+  expect(screen.getByText(REF)).toBeDefined()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
 it('re-probes when the parse dialog revision changes', async () => {
   const ready = new Set<string>([REF])
   const { read } = probeFace({ ready })

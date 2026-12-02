@@ -95,6 +95,36 @@ describe('library inspector ask source', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('closes the PDF chooser without choosing while it is idle', () => {
+    mountInspector(
+      {
+        ...ITEM_DETAIL,
+        attachments: {
+          ...ITEM_DETAIL.attachments!,
+          total: 2,
+          returned: 2,
+          items: [
+            {
+              ref: 'zotero://user/0/item/ATTAC001',
+              title: 'first.pdf',
+              contentType: 'application/pdf',
+            },
+            {
+              ref: 'zotero://user/0/item/ATTAC002',
+              title: 'second.pdf',
+              contentType: 'application/pdf',
+            },
+          ],
+        },
+      },
+      inputActionsWith(vi.fn(() => true)),
+    )
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryAskInChat }))
+    expect(screen.getByRole('dialog')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: zh.parseClose }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('addresses the ask with the committed artifactId when the PDF is parsed', async () => {
     const insertQuote = vi.fn(() => true)
     const artifactId = 'a'.repeat(64)

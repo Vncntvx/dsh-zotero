@@ -1,3 +1,4 @@
+import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, vi } from 'vitest'
@@ -159,3 +160,48 @@ it.each([undefined, 8])(
     })
   },
 )
+
+it('keeps the note scan verdict when the cached snapshot cannot be deleted', async () => {
+  await withTempDir(async (root) => {
+    let probeVersion: number | undefined = 7
+    const client = {
+      getJson: vi.fn(async (_path: string, params: URLSearchParams) => {
+        const note = params.get('itemType') === 'note'
+        const start = params.get('start') ?? '0'
+        const version = note && start === '1' ? probeVersion : 7
+        const headers = new Headers({
+          'Zotero-Server-ID': 'S1',
+          'Total-Results': note ? '1' : '0',
+        })
+        if (version !== undefined) headers.set('Last-Modified-Version', String(version))
+        return {
+          json: note && start === '0' ? [noteRow({ data: { note: 'Reservoir calibration' } })] : [],
+          headers,
+        }
+      }),
+    } as unknown as ZoteroHttpClient
+    const directory = new ScopeDirectory(
+      client,
+      () => 10_000,
+      () => 4,
+    )
+    const searchCaches = createSearchIndexCaches(root)
+    const run = () =>
+      runSearch(
+        {
+          client,
+          limits: { ...PROVIDER_LIMITS, maxNoteScanRecords: 1 },
+          searchCaches,
+        },
+        directory,
+        request({ query: 'reservoir' }),
+        undefined,
+        { includeSupplemental: true },
+      )
+    expect(await run()).toMatchObject({ supplemental: { scanned: 1, truncated: false } })
+    await rm(join(root, 'search.sqlite'))
+    await mkdir(join(root, 'search.sqlite'))
+    probeVersion = 8
+    await expect(run()).rejects.toThrow('library version changed')
+  })
+})
