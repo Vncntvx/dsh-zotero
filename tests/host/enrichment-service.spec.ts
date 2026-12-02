@@ -224,6 +224,64 @@ describe('EnrichmentService artifact lookup', () => {
     expect(world.fetch).not.toHaveBeenCalled()
   })
 
+  it('scopes identical artifact ids and publication counters to their own store', async () => {
+    const first = domain()
+    const second = domain()
+    const parsed = await parseDocument(URL_INPUT, first.deps)
+    await parseDocument(URL_INPUT, second.deps)
+    const id = artifactIdOf(parsed.provenance.artifactId)!
+    const artifact = (await second.store.get(id))!
+    await first.store.put(id, { ...artifact, markdown: 'First directory' })
+    await second.store.put(id, { ...artifact, markdown: 'Second directory' })
+    expect(first.store.stableGeneration).toBe(second.store.stableGeneration)
+    const missing = domain()
+    let active = first.store
+    const service = new EnrichmentService(first.ctx, first.deps.config, {
+      client: first.deps.client,
+      store: async () => active,
+    })
+    await expect(service.enhancer.lookupArtifact?.(id)).resolves.toMatchObject({
+      text: 'First directory',
+    })
+    active = second.store
+    await expect(service.enhancer.lookupArtifact?.(id)).resolves.toMatchObject({
+      text: 'Second directory',
+    })
+    active = missing.store
+    await expect(service.enhancer.lookupArtifact?.(id)).resolves.toMatchObject({ kind: 'fault' })
+  })
+
+  it('prevents an in-flight old read from populating a later publication', async () => {
+    const world = domain()
+    const parsed = await parseDocument(URL_INPUT, world.deps)
+    const id = artifactIdOf(parsed.provenance.artifactId)!
+    const artifact = (await world.store.get(id))!
+    const captured = deferred()
+    const release = deferred()
+    const readFile = vi.mocked(world.fs.deps.readFile)
+    const read = readFile.getMockImplementation()!
+    readFile.mockImplementation(async (path, ...args) => {
+      const bytes = await read(path, ...args)
+      if (path.endsWith('/full.md')) {
+        captured.resolve()
+        await release.promise
+      }
+      return bytes
+    })
+    const { service } = reader(world)
+    const first = service.enhancer.lookupArtifact?.(id)
+    try {
+      await captured.promise
+      await world.store.put(id, { ...artifact, markdown: 'Published after the old read' })
+    } finally {
+      release.resolve()
+    }
+    await expect(first).resolves.toMatchObject({ text: MARKDOWN })
+    await expect(service.enhancer.lookupArtifact?.(id)).resolves.toMatchObject({
+      text: 'Published after the old read',
+    })
+  })
+
   it('re-reads after a store write invalidates the cached document', async () => {
     const world = domain()
     const parsed = await parseDocument(URL_INPUT, world.deps)

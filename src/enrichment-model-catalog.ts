@@ -139,7 +139,7 @@ const CATALOG: Record<SemanticModelKey, SemanticModelEntry> = {
     label: '极速轻量型 (lightweight · Granite-97M)',
     physicalModel: 'IBM Granite 97M (ModernBERT)',
     shortModel: 'Granite-97M',
-    note: 'Lightweight multilingual ModernBERT model. Uses ~200MB RAM with ~15ms CPU latency, suitable for fast batch indexing on resource-constrained devices.',
+    note: 'Multilingual ModernBERT model. The pinned download is approximately 118 MiB. Document-ranking latency and working memory depend on the number and length of passages.',
     modelId: 'onnx-community/granite-embedding-97m-multilingual-r2-ONNX',
     revision: '536a9f241cb3f02a9c5995a1e708c784bd274859',
     dimension: 384,

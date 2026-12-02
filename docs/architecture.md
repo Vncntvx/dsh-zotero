@@ -124,11 +124,11 @@ ZIP 先验证目录、local header、数据描述符与条目范围一致，再�
 
 ### 写代数与缓存
 
-`ParsedArtifactStore` 按解析后的根目录记忆化（每个 root 单实例）；库存（目录枚举加每个 cacheKey 一次 `metaFor`）按写代数缓存。每次写尝试——包括失败的写——都先 `touch()` 递增代数并失效缓存；新增任何 store 写方法必须同样先 `touch()`。源索引按调用读取、不缓存，I/O 失败必须浮出。
+活动的 `ParsedArtifactStore` 实例对应一个规范化的输出目录。每次写入尝试都会递增代次并使库存失效，包括失败的写入。所有在途写入结束后代次才稳定。源索引按调用读取，I/O 错误会明确返回。
 
-SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解析输出目录在 `<outputDir>/index.db` 保存独立的 SQLite 数据库。FTS5 分区使用固定名称，可随目录迁移，通过 WAL 事务发布完整代次。解析提交和删除维护索引，库或合集检索会回填已有产物。候选在排名前按当前 Zotero 实例、有效来源与合集成员资格过滤，返回的偏移量以已校验的 Markdown 为准。受限范围使用独立的文档长度和词频统计，范围外产物不参与排名。单篇证据排序使用内存 BM25 和可选的本地 ONNX，解析索引负责跨文档候选召回。真实 SQLite 的代次、范围及原文区间由 `tests/host/enrichment-parsed-index.spec.ts` 验证。
+SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解析输出目录在 `<outputDir>/index.db` 保存独立的 SQLite 数据库。FTS5 分区使用固定名称，可随目录迁移，通过 WAL 事务发布完整代次。解析提交和删除维护索引，库或合集检索会回填已有产物。核验后的库存按稳定发布代次复用。补录提交通过暂存段落表的产物索引定位行，并在同一事务发布新增和删除。候选在排名前按当前 Zotero 实例、有效来源与合集成员资格过滤，返回的偏移量以已校验的 Markdown 为准。受限范围使用独立的文档长度和词频统计，范围外产物不参与排名。单篇证据排序使用内存 BM25 和可选的本地 ONNX，解析索引负责跨文档候选召回。真实 SQLite 的代次、范围及原文区间由 `tests/host/enrichment-parsed-index.spec.ts` 验证。
 
-`lookupArtifact` 按 `(artifactId, contentFingerprint, parseGeneration, store.writes)` 命中读穿缓存，未命中只读源索引与 `meta.json`。artifactId 指向本地产物，因此 URL 文档解析完成后可离线读取，本地附件删除也不使产物失效；条目 ref 的 `lookup` 仍做一次 stat/HEAD，因为读取的是 Zotero 索引文本。
+`lookupArtifact` 按 store 实例、稳定发布代次与产物 ID 缓存 Markdown。读取期间若代次发生变化，则不写入缓存。目录切换、丢弃和卸载均使旧正文失效。缓存最多保留两篇文档，总量不超过 64 MiB（按 UTF-16 计量）。全文工具可显式保留已授权的有界正文十分钟，每会话最多四份、全局最多十六份及 32 MiB。令牌绑定会话、provider、来源和当前产物代次。`tests/tools/retrieve-fulltext-snapshot.spec.ts` 验证续读请求数、会话隔离、过期和撤权。
 
 ### 结果交付与收据
 
@@ -152,11 +152,15 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 
 传输层持有跨传输重建的全局在途请求闸门（`maxInFlightRequests`，默认 8）：缩容时已接纳请求先排空，扩容时按顺序释放等待者；响应读取受 `maxResponseBytes` 限制；超时由融合 deadline 与调用方取消信号共同管理。
 
+解析索引和语义模型的子进程在启动时复用 Harness 的环境变量清理规则。
+
 文档读取用 `documentArtifact`：`open` 携带客户端 UUID `requestId`，绑定真实 peer、会话、原 Agent 与 open 时固定的 store，返回读取 lease、图片 manifest 与首块正文；`page`/`image` 按 lease 读取固定版本；`release` 按 requestId 幂等释放。正文块上限 65,536 字符；读取前与异步 I/O 后复核授权。源换代与目录切换不影响旧快照；browserPeer 可被浏览器连接共享，页面关闭由显式 release、一次性期限与资源预算共同兜底，不能只依赖 `peer.signal`。
 
 ZIP 解包、引用分析与内容列表校验在独立 Worker 完成；父线程验证闭合消息，持久化只接收归一化负载；发布运行使用 `lib/enrichment/zip-worker.js`。归档准入的并发与队列上限实时取自配置的 `artifactReader`；`ParseFlight` 必须收到实时限额策略，用默认策略构造会让这两个配置静默失效。
 
 本地语义：排名 scope 在任何来源 I/O 前 `admit()`，固定已提交配置、模型目标与服务世代，整次读取在 `finally` 释放；加载在该 scope 上立即开始，准入后的模型切换不会把这次读取换到另一份模型上。模型切换只在新模型加载成功后提交；旧实例等最后一个 scope 与实际推理结束再释放；常驻模型在 `semanticIdleTimeoutMs`（默认十分钟）无请求后回收。
+
+ONNX Worker 运行在宿主拥有的子进程中。子进程通过 IPC 接收当前 Harness 包解析表，Worker 使用正式的 profile bootstrap。推理保持校准时的批次划分和张量形状，每段分词一次，只读取池化所需输出。到达模型打开或推理截止时间时，宿主结束子进程并等待退出，WASM 堆随进程释放。
 
 每模型独立 worker：打开上限 180 秒，单次推理上限 120 秒；超时终止实际线程，等待退出后才允许后继模型打开；取消只结束调用方等待。worker 返回的向量逐批核对个数、Float32 类型、维度与有限值；终止的 resident 不再服务新 scope，新请求从磁盘重新打开。bundle 校验、tokenizer 与 ONNX session 归 worker 所有；manifest 单次有界读取（64 KiB），拒绝符号链接，逐文件 SHA-256。查询与改写每条最多 2,000 字符；嵌入文本连同前缀限制为 131,072 字符；含 padding 的批次按 32,768 token 拆分，保留全部行且每条只编码一次；每代向量缓存最多一个推理 batch 在途，跨请求最多 16,384 项 / 64 MiB。
 
@@ -200,7 +204,7 @@ PDF、文本附件和 Zotero 笔记的选区操作由 `zoteroSelection` 菜单�
 
 已解析文档管理页按 `listParsedDocuments` 窗口加载；行按 artifactId 打开、重新解析或删除，删除先确认并刷新已打开解析页。解析结果页的地址只包含会话与附件 ref（URL 来源用 artifactId），宿主 `useResource` 准备完整正文与图片后一次发布；刷新期间保留旧文档，成功后整体换代。解析回执触发当前会话已打开页面的更新：客户端用免租约 `meta` 确认来源的当前索引，附件页保留地址并刷新，产物页通过 `replaceTab` 保留原位置，切换清理旧选区和 blob URL。
 
-FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markdown 摘要核对当前分区。重建作业将重新分词的段落逐篇写入私有暂存数据库。发布前在产物锁内重新核对代次和摘要，再用一个 SQLite 事务替换分区数据与 FTS5 表。取消、产物版本漂移或重建失败保留上一个已提交分区。界面只在可见且有活动作业时持续读取进度。
+FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markdown 摘要核对当前分区。重建作业将重新分词的段落逐篇写入私有暂存数据库。发布前在产物锁内重新核对代次和摘要，再用一个 SQLite 事务替换分区数据与 FTS5 表。取消、产物版本漂移或重建失败保留上一个已提交分区。索引通过子进程拥有 SQLite Worker。取消后，Worker 在查询和分批写入之间检查共享取消状态。同步 SQLite 语句持续阻塞超过 250 ms 时，宿主终止子进程，等待 SQLite 事务和文件锁释放，再恢复调度。空闲索引关闭时由 Worker 关闭 SQLite 连接，子进程须在一秒内退出。界面只在可见且有活动作业时持续读取进度。
 
 批量解析先在同一 Zotero 实例和库版本下逐页读取 PDF 附件元数据，按父条目键分批补齐文献字段，并按会话保存带过期时间的清单快照。确认请求绑定清单、选择集合与操作 ID；全选表示该快照的全部 PDF 减去明确排除项。后台队列逐项接纳到现有解析作业，同一批次同时运行一项，复用单篇解析的代次、来源锁、回执和授权复查。取消撤销当前批次对解析的等待并跳过尚未接纳的附件。批次摘要随宿主和会话生命周期保留，单篇持久回执沿用现有存储。
 

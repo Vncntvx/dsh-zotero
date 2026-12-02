@@ -18,6 +18,7 @@
  * @module dsh-zotero/enrichment/semantic/session
  */
 
+import { setImmediate } from 'node:timers/promises'
 import type { SemanticModelEntry } from '../../enrichment-model-catalog.js'
 import { EMBED_BATCH_SIZE, EMBED_BATCH_TOKEN_BUDGET } from './batching.js'
 import { loadSemanticRuntime } from './runtime.js'
@@ -55,6 +56,7 @@ export interface SessionPort {
   run(
     feeds: Readonly<Record<string, SessionTensor>>,
     signal?: AbortSignal,
+    outputName?: string,
   ): Promise<Record<string, SessionTensor>>
   release(): Promise<void>
 }
@@ -109,7 +111,6 @@ function feedsAndMasksOf(
   int64Tensor: Int64TensorFactory,
 ): {
   readonly feeds: Record<string, SessionTensor>
-  readonly batch: TokenizedBatch
   readonly masks: BigInt64Array[]
 } {
   const dims = [batch.batchSize, batch.sequenceLength]
@@ -148,24 +149,25 @@ function feedsAndMasksOf(
   const masks: BigInt64Array[] = []
   for (let row = 0; row < batch.batchSize; row += 1) {
     masks.push(
-      batch.attentionMask.slice(row * batch.sequenceLength, (row + 1) * batch.sequenceLength),
+      batch.attentionMask.subarray(row * batch.sequenceLength, (row + 1) * batch.sequenceLength),
     )
   }
-  return { feeds, batch, masks }
+  return { feeds, masks }
 }
 
-/** Split padded rows before inference; each input is still tokenized exactly once. */
+/** Preserve the calibrated batch membership and padded length for dynamic quantization. */
 function* boundedBatches(batch: TokenizedBatch): Generator<TokenizedBatch> {
-  const rowsPerRun = Math.max(1, Math.floor(EMBED_BATCH_TOKEN_BUDGET / batch.sequenceLength))
-  for (let row = 0; row < batch.batchSize; row += rowsPerRun) {
-    const batchSize = Math.min(rowsPerRun, batch.batchSize - row)
-    const start = row * batch.sequenceLength
-    const end = (row + batchSize) * batch.sequenceLength
+  const { batchSize, sequenceLength, inputIds, attentionMask } = batch
+  const rowsPerRun = Math.max(1, Math.floor(EMBED_BATCH_TOKEN_BUDGET / sequenceLength))
+  for (let row = 0; row < batchSize; row += rowsPerRun) {
+    const size = Math.min(rowsPerRun, batchSize - row)
+    const start = row * sequenceLength
+    const end = (row + size) * sequenceLength
     yield {
-      batchSize,
-      sequenceLength: batch.sequenceLength,
-      inputIds: batch.inputIds.subarray(start, end),
-      attentionMask: batch.attentionMask.subarray(start, end),
+      batchSize: size,
+      sequenceLength,
+      inputIds: inputIds.subarray(start, end),
+      attentionMask: attentionMask.subarray(start, end),
     }
   }
 }
@@ -262,11 +264,11 @@ export function embedderOf(
       const vectors: Float32Array[] = []
       for (let start = 0; start < texts.length; start += EMBED_BATCH_SIZE) {
         signal?.throwIfAborted()
-        const slice = texts.slice(start, start + EMBED_BATCH_SIZE)
-        for (const batch of boundedBatches(tokenizer.batch(slice, side))) {
+        const group = texts.slice(start, start + EMBED_BATCH_SIZE)
+        for (const batch of boundedBatches(tokenizer.batch(group, side))) {
           const { feeds, masks } = feedsAndMasksOf(session, batch, int64Tensor)
           signal?.throwIfAborted()
-          const outputs = await session.run(feeds, signal)
+          const outputs = await session.run(feeds, signal, outputName)
           // A WASM run already in flight is allowed to finish; the next batch
           // must not start after cancellation.
           signal?.throwIfAborted()
@@ -282,9 +284,6 @@ export function embedderOf(
           }
           vectors.push(...rows)
         }
-      }
-      if (vectors.length !== texts.length) {
-        throw new TypeError(`encoder produced ${vectors.length} vectors for ${texts.length} texts`)
       }
       return vectors
     },
@@ -363,7 +362,11 @@ export async function openEmbedder(spec: SemanticModelEntry, dir: string): Promi
       inputNames: session.inputNames,
       outputNames: session.outputNames,
       ...(cacheSpec === undefined ? {} : { cacheSpec }),
-      async run(feeds) {
+      async run(feeds, signal, outputName) {
+        // The WASM backend may settle entirely through microtasks. Let the
+        // worker receive queued cancellations before starting another run.
+        await setImmediate()
+        signal?.throwIfAborted()
         const tensorFeeds: Record<string, InstanceType<typeof ort.Tensor>> = {}
         for (const [name, tensor] of Object.entries(feeds)) {
           const isFloat = tensor.data instanceof Float32Array
@@ -373,7 +376,8 @@ export async function openEmbedder(spec: SemanticModelEntry, dir: string): Promi
             [...tensor.dims],
           )
         }
-        const outputs = await session.run(tensorFeeds)
+        if (outputName === undefined) throw new TypeError('No semantic output was selected')
+        const outputs = await session.run(tensorFeeds, [outputName])
         const result: Record<string, SessionTensor> = {}
         for (const [name, tensor] of Object.entries(outputs)) {
           result[name] = { dims: tensor.dims, data: tensor.data as Float32Array | BigInt64Array }

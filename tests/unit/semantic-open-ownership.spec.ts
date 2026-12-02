@@ -2,15 +2,20 @@
 import { createHash } from 'node:crypto'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { MessageChannel } from 'node:worker_threads'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openEmbedder } from '../../src/enrichment/semantic/session.ts'
+import { serveModelWorker } from '../../src/enrichment/semantic/worker-runtime.ts'
 import type { SemanticModelEntry } from '../../src/enrichment-model-catalog.ts'
 import { tinyModel } from '../helpers/semantic-model-bundle.ts'
 import { withTempDir } from '../helpers/temp-dir.ts'
 
 const seam = vi.hoisted(() => ({ create: vi.fn(), release: vi.fn(), tokenizer: vi.fn() }))
 vi.mock('../../src/enrichment/semantic/runtime.js', () => ({
-  loadSemanticRuntime: async () => ({ InferenceSession: { create: seam.create } }),
+  loadSemanticRuntime: async () => ({
+    InferenceSession: { create: seam.create },
+    Tensor: class {},
+  }),
 }))
 vi.mock('../../src/enrichment/semantic/tokenizer.js', () => ({
   createEmbeddingTokenizer: seam.tokenizer,
@@ -122,5 +127,48 @@ it('passes the verified byte snapshot even when the ONNX path changes during cre
     })
     const embedder = await openEmbedder(spec, dir)
     await embedder.dispose()
+  })
+})
+
+it('receives IPC cancellation before the next padded inference batch', async () => {
+  await files(async (spec, dir) => {
+    const { port1, port2 } = new MessageChannel()
+    const makeRun = vi.fn(async () => {
+      port1.postMessage({ op: 'cancel', id: 1 })
+      return { sentence_embedding: { dims: [1, spec.dimension], data: new Float32Array(2) } }
+    })
+    seam.create.mockResolvedValueOnce({
+      inputNames: ['input_ids'],
+      outputNames: ['sentence_embedding'],
+      release: seam.release,
+      run: makeRun,
+    })
+    const sequenceLength = 20_000
+    seam.tokenizer.mockResolvedValueOnce({
+      batch: (texts: string[]) => ({
+        inputIds: new BigInt64Array(sequenceLength * texts.length),
+        attentionMask: new BigInt64Array(sequenceLength * texts.length),
+        batchSize: texts.length,
+        sequenceLength,
+      }),
+    })
+    const close = await serveModelWorker(port2, { spec, dir }, openEmbedder)
+    try {
+      const cancelled = new Promise<unknown>((resolve) => {
+        port1.on('message', (message) => {
+          if (message.id === 1) resolve(message)
+        })
+      })
+      port1.postMessage({ op: 'embed', id: 1, texts: ['first', 'second'], side: 'document' })
+      await expect(cancelled).resolves.toMatchObject({
+        type: 'error',
+        message: 'Embedding request cancelled',
+      })
+      expect(makeRun).toHaveBeenCalledTimes(1)
+    } finally {
+      await close()
+      port1.close()
+      port2.close()
+    }
   })
 })

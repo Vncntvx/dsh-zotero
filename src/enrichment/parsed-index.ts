@@ -1,10 +1,12 @@
 /** Foreground reconciliation of committed MinerU artifacts with the derived FTS5 index. */
 import { createHash } from 'node:crypto'
-import { Worker } from 'node:worker_threads'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { LRUCache } from 'lru-cache'
 import { lstat, mkdtemp, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
 import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
+import { scrubbedEnvironment } from '../environment.js'
 import {
   isNotFoundError,
   ZoteroError,
@@ -26,7 +28,12 @@ import {
   type SourceIndexRecord,
   type StoredArtifactMeta,
 } from './artifact-store.js'
-import type { IndexOperation, IndexedDocument, IndexedPassage } from './parsed-index-worker.js'
+import type {
+  IndexRequest,
+  IndexWorkerReply,
+  IndexedDocument,
+  IndexedPassage,
+} from './parsed-index-worker.js'
 import { resolveSafeDirectory } from './safe-directory.js'
 import { sourceKeyOf } from './source-stamp.js'
 import { workerEntryUrl } from './worker-bootstrap.js'
@@ -95,17 +102,18 @@ interface SearchDependencies {
   ) => Promise<boolean>
 }
 
-function workerOf(path: string): Worker {
-  return new Worker(workerEntryUrl(new URL('./parsed-index-worker.js', import.meta.url)), {
-    workerData: path,
-    execArgv: [],
-  })
+const INDEX_ABORT_GRACE_MS = 250
+const INDEX_CLOSE_GRACE_MS = 1000
+
+interface IndexProcess {
+  readonly process: ChildProcess
+  readonly exited: Promise<void>
+  readonly stopping: boolean
+  stop(error?: Error, idle?: boolean): void
 }
 
-type WorkerReply = { id: number } & ({ ok: true; value: unknown } | { ok: false; message: string })
-
 class IndexConnection {
-  private worker?: Worker
+  private worker?: IndexProcess
   private sequence = 0
   private readonly pending = new Map<
     number,
@@ -115,46 +123,127 @@ class IndexConnection {
   constructor(private readonly path: string) {}
 
   private connect() {
-    const worker = workerOf(this.path)
-    this.worker = worker
-    const fail = (error: unknown) => {
-      if (this.worker !== worker) return
-      delete this.worker
-      for (const task of this.pending.values()) task.reject(error)
-      this.pending.clear()
+    const entry = workerEntryUrl(new URL('./parsed-index-process.js', import.meta.url))
+    const child = spawn(
+      process.execPath,
+      ['--input-type=module', '--eval', 'await import(process.argv[1])', entry.href],
+      {
+        env: scrubbedEnvironment(),
+        serialization: 'advanced',
+        stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      },
+    )
+    let failure: Error | undefined
+    let stopping = false
+    let closeDeadline: ReturnType<typeof setTimeout> | undefined
+    const exited = new Promise<void>((resolve) => {
+      child.once('close', () => {
+        if (closeDeadline !== undefined) clearTimeout(closeDeadline)
+        delete this.worker
+        const error = failure ?? new Error('The parsed index worker exited.')
+        for (const task of this.pending.values()) task.reject(error)
+        this.pending.clear()
+        resolve()
+      })
+    })
+    const worker: IndexProcess = {
+      process: child,
+      exited,
+      get stopping() {
+        return stopping
+      },
+      stop(error, idle = false) {
+        failure ??= error
+        if (stopping) return
+        stopping = true
+        child.ref()
+        child.channel?.ref()
+        if (idle && child.connected) {
+          closeDeadline = setTimeout(() => child.kill('SIGKILL'), INDEX_CLOSE_GRACE_MS)
+          child.send({ close: true }, (error) => {
+            if (error !== null) child.kill('SIGKILL')
+          })
+        } else child.kill('SIGKILL')
+      },
     }
-    worker.on('error', fail)
-    worker.on('exit', () => fail(new Error('The parsed index worker exited.')))
-    worker.on('message', (reply: WorkerReply) => {
+    this.worker = worker
+    child.on('error', worker.stop)
+    child.on('message', (reply: IndexWorkerReply | { fatal: string }) => {
+      if (stopping) return
+      if ('fatal' in reply) {
+        worker.stop(new Error(reply.fatal))
+        return
+      }
       const task = this.pending.get(reply.id)
       this.pending.delete(reply.id)
-      if (this.pending.size === 0) worker.unref()
+      if (this.pending.size === 0) {
+        child.unref()
+        child.channel?.unref()
+      }
       if (reply.ok) task?.resolve(reply.value)
       else task?.reject(new Error(reply.message))
+    })
+    child.send(this.path, (error) => {
+      if (error !== null) worker.stop(error)
     })
     return worker
   }
 
-  async run<T>(operation: IndexOperation, signal?: AbortSignal): Promise<T> {
+  async run<T>(operation: IndexRequest, signal?: AbortSignal): Promise<T> {
+    while (this.worker?.stopping) await this.worker.exited
     signal?.throwIfAborted()
     const worker = this.worker ?? this.connect()
-    worker.ref()
+    const child = worker.process
+    child.ref()
+    child.channel?.ref()
     const id = ++this.sequence
     const task = new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      try {
-        worker.postMessage({ id, operation })
-      } catch (error) {
-        this.pending.delete(id)
-        if (this.pending.size === 0) worker.unref()
-        reject(error)
-      }
+      child.send({ id, operation }, (error) => {
+        if (error !== null) worker.stop(error)
+      })
     })
-    return (await raceWithSignal(task, signal)) as T
+    if (signal === undefined) return (await task) as T
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    const cancel = () => {
+      child.send({ cancel: id }, (error) => {
+        if (error !== null) worker.stop(error)
+      })
+      deadline ??= setTimeout(() => {
+        if (this.worker === worker && this.pending.has(id)) worker.stop()
+      }, INDEX_ABORT_GRACE_MS)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    if (signal.aborted) cancel()
+    try {
+      const result = await task
+      signal.throwIfAborted()
+      return result as T
+    } catch (error) {
+      signal.throwIfAborted()
+      throw error
+    } finally {
+      signal.removeEventListener('abort', cancel)
+      if (deadline !== undefined) clearTimeout(deadline)
+    }
   }
 
   async close(): Promise<void> {
-    await this.worker?.terminate()
+    const worker = this.worker
+    if (worker === undefined) return
+    worker.stop(undefined, this.pending.size === 0)
+    // The exit releases native SQLite transactions and file locks before a new connection opens.
+    await worker.exited
+  }
+
+  async detach(kind: 'rebuild-drop' | 'reconcile-drop'): Promise<void> {
+    const worker = this.worker
+    if (worker === undefined) return
+    if (worker.stopping) {
+      await worker.exited
+      return
+    }
+    await this.run({ kind }).catch(() => this.close())
   }
 }
 
@@ -177,6 +266,13 @@ const ROOT_PARTITION = digest('zotero-parsed')
 // The worker uses a 64-character root prefix for discard and requires a
 // 128-character partition name. The second digest denotes the unfiltered index.
 const PARTITION = ROOT_PARTITION + digest('[]')
+
+function parsedDocumentChanged(): ZoteroError {
+  return new ZoteroError(
+    'A parsed document changed during search. Run the query again.',
+    ZOTERO_PROVIDER_UNAVAILABLE,
+  )
+}
 
 function unavailable(error: unknown): boolean {
   return (
@@ -211,10 +307,20 @@ async function inventoryOf(store: ParsedArtifactStore, signal: AbortSignal) {
   return { candidates, unreadable: entries.length - candidates.length }
 }
 
+type IndexLane = 'query' | 'maintenance' | 'rebuild'
+type DatabaseEntry = { connection: IndexConnection; path: string; lane: IndexLane; users: number }
+
 type IndexCoverage = Omit<ZoteroParsedIndexStatusView, 'progress' | 'rebuild'>
 
 export class ParsedIndex {
-  private readonly databases = new Map<string, { connection: IndexConnection; users: number }>()
+  private readonly databases = new Map<string, DatabaseEntry>()
+  private inventories = new WeakMap<
+    ParsedArtifactStore,
+    {
+      readonly generation: number
+      readonly scopes: LRUCache<string, readonly ArtifactInventoryEntry[]>
+    }
+  >()
   private latestPath?: string
   private readonly shutdown = new AbortController()
   private activeSearch = false
@@ -261,10 +367,10 @@ export class ParsedIndex {
     }
   }
 
-  private async retireIdle(path: string): Promise<void> {
-    const entry = this.databases.get(path)
-    if (path !== this.latestPath && entry?.users === 0) {
-      this.databases.delete(path)
+  private async retireIdle(key: string): Promise<void> {
+    const entry = this.databases.get(key)
+    if (entry?.users === 0 && (entry.path !== this.latestPath || entry.lane === 'rebuild')) {
+      this.databases.delete(key)
       await entry.connection.close()
     }
   }
@@ -272,20 +378,28 @@ export class ParsedIndex {
   private async useDatabase<T>(
     path: string,
     task: (connection: IndexConnection) => Promise<T>,
+    lane: IndexLane = 'maintenance',
   ): Promise<T> {
     this.shutdown.signal.throwIfAborted()
     const previous = this.latestPath
-    const entry = this.databases.get(path) ?? { connection: new IndexConnection(path), users: 0 }
-    this.databases.set(path, entry)
+    const key = JSON.stringify([path, lane])
+    const entry = this.databases.get(key) ?? {
+      connection: new IndexConnection(path),
+      path,
+      lane,
+      users: 0,
+    }
+    this.databases.set(key, entry)
     this.latestPath = path
     entry.users += 1
     try {
-      if (previous !== undefined && previous !== path) await this.retireIdle(previous)
+      if (previous !== undefined && previous !== path)
+        await Promise.all([...this.databases.keys()].map(async (id) => await this.retireIdle(id)))
       this.shutdown.signal.throwIfAborted()
       return await task(entry.connection)
     } finally {
       entry.users -= 1
-      await this.retireIdle(path)
+      await this.retireIdle(key)
     }
   }
 
@@ -293,6 +407,7 @@ export class ParsedIndex {
     this.shutdown.abort(new DOMException('Parsed document search is closed.', 'AbortError'))
     await Promise.all([...this.databases.values()].map(({ connection }) => connection.close()))
     this.databases.clear()
+    this.inventories = new WeakMap()
   }
 
   async status(
@@ -323,7 +438,10 @@ export class ParsedIndex {
       path === undefined
         ? []
         : await this.useDatabase(path, (connection) =>
-            connection.run<IndexedDocument[]>({ kind: 'inspect', partition: PARTITION }, signal),
+            raceWithSignal(
+              connection.run<IndexedDocument[]>({ kind: 'inspect', partition: PARTITION }),
+              signal,
+            ),
           )
     const stored = new Set(known.map(versionOf))
     const indexed = candidates.filter(({ document }) => stored.has(versionOf(document))).length
@@ -358,62 +476,64 @@ export class ParsedIndex {
       coverage: inventory.then(async (entries) => await this.coverage(store.root, entries, signal)),
     }
     this.rebuildProgress = progress
-    const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
-    const cancel = () => {
-      Atomics.store(cancelled, 0, 1)
-    }
-    signal.addEventListener('abort', cancel, { once: true })
     try {
       await progress.coverage
       const { candidates } = await inventory
       progress.total = candidates.length
       report?.(0, progress.total)
       const path = await this.path(store.root, true)
-      await this.useDatabase(path, async (connection) => {
-        const scratch = await mkdtemp(join(dirname(path), '.index-rebuild-'))
-        const stage = join(scratch, 'staging.db')
-        let attached = false
-        try {
-          await (await open(stage, 'wx', 0o600)).close()
-          signal.throwIfAborted()
-          await connection.run({ kind: 'rebuild-start', path: stage })
-          attached = true
-          for (const candidate of candidates) {
-            signal.throwIfAborted()
-            const markdown = await readMarkdown(store, candidate)
-            signal.throwIfAborted()
-            await connection.run({ kind: 'rebuild-stage', document: candidate.document, markdown })
-            progress.done += 1
-            if (
-              progress.done === progress.total ||
-              progress.done % Math.max(1, Math.ceil(progress.total / 100)) === 0
-            )
-              report?.(progress.done, progress.total)
-          }
-          const versions = new Set(candidates.map(({ document }) => versionOf(document)))
-          await store.withSourcePublicationLock(async () => {
-            const current = (await inventoryOf(store, signal)).candidates
-            if (
-              current.length !== versions.size ||
-              current.some(({ document }) => !versions.has(versionOf(document)))
-            )
-              throw new ZoteroError(
-                'Parsed documents changed during the rebuild. Run the rebuild again.',
-                ZOTERO_PROVIDER_UNAVAILABLE,
-              )
-            signal.throwIfAborted()
-            authorize()
-            await connection.run({ kind: 'rebuild-commit', partition: PARTITION, cancelled })
-          }, signal)
-        } finally {
+      await this.useDatabase(
+        path,
+        async (connection) => {
+          const scratch = await mkdtemp(join(dirname(path), '.index-rebuild-'))
+          const stage = join(scratch, 'staging.db')
+          let attached = false
           try {
-            if (attached && !this.shutdown.signal.aborted)
-              await connection.run({ kind: 'rebuild-drop' }).catch(() => connection.close())
+            await (await open(stage, 'wx', 0o600)).close()
+            signal.throwIfAborted()
+            attached = true
+            await connection.run({ kind: 'rebuild-start', path: stage }, signal)
+            for (const candidate of candidates) {
+              signal.throwIfAborted()
+              const markdown = await readMarkdown(store, candidate)
+              signal.throwIfAborted()
+              await connection.run(
+                { kind: 'rebuild-stage', document: candidate.document, markdown },
+                signal,
+              )
+              progress.done += 1
+              if (
+                progress.done === progress.total ||
+                progress.done % Math.max(1, Math.ceil(progress.total / 100)) === 0
+              )
+                report?.(progress.done, progress.total)
+            }
+            const versions = new Set(candidates.map(({ document }) => versionOf(document)))
+            await store.withSourcePublicationLock(async () => {
+              const current = (await inventoryOf(store, signal)).candidates
+              if (
+                current.length !== versions.size ||
+                current.some(({ document }) => !versions.has(versionOf(document)))
+              )
+                throw new ZoteroError(
+                  'Parsed documents changed during the rebuild. Run the rebuild again.',
+                  ZOTERO_PROVIDER_UNAVAILABLE,
+                )
+              signal.throwIfAborted()
+              authorize()
+              await connection.run({ kind: 'rebuild-commit', partition: PARTITION }, signal)
+            }, signal)
           } finally {
-            await rm(scratch, { recursive: true, force: true })
+            try {
+              if (this.shutdown.signal.aborted) await connection.close()
+              else if (attached) await connection.detach('rebuild-drop')
+            } finally {
+              await rm(scratch, { recursive: true, force: true })
+            }
           }
-        }
-      })
+        },
+        'rebuild',
+      )
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof ZoteroError) throw error
@@ -421,7 +541,6 @@ export class ParsedIndex {
         cause: error,
       })
     } finally {
-      signal.removeEventListener('abort', cancel)
       this.rebuildProgress = undefined
       this.rebuilding = false
     }
@@ -536,8 +655,10 @@ export class ParsedIndex {
     return await this.scheduleSearch(key, signal, async (taskSignal) => {
       try {
         const path = await this.path(deps.store.root, true)
-        return await this.useDatabase(path, (connection) =>
-          this.searchActive(deps, request, connection, taskSignal),
+        return await this.useDatabase(
+          path,
+          (connection) => this.searchActive(deps, request, connection, taskSignal),
+          'query',
         )
       } catch (error) {
         taskSignal.throwIfAborted()
@@ -601,21 +722,18 @@ export class ParsedIndex {
       signal.throwIfAborted()
       const staleRows = absent.filter((doc) => doc !== undefined)
       if (documents.length === 0) {
-        await connection.run({ kind: 'prune', partition: PARTITION, stale: staleRows })
+        await connection.run({ kind: 'prune', partition: PARTITION, stale: staleRows }, signal)
         signal.throwIfAborted()
         return
       }
       const scratch = await mkdtemp(join(store.root, '.index-reconcile-'))
       const path = join(scratch, 'incoming.db')
-      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
-      const cancel = () => Atomics.store(cancelled, 0, 1)
-      signal.addEventListener('abort', cancel, { once: true })
       let attached = false
       try {
         await (await open(path, 'wx', 0o600)).close()
         signal.throwIfAborted()
-        await connection.run({ kind: 'reconcile-start', path })
         attached = true
+        await connection.run({ kind: 'reconcile-start', path }, signal)
         for (let start = 0; start < documents.length; start += 4) {
           const rows = await mapWithConcurrency(
             documents.slice(start, start + 4),
@@ -641,24 +759,28 @@ export class ParsedIndex {
             { signal },
           )
           signal.throwIfAborted()
-          await connection.run({
-            kind: 'reconcile-stage',
-            documents: rows.filter((row) => row !== undefined),
-          })
+          await connection.run(
+            {
+              kind: 'reconcile-stage',
+              documents: rows.filter((row) => row !== undefined),
+            },
+            signal,
+          )
         }
         signal.throwIfAborted()
         // Commit under the publication lock; a failed commit rolls back before the lock releases.
-        await connection.run({
-          kind: 'reconcile-commit',
-          partition: PARTITION,
-          stale: staleRows,
-          cancelled,
-        })
+        await connection.run(
+          {
+            kind: 'reconcile-commit',
+            partition: PARTITION,
+            stale: staleRows,
+          },
+          signal,
+        )
       } finally {
-        signal.removeEventListener('abort', cancel)
         try {
-          if (attached && !this.shutdown.signal.aborted)
-            await connection.run({ kind: 'reconcile-drop' }).catch(() => connection.close())
+          if (this.shutdown.signal.aborted) await connection.close()
+          else if (attached) await connection.detach('reconcile-drop')
         } finally {
           await rm(scratch, { recursive: true, force: true })
         }
@@ -668,6 +790,52 @@ export class ParsedIndex {
     return unreadable
   }
 
+  private async searchInventory(
+    store: ParsedArtifactStore,
+    explicit: readonly string[] | undefined,
+    snapshot: Snapshot | undefined,
+    generation: number,
+    signal: AbortSignal,
+  ): Promise<readonly ArtifactInventoryEntry[]> {
+    let entry = this.inventories.get(store)
+    if (entry?.generation !== generation) {
+      entry = { generation, scopes: new LRUCache({ max: 4 }) }
+      this.inventories.set(store, entry)
+    }
+    const key = explicit === undefined ? 'committed' : JSON.stringify(explicit)
+    const cached = entry.scopes.get(key)
+    if (cached !== undefined) return cached
+    const ids = explicit ?? [
+      ...new Set([
+        ...Object.values(snapshot!.sources).map((record) => record.cacheKey),
+        ...(await store.listArtifactDirectories()),
+      ]),
+    ]
+    const inventory = await mapWithConcurrency<string, ArtifactInventoryEntry>(
+      ids,
+      8,
+      async (artifactId) => {
+        let stored: StoredArtifactMeta | undefined
+        try {
+          stored = await store.metaFor(artifactId)
+        } catch (error) {
+          if (error instanceof InvalidArtifactMetadata) return { artifactId, corrupt: true }
+          throw error
+        }
+        return {
+          artifactId,
+          stored,
+          document: stored === undefined ? undefined : indexedDocument(artifactId, stored.meta),
+        }
+      },
+      { signal },
+    )
+    signal.throwIfAborted()
+    if (store.stableGeneration !== generation) throw parsedDocumentChanged()
+    entry.scopes.set(key, inventory)
+    return inventory
+  }
+
   private async searchActive(
     deps: SearchDependencies,
     request: SearchRequest,
@@ -675,45 +843,30 @@ export class ParsedIndex {
     signal: AbortSignal,
   ) {
     const { store } = deps
-    const run = <T>(operation: IndexOperation) => connection.run<T>(operation, signal)
+    const run = <T>(operation: IndexRequest) => connection.run<T>(operation, signal)
     const partition = PARTITION
     const known = await run<IndexedDocument[]>({ kind: 'known', partition })
     const versions = new Map(known.map((doc) => [doc.artifactId, doc]))
     const explicit = request.scope.kind === 'artifacts'
+    const generation = store.stableGeneration
+    if (generation === undefined) throw parsedDocumentChanged()
     const snapshot = explicit ? undefined : await store.snapshot()
-    const ids =
-      request.scope.kind === 'artifacts'
-        ? [...new Set(request.scope.artifactIds)]
-        : [
-            ...new Set([
-              ...Object.values(snapshot!.sources).map((record) => record.cacheKey),
-              ...(await store.listArtifactDirectories()),
-            ]),
-          ]
+    let artifactCount = 0
     const inventory = await measurePerformance(
       deps.sink,
       'parsed.search.inventory',
-      () =>
-        mapWithConcurrency<string, ArtifactInventoryEntry>(
-          ids,
-          8,
-          async (artifactId) => {
-            let stored: StoredArtifactMeta | undefined
-            try {
-              stored = await store.metaFor(artifactId)
-            } catch (error) {
-              if (error instanceof InvalidArtifactMetadata) return { artifactId, corrupt: true }
-              throw error
-            }
-            return {
-              artifactId,
-              stored,
-              document: stored === undefined ? undefined : indexedDocument(artifactId, stored.meta),
-            }
-          },
-          { signal },
-        ),
-      () => ({ artifacts: ids.length }),
+      async () => {
+        const rows = await this.searchInventory(
+          store,
+          request.scope.kind === 'artifacts' ? [...new Set(request.scope.artifactIds)] : undefined,
+          snapshot,
+          generation,
+          signal,
+        )
+        artifactCount = rows.length
+        return rows
+      },
+      () => ({ artifacts: artifactCount }),
     )
     const stale: IndexedDocument[] = []
     const inventoryById = new Map(inventory.map((entry) => [entry.artifactId, entry]))
@@ -742,6 +895,9 @@ export class ParsedIndex {
     let entries: readonly Entry[]
     let collection: string | undefined
     let verifyAuthority: (() => Promise<void>) | undefined
+    let revalidate:
+      ((refs: readonly string[]) => Promise<ReadonlyMap<string, Attachment>>) | undefined
+    let verifySelected: (() => Promise<void>) | undefined
     if (request.scope.kind === 'artifacts') {
       entries = inventory.map(({ document, stored, corrupt }) => {
         return stored === undefined || document === undefined || unreadable.has(document.artifactId)
@@ -784,9 +940,22 @@ export class ParsedIndex {
         server,
         signal,
       )
+      if (provider.parsedSearchAttachments !== undefined) {
+        revalidate = async (refs) => {
+          const selected = await provider.parsedSearchAttachments!(library, refs, server, signal)
+          if (
+            attachments?.libraryVersion !== undefined &&
+            selected.libraryVersion !== attachments.libraryVersion
+          )
+            throw parsedDocumentChanged()
+          verifySelected = selected.verify
+          return selected.entries
+        }
+      }
       verifyAuthority = async () => {
         await provider.parsedSearchAuthority(library, collection, server, signal)
-        await attachments?.verify()
+        // The selected batch must match the full batch's library revision.
+        await (verifySelected ?? attachments?.verify)?.()
       }
       entries = await mapWithConcurrency(
         inventory,
@@ -854,26 +1023,19 @@ export class ParsedIndex {
     const matched = await measurePerformance(
       deps.sink,
       'parsed.search.match',
-      async () => {
-        const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
-        const cancel = () => Atomics.store(cancelled, 0, 1)
-        signal.addEventListener('abort', cancel, { once: true })
-        try {
-          signal.throwIfAborted()
-          return await connection.run<IndexedPassage[]>({
+      () =>
+        connection.run<IndexedPassage[]>(
+          {
             kind: 'match',
             partition,
             allowed,
             variants,
             limit: request.limit,
             isolate: isolatedScope,
-            cancelled,
             ...(scopeKey === undefined ? {} : { scopeKey }),
-          })
-        } finally {
-          signal.removeEventListener('abort', cancel)
-        }
-      },
+          },
+          signal,
+        ),
       () => ({ allowed: allowed.length, restricted: isolatedScope }),
     )
     const validationStarted = performance.now()
@@ -887,6 +1049,11 @@ export class ParsedIndex {
       bucket.push(match)
       byArtifact.set(match.artifactId, bucket)
     }
+    const selectedRefs = [...byArtifact.keys()].flatMap((artifactId) => {
+      const ref = documents.get(artifactId)?.origin?.ref
+      return ref === undefined ? [] : [ref]
+    })
+    const selected = selectedRefs.length === 0 ? undefined : await revalidate?.(selectedRefs)
     const positions = new Map(matched.map((match, index) => [match, index]))
     for (const [artifactId, passages] of byArtifact) {
       signal.throwIfAborted()
@@ -895,14 +1062,18 @@ export class ParsedIndex {
       if (
         !(await store.metadataMatches(artifactId, inventoryById.get(artifactId)!.stored)) ||
         (origin !== undefined && !sameRecord(origin.record, current!.sources[origin.key]))
-      )
-        throw new ZoteroError(
-          'A parsed document changed during search. Run the query again.',
-          ZOTERO_PROVIDER_UNAVAILABLE,
-        )
+      ) {
+        this.inventories.delete(store)
+        throw parsedDocumentChanged()
+      }
       if (origin !== undefined) {
-        const fresh = await deps.provider().parsedSearchAttachment(origin.ref, signal)
+        const fresh =
+          selected === undefined
+            ? await deps.provider().parsedSearchAttachment(origin.ref, signal)
+            : selected.get(origin.ref)
         if (
+          fresh === undefined ||
+          fresh.attachmentRef !== candidate.attachment?.attachmentRef ||
           fresh.item?.ref !== candidate.attachment?.item?.ref ||
           (collection !== undefined && !fresh.collectionKeys?.includes(collection)) ||
           !(await deps.probe(origin.ref, origin.record, candidate.meta, signal))
@@ -948,6 +1119,7 @@ export class ParsedIndex {
     }
     await verifyAuthority?.()
     signal.throwIfAborted()
+    if (store.stableGeneration !== generation) throw parsedDocumentChanged()
     deps.sink?.debug('parsed.search.delivery', 'Validated parsed passages', {
       elapsedMs: performance.now() - validationStarted,
       artifacts: byArtifact.size,

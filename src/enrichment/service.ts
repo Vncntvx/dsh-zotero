@@ -194,7 +194,7 @@ interface RankingSnapshot {
  * cache's own key both derive from it, so a new identity field cannot change
  * one and miss the other.
  */
-const VECTOR_SCORING_VERSION = 'fixed-floor-margin-v1'
+const VECTOR_SCORING_VERSION = 'fixed-floor-margin-v1-selected-output-v2'
 
 function vectorCacheIdentityOf(spec: SemanticModelEntry): VectorCacheIdentity {
   return {
@@ -254,14 +254,10 @@ function artifactReadFailureOf(error: unknown): Error {
  *
  * A `mode:"fulltext"` read walks one document one character window at a time,
  * and every window would otherwise re-resolve the artifact id and re-read
- * `full.md` from the store. The key is the artifact id and the store's write
- * counter. The fingerprint and generation are provenance on the cached value.
- * The cache is service-instance state,
- * never module state: it dies with the service, and an explicit discard
- * retires its entry alongside the readers it belongs to. An entry holds the
- * full artifactId hit (resolved source facts, provenance and Markdown), so a
- * hit answers a window read with no file I/O at all; the two-entry, 64 MiB
- * bound keeps the worst case at the size of two large parsed documents.
+ * `full.md` from the store. The artifact id is scoped to the exact store and
+ * stable publication generation. A hit returns the resolved source facts,
+ * provenance and Markdown without repeating file I/O. Both entries share a
+ * 64 MiB UTF-16 budget, and disposing the service releases the cache.
  */
 interface CachedDocument {
   readonly text: string
@@ -274,47 +270,62 @@ interface CachedDocument {
   readonly pageCount?: number
 }
 
+/** A store change invalidates outstanding fills as well as already cached reads. */
 class DocumentCache {
-  static readonly MAX_ENTRIES = 2
-  static readonly MAX_BYTES = 64 * 1024 * 1024
-
+  private store: ParsedArtifactStore | undefined
+  private epoch = 0
+  private disposed = false
   private readonly entries = new LRUCache<string, CachedDocument>({
-    max: DocumentCache.MAX_ENTRIES,
-    // ttlAutopurge keeps an idle entry from holding 64 MiB indefinitely; the
-    // identity key already guarantees freshness, so the TTL is memory hygiene.
-    ttl: DOCUMENT_CACHE_TTL_MS,
+    max: 2,
+    maxSize: 64 * 1024 * 1024,
+    sizeCalculation: ({ text }) => 2 * text.length,
+    ttl: 120_000,
     ttlAutopurge: true,
   })
+  private generation: number | undefined
 
-  hit(cacheKey: string, storeWrites: number): CachedDocument | undefined {
-    return this.entries.get(documentCacheKeyOf(cacheKey, storeWrites))
-  }
-
-  put(cacheKey: string, storeWrites: number, hit: CachedDocument): void {
-    if (Buffer.byteLength(hit.text, 'utf8') > DocumentCache.MAX_BYTES) return
-    this.entries.set(documentCacheKeyOf(cacheKey, storeWrites), hit)
-  }
-
-  /** Drop one artifact's entries: a discard retires readers and cache together. */
-  retire(cacheKey: string): void {
-    for (const key of [...this.entries.keys()]) {
-      if (key.startsWith(`${cacheKey}:`)) this.entries.delete(key)
+  select(store: ParsedArtifactStore): number {
+    if (this.disposed) return this.epoch
+    const generation = store.stableGeneration
+    if (this.store !== store || this.generation !== generation) {
+      this.clear()
+      this.store = store
+      this.generation = generation
     }
+    return this.epoch
   }
-}
 
-/** How long an untouched document stays cached; idle-timeout, not freshness. */
-const DOCUMENT_CACHE_TTL_MS = 120_000
+  hit(id: ArtifactId): CachedDocument | undefined {
+    if (this.generation !== undefined) return this.entries.get(id)
+  }
 
-/**
- * The cache key of one committed document: the artifact id and the store's
- * write counter. The counter is the one invalidation signal that covers every
- * commit path — a re-parse publishes through the same store — so the
- * fingerprint and generation do not need to ride in the key; the cached
- * entry's provenance states the identity it was read for.
- */
-function documentCacheKeyOf(cacheKey: string, storeWrites: number): string {
-  return `${cacheKey}:${storeWrites}`
+  put(id: ArtifactId, epoch: number, hit: CachedDocument): void {
+    if (
+      this.disposed ||
+      epoch !== this.epoch ||
+      this.generation === undefined ||
+      this.generation !== this.store?.stableGeneration
+    )
+      return
+    this.entries.set(id, hit)
+  }
+
+  retire(id: string): void {
+    this.entries.delete(id)
+    this.epoch++
+  }
+
+  clear(): void {
+    this.epoch++
+    this.entries.clear()
+    this.store = undefined
+    this.generation = undefined
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.clear()
+  }
 }
 
 export class EnrichmentService extends TypertRemoteService {
@@ -618,6 +629,7 @@ export class EnrichmentService extends TypertRemoteService {
     // (an ONNX session, vectors) and outlive any single job's cleanup.
     ctx.effect(() => async () => {
       this.pdfCatalogs.clear()
+      this.documents.dispose()
       const settled = await Promise.allSettled([
         this.parsing.dispose().finally(() => this.parsedIndex.close()),
         this.downloads.dispose(),
@@ -1157,6 +1169,7 @@ export class EnrichmentService extends TypertRemoteService {
       create ? { create: true } : { create: false, readOnly: true, allowMissing: true },
     )
     if (this.resolvedStore?.dir !== dir) {
+      this.documents.clear()
       this.resolvedStore = { dir, store: new ParsedArtifactStore(dir) }
     }
     return this.resolvedStore.store
@@ -1313,7 +1326,8 @@ export class EnrichmentService extends TypertRemoteService {
     signal?: AbortSignal,
   ): Promise<FulltextLookupResult> {
     signal?.throwIfAborted()
-    const cached = this.documents.hit(artifactId, store.writes)
+    const epoch = this.documents.select(store)
+    const cached = this.documents.hit(artifactId)
     if (cached !== undefined) return { kind: 'hit', ...cached }
     const resolved = await resolveArtifactTarget(artifactId, store)
     const input = resolved.target.input
@@ -1351,7 +1365,7 @@ export class EnrichmentService extends TypertRemoteService {
       },
       ...(meta.pageCount !== undefined ? { pageCount: meta.pageCount } : {}),
     }
-    this.documents.put(artifactId, store.writes, hit)
+    this.documents.put(artifactId, epoch, hit)
     return { kind: 'hit', ...hit }
   }
 

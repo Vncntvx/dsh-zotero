@@ -1,5 +1,8 @@
 /** Hard model-open and inference deadlines terminate the entire owned WASM runtime. */
-import { Worker } from 'node:worker_threads'
+import { spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { getEnvironmentData } from 'node:worker_threads'
+import { scrubbedEnvironment } from '../../environment.js'
 import { asRecord } from '../../json.js'
 import type { SemanticModelEntry } from '../../enrichment-model-catalog.js'
 import type { Embedder } from './session.js'
@@ -9,16 +12,65 @@ import { SemanticBundleFailure } from './bundle-failure.js'
 
 export const SEMANTIC_OPEN_DEADLINE_MS = 180_000
 export const SEMANTIC_RUN_DEADLINE_MS = 120_000
-export type SemanticWorkerFactory = (spec: SemanticModelEntry, dir: string) => Worker
+interface SemanticWorker {
+  postMessage(message: object): void
+  terminate(): Promise<unknown>
+  on(event: 'message', listener: (message: unknown) => void): unknown
+  on(event: 'error', listener: (error: unknown) => void): unknown
+  on(event: 'exit', listener: (code: number | null) => void): unknown
+  removeAllListeners(event?: string): unknown
+}
+
+export type SemanticWorkerFactory = (spec: SemanticModelEntry, dir: string) => SemanticWorker
 
 const SEMANTIC_WORKER_BOOTSTRAP = '@deepseek-ai/dsh-app-boot/worker/profile-resolution-bootstrap'
+const PROFILE_RESOLUTION_KEY = '@deepseek-ai/dsh-app-boot/profile-resolution'
 const spawnSemanticWorker: SemanticWorkerFactory = (spec, dir) => {
   const entry = workerEntryUrl(new URL('./model-worker.js', import.meta.url))
   const bootstrap = import.meta.resolve(SEMANTIC_WORKER_BOOTSTRAP)
-  return new Worker(entry, {
-    workerData: { spec, dir, bootstrap },
-    execArgv: [],
-    resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 },
+  const processEntry = workerEntryUrl(new URL('./model-process.js', import.meta.url))
+  const child = spawn(
+    process.execPath,
+    ['--input-type=module', '--eval', `await import(${JSON.stringify(processEntry.href)})`],
+    {
+      env: scrubbedEnvironment(),
+      serialization: 'advanced',
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    },
+  )
+  const events = new EventEmitter()
+  let exited = false
+  const completed = new Promise<void>((resolve) => {
+    child.once('close', (code) => {
+      exited = true
+      resolve()
+      events.emit('exit', code)
+    })
+  })
+  const send = (message: object) => {
+    child.send(message, (error) => {
+      if (error !== null && !exited && events.listenerCount('error') > 0)
+        events.emit('error', error)
+    })
+  }
+  child.on('error', (error) => {
+    if (events.listenerCount('error') > 0) events.emit('error', error)
+  })
+  child.on('message', (message) => events.emit('message', message))
+  // Worker environment data is inherited by threads but not by Node processes.
+  send({
+    entry: entry.href,
+    bootstrap,
+    spec,
+    dir,
+    profile: getEnvironmentData(PROFILE_RESOLUTION_KEY),
+  })
+  return Object.assign(events, {
+    postMessage: send,
+    async terminate() {
+      if (!exited) child.kill('SIGKILL')
+      await completed
+    },
   })
 }
 
@@ -88,7 +140,6 @@ export async function openWorkerEmbedder(
     rows: number,
     columns: number,
     signal?: AbortSignal,
-    cancelled?: Int32Array,
   ): Promise<Row[]> {
     signal?.throwIfAborted()
     if (closed) throw new Error('The semantic model worker is unavailable')
@@ -102,7 +153,6 @@ export async function openWorkerEmbedder(
         else resolve(vectors as Row[])
       }
       const abort = (): void => {
-        if (cancelled !== undefined) Atomics.store(cancelled, 0, 1)
         finish(signal!.reason)
         try {
           worker.postMessage({ op: 'cancel', id })
@@ -140,16 +190,8 @@ export async function openWorkerEmbedder(
       return request<Float32Array>(payload, 'result', texts.length, spec.dimension, signal)
     },
     score(queries, documents, signal) {
-      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
-      const payload = { op: 'score' as const, queries, documents, cancelled }
-      return request<Float64Array>(
-        payload,
-        'scores',
-        queries.length,
-        documents.length,
-        signal,
-        cancelled,
-      )
+      const payload = { op: 'score' as const, queries, documents }
+      return request<Float64Array>(payload, 'scores', queries.length, documents.length, signal)
     },
     dispose: async () => await stop(),
   }

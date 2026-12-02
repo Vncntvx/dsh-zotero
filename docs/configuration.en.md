@@ -264,13 +264,14 @@ ONNX embedding models require manual download before enabling; the WASM inferenc
 
 - **Model Tiers**:
   - `balanced` (General & Balanced · currently backed by `Qwen3-Embedding-0.6B` · ~625 MB, 1024 dimensions, 32K max tokens, Apache 2.0): Open-source embedding model, 100+ languages, 32K context, for Chinese-primary or mixed Chinese-English libraries.
-  - `lightweight` (Ultra-Lightweight · currently backed by `IBM Granite 97M ModernBERT` · ~123 MB, 384 dimensions, 32K max tokens, Apache 2.0): Memory footprint <250 MB, millisecond CPU latency, for resource-constrained or high-throughput batch environments.
+  - `lightweight` (Ultra-Lightweight · currently backed by `IBM Granite 97M ModernBERT` · ~123 MB, 384 dimensions, 32K max tokens, Apache 2.0): Uses multilingual ModernBERT; the model download is about 123 MB.
   - `bilingual` (Bilingual Literature · currently backed by `KaLM-Embedding-multilingual-mini-instruct-v2.5` · ~574 MB, 896 dimensions, 32K max tokens, Apache 2.0): Instruction-tuned for English/Chinese mixed retrieval and literature search.
   - `english` (English Long-Context · currently backed by `nomic-embed-text-v1.5` · ~141 MB, 768 dimensions, 8192 max tokens, Apache 2.0): Open weights and data, 8K context with dynamic Matryoshka dimension truncation, for English and academic text.
   - `hybrid` (Multi-Vector Hybrid · currently backed by `BAAI BGE-M3` · ~585 MB, 1024 dimensions, 8192 max tokens, Apache 2.0): Academic benchmark for multi-lingual literature and review-paper recall.
   - `academic` (Classic Academic · currently backed by `gte-multilingual-base` · ~357 MB, 768 dimensions, 8192 max tokens, Apache 2.0): Multilingual academic baseline across 75+ languages.
 - **Hardware and architecture**:
   - On 16GB RAM CPU-only machines, the OS and environment use 6~8GB, leaving 1.5GB~2.5GB for computation. Models are limited to 97M~600M parameters.
+  - A cold open includes reading, verifying, and loading the pinned model. Peak RSS also includes WASM working memory. Query encoding depends on the number of query variants. Document inference depends on the number and token lengths of passages whose vectors are uncached. Idle recycling exits the model process.
   - **4B and 8B models are excluded**: a pure-CPU single inference run takes long, and the memory footprint risks swap thrashing or OOM termination.
   - Retrieval uses Reciprocal Rank Fusion (RRF, k=60) to combine BM25 lexical ranking and dense vector similarity, without a Cross-Encoder reranker.
 - **Multiple Download Channels**:

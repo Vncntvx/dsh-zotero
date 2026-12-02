@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { expect, it, vi } from 'vitest'
 import { DiagnosticsRecorder } from '../../src/diagnostics.ts'
 import { ParsedArtifactStore } from '../../src/enrichment/artifact-store.ts'
@@ -5,6 +7,58 @@ import { ZOTERO_PROVIDER_UNAVAILABLE } from '../../src/errors.ts'
 import { withTempDir } from '../helpers/temp-dir.ts'
 import { deferred } from '../helpers/sync.ts'
 import { ARTIFACT, CACHE_KEY, parsedIndexOf as indexOf } from './support/enrichment-artifacts.ts'
+
+it('releases a blocked SQLite worker at the cancellation deadline and reopens its committed index', async () => {
+  await withTempDir(async (root) => {
+    const index = indexOf()
+    const store = new ParsedArtifactStore(root)
+    await store.put(CACHE_KEY, { ...ARTIFACT, markdown: 'Aquifer recharge' })
+    const deps = {
+      store,
+      probe: async () => false,
+      provider: () => {
+        throw new Error('explicit searches do not require a provider')
+      },
+    }
+    const request = {
+      query: 'aquifer',
+      scope: { kind: 'artifacts' as const, artifactIds: [CACHE_KEY] },
+      limit: 1,
+    }
+    try {
+      const initial = await index.search(deps, request, AbortSignal.any([]))
+      expect(initial.passages).toMatchObject([{ text: 'Aquifer recharge' }])
+      const authorized = deferred<void>()
+      const cancel = new AbortController()
+      const reason = new Error('Cancel blocked rebuild')
+      // The rebuild's last authorization runs immediately before it sends
+      // BEGIN IMMEDIATE to its already-open SQLite worker.
+      using lock = new DatabaseSync(join(root, 'index.db'))
+      const rebuilding = index.rebuild(store, cancel.signal, () => {
+        lock.exec('BEGIN IMMEDIATE')
+        authorized.resolve()
+      })
+      const outcome = rebuilding.then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+      await Promise.race([authorized.promise, rebuilding])
+      cancel.abort(reason)
+      const started = performance.now()
+      try {
+        expect(await outcome).toBe(reason)
+        expect(performance.now() - started).toBeLessThan(2_000)
+      } finally {
+        lock.exec('ROLLBACK')
+      }
+      expect(await index.search(deps, request, AbortSignal.any([]))).toEqual(initial)
+      await index.rebuild(store, AbortSignal.any([]))
+      expect(await index.search(deps, request, AbortSignal.any([]))).toEqual(initial)
+    } finally {
+      await index.close()
+    }
+  })
+})
 
 it('shares one match across identical callers and gives reordered cold scopes separate flights', async () => {
   await withTempDir(async (root) => {

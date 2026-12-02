@@ -141,23 +141,22 @@ describe('createVectorCache', () => {
     }
     const texts = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
     const vectors = await cache.embed(texts, 'document', run)
-    // One run per EMBED_BATCH_SIZE instead of one per text: the per-run fixed
-    // cost is what made a 150–200 chunk retrieve pay 150–200 times.
+    // One worker request handles the batch, avoiding per-text request overhead.
     expect(runs).toEqual([8])
     expect(vectors).toHaveLength(8)
     cache.dispose()
   })
 
-  it('splits a larger miss into batches of eight', async () => {
+  it('bounds each cache-miss request to the calibrated inference batch', async () => {
     const runs: number[] = []
     const cache = createVectorCache(identity())
     const run = async (texts: readonly string[]) => {
       runs.push(texts.length)
       return texts.map((text) => new Float32Array([text.length, 1]))
     }
-    const texts = Array.from({ length: 20 }, (_, index) => `t${index}`)
+    const texts = Array.from({ length: 36 }, (_, index) => `t${index}`)
     await cache.embed(texts, 'document', run)
-    expect(runs).toEqual([8, 8, 4])
+    expect(runs).toEqual([8, 8, 8, 8, 4])
     cache.dispose()
   })
 

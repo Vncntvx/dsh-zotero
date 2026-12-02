@@ -8,6 +8,7 @@ import {
   endpointFixture,
   OTHER,
   OWNER,
+  RESULT,
   type EndpointFixture,
 } from './support/enrichment-parse-endpoints.ts'
 
@@ -56,6 +57,12 @@ it('authorizes batch actions by session and publishes a selected PDF to FTS5 thr
   }
   await expect(world.invoke('startBatchParse', admission, world.guest)).resolves.toMatchObject({
     total: 1,
+  })
+  await world.http.activity.when(() => world.http.calls.some(({ url }) => url === RESULT))
+  const parseJob = world.started.mock.results[0]?.value
+  expect(parseJob).toBeDefined()
+  await expect(world.ctx.jobs.wait(parseJob!, 10_000, OWNER)).resolves.toMatchObject({
+    status: 'completed',
   })
   await vi.waitFor(async () => {
     await expect(

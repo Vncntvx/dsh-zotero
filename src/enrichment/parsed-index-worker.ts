@@ -35,7 +35,7 @@ export type IndexOperation =
       documents: readonly { document: IndexedDocument; markdown: string }[]
       stale?: readonly IndexedDocument[]
     }
-  | { kind: 'prune'; partition: string; stale: readonly IndexedDocument[] }
+  | { kind: 'prune'; partition: string; stale: readonly IndexedDocument[]; cancelled?: Int32Array }
   | { kind: 'reconcile-start'; path: string }
   | { kind: 'reconcile-drop' }
   | {
@@ -59,6 +59,12 @@ export type IndexOperation =
       scopeKey?: string
       cancelled?: Int32Array
     }
+
+type WithoutCancellation<T> = T extends unknown ? Omit<T, 'cancelled'> : never
+export type IndexRequest = WithoutCancellation<IndexOperation>
+export type IndexWorkerReply = { id: number } & (
+  { ok: true; value: unknown } | { ok: false; message: string }
+)
 
 const APP_ID = 0x44535a50
 const PARTITION_CATALOG = 'CREATE TABLE parsed_partitions (name TEXT PRIMARY KEY) STRICT'
@@ -409,9 +415,15 @@ function dropScopesFor(db: DatabaseSync, artifactId?: string): void {
   }
 }
 
-function prune(db: DatabaseSync, name: string, stale: readonly IndexedDocument[]): void {
+function prune(
+  db: DatabaseSync,
+  name: string,
+  stale: readonly IndexedDocument[],
+  check?: () => void,
+): void {
   const lookup = db.prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
   for (const doc of stale) {
+    check?.()
     const row = lookup.get(doc.artifactId)
     if (doc.generation === row?.generation && doc.digest === row.digest) {
       discard(db, name, doc.artifactId)
@@ -429,7 +441,8 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
       const schema = schemaOf('incoming')
       db.exec(`PRAGMA reconcile.journal_mode=MEMORY;
         ${schema.documents.replace('CREATE TABLE ', 'CREATE TABLE reconcile.')};
-        ${schema.passages.replace('CREATE TABLE ', 'CREATE TABLE reconcile.')}`)
+        ${schema.passages.replace('CREATE TABLE ', 'CREATE TABLE reconcile.')};
+        CREATE INDEX reconcile.incoming_artifact ON incoming_passage (artifactId)`)
     } catch (error) {
       db.exec('DETACH DATABASE reconcile')
       throw error
@@ -557,12 +570,19 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
           addPassages.run(artifactId)
           addTerms.run(artifactId)
         }
-        prune(db, name, operation.stale)
+        prune(db, name, operation.stale, check)
         check()
       })
       return
     case 'prune':
-      transaction(db, () => prune(db, name, operation.stale))
+      transaction(db, () => {
+        const check = () => {
+          if (operation.cancelled !== undefined && Atomics.load(operation.cancelled, 0))
+            throw new Error('Parsed index pruning cancelled.')
+        }
+        prune(db, name, operation.stale, check)
+        check()
+      })
       return
     case 'match':
       return match(db, name, operation)
@@ -580,7 +600,12 @@ export function openParsedIndex(path: string) {
 if (parentPort !== null) {
   const port = parentPort
   const db = openParsedIndex(workerData as string)
-  port.on('message', ({ id, operation }: { id: number; operation: IndexOperation }) => {
+  port.on('message', (message: { id: number; operation: IndexOperation } | { close: true }) => {
+    if ('close' in message) {
+      port.close()
+      return
+    }
+    const { id, operation } = message
     try {
       port.postMessage({ id, ok: true, value: db.execute(operation) })
     } catch (error) {

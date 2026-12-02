@@ -83,33 +83,27 @@ export function embeddingTokenizerOf(
   return {
     batch(texts, side) {
       const prefix = side === 'query' ? spec.queryPrefix : spec.documentPrefix
-      const rows: number[][] = []
       let sequenceLength = 0
-      for (const text of texts) {
+      const rows = texts.map((text) => {
         if (text.length + prefix.length > MAX_EMBED_TEXT_CHARS)
           throw new RangeError(`Embedding input exceeds ${MAX_EMBED_TEXT_CHARS} characters`)
-        const encoded = tokenizer.encode(`${prefix}${text}`, { add_special_tokens: true })
-        // Truncation cuts the tail; for the very rare over-window input the
-        // closing special token is lost with it, which the poolers tolerate.
-        const ids = encoded.ids.slice(0, spec.maxTokens)
-        rows.push(ids)
-        if (ids.length > sequenceLength) sequenceLength = ids.length
-      }
-      const inputIds = new BigInt64Array(texts.length * sequenceLength)
-      const attentionMask = new BigInt64Array(texts.length * sequenceLength)
-      rows.forEach((ids, row) => {
-        for (let position = 0; position < sequenceLength; position += 1) {
-          const offset = row * sequenceLength + position
-          if (position < ids.length) {
-            inputIds[offset] = BigInt(ids[position]!)
-            attentionMask[offset] = 1n
-          } else {
-            inputIds[offset] = BigInt(padId)
-            attentionMask[offset] = 0n
-          }
-        }
+        // The poolers tolerate truncating a closing special token.
+        const ids = tokenizer
+          .encode(`${prefix}${text}`, { add_special_tokens: true })
+          .ids.slice(0, spec.maxTokens)
+        sequenceLength = Math.max(sequenceLength, ids.length)
+        return ids
       })
-      return { inputIds, attentionMask, batchSize: texts.length, sequenceLength }
+      const inputIds = new BigInt64Array(rows.length * sequenceLength).fill(BigInt(padId))
+      const attentionMask = new BigInt64Array(inputIds.length)
+      for (const [row, ids] of rows.entries()) {
+        const start = row * sequenceLength
+        for (let position = 0; position < ids.length; position++) {
+          inputIds[start + position] = BigInt(ids[position]!)
+          attentionMask[start + position] = 1n
+        }
+      }
+      return { inputIds, attentionMask, batchSize: rows.length, sequenceLength }
     },
   }
 }

@@ -156,7 +156,7 @@ it('retains a queued shared batch after its initiating caller leaves', async () 
     const run = async (texts: readonly string[], signal: AbortSignal) =>
       await firstLease.embed(texts, 'document', signal)
     const first = cache.embed(
-      Array.from({ length: 9 }, (_, i) => `text${i}`),
+      Array.from({ length: 33 }, (_, i) => `text${i}`),
       'document',
       run,
       controller.signal,
@@ -169,7 +169,7 @@ it('retains a queued shared batch after its initiating caller leaves', async () 
       },
     )
     await started.promise
-    const survivor = cache.embed(['text8'], 'document', run)
+    const survivor = cache.embed(['text32'], 'document', run)
     controller.abort(new Error('initiator left'))
     await expect(first).rejects.toThrow('initiator left')
     await firstLease.dispose()

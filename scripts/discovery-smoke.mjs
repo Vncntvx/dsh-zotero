@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { zipSync } from 'fflate'
 import { resolveHarnessRoot } from './shared/harness-packages.mjs'
 
 /** The plugin id the boot graph must carry, derived from the package manifest. */
@@ -169,6 +170,9 @@ async function readerWriteProbe() {
 
 /** Resolve and import the host entries from the consumer's fresh profile. */
 async function verifyInstalledEntries() {
+  const archive = Buffer.from(
+    zipSync({ 'full.md': new TextEncoder().encode('# Installed parse\n\nAquifer recharge.') }),
+  ).toString('base64')
   const installAnchor = DSH.endsWith('.js')
     ? join(dirname(dirname(resolve(DSH))), 'package.json')
     : join(
@@ -182,6 +186,10 @@ async function verifyInstalledEntries() {
       '--eval',
       `import { createRequire } from 'node:module'
       import { pathToFileURL, fileURLToPath } from 'node:url'
+      import { randomUUID } from 'node:crypto'
+      import { mkdtemp, rm } from 'node:fs/promises'
+      import { tmpdir } from 'node:os'
+      import { join } from 'node:path'
       const installAnchor = ${JSON.stringify(installAnchor)}
       const require = createRequire(installAnchor)
       const { Context } = await import(pathToFileURL(require.resolve('@deepseek-ai/cordis')).href)
@@ -207,6 +215,49 @@ async function verifyInstalledEntries() {
           if (typeof entry.default !== 'function') throw new Error(name + ' lacks a loadable service')
           console.log('installed entry ok: ' + name)
         }
+        const { ArchiveProcessor } = await import(new URL('./enrichment/archive-worker.js', installed))
+        const processor = new ArchiveProcessor()
+        const archiveSignal = AbortSignal.timeout(10000)
+        const bytes = Uint8Array.from(Buffer.from(${JSON.stringify(archive)}, 'base64'))
+        const parsed = await processor.run(archiveSignal, () => processor.extract(bytes, archiveSignal))
+        if (parsed.markdown !== '# Installed parse\\n\\nAquifer recharge.')
+          throw new Error('The installed archive Worker did not return the fixture document')
+        console.log('installed archive Worker ok: unpacked fixture through profile resolution')
+        const scratch = await mkdtemp(join(tmpdir(), 'dsh-zotero-installed-worker-'))
+        try {
+          const { ParsedIndex } = await import(new URL('./enrichment/parsed-index.js', installed))
+          const { ParsedArtifactStore } = await import(new URL('./enrichment/artifact-store.js', installed))
+          const { sourceKeyOf } = await import(new URL('./enrichment/source-stamp.js', installed))
+          const store = new ParsedArtifactStore(scratch)
+          const index = new ParsedIndex(async () => scratch)
+          try {
+            const artifactId = '0'.repeat(64)
+            const identity = 'zotero://user/0/attachment/ABC23456?server=S1'
+            await store.put(artifactId, {
+              markdown: parsed.markdown,
+              meta: {
+                version: 2, parser: 'mineru', format: 'markdown',
+                sourceId: sourceKeyOf(identity), generation: randomUUID(), identity, mode: 'pro',
+                contentFingerprint: '1'.repeat(64), taskId: 'synthetic', files: ['full.md'],
+              },
+            })
+            const result = await index.search(
+              { store, provider: () => { throw new Error('Unexpected Zotero read') }, probe: async () => false },
+              { query: 'aquifer', scope: { kind: 'artifacts', artifactIds: [artifactId] }, limit: 1 },
+              AbortSignal.timeout(10000),
+            )
+            const [hit] = result.passages
+            if (result.passages.length !== 1 || !hit || hit.attachmentRef !== identity ||
+                hit.text !== parsed.markdown.slice(hit.start, hit.end) ||
+                !hit.text.includes('Aquifer recharge'))
+              throw new Error('The installed FTS5 Worker did not match the unpacked document')
+            console.log('installed FTS5 Worker ok: index service published and found the unpacked fixture')
+          } finally {
+            await index.close()
+          }
+        } finally {
+          await rm(scratch, { recursive: true, force: true })
+        }
         const { openWorkerEmbedder } = await import(
           new URL('./enrichment/semantic/worker-embedder.js', installed)
         )
@@ -224,6 +275,26 @@ async function verifyInstalledEntries() {
         }
         if (!missing) throw new Error('installed semantic Worker did not report the missing model')
         console.log('installed semantic Worker ok: typed missing model from a fresh Worker')
+        const modelRoot = ${JSON.stringify(READER_SEMANTIC_MODEL_DIR ?? null)}
+        if (modelRoot !== null) {
+          const spec = semanticModelOf('lightweight')
+          const worker = await openWorkerEmbedder(
+            spec, join(modelRoot, spec.physicalKey), undefined, AbortSignal.timeout(30000),
+          )
+          try {
+            const [query] = await worker.embed(['reservoir methods'], 'query', AbortSignal.timeout(30000))
+            const [passage] = await worker.embed(['The reservoir study describes its methods.'], 'document', AbortSignal.timeout(30000))
+            const [[score]] = await worker.score([query], [passage], AbortSignal.timeout(30000))
+            if (!(query instanceof Float32Array) || query.length !== spec.dimension ||
+                !(passage instanceof Float32Array) || passage.length !== spec.dimension ||
+                !Number.isFinite(score) || score <= 0)
+              throw new Error('The installed semantic process did not return a usable score')
+            console.log('installed semantic process ok: real Granite inference and scoring')
+          } finally {
+            await worker.dispose()
+          }
+          if (!worker.unavailable) throw new Error('Installed semantic child still admits requests')
+        }
       } finally {
         await ctx.fiber.dispose()
       }`,
@@ -915,11 +986,18 @@ async function verifyBrowser(port, cookie) {
         'the browser registered an unexpected number of Zotero literature panel controls',
       )
     }
-    if (READER_PARSED_FIXTURE_DIR !== undefined) {
+    if (READER_PARSED_FIXTURE_DIR !== undefined || READER_SEMANTIC_MODEL_DIR !== undefined) {
       const disclosure = page.getByRole('dialog', { name: 'Document parsing is enabled' })
       await disclosure.getByRole('button', { name: 'Got it', exact: true }).click()
     }
-    await panel.click()
+    try {
+      await panel.click({ timeout: 3_000 })
+    } catch (error) {
+      if (!(await onboarding.isVisible())) throw error
+      await dismissOnboarding()
+      await panel.click()
+    }
+    await dismissOnboarding()
     if (!requests.some((url) => url.includes('dsh-zotero/client.js'))) {
       throw new Error(
         `the browser never requested the packed dsh-zotero client bundle: ${requests.filter((url) => url.includes('plugin') || url.includes('client')).join(' | ')}`,

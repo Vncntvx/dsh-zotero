@@ -194,27 +194,43 @@ describe('embedderOf', () => {
     await expect(embedder.embed(['a'], 'query')).rejects.toThrow(/catalog dimension/)
   })
 
-  it('tokenizes each batch exactly once for feeds and pooling masks', async () => {
-    let batches = 0
-    const tokenizerAdapter = embeddingTokenizerOf(tokenizer, { pad_token: '<|endoftext|>' }, spec)
-    const originalBatch = tokenizerAdapter.batch.bind(tokenizerAdapter)
-    tokenizerAdapter.batch = ((texts, side) => {
-      batches += 1
-      return originalBatch(texts, side)
-    }) as typeof tokenizerAdapter.batch
+  it('tokenizes each text once and keeps calibrated batch shapes when selecting outputs', async () => {
+    const tokenized: string[] = []
+    const tokenizerAdapter = embeddingTokenizerOf(
+      {
+        ...tokenizer,
+        encode(text) {
+          tokenized.push(text)
+          return { ids: Array.from(text, (char) => char.charCodeAt(0)), attention_mask: [] }
+        },
+      },
+      {},
+      { ...spec, maxTokens: 256 },
+    )
     const { port } = portOf([{ dims: [0, 0, 2], data: new Float32Array(0) }])
-    ;(port as { run: SessionPort['run'] }).run = async (feeds) => {
+    const runs: number[][] = []
+    ;(port as { run: SessionPort['run'] }).run = async (feeds, _signal, outputName) => {
+      expect(outputName).toBe('last_hidden_state')
       const [rows, seq] = feeds.input_ids!.dims
+      runs.push([rows!, seq!])
+      const values = new Float32Array(rows! * seq! * 2)
+      for (let i = 0; i < rows! * seq!; i++) {
+        values[2 * i] = Number(feeds.input_ids!.data[i])
+        values[2 * i + 1] = 1
+      }
       return {
         last_hidden_state: {
           dims: [rows!, seq!, 2],
-          data: new Float32Array(rows! * seq! * 2).fill(1),
+          data: values,
         },
       }
     }
-    const embedder = embedderOf(spec, tokenizerAdapter, port, int64Tensor)
-    await embedder.embed(['a', 'b', 'c'], 'query')
-    expect(batches).toBe(1)
+    const embedder = embedderOf({ ...spec, normalize: false }, tokenizerAdapter, port, int64Tensor)
+    const texts = ['a'.repeat(80), 'b', 'c'.repeat(79), 'd']
+    const vectors = await embedder.embed(texts, 'query')
+    expect(tokenized).toEqual(texts)
+    expect(runs).toEqual([[4, 80]])
+    expect(vectors.map((row) => row[0])).toEqual([97, 98, 99, 100])
   })
 
   it('does not start the next batch after cancellation', async () => {
