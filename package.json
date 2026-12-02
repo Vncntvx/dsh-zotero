@@ -74,7 +74,7 @@
     "dev:client": "node scripts/build-client.mjs --watch",
     "typecheck": "node scripts/harness-state.mjs && npm run typecheck:program",
     "typecheck:program": "tsc -p tsconfig.json --noEmit && npm run typecheck:after-build",
-    "typecheck:after-build": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.client-test.json --noEmit && tsc -p tsconfig.scripts.json --noEmit && node scripts/client-declarations.mjs",
+    "typecheck:after-build": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.client-test.json --noEmit && tsc -p tsconfig.client-host-test.json --noEmit && tsc -p tsconfig.scripts.json --noEmit && node scripts/client-declarations.mjs",
     "test": "node scripts/test-lint.mjs && vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

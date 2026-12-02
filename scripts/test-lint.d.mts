@@ -101,6 +101,15 @@ export declare function wholesalePrimitiveMocksOf(
  */
 export declare function fetchOwnershipIssuesOf(rel: string, source: string): string[]
 
+/**
+ * Find jsdom environment directives in host-lane specs.
+ * @param source - the file content.
+ * @returns each directive with its 1-based line.
+ */
+export declare function hostJsdomViolationsOf(
+  source: string,
+): Array<{ readonly line: number; readonly construct: string }>
+
 export declare const ROOT_TEXT_FILES: readonly string[]
 export declare const MAX_SPEC_LINES: number
 export declare const MAX_HELPER_LINES: number

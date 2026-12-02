@@ -22,6 +22,8 @@ a rule does not become optional because lint cannot check it yet.
 
 Scripted scholarly hosts used across lanes live in `tests/helpers/scholarly-runtime.ts`; retrieve payloads and fulltext hits live in `tests/helpers/retrieve-fixtures.ts`. Specs must not import another lane's runtime fixtures.
 
+`tests/host` boots the real plugin graph, which imports `node:sqlite`, so host specs run in Node even when they import `src/client/**` for cross-host behavior. `npm run lint:test` rejects `// @vitest-environment jsdom` directives in this lane. Put the React/DOM half of a behavior in `tests/client`.
+
 `npm run smoke:reader-pdf` loads the built Reader runtime and Worker in a real browser rather than through Vitest. It reads `tests/fixtures/reader-locked.pdf`, and runs on Chromium by default; `READER_PDF_BROWSER` selects Firefox or WebKit.
 
 Cross-cutting behaviour goes in the lane of the module it belongs to, as a

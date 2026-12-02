@@ -1165,6 +1165,14 @@ async function verifyBrowser(port, cookie) {
     )
     if (pageErrors.length > 0) throw new Error(`browser page errors: ${pageErrors.join('; ')}`)
     console.log('browser composition ok: packed bundle and literature panel surface')
+  } catch (error) {
+    const dialogs = await page
+      .getByRole('dialog')
+      .allTextContents()
+      .catch(() => [])
+    if (dialogs.length > 0) console.error('Browser dialogs at failure:', dialogs)
+    await page.screenshot({ path: join(HOME, 'browser-failure.png') }).catch(() => {})
+    throw error
   } finally {
     await browserContext.close()
     await browser.close()
@@ -1511,8 +1519,11 @@ async function verifyReaderFlow(page, fixtureTitle) {
   const libraryTab = page.getByRole('tab', { name: 'Literature panel', exact: true })
   const item = page.getByText(fixtureTitle, { exact: true }).filter({ visible: true }).first()
   const read = page.getByRole('button', { name: 'Read PDF', exact: true })
-  const reader = page.getByRole('region', { name: 'Zotero Reader', exact: true })
+  const reader = page.getByRole('region', { name: 'Reader', exact: true })
   const secondPage = reader.getByRole('form', { name: /^Page 2 of \d+$/ })
+  if (READER_PDF_SHA256 !== undefined && !/^[a-f0-9]{64}$/.test(READER_PDF_SHA256))
+    throw new Error('--reader-pdf-sha256 requires the lowercase hex digest of the fixture file')
+  const baselineWorkers = new Set(page.workers())
   const openPdf = async () => {
     if (!(await read.isVisible())) {
       if (!(await item.isVisible())) {
@@ -1522,7 +1533,9 @@ async function verifyReaderFlow(page, fixtureTitle) {
         if (!(await item.isVisible()) && (await items.isVisible())) await items.click()
       }
       if (!(await read.isVisible())) {
-        await item.click({ timeout: 15_000 })
+        await item.waitFor({ timeout: 15_000 })
+        const row = item.locator('xpath=ancestor::button[1]')
+        if ((await row.getAttribute('aria-current')) !== 'true') await row.click()
         const inspector = page.getByRole('tab', { name: 'Inspector', exact: true })
         if (await inspector.isVisible()) await inspector.click()
       }
@@ -1606,7 +1619,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await page.mouse.move(x + current.width - width, y, { steps: 5 })
     await page.mouse.up()
     await page.waitForFunction((target) => {
-      const region = document.querySelector('section[aria-label="Zotero Reader"]')
+      const region = document.querySelector('section[aria-label="Reader"]')
       return region && Math.abs(region.getBoundingClientRect().width - target) <= 2
     }, width)
   }

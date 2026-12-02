@@ -12,6 +12,7 @@ import {
   wholesalePrimitiveMocksOf,
   focusViolationsOf,
   fetchOwnershipIssuesOf,
+  hostJsdomViolationsOf,
 } from '../../../scripts/test-lint.mjs'
 import { coverageThresholds } from '../../../vitest.config.ts'
 
@@ -126,6 +127,17 @@ it('checks executable template expressions while ignoring regex and template tex
     [],
   )
   expect(focusViolationsOf('const text = `value: ${it.only("actual", () => {})}`')).toHaveLength(1)
+})
+
+it('rejects a jsdom directive in the host lane', () => {
+  // Built from parts: a literal directive line in this file would make Vitest
+  // run this node-lane spec under jsdom.
+  const directive = `// ${'@vitest-environment'} jsdom`
+  expect(hostJsdomViolationsOf(`${directive}\nimport "./x.ts"\n`)).toEqual([
+    { line: 1, construct: `${'@vitest-environment'} jsdom` },
+  ])
+  expect(hostJsdomViolationsOf('// @vitest-environment node\n')).toEqual([])
+  expect(hostJsdomViolationsOf(`// mention ${'@vitest-environment'} jsdom in prose\n`)).toEqual([])
 })
 
 it.each([

@@ -38,7 +38,7 @@ export type PublicFetch = typeof globalThis.fetch
  * web API as the runtime's (nominally incompatible on `ArrayBufferView` body
  * variants), so this seam is the one place the two spellings meet.
  */
-export const publicFetch = undiciFetch as PublicFetch
+export const publicFetch = undiciFetch as unknown as PublicFetch
 
 /** The production resolver: every answer, IPv4 and IPv6, in answer order. */
 export const dnsAddressResolver = async (hostname: string): Promise<readonly ResolvedAddress[]> => {

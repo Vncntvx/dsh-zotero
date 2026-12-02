@@ -98,7 +98,7 @@ Product structure and terminology live in [Product model](product-model.en.md); 
 ```sh
 npm install                  # Install dependencies (as a sibling of deepseek-harness)
 npm test                     # Unit tests and test specification checks
-npm run typecheck            # Type check (Node, host-test, browser, browser-test, and CLI projects)
+npm run typecheck            # Type check (Node, host-test, browser, browser-test, browser-host test, and CLI projects)
 npm run build                # Compile all artifacts (tsc → lib/, esbuild → lib/client.js)
 npm run build:client         # Build the browser artifact only
 npm run test:coverage        # Coverage gate check
@@ -404,7 +404,7 @@ Supply-chain rules:
 
 Run the following checks in order before a release, and stop at the first failure:
 
-1. `npm run typecheck`: type checks for the Node, host-test, browser, browser-test, and CLI projects;
+1. `npm run typecheck`: type checks for the Node, host-test, browser, browser-test, browser-host test, and CLI projects;
 2. `npm run build:client`: the browser artifact builds on its own;
 3. `npm test`: test specification guards (lanes, `.only`/`.skip`, spec line ratchet) plus the full vitest run;
 4. `npm run format:check`: Prettier formatting check;

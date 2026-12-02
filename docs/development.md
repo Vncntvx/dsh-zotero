@@ -98,7 +98,7 @@ tests/                  # 单元测试与端到端测试用例
 ```sh
 npm install                  # 依赖安装（与 deepseek-harness 并列）
 npm test                     # 单元测试与测试规范检查
-npm run typecheck            # 类型检查（包含 Node、宿主测试、浏览器端、浏览器测试与 CLI 工程）
+npm run typecheck            # 类型检查（包含 Node、宿主测试、浏览器端、浏览器测试、跨宿主浏览器测试与 CLI 工程）
 npm run build                # 编译全部产物（tsc → lib/，esbuild → lib/client.js）
 npm run build:client         # 仅构建浏览器端产物
 npm run test:coverage        # 覆盖率门禁检查
@@ -404,7 +404,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 发布前按顺序完成以下检查，任一步失败即停止：
 
-1. `npm run typecheck`：Node、宿主测试、浏览器端、浏览器测试与 CLI 五个工程的类型检查；
+1. `npm run typecheck`：Node、宿主测试、浏览器端、浏览器测试、跨宿主浏览器测试与 CLI 六个工程的类型检查；
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；

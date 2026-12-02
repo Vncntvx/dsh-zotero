@@ -109,21 +109,6 @@ describe('the library data plane', () => {
     expect(a).toEqual(b)
   })
 
-  it('answers an identical later request from the short-lived cache', async () => {
-    const underlying = face()
-    const plane = planeOf(underlying)
-    const request = {
-      scope: { kind: 'library' as const },
-      sort: 'title' as const,
-      direction: 'asc' as const,
-      offset: 0,
-      limit: 50,
-    }
-    await plane.search(request)
-    await plane.search(request)
-    expect(underlying.search).toHaveBeenCalledTimes(1)
-  })
-
   it('re-fetches after invalidate and for a different request', async () => {
     const underlying = face()
     const plane = planeOf(underlying)

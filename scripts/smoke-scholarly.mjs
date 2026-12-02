@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { NativeToolRegistry, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import ScholarlyService from '../lib/scholarly/service.js'
 import { egressRouteFor } from '../lib/transport/connections.js'
@@ -12,8 +13,10 @@ import { egressRouteFor } from '../lib/transport/connections.js'
 const doi = '10.1038/nature14539'
 const ctx = new Context()
 try {
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, {})
+  ctx.tools.setRoot(new NativeToolRegistry())
   await ctx.plugin(ScholarlyService, {})
   const pipeline = new ToolExecutionPipeline(ctx, {
     get: (name, scope) => ctx.tools.get(name, scope),

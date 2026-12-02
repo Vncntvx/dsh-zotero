@@ -113,7 +113,6 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/enrichment/enrichment-model-controller.spec.ts': 451,
   'tests/client/enrichment/enrichment-model-form.spec.tsx': 486,
   'tests/client/enrichment/parse-dialog.spec.tsx': 403,
-  'tests/client/library/library-data-plane.spec.ts': 410,
   'tests/client/library/library-inspector.spec.tsx': 712,
   'tests/client/library/library-panel.interaction.spec.tsx': 508,
   'tests/client/library/library-panel.states.spec.tsx': 486,
@@ -152,12 +151,12 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/host/write/write-http.spec.ts': 614,
   'tests/integration/zotero.integration.spec.ts': 706,
   'tests/local/browse.spec.ts': 415,
-  'tests/local/export.spec.ts': 565,
+  'tests/local/export.spec.ts': 563,
   'tests/local/get.spec.ts': 418,
   'tests/local/path-resolution.spec.ts': 468,
   'tests/local/retrieve/retrieve-sources.spec.ts': 508,
   'tests/local/scope-directory.spec.ts': 418,
-  'tests/local/search/search-filters.spec.ts': 589,
+  'tests/local/search/search-filters.spec.ts': 569,
   'tests/local/search/search-scan.spec.ts': 698,
   'tests/local/search/search.spec.ts': 690,
   'tests/local/write/domain.spec.ts': 684,
@@ -598,6 +597,36 @@ export function focusViolationsOf(source) {
   return violations.sort((a, b) => a.line - b.line)
 }
 
+/**
+ * Host specs use the real plugin graph, which imports `node:sqlite`. Keep
+ * jsdom directives in `tests/client`, where DOM and React cases run.
+ *
+ * @param {string} source - the file content.
+ * @returns {{ line: number, construct: string }[]} each jsdom directive with its 1-based line.
+ */
+export function hostJsdomViolationsOf(source) {
+  const violations = []
+  for (const [index, line] of source.split('\n').entries()) {
+    if (/^\s*\/\/\s*@vitest-environment\s+jsdom\s*$/.test(line))
+      violations.push({ line: index + 1, construct: '@vitest-environment jsdom' })
+  }
+  return violations
+}
+
+function checkHostEnvironment() {
+  for (const path of specFiles()) {
+    if (!path.startsWith('tests/host/')) continue
+    for (const violation of hostJsdomViolationsOf(readFileSync(join(root, path), 'utf8'))) {
+      failures.push(
+        [
+          `${path}:${violation.line} declares ${violation.construct}`,
+          `  fix: run the case in the node host lane, or move its DOM/React half to tests/client`,
+        ].join('\n'),
+      )
+    }
+  }
+}
+
 function checkFocus() {
   for (const path of specFiles()) {
     for (const violation of focusViolationsOf(readFileSync(join(root, path), 'utf8'))) {
@@ -934,6 +963,7 @@ if (invokedDirectly) {
   checkExtensionCoverage()
   checkLanes()
   checkFocus()
+  checkHostEnvironment()
   checkUpstreamSourceImports()
   checkFetchOwnership()
   checkPrimitiveMocks()
