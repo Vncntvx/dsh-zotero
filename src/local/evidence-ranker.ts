@@ -58,7 +58,13 @@ export interface EvidenceRankRequest {
    */
   readonly queryVariants?: readonly string[]
   /** The passages to rank; `index` is the caller's own handle on each. */
-  readonly chunks: readonly EvidenceChunk[]
+  readonly chunks: readonly (EvidenceChunk & {
+    readonly artifact?: {
+      readonly artifactId: string
+      readonly generation: string
+      readonly chunkIndex: number
+    }
+  })[]
   /** Caller cancellation, checked before each costly step. */
   readonly signal?: AbortSignal
   /** The admitted scope handle, when the ranker uses lifecycle scopes. */

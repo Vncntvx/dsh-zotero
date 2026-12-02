@@ -209,6 +209,20 @@ export class SemanticEmbedderLoader {
           this.maybeRelease(held)
         }
       },
+      ...(instance.score === undefined
+        ? {}
+        : {
+            score: async (queries, documents, signal) => {
+              assertHeld()
+              held.running += 1
+              try {
+                return await instance.score!(queries, documents, signal)
+              } finally {
+                held.running -= 1
+                this.maybeRelease(held)
+              }
+            },
+          }),
       dispose: async () => release(),
     })
     return {

@@ -80,6 +80,11 @@ export interface Embedder {
     side: EmbeddingSide,
     signal?: AbortSignal,
   ): Promise<Float32Array[]>
+  score?(
+    queries: readonly Float32Array[],
+    documents: readonly Float32Array[],
+    signal?: AbortSignal,
+  ): Promise<readonly Float64Array[]>
   /** Release the ONNX session; the embedder is unusable afterwards. */
   dispose(): Promise<void>
 }

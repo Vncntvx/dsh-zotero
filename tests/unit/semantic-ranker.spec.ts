@@ -15,8 +15,77 @@ import type { AdmissionRules } from '../../src/enrichment/semantic/admission.ts'
 import { createVectorCache } from '../../src/enrichment/semantic/vector-cache.ts'
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE, ZoteroError } from '../../src/errors.ts'
 import { semanticModelOf } from '../../src/enrichment-model-catalog.ts'
+import { DiagnosticsRecorder } from '../../src/diagnostics.ts'
+import { createPersistentVectorStore } from '../../src/enrichment/semantic/persistent-vector-store.ts'
+import { cosineSimilarity } from '../../src/enrichment/semantic/tensor.ts'
+import { withTempDir } from '../helpers/temp-dir.ts'
 
 const DIMENSION = 8
+
+it('preserves duplicate semantic hits when the scorer reads persisted artifact vectors', async () => {
+  await withTempDir(async (root) => {
+    const diagnostics = new DiagnosticsRecorder()
+    diagnostics.setThreshold('debug')
+    const embedder = scoringEmbedder()
+    const embed = vi.spyOn(embedder, 'embed')
+    const score: NonNullable<Embedder['score']> = async (queries, documents) =>
+      queries.map((query) =>
+        Float64Array.from(documents, (document) => cosineSimilarity(query, document)),
+      )
+    const chunks = [11, 23].map((index) => ({
+      index,
+      text: 'bridges and tunnels',
+      artifact: {
+        artifactId: `${index}`.repeat(32),
+        generation: '00e00000-1111-4444-8888-000000000000',
+        chunkIndex: 0,
+      },
+    }))
+    const rank = async () => {
+      const cache = createVectorCache({
+        key: 'balanced',
+        physicalKey: 'qwen3-0.6b',
+        revision: 'test',
+        fileDigests: {},
+        dimension: DIMENSION,
+        maxTokens: 256,
+        pooling: 'mean',
+        normalize: true,
+        queryPrefix: '',
+        documentPrefix: '',
+        scoringVersion: 'test',
+      })
+      try {
+        const ranker = semanticEvidenceRanker({
+          embedder: async () => ({ ...embedder, score }),
+          profile: () => rulesOf(),
+          vectorCache: cache,
+          persistentVectors: createPersistentVectorStore(root),
+          sink: diagnostics.sink,
+        })
+        return await ranker.rank({ query: 'bridges', chunks })
+      } finally {
+        cache.dispose()
+      }
+    }
+    const first = await rank()
+    expect(first.matches.map(({ index }) => index)).toEqual([11, 23])
+    expect(await rank()).toEqual(first)
+    expect(embed.mock.calls.filter(([, side]) => side === 'document')).toHaveLength(1)
+    expect(diagnostics.snapshot().entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: 'semantic.documents',
+          detail: expect.objectContaining({ candidates: 1, cached: 1, encoded: 0 }),
+        }),
+        expect.objectContaining({
+          event: 'semantic.cosine',
+          detail: expect.objectContaining({ comparisons: 1 }),
+        }),
+      ]),
+    )
+  })
+})
 
 /** A scripted embedder: every text maps to a vector through a table. */
 function embedderOf(

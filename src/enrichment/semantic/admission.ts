@@ -69,7 +69,10 @@ export function validateAdmissionRules(
  * @param rules - the tier's floor and margin.
  * @returns the admitted indexes, highest cosine first.
  */
-export function admittedIndexes(cosines: readonly number[], rules: AdmissionRules): number[] {
+export function admittedIndexes(
+  cosines: readonly number[] | Float64Array,
+  rules: AdmissionRules,
+): number[] {
   // A non-finite cosine is a runtime defect, not a hit: ignore it rather than
   // letting Math.max turn the whole row into NaN and blank the route.
   const finite: { readonly index: number; readonly cosine: number }[] = []

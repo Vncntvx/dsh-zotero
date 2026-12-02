@@ -30,6 +30,7 @@ import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE, ZoteroError } from '../../error
 import { EMBED_BATCH_SIZE } from './batching.js'
 import { awaitSharedWaiter } from '../../race-signal.js'
 import { ConcurrencyGate } from '../../concurrency.js'
+import type { PersistentVectorStore, VectorArtifact } from './persistent-vector-store.js'
 
 export const VECTOR_CACHE_MAX_ITEMS = 16_384
 export const VECTOR_CACHE_MAX_BYTES = 64 * 1024 * 1024
@@ -121,6 +122,11 @@ export interface VectorCache {
     run: (missing: readonly string[], signal: AbortSignal) => Promise<readonly Float32Array[]>,
     signal?: AbortSignal,
     retain?: () => VectorRunLease,
+    persistence?: {
+      readonly store: PersistentVectorStore
+      readonly artifacts: readonly (readonly VectorArtifact[])[]
+    },
+    onMissing?: (count: number) => void,
   ): Promise<readonly Float32Array[]>
   /** Drop every entry and cancel pending cooperative work. */
   dispose(): void
@@ -281,10 +287,15 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
   }
 
   return {
-    async embed(texts, side, run, signal, retain) {
+    async embed(texts, side, run, signal, retain, persistence, onMissing) {
       if (disposed) throw retired()
       signal?.throwIfAborted()
-      const keys = texts.map((text) => `${identityDigest}|${side}|${digestOf(text)}`)
+      const textKeys = texts.map((text) => `${identityDigest}|${side}|${digestOf(text)}`)
+      const artifacts = side === 'document' ? persistence?.artifacts : undefined
+      const keys = textKeys.map((key, index) => {
+        const artifact = artifacts?.[index]?.[0]
+        return artifact === undefined ? key : `${key}|${artifact.artifactId}|${artifact.generation}`
+      })
       const results = new Array<Float32Array>(texts.length)
       const missing = new Map<string, number[]>()
       for (const [index, key] of keys.entries()) {
@@ -292,7 +303,38 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
         if (hit !== undefined) results[index] = hit
         else missing.set(key!, [...(missing.get(key!) ?? []), index])
       }
-      if (missing.size === 0) return results
+      const associations =
+        artifacts?.flatMap((group, index) =>
+          group.map(({ artifactId, generation, chunkIndex }) => ({
+            index,
+            key: `${textKeys[index]}|${artifactId}|${generation}|${chunkIndex}`,
+          })),
+        ) ?? []
+      const toWrite: typeof associations = []
+      if (persistence !== undefined && associations.length > 0 && missing.size > 0) {
+        const lookup = associations.filter(({ index }) => missing.has(keys[index]!))
+        const stored = await persistence.store
+          .read(
+            lookup.map(({ key }) => key),
+            signal,
+          )
+          .catch(() => [])
+        signal?.throwIfAborted()
+        if (disposed) throw retired()
+        for (const [position, association] of lookup.entries()) {
+          const vector = stored[position]
+          if (vector?.length !== identity.dimension) {
+            toWrite.push(association)
+            continue
+          }
+          const key = keys[association.index]!
+          const positions = missing.get(key)
+          if (positions === undefined) continue
+          view.set(key, vector)
+          for (const index of positions) results[index] = new Float32Array(vector)
+          missing.delete(key)
+        }
+      }
 
       // Claim every absent key synchronously, before the first await: a
       // concurrent embed of the same text then joins this flight instead of
@@ -313,6 +355,7 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
       for (let start = 0; start < claimed.length; start += EMBED_BATCH_SIZE) {
         startBatch(claimed.slice(start, start + EMBED_BATCH_SIZE), run, retain)
       }
+      onMissing?.(claimed.length)
 
       await Promise.all(
         [...claimed, ...joined].map(async ({ key, flight }) => {
@@ -320,6 +363,19 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
           for (const position of missing.get(key)!) results[position] = new Float32Array(vector)
         }),
       )
+      signal?.throwIfAborted()
+      if (disposed) throw retired()
+      if (persistence !== undefined && toWrite.length > 0) {
+        await persistence.store
+          .write(
+            toWrite.map(({ key }) => key),
+            toWrite.map(({ index }) => results[index]!),
+            AbortSignal.any(signal === undefined ? [retire.signal] : [retire.signal, signal]),
+          )
+          .catch(() => undefined)
+        signal?.throwIfAborted()
+        if (disposed) throw retired()
+      }
       return results
     },
     dispose() {

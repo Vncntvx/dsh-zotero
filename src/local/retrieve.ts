@@ -751,7 +751,19 @@ async function retrieveWithScope(
   const rankResult = await deps.ranker.rank({
     query: request.query,
     ...(request.queryVariants === undefined ? {} : { queryVariants: request.queryVariants }),
-    chunks: passages.map((passage, index) => ({ text: passage.rankText ?? passage.text, index })),
+    chunks: passages.map((passage, index) => ({
+      text: passage.rankText ?? passage.text,
+      index,
+      ...(passage.artifact === undefined
+        ? {}
+        : {
+            artifact: {
+              artifactId: passage.artifact.artifactId,
+              generation: passage.artifact.generation,
+              chunkIndex: passage.chunkIndex ?? index,
+            },
+          }),
+    })),
     ...(signal === undefined ? {} : { signal }),
     ...(scope === undefined ? {} : { scope }),
   })

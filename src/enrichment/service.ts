@@ -143,6 +143,7 @@ import {
   type SemanticModelTarget,
 } from './semantic/loader.js'
 import { semanticEvidenceRanker } from './semantic/ranker.js'
+import { createPersistentVectorStore } from './semantic/persistent-vector-store.js'
 import { admissionProfileOf } from './semantic/model-profiles.js'
 import type { SemanticModelEntry, SemanticModelKey } from '../enrichment-model-catalog.js'
 import {
@@ -184,6 +185,7 @@ interface RankingSnapshot {
   readonly target: SemanticModelTarget
   readonly generation: CacheGeneration
   readonly loaderScope: RankingScope
+  readonly config: ReturnType<typeof resolveEnrichmentConfig>
 }
 
 /**
@@ -539,6 +541,7 @@ export class EnrichmentService extends TypertRemoteService {
         target,
         generation: this.acquireCacheGeneration(digest, identity),
         loaderScope,
+        config: cfg,
       }
     }
     this.liveEvidenceRanker = {
@@ -562,10 +565,17 @@ export class EnrichmentService extends TypertRemoteService {
         const snapshot = admitted ?? snapshotOf()
         if (snapshot === undefined) return await bm25EvidenceRanker.rank(request)
         try {
+          const store = request.chunks.some(({ artifact }) => artifact !== undefined)
+            ? await this.storeFactory(snapshot.config, false)
+            : undefined
           return await semanticEvidenceRanker({
             embedder: (signal) => snapshot.loaderScope.embedder(signal),
             profile: () => admissionProfileOf(snapshot.tier),
             vectorCache: snapshot.generation.cache,
+            sink: ctx.get('zotero')?.diagnostics?.sink,
+            ...(store === undefined
+              ? {}
+              : { persistentVectors: createPersistentVectorStore(store.root) }),
           }).rank(request)
         } catch (error) {
           // A cancelled request keeps its own reason; anything else that the

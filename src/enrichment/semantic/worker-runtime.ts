@@ -5,9 +5,18 @@ import type { SemanticModelEntry } from '../../enrichment-model-catalog.js'
 import type { EmbeddingSide } from './tokenizer.js'
 import type { Embedder } from './session.js'
 import { SemanticBundleFailure } from './bundle-failure.js'
+import { cosineSimilarity } from './tensor.js'
 
 type Request =
-  { op: 'embed'; id: number; texts: string[]; side: EmbeddingSide } | { op: 'cancel'; id: number }
+  | { op: 'embed'; id: number; texts: string[]; side: EmbeddingSide }
+  | {
+      op: 'score'
+      id: number
+      queries: Float32Array[]
+      documents: Float32Array[]
+      cancelled: Int32Array
+    }
+  | { op: 'cancel'; id: number }
 export async function serveModelWorker(
   port: MessagePort,
   target: { spec: SemanticModelEntry; dir: string },
@@ -40,6 +49,20 @@ export async function serveModelWorker(
       queue = queue.then(async () => {
         try {
           controller.signal.throwIfAborted()
+          if (message.op === 'score') {
+            const rows = message.queries.map((query) =>
+              Float64Array.from(message.documents, (document) => {
+                if (Atomics.load(message.cancelled, 0) !== 0)
+                  throw new Error('Semantic scoring cancelled')
+                return cosineSimilarity(query, document)
+              }),
+            )
+            port.postMessage(
+              { type: 'scores', id: message.id, rows },
+              rows.map((row) => row.buffer as ArrayBuffer),
+            )
+            return
+          }
           const vectors = await embedder.embed(message.texts, message.side, controller.signal)
           controller.signal.throwIfAborted()
           const buffers = [...new Set(vectors.map((vector) => vector.buffer as ArrayBuffer))]

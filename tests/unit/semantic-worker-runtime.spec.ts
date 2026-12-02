@@ -28,6 +28,28 @@ async function serve(port: MessagePort, embed: Embedder['embed'], dispose = vi.f
 }
 
 describe('semantic worker inference dispatcher', () => {
+  it('returns cosine rows with double precision and observes cancelled scoring', async () => {
+    const { port1, port2 } = channel()
+    const ready = message(port1)
+    const embed = vi.fn<Embedder['embed']>()
+    await serve(port2, embed)
+    await ready
+    const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+    const payload = {
+      op: 'score',
+      queries: [new Float32Array([1, 0])],
+      documents: [new Float32Array([1, 0]), new Float32Array([0, 1])],
+      cancelled,
+    }
+    const result = message(port1)
+    port1.postMessage({ ...payload, id: 1 })
+    expect(await result).toEqual({ type: 'scores', id: 1, rows: [new Float64Array([1, 0])] })
+    Atomics.store(cancelled, 0, 1)
+    const refused = message(port1)
+    port1.postMessage({ ...payload, id: 2 })
+    expect(await refused).toEqual({ type: 'error', id: 2, message: 'Semantic scoring cancelled' })
+    expect(embed).not.toHaveBeenCalled()
+  })
   it('reports readiness and transfers the ordered vector buffers', async () => {
     const pair = channel(),
       ready = message(pair.port1)

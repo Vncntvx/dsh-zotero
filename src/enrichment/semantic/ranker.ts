@@ -30,6 +30,8 @@ import { admittedIndexes, validateAdmissionRules, type AdmissionRules } from './
 import { cosineSimilarity } from './tensor.js'
 import type { VectorCache } from './vector-cache.js'
 import type { Embedder } from './session.js'
+import type { PersistentVectorStore } from './persistent-vector-store.js'
+import { measurePerformance, type DiagnosticSink } from '../../diagnostics.js'
 
 interface SemanticRankerDeps {
   /**
@@ -52,6 +54,8 @@ interface SemanticRankerDeps {
    * an old generation's entries.
    */
   readonly vectorCache?: VectorCache
+  readonly persistentVectors?: PersistentVectorStore
+  readonly sink?: DiagnosticSink | undefined
 }
 
 /** Embed through the cache when present, otherwise straight to the embedder. */
@@ -61,6 +65,8 @@ async function embedWithCache(
   texts: readonly string[],
   side: 'query' | 'document',
   signal: AbortSignal | undefined,
+  persistence?: Parameters<VectorCache['embed']>[5],
+  onMissing?: (count: number) => void,
 ): Promise<readonly Float32Array[]> {
   if (cache === undefined) return await embedder.embed(texts, side, signal)
   return await cache.embed(
@@ -77,6 +83,8 @@ async function embedWithCache(
             release: async () => await lease.dispose(),
           }
         },
+    persistence,
+    onMissing,
   )
 }
 
@@ -118,26 +126,56 @@ export function semanticEvidenceRanker(deps: SemanticRankerDeps): EvidenceRanker
         else indexes.push(position)
       })
       const uniqueTexts = [...distinct.keys()]
+      const documentStarted = performance.now()
+      let encoded = uniqueTexts.length
       const documentVectors = await embedWithCache(
         embedder,
         deps.vectorCache,
         uniqueTexts,
         'document',
         request.signal,
+        deps.persistentVectors === undefined
+          ? undefined
+          : {
+              store: deps.persistentVectors,
+              artifacts: [...distinct.values()].map((positions) =>
+                positions.flatMap((position) => {
+                  const artifact = request.chunks[position]!.artifact
+                  return artifact === undefined ? [] : [artifact]
+                }),
+              ),
+            },
+        (missing) => {
+          encoded = missing
+        },
       )
+      deps.sink?.debug('semantic.documents', 'Encoded document vectors', {
+        candidates: uniqueTexts.length,
+        encoded,
+        cached: uniqueTexts.length - encoded,
+        elapsedMs: performance.now() - documentStarted,
+      })
       request.signal?.throwIfAborted()
 
       // Each phrasing admits independently over its own cosine row, then the
       // rows are unioned. A new phrasing can add a passage but never remove
       // another phrasing's hit; the best cosine per passage is retained and
       // becomes `semanticScore`.
+      const scores = await measurePerformance(
+        deps.sink,
+        'semantic.cosine',
+        async () => await embedder.score?.(queryVectors, documentVectors, request.signal),
+        () => ({ comparisons: queryVectors.length * documentVectors.length }),
+      )
       const cosineByText = new Map<string, number>()
       for (let i = 0; i < texts.length; i += 1) {
         request.signal?.throwIfAborted()
         const queryVector = queryVectors[i]!
-        const row = uniqueTexts.map((_, position) =>
-          cosineSimilarity(queryVector, documentVectors[position]!),
-        )
+        const row =
+          scores?.[i] ??
+          uniqueTexts.map((_, position) =>
+            cosineSimilarity(queryVector, documentVectors[position]!),
+          )
         for (const index of admittedIndexes(row, rules)) {
           const text = uniqueTexts[index]!
           const cosine = row[index]!

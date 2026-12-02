@@ -123,6 +123,7 @@ interface RankPassagesOptions {
   readonly ranker: EvidenceRanker
   /** The source text to cut into passages. */
   readonly text: string
+  readonly artifact?: { readonly artifactId: string; readonly generation: string }
   /** The reader's question. */
   readonly query: string
   /** How many passages to return; default 5. */
@@ -171,7 +172,13 @@ export async function rankPassages(options: RankPassagesOptions): Promise<{
     const result = await options.ranker.rank({
       query: options.query,
       ...(options.queryVariants === undefined ? {} : { queryVariants: options.queryVariants }),
-      chunks,
+      chunks:
+        options.artifact === undefined
+          ? chunks
+          : chunks.map((chunk) => ({
+              ...chunk,
+              artifact: { ...options.artifact!, chunkIndex: chunk.index },
+            })),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(scope === undefined ? {} : { scope }),
     })

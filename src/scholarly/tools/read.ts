@@ -245,6 +245,7 @@ export function createScholarlyReadTool(
               const { passages: ranked, routes } = await rankPassages({
                 ranker: rankingRanker,
                 text: activeText,
+                ...(fullText.provider === 'mineru' ? { artifact: fullText.provenance } : {}),
                 query: args.query.trim(),
                 limit: numPassages,
                 maxWords: limits.chunkWords,

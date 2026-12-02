@@ -82,50 +82,74 @@ export async function openWorkerEmbedder(
   )
   const abortOpening = (): void => fail(signal!.reason)
   signal?.addEventListener('abort', abortOpening, { once: true })
+  async function request<Row extends Float32Array | Float64Array>(
+    payload: { op: 'embed' | 'score' },
+    resultType: Pending['resultType'],
+    rows: number,
+    columns: number,
+    signal?: AbortSignal,
+    cancelled?: Int32Array,
+  ): Promise<Row[]> {
+    signal?.throwIfAborted()
+    if (closed) throw new Error('The semantic model worker is unavailable')
+    const id = nextId++
+    return await new Promise<Row[]>((resolve, reject) => {
+      let settled = false
+      const finish: Pending['finish'] = (error, vectors) => {
+        if (settled) return
+        settled = true
+        if (error !== undefined) reject(error)
+        else resolve(vectors as Row[])
+      }
+      const abort = (): void => {
+        if (cancelled !== undefined) Atomics.store(cancelled, 0, 1)
+        finish(signal!.reason)
+        try {
+          worker.postMessage({ op: 'cancel', id })
+        } catch (error) {
+          fail(error)
+        }
+      }
+      const timer = setTimeout(
+        () => fail(new Error('Semantic inference exceeded its 120-second deadline')),
+        SEMANTIC_RUN_DEADLINE_MS,
+      )
+      const cleanup = (): void => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', abort)
+      }
+      pending.set(id, { resultType, rows, columns, finish, cleanup })
+      signal?.addEventListener('abort', abort, { once: true })
+      try {
+        worker.postMessage({ ...payload, id })
+      } catch (error) {
+        pending.delete(id)
+        cleanup()
+        finish(error)
+        fail(error)
+      }
+    })
+  }
   const embedder: Embedder = {
     dimension: spec.dimension,
     get unavailable() {
       return closed
     },
-    async embed(texts, side, signal) {
-      signal?.throwIfAborted()
-      if (closed) throw new Error('The semantic model worker is unavailable')
-      const id = nextId++
-      return await new Promise<Float32Array[]>((resolve, reject) => {
-        let settled = false
-        const finish = (error: unknown, vectors?: Float32Array[]): void => {
-          if (settled) return
-          settled = true
-          if (error !== undefined) reject(error)
-          else resolve(vectors!)
-        }
-        const abort = (): void => {
-          finish(signal!.reason)
-          try {
-            worker.postMessage({ op: 'cancel', id })
-          } catch (error) {
-            fail(error)
-          }
-        }
-        const timer = setTimeout(
-          () => fail(new Error('Semantic inference exceeded its 120-second deadline')),
-          SEMANTIC_RUN_DEADLINE_MS,
-        )
-        const cleanup = (): void => {
-          clearTimeout(timer)
-          signal?.removeEventListener('abort', abort)
-        }
-        pending.set(id, { count: texts.length, finish, cleanup })
-        signal?.addEventListener('abort', abort, { once: true })
-        try {
-          worker.postMessage({ op: 'embed', id, texts: [...texts], side })
-        } catch (error) {
-          pending.delete(id)
-          cleanup()
-          finish(error)
-          fail(error)
-        }
-      })
+    embed(texts, side, signal) {
+      const payload = { op: 'embed' as const, texts: [...texts], side }
+      return request<Float32Array>(payload, 'result', texts.length, spec.dimension, signal)
+    },
+    score(queries, documents, signal) {
+      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+      const payload = { op: 'score' as const, queries, documents, cancelled }
+      return request<Float64Array>(
+        payload,
+        'scores',
+        queries.length,
+        documents.length,
+        signal,
+        cancelled,
+      )
     },
     dispose: async () => await stop(),
   }
@@ -168,15 +192,16 @@ export async function openWorkerEmbedder(
       request.finish(new Error(row.message))
       return
     }
-    const vectors = row?.vectors
+    const vectors = request.resultType === 'result' ? row?.vectors : row?.rows
+    const VectorType = request.resultType === 'result' ? Float32Array : Float64Array
     if (
-      row?.type !== 'result' ||
+      row?.type !== request.resultType ||
       !Array.isArray(vectors) ||
-      vectors.length !== request.count ||
+      vectors.length !== request.rows ||
       vectors.some(
         (vector) =>
-          !(vector instanceof Float32Array) ||
-          vector.length !== spec.dimension ||
+          !(vector instanceof VectorType) ||
+          vector.length !== request.columns ||
           !vector.every(Number.isFinite),
       )
     ) {
