@@ -51,10 +51,34 @@ interface DiagnosticPushInput {
 
 /** The single logging surface every instrumented seam receives. All methods are safe no-ops below the recorder threshold. */
 export interface DiagnosticSink {
+  admits?(level: DiagnosticLevel): boolean
   debug(event: string, message: string, detail?: DiagnosticDetail): void
   info(event: string, message: string, detail?: DiagnosticDetail): void
   warn(event: string, message: string, detail?: DiagnosticDetail): void
   error(event: string, message: string, detail?: DiagnosticDetail): void
+}
+
+/** Time a foreground operation and emit one debug record on the plugin diagnostic ring. */
+export async function measurePerformance<T>(
+  sink: DiagnosticSink | undefined,
+  event: string,
+  operation: () => Promise<T>,
+  details?: () => DiagnosticDetail,
+): Promise<T> {
+  if (sink === undefined || sink.admits?.('debug') === false) return await operation()
+  const start = performance.now()
+  let ok = false
+  try {
+    const result = await operation()
+    ok = true
+    return result
+  } finally {
+    sink.debug(event, 'Performance measurement', {
+      elapsedMs: performance.now() - start,
+      ok,
+      ...details?.(),
+    })
+  }
 }
 
 /** One retained diagnostic. `count` coalesces consecutive repeats of the same `(event, level, message)`. */
@@ -284,6 +308,7 @@ export class DiagnosticsRecorder {
       }
     }
     this.boundSink = {
+      admits: (level) => this.admits(level),
       debug: emit('debug'),
       info: emit('info'),
       warn: emit('warn'),

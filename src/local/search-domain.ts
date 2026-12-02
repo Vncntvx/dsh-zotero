@@ -9,12 +9,14 @@
 import type { ZoteroHttpClient } from '../http-client.js'
 import {
   ZOTERO_FILTERED_ROW_RETENTION,
+  ZOTERO_LIBRARY_VERSION_HEADER,
   ZOTERO_LIST_PAGE_ROWS,
   ZOTERO_YEAR_MAX,
   ZOTERO_YEAR_MIN,
 } from '../constants.js'
 import { sharedRead } from '../concurrency.js'
 import { tokenize } from '../evidence.js'
+import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
 import { ZOTERO_INVALID_ARGUMENT, ZOTERO_UNEXPECTED, ZoteroError } from '../errors.js'
 import {
   nextOffsetOrFail,
@@ -27,6 +29,7 @@ import {
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { fetchItemKeyBatches, ItemBatchVersionDriftError } from './item-batch.js'
 import { assertLiteralSearchTags } from './search-query.js'
+import { numericHeader } from './wire.js'
 import { parseRef, libraryPrefix } from '../refs.js'
 import { resolveScope, ScopeDirectory, type ResolvedScopeResult } from './scope-directory.js'
 import { publicationsItemsPath } from './scope-paths.js'
@@ -38,10 +41,15 @@ import {
   attachmentParentKeys,
   filteredCandidatesOf,
   attachmentParentsCacheKey,
+  listingRevision,
   searchIndexKeyOf,
   searchRowsByKeys,
+  trashedSearchRowKey,
   type FilteredCandidate,
   type FilteredIndex,
+  type FilteredSearchIndex,
+  type IndexedNote,
+  type NoteIndex,
   type SearchIndexCaches,
 } from './search-index.js'
 import type { LocalApiLimits } from './limits.js'
@@ -65,6 +73,13 @@ import { buildSearchParams } from './search-query.js'
  * not one sentence with different punctuation.
  */
 export const INCLUDE_TRASHED_SCOPE_MESSAGE = 'includeTrashed is only allowed with library scope.'
+
+type SearchDeps = {
+  client: ZoteroHttpClient
+  limits: LocalApiLimits
+  searchCaches: SearchIndexCaches
+  sink?: DiagnosticSink | undefined
+}
 
 function searchResultOf(
   scope: ZoteroResolvedScope,
@@ -97,7 +112,7 @@ function searchResultOf(
 }
 
 export async function runSearch(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits; searchCaches: SearchIndexCaches },
+  deps: SearchDeps,
   directory: ScopeDirectory,
   request: ZoteroSearchRequest,
   signal: AbortSignal | undefined,
@@ -193,49 +208,50 @@ export async function runSearch(
       // Resolve each page's parent membership before charging accepted hits
       // against headroom. An out-of-scope child must not hide a later match.
       const matched: unknown[] = []
-      const memberships = new Map<string, Set<string>>()
       const collect = async (
-        added: readonly unknown[],
-        noteServerId?: string,
+        added: readonly IndexedNote[],
+        noteServerId: string | undefined,
+        noteVersion: number | undefined,
+        memberships: Record<string, readonly string[]>,
       ): Promise<boolean> => {
-        const candidates = added.flatMap((row) => {
-          const key = asString(asRecord(row)?.key)
+        const candidates = added.flatMap((note) => {
           if (
-            key === undefined ||
-            seen.has(key) ||
-            !noteRowMatches(row, terms, request, scope.collectionKey)
+            note.key === undefined ||
+            seen.has(note.key) ||
+            !noteRowMatches(note, terms, request, scope.collectionKey)
           )
             return []
-          seen.add(key)
-          const parentKey =
-            scope.collectionKey === undefined
-              ? undefined
-              : asString(asRecord(asRecord(row)?.data)?.parentItem)
-          return [{ row, parentKey }]
+          seen.add(note.key)
+          return [note]
         })
-        const missing = [
-          ...new Set(
-            candidates.flatMap((entry) =>
-              entry.parentKey === undefined || memberships.has(entry.parentKey)
-                ? []
-                : [entry.parentKey],
-            ),
-          ),
-        ]
+        const missing =
+          scope.collectionKey === undefined
+            ? []
+            : [
+                ...new Set(
+                  candidates.flatMap((entry) =>
+                    entry.parentKey === undefined || Object.hasOwn(memberships, entry.parentKey)
+                      ? []
+                      : [entry.parentKey],
+                  ),
+                ),
+              ]
         if (missing.length > 0) {
-          for (const [key, collections] of await fetchParentCollections(
+          const found = await fetchParentCollections(
             deps,
             libraryForItems,
             missing,
             noteServerId,
+            noteVersion,
             signal,
-          ))
-            memberships.set(key, collections)
+          )
+          for (const key of missing) memberships[key] = [...(found.get(key) ?? [])]
         }
         for (const entry of candidates) {
           if (
+            scope.collectionKey !== undefined &&
             entry.parentKey !== undefined &&
-            !memberships.get(entry.parentKey)?.has(scope.collectionKey!)
+            !memberships[entry.parentKey]?.includes(scope.collectionKey)
           )
             continue
           matched.push(entry.row)
@@ -243,7 +259,7 @@ export async function runSearch(
         }
         return false
       }
-      const scan = await fetchNoteRows(deps, scope, request, signal, serverId, collect)
+      const scan = await fetchNoteRows(deps, scope, request, signal, serverId, headers, collect)
       serverId = scan.serverId
       if (matched.length > 0) {
         supplemental = {
@@ -283,7 +299,7 @@ const FILTERED_SEARCH_SUPPLEMENT_MESSAGE =
  * index and rescans once, and a second drift fails loud.
  */
 async function exactFilteredSearch(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits; searchCaches: SearchIndexCaches },
+  deps: SearchDeps,
   scope: ResolvedScopeResult,
   request: ZoteroSearchRequest,
   signal: AbortSignal | undefined,
@@ -292,11 +308,11 @@ async function exactFilteredSearch(
   const library = libraryOfResolvedScope(scope.resolved)
   const includeTrashed = request.includeTrashed === true || scope.resolved.kind === 'trash'
   const indexKey = searchIndexKeyOf(scope, request, options.cacheGeneration)
+  const persistedKey = searchIndexKeyOf(scope, request, undefined)
 
   let led = false
   let scanRows: ReadonlyMap<string, ZoteroSearchItem> | undefined
   let rescanRows: ReadonlyMap<string, ZoteroSearchItem> | undefined
-  const cachedIndex = deps.searchCaches.filtered.get(indexKey)
   // The scan reads the whole candidate stream; two identical listings in
   // flight (the panel's refresh racing a paging read) share one scan. Only the
   // caller that ran it keeps the downloaded rows for the fresh-scan fast path;
@@ -315,11 +331,17 @@ async function exactFilteredSearch(
     scanRows ??= scan.rows
     rescanRows = scan.rows
     led = true
+    loadSignal.throwIfAborted()
+    await deps.searchCaches.persistent?.write(persistedKey, scan.index).catch(() => undefined)
+    loadSignal.throwIfAborted()
     return scan.index
   }
+  const memory = deps.searchCaches.filtered.get(indexKey)
+  if (memory !== undefined)
+    deps.sink?.debug('search.filtered.cache', 'Filtered search cache hit', { layer: 'memory' })
   let index =
-    cachedIndex ??
-    (await sharedRead<FilteredIndex>({
+    memory ??
+    (await sharedRead<FilteredSearchIndex>({
       cache: deps.searchCaches.filtered,
       inFlight: deps.searchCaches.filteredInFlight,
       keys: {
@@ -328,7 +350,35 @@ async function exactFilteredSearch(
         store: () => [indexKey],
       },
       ...(signal === undefined ? {} : { signal }),
-      load: loadIndex,
+      load: async (loadSignal) => {
+        // Generation 0 is a fresh panel or a new instance; only that generation
+        // may reuse the persisted scan.
+        const store =
+          (options.cacheGeneration ?? 0) === 0 ? deps.searchCaches.persistent : undefined
+        const disk = await store?.readRevision(persistedKey).catch(() => undefined)
+        if (store !== undefined && disk !== undefined) {
+          const revision = await listingRevision(
+            deps.client,
+            scope.path,
+            buildSearchParams(request),
+            scope.serverId,
+            loadSignal,
+          )
+          if (
+            revision.serverId === disk.serverId &&
+            revision.libraryVersion === disk.libraryVersion
+          ) {
+            deps.sink?.debug('search.filtered.cache', 'Filtered search cache hit', {
+              layer: 'disk',
+            })
+            return {
+              ...disk,
+              page: (request) => store.readPage(persistedKey, disk, request).catch(() => undefined),
+            }
+          }
+        }
+        return await loadIndex(loadSignal)
+      },
     }))
   // Only the caller that actually ran the scan has rows for the fresh-scan
   // fast path. A caller that joined another flight behaves exactly like a
@@ -337,20 +387,32 @@ async function exactFilteredSearch(
 
   /** Serve one page from an index; `undefined` means the index drifted. */
   const servePage = async (
-    pageIndex: FilteredIndex,
+    pageIndex: FilteredSearchIndex,
     rows?: ReadonlyMap<string, ZoteroSearchItem>,
   ): Promise<ZoteroSearchResult | undefined> => {
-    const filtered = filteredCandidatesOf(pageIndex, request)
-    const pageKeys = filtered
-      .slice(request.offset, request.offset + request.limit)
-      .map((candidate) => candidate.key)
+    let pageKeys: string[]
+    let total: number
+    if ('page' in pageIndex) {
+      signal?.throwIfAborted()
+      const page = await pageIndex.page(request)
+      signal?.throwIfAborted()
+      if (page === undefined) return undefined
+      pageKeys = page.keys
+      total = page.total
+    } else {
+      const filtered = filteredCandidatesOf(pageIndex, request)
+      total = filtered.length
+      pageKeys = filtered
+        .slice(request.offset, request.offset + request.limit)
+        .map(({ key }) => key)
+    }
     const shaped = (items: ZoteroSearchItem[]): ZoteroSearchResult =>
       searchResultOf(
         scope.resolved,
         request,
         items,
-        filtered.length,
-        nextOffsetOf(request.offset, items.length, filtered.length),
+        total,
+        nextOffsetOf(request.offset, items.length, total),
       )
     if (rows !== undefined && pageKeys.every((key) => rows.has(key))) {
       // Fresh-scan fast path: the page's rows are the scan's own download, so
@@ -359,24 +421,72 @@ async function exactFilteredSearch(
       // nothing left to prove.
       return shaped(pageKeys.map((key) => rows.get(key)!))
     }
+    let provenVersion: number | undefined
+    const mayReuseRows =
+      includeTrashed &&
+      pageKeys.some(
+        (key) =>
+          deps.searchCaches.trashedRows.get(
+            trashedSearchRowKey(library, pageIndex.serverId, key, pageIndex.libraryVersion),
+          ) !== undefined,
+      )
+    if (
+      (mayReuseRows || pageKeys.length === 0) &&
+      pageIndex.serverId !== undefined &&
+      pageIndex.libraryVersion !== undefined
+    ) {
+      const revision = await listingRevision(
+        deps.client,
+        scope.path,
+        buildSearchParams(request),
+        scope.serverId,
+        signal,
+      )
+      if (
+        revision.serverId !== pageIndex.serverId ||
+        revision.libraryVersion !== pageIndex.libraryVersion
+      )
+        return undefined
+      provenVersion = revision.libraryVersion
+    }
     let pageRows: Awaited<ReturnType<typeof searchRowsByKeys>>
     try {
-      pageRows = await searchRowsByKeys(
-        deps,
-        library,
-        pageIndex.serverId,
-        pageKeys,
-        includeTrashed,
-        signal,
+      pageRows = await measurePerformance(
+        deps.sink,
+        'search.filtered.keys',
+        () =>
+          searchRowsByKeys(
+            deps,
+            library,
+            pageIndex.serverId,
+            pageKeys,
+            includeTrashed,
+            signal,
+            pageIndex.libraryVersion,
+            deps.searchCaches.trashedRows,
+            provenVersion !== undefined,
+          ),
+        () => ({ keys: pageKeys.length, includeTrashed }),
       )
     } catch (error) {
       if (error instanceof ItemBatchVersionDriftError) return undefined
       throw error
     }
     const { byKey, libraryVersion } = pageRows
+    if (includeTrashed && provenVersion !== undefined && pageKeys.length > 0) {
+      const revision = await listingRevision(
+        deps.client,
+        scope.path,
+        buildSearchParams(request),
+        scope.serverId,
+        signal,
+      )
+      if (revision.serverId !== pageIndex.serverId || revision.libraryVersion !== provenVersion)
+        return undefined
+    }
     const drifted =
       (pageIndex.libraryVersion !== undefined &&
-        libraryVersion !== undefined &&
+        pageKeys.length > 0 &&
         libraryVersion !== pageIndex.libraryVersion) ||
       pageKeys.some((key) => !byKey.has(key))
     if (drifted) return undefined
@@ -385,6 +495,7 @@ async function exactFilteredSearch(
 
   let page = await servePage(index, rescanned ? scanRows : undefined)
   if (page === undefined) {
+    deps.sink?.debug('search.filtered.drift', 'Filtered search revision changed')
     if (rescanned) {
       throw new ZoteroError(
         'The library changed while a filtered search page was served; retry the request.',
@@ -394,7 +505,7 @@ async function exactFilteredSearch(
     deps.searchCaches.filtered.delete(indexKey)
     // The rescan is a new shared read: concurrent callers that both observe
     // the drift run one scan, and a caller that joins uses the read-back path.
-    index = await sharedRead<FilteredIndex>({
+    index = await sharedRead<FilteredSearchIndex>({
       cache: deps.searchCaches.filtered,
       inFlight: deps.searchCaches.filteredInFlight,
       keys: {
@@ -428,7 +539,7 @@ async function exactFilteredSearch(
  * the per-key read-back; they never enter the stored index.
  */
 async function scanFilteredIndex(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits; searchCaches: SearchIndexCaches },
+  deps: SearchDeps,
   scope: ResolvedScopeResult,
   request: ZoteroSearchRequest,
   library: SupportedLocalLibrary,
@@ -442,29 +553,37 @@ async function scanFilteredIndex(
     : deps.limits.searchConcurrency
   let retained: Map<string, ZoteroSearchItem> | undefined = includeTrashed ? new Map() : undefined
   let rowsSeen = 0
-  const scanPromise = readPagesConcurrentlyFolded(
-    deps.client,
-    scope.path,
-    // The scan's own offset/limit are placeholders: every page re-windows
-    // the clone at the standard listing size.
-    buildSearchParams(request),
-    scope.serverId,
-    signal,
-    { body: 'filtered search candidates', page: 'filtered search candidates' },
-    scanConcurrency,
-    (rows, _offset, serverId) => {
-      rowsSeen += rows.length
-      if (rowsSeen > ZOTERO_FILTERED_ROW_RETENTION) retained = undefined
-      return rows.map((row): FilteredCandidate => {
-        const item = normalizeSearchItem(row, {
-          library,
-          ...(serverId === undefined ? {} : { serverId }),
-        })
-        const key = parseRef(item.ref).key
-        retained?.set(key, item)
-        return { key, year: item.year }
-      })
-    },
+  let pagesSeen = 0
+  const scanPromise = measurePerformance(
+    deps.sink,
+    'search.filtered.scan',
+    () =>
+      readPagesConcurrentlyFolded(
+        deps.client,
+        scope.path,
+        // The scan's own offset/limit are placeholders: every page re-windows
+        // the clone at the standard listing size.
+        buildSearchParams(request),
+        scope.serverId,
+        signal,
+        { body: 'filtered search candidates', page: 'filtered search candidates' },
+        scanConcurrency,
+        (rows, _offset, serverId) => {
+          pagesSeen += 1
+          rowsSeen += rows.length
+          if (rowsSeen > ZOTERO_FILTERED_ROW_RETENTION) retained = undefined
+          return rows.map((row): FilteredCandidate => {
+            const item = normalizeSearchItem(row, {
+              library,
+              ...(serverId === undefined ? {} : { serverId }),
+            })
+            const key = parseRef(item.ref).key
+            retained?.set(key, item)
+            return { key, year: item.year }
+          })
+        },
+      ),
+    () => ({ pages: pagesSeen, rows: rowsSeen }),
   )
   const parentScan = () =>
     attachmentParentKeys(deps, deps.searchCaches, library, scope.serverId, includeTrashed, {
@@ -572,12 +691,18 @@ function shouldScanNotes(
  * whose note count divides the cap must not read as truncated.
  */
 async function fetchNoteRows(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  deps: { client: ZoteroHttpClient; limits: LocalApiLimits; searchCaches: SearchIndexCaches },
   scope: ResolvedScopeResult,
   request: ZoteroSearchRequest,
   signal: AbortSignal | undefined,
   serverId: string | undefined,
-  shouldStop: (added: readonly unknown[], serverId: string | undefined) => Promise<boolean>,
+  primaryHeaders: Headers,
+  shouldStop: (
+    added: readonly IndexedNote[],
+    serverId: string | undefined,
+    libraryVersion: number | undefined,
+    memberships: NoteIndex['memberships'],
+  ) => Promise<boolean>,
 ): Promise<{ scanned: number; truncated: boolean; serverId: string | undefined }> {
   const libraryForScan = libraryOfResolvedScope(scope.resolved)
   // A publications-scoped scan must stay inside My Publications; the bare
@@ -587,6 +712,33 @@ async function fetchNoteRows(
       ? publicationsItemsPath()
       : `${libraryPrefix(libraryForScan)}/items`
   const cap = deps.limits.maxNoteScanRecords
+  const primaryVersion = numericHeader(primaryHeaders, ZOTERO_LIBRARY_VERSION_HEADER)
+  const primaryServer = serverIdFromHeaders(primaryHeaders)
+  let proven = primaryServer !== undefined && primaryVersion !== undefined
+  const indexKey = JSON.stringify([
+    basePath,
+    scope.collectionKey,
+    request.includeTrashed === true,
+    primaryServer,
+    primaryVersion,
+    cap,
+  ])
+  const cached = proven
+    ? (deps.searchCaches.notes.get(indexKey) ??
+      noteIndexOf(
+        await deps.searchCaches.persistent?.readSnapshot('notes', indexKey).catch(() => undefined),
+      ))
+    : undefined
+  const discardIndex = async () => {
+    if (cached === undefined) return
+    deps.searchCaches.notes.delete(indexKey)
+    await deps.searchCaches.persistent?.deleteSnapshot('notes', indexKey).catch(() => undefined)
+  }
+  const index: NoteIndex = {
+    pages: { ...cached?.pages },
+    memberships: Object.assign(Object.create(null), cached?.memberships),
+    fetchedAt: Date.now(),
+  }
   const readRows = async (start: number, limit: number): Promise<readonly unknown[]> => {
     const params = new URLSearchParams()
     params.set('itemType', 'note')
@@ -601,6 +753,18 @@ async function fetchNoteRows(
     const observed = serverIdFromHeaders(headers, serverId)
     assertServerIdMatches(observed, serverId)
     serverId = observed
+    const version = numericHeader(headers, ZOTERO_LIBRARY_VERSION_HEADER)
+    if (primaryVersion !== undefined && version !== undefined && version !== primaryVersion) {
+      await discardIndex()
+      throw new ItemBatchVersionDriftError('note scan')
+    }
+    if (serverIdFromHeaders(headers) !== primaryServer || version !== primaryVersion) {
+      if (cached !== undefined) {
+        await discardIndex()
+        throw new ItemBatchVersionDriftError('note scan')
+      }
+      proven = false
+    }
     const rows = requireArrayBody(json, 'note scan')
     if (rows.length > limit)
       throw new ZoteroError('The note scan returned more rows than requested.', ZOTERO_UNEXPECTED)
@@ -609,17 +773,27 @@ async function fetchNoteRows(
   let scanned = 0
   let start = 0
   let endedByEof = false
+  let changed = false
+  const initialMembershipCount = Object.keys(index.memberships).length
   while (scanned < cap) {
     const wanted = Math.min(ZOTERO_LIST_PAGE_ROWS, cap - scanned)
-    const rows = await readRows(start, wanted)
+    const pageKey = `${start}:${wanted}`
+    let rows = index.pages[pageKey]
+    if (rows === undefined) {
+      rows = (await readRows(start, wanted)).map(indexNoteRow)
+      if (proven) {
+        index.pages[pageKey] = rows
+        changed = true
+      }
+    }
     if (rows.length === 0) {
       endedByEof = true
       break
     }
-    const added = rows.slice(0, wanted)
-    scanned += added.length
-    start += added.length
-    if (await shouldStop(added, serverId)) break
+    scanned += rows.length
+    start += rows.length
+    if (await shouldStop(rows, serverId, proven ? primaryVersion : undefined, index.memberships))
+      break
     // Fewer rows than requested means the library has no more notes.
     if (rows.length < wanted) {
       endedByEof = true
@@ -634,6 +808,22 @@ async function fetchNoteRows(
     // count divides the cap would report a truncation that never happened.
     const rest = await readRows(start, 1)
     truncated = rest.length > 0
+  }
+  signal?.throwIfAborted()
+  if (truncated) {
+    await discardIndex()
+  } else if (proven && (cached !== undefined || changed)) {
+    const membershipCount = Object.keys(index.memberships).length
+    if (changed || initialMembershipCount !== membershipCount) {
+      if (membershipCount <= cap && Buffer.byteLength(JSON.stringify(index)) <= 8 * 1024 * 1024) {
+        deps.searchCaches.notes.set(indexKey, index)
+        await deps.searchCaches.persistent
+          ?.writeSnapshot('notes', indexKey, index)
+          .catch(() => undefined)
+      }
+    } else {
+      deps.searchCaches.notes.set(indexKey, index)
+    }
   }
   return { scanned, truncated, serverId }
 }
@@ -652,11 +842,13 @@ async function fetchParentCollections(
   library: SupportedLocalLibrary,
   parentKeys: readonly string[],
   serverId: string | undefined,
+  libraryVersion: number | undefined,
   signal: AbortSignal | undefined,
 ): Promise<Map<string, Set<string>>> {
   const { byKey } = await fetchItemKeyBatches(deps, library, parentKeys, {
     ...(serverId !== undefined ? { serverId } : {}),
     ...(signal !== undefined ? { signal } : {}),
+    ...(libraryVersion !== undefined ? { requiredLibraryVersion: libraryVersion } : {}),
     what: 'parent item batch',
     onMissingKey: 'skip',
     mapRow: (row) => new Set(collectionKeysOf(row)),
@@ -691,16 +883,64 @@ function libraryOfResolvedScope(resolved: ZoteroResolvedScope): SupportedLocalLi
  * own (membership belongs to the parent item), so they pass here and the
  * caller resolves membership through `fetchParentCollections`.
  */
+function indexNoteRow(row: unknown): IndexedNote {
+  const record = asRecord(row)
+  const data = asRecord(record?.data)
+  return {
+    row,
+    key: asString(data?.itemType) === 'note' ? asString(record?.key) : undefined,
+    parentKey: asString(data?.parentItem),
+    collections: collectionKeysOf(row),
+    tags: (Array.isArray(data?.tags) ? data.tags : [])
+      .map((tag) => asString(asRecord(tag)?.tag))
+      .filter((tag): tag is string => tag !== undefined),
+    tokens: [...new Set(tokenize(plainNoteText(data?.note)))],
+  }
+}
+
+function noteIndexOf(value: unknown): NoteIndex | undefined {
+  const index = asRecord(value)
+  const pages = asRecord(index?.pages)
+  const memberships = asRecord(index?.memberships)
+  const stringArray = (input: unknown): input is string[] =>
+    Array.isArray(input) && input.every((entry) => typeof entry === 'string')
+  if (pages === undefined || memberships === undefined || typeof index?.fetchedAt !== 'number')
+    return undefined
+  if (!Object.values(memberships).every(stringArray)) return undefined
+  if (
+    !Object.entries(pages).every(
+      ([key, rows]) =>
+        /^\d+:\d+$/.test(key) &&
+        Array.isArray(rows) &&
+        rows.length <= Number(key.split(':')[1]) &&
+        rows.every((entry: unknown) => {
+          const note = asRecord(entry)
+          return (
+            note !== undefined &&
+            'row' in note &&
+            (note.key === undefined || typeof note.key === 'string') &&
+            (note.parentKey === undefined || typeof note.parentKey === 'string') &&
+            stringArray(note.collections) &&
+            stringArray(note.tags) &&
+            stringArray(note.tokens)
+          )
+        }),
+    )
+  )
+    return undefined
+  return value as NoteIndex
+}
+
+const noteTerms = new WeakMap<IndexedNote, ReadonlySet<string>>()
+
 function noteRowMatches(
-  row: unknown,
+  note: IndexedNote,
   terms: readonly string[],
   request: ZoteroSearchRequest,
   collectionKey: string | undefined,
 ): boolean {
-  const data = asRecord(asRecord(row)?.data)
-  if (asString(data?.itemType) !== 'note') return false
-  if (collectionKey !== undefined && asString(data?.parentItem) === undefined) {
-    if (!collectionKeysOf(row).includes(collectionKey)) return false
+  if (collectionKey !== undefined && note.parentKey === undefined) {
+    if (!note.collections.includes(collectionKey)) return false
   }
   const tags = request.tags
   const excludeTags = request.excludeTags
@@ -709,11 +949,7 @@ function noteRowMatches(
     (tags !== undefined && tags.length > 0) ||
     (excludeTags !== undefined && excludeTags.length > 0)
   ) {
-    const tagNames = new Set(
-      (Array.isArray(data?.tags) ? data.tags : [])
-        .map((tag) => asString(asRecord(tag)?.tag))
-        .filter((tag): tag is string => tag !== undefined),
-    )
+    const tagNames = new Set(note.tags)
     if (tags !== undefined && tags.length > 0) {
       if (tagMatch === 'any') {
         if (!tags.some((tag) => tagNames.has(tag))) return false
@@ -727,6 +963,10 @@ function noteRowMatches(
   }
   // The note side is tokenized exactly as the query terms were, so a note
   // the server-side search matched by token is not missed here.
-  const tokens = new Set(tokenize(plainNoteText(data?.note)))
+  let tokens = noteTerms.get(note)
+  if (tokens === undefined) {
+    tokens = new Set(note.tokens)
+    noteTerms.set(note, tokens)
+  }
   return terms.every((term) => tokens.has(term))
 }

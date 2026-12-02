@@ -3,14 +3,35 @@
  * @module tests/unit/diagnostics
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DIAGNOSTIC_LOG_PREFIX,
   DiagnosticsRecorder,
   DiagnosticsRing,
   logMessageToPush,
   loggerNameMatches,
+  measurePerformance,
 } from '../../src/diagnostics.js'
+
+it('skips timing details until debug is enabled and preserves operation results and errors', async () => {
+  const recorder = new DiagnosticsRecorder()
+  const details = vi.fn(() => ({ rows: 4 }))
+  const operation = async () => 'completed'
+  expect(await measurePerformance(recorder.sink, 'test.read', operation, details)).toBe('completed')
+  expect(details).not.toHaveBeenCalled()
+  expect(recorder.snapshot().entries).toEqual([])
+
+  recorder.setThreshold('debug')
+  const failure = new Error('failed')
+  await expect(
+    measurePerformance(recorder.sink, 'test.read', () => Promise.reject(failure), details),
+  ).rejects.toBe(failure)
+  expect(recorder.snapshot().entries[0]?.detail).toEqual({
+    elapsedMs: expect.any(Number),
+    rows: 4,
+    ok: false,
+  })
+})
 
 function codedError(message: string, code: string): Error {
   const error: Error & { code?: string } = new Error(message)

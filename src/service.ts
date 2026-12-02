@@ -26,6 +26,7 @@ import type { ZoteroCollectionPathRequestView, ZoteroCollectionPathResultView } 
 import { ZOTERO_SOURCE_PROJECTION_FAILED, type ZoteroStatusView } from './contract.js'
 import type { FulltextEnhancer } from './local/fulltext-enhancer.js'
 import { Service, type Context, type Fiber, type LoggerLevel } from '@deepseek-ai/cordis'
+import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
 import { FIBER_STATE } from './fiber-state.js'
 // Type-only: brings the loader `loader/volatile-update` Events merge into
 // this program (the structural-flip reaction below).
@@ -641,6 +642,7 @@ export class ZoteroService extends Service {
       await persistedGrantBoundTo(this.credentials(), serverId)
     const provider = new LocalApiProvider({
       client,
+      searchCacheRoot: dshCachePath('zotero-filtered-search', 'v1'),
       limits: () => localProviderLimits(this.config),
       ...(writer === undefined ? {} : { writer }),
       ...(authorizerInstance === undefined ? {} : { authorizer: authorizerInstance }),

@@ -97,7 +97,11 @@ describe('filtered search index lifecycle', () => {
       if (itemKey !== null) {
         helpers.json(
           rows.filter((row) => itemKey.split(',').includes(row.key)),
-          { 'Total-Results': String(rows.length), 'Zotero-Server-ID': SERVER_ID },
+          {
+            'Total-Results': String(rows.length),
+            'Zotero-Server-ID': SERVER_ID,
+            'Last-Modified-Version': '7',
+          },
         )
         return
       }

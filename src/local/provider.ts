@@ -181,6 +181,7 @@ import type {
 
 /** Everything one provider instance needs, named so a swap cannot mis-wire two facts. */
 interface LocalApiProviderOptions {
+  readonly searchCacheRoot?: string
   readonly client: ZoteroHttpClient
   readonly limits: () => LocalApiLimits
   readonly writer?: ZoteroWriteHttpClient
@@ -220,7 +221,7 @@ export class LocalApiProvider implements ZoteroProvider {
     this.authorizer = options.authorizer
     this.readGrant = options.readGrant
     this.getLimits = options.limits
-    this.searchCaches = createSearchIndexCaches()
+    this.searchCaches = createSearchIndexCaches(options.searchCacheRoot)
     this.sink = options.sink
     this.getFulltextEnhancer = options.fulltextEnhancer ?? (() => undefined)
     this.getEvidenceRanker = options.evidenceRanker ?? (() => bm25EvidenceRanker)
