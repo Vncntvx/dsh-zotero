@@ -36,7 +36,11 @@ async function readerValue<T>(pending: Promise<RemoteResult<T>>): Promise<T> {
   return result.value
 }
 
-export function registerReader(ctx: Context, libraryPreferences?: LibraryPreferenceSource) {
+export function registerReader(
+  ctx: Context,
+  libraryPreferences?: LibraryPreferenceSource,
+  notify?: (text: string, tone?: 'success') => void,
+) {
   let open: ReaderOpener | undefined
   let openNote: ReaderNoteOpener | undefined
   const visits = createSnapshotStore<readonly HistoryEntry[]>([])
@@ -90,6 +94,7 @@ export function registerReader(ctx: Context, libraryPreferences?: LibraryPrefere
           loadUi,
           shellText: t,
           contextMenus: scope.contextMenus,
+          notify,
           translationPreferences,
           defaultCaptureWatermark: () => config.getSnapshot().value?.captureWatermark ?? false,
           load: loadReaderPdf,

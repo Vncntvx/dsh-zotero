@@ -447,7 +447,7 @@ Pass `--reader-cached-region-text` with `--reader-parsed-geometry` to verify on-
 
 Pass `--reader-non-pdf-history` with `--reader-note-fixture-title` and `--reader-snapshot-fixture-title`. The isolated note and HTML snapshot must contain the smoke test’s expected excerpt text. After reloading the completed turn, the browser reopens the note and checks the exact highlighted range in the snapshot.
 
-With two PDFs under the fixture item, pass `--reader-sibling-pdf-title` naming the copy that contains a native annotation reading “Methods and findings” on its second physical page. The smoke selects the original in the Library picker, opens that annotation in the sibling, and switches back through Reader details. The result-note fixture also sends a selected excerpt to the loopback model and displays the translation.
+With two PDFs under the fixture item, pass `--reader-sibling-pdf-title` naming the other copy. The smoke uses that title to pick the original in the PDF picker and then follows the single-attachment flow. The result-note fixture also sends a selected excerpt to the loopback model and displays the translation.
 
 Pass `--reader-capture-image` to check that pasting the confirmed PNG into Composer reaches the loopback model with the source record. Pass `--reader-evidence-ref` with the qualified fixture item ref to verify retrieved evidence and a saved claim link in Reader. Add `--reader-semantic-model-dir` pointing to a directory with the pinned `lightweight` bundle to require an ONNX match. The installed-package check also exercises the semantic Worker with a missing model directory.
 

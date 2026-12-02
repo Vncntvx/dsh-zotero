@@ -196,94 +196,16 @@ it('switches only after the new PDF resolves', async () => {
   expect(onSwitch).toHaveBeenCalledExactlyOnceWith(translated)
 })
 
-it('opens a translation annotation only in its owning attachment', async () => {
-  const position = { pageIndex: 2, rects: [{ x: 10, y: 60, width: 85, height: 14 }] }
-  const readAnnotations = vi.fn().mockResolvedValue({
-    offset: 0,
-    limit: 20,
-    total: 2,
-    returned: 2,
-    writeEnabled: false,
-    items: [
-      { ref: 'other', parentRef: current.ref, type: 'highlight', text: 'Different copy', position },
-      {
-        ref: 'translation',
-        parentRef: translated.ref,
-        type: 'underline',
-        text: 'Translated excerpt',
-        position,
-      },
-    ],
-  })
-  const { onSwitch, resolve } = mount({
-    details: vi.fn().mockResolvedValue({
-      ...details,
-      attachments: { offset: 0, limit: 2, total: 2, returned: 2, items: [current, translated] },
-    }),
-    readAnnotations,
-    resolve: vi.fn().mockResolvedValue({ ref: translated.ref, path: 'fixtures/translated.pdf' }),
-  })
-  const toggle = await screen.findByRole('button', { name: 'Zotero annotations in Translation' })
-  expect(readAnnotations).not.toHaveBeenCalled()
-  fireEvent.click(toggle)
-  const excerpt = await screen.findByRole('button', { name: 'Translated excerpt' })
-  expect(screen.queryByRole('button', { name: 'Different copy' })).toBeNull()
-  expect(readAnnotations).toHaveBeenCalledExactlyOnceWith(
-    { sessionId: 'reader-session', ref: translated.ref, offset: 0, limit: expect.any(Number) },
-    expect.any(AbortSignal),
-  )
-  fireEvent.click(excerpt)
-  await act(async () => {})
-
-  expect(resolve).toHaveBeenCalledExactlyOnceWith(translated.ref, expect.any(AbortSignal))
-  expect(onSwitch).toHaveBeenCalledExactlyOnceWith(translated, position)
-})
-
-it('shows unlocated sibling annotations, empty pages, and retries a failed page', async () => {
-  const readAnnotations = vi
-    .fn<NonNullable<Parameters<typeof ReaderDetails>[0]['readAnnotations']>>()
-    .mockRejectedValueOnce(new Error('annotation page unavailable'))
-    .mockResolvedValueOnce({
-      offset: 0,
-      limit: 20,
-      total: 2,
-      returned: 2,
-      writeEnabled: false,
-      nextOffset: 20,
-      items: [
-        { ref: 'unlocated', parentRef: 'other', type: 'highlight', text: 'Other copy' },
-        {
-          ref: 'located',
-          parentRef: translated.ref,
-          type: 'underline',
-          text: '',
-          comment: 'A comment',
-        },
-      ],
-    })
-    .mockResolvedValueOnce({
-      offset: 20,
-      limit: 20,
-      total: 2,
-      returned: 0,
-      writeEnabled: false,
-      items: [],
-    })
+it('keeps the attachment row to its title and trailing state', async () => {
   mount({
     details: vi.fn().mockResolvedValue({
       ...details,
       attachments: { offset: 0, limit: 2, total: 2, returned: 2, items: [current, translated] },
     }),
-    readAnnotations,
   })
-
-  fireEvent.click(await screen.findByRole('button', { name: 'Zotero annotations in Translation' }))
-  expect((await screen.findByRole('alert')).textContent).toContain(readerEn.annotationFailed)
-  fireEvent.click(screen.getByRole('button', { name: readerEn.retry }))
-  expect((await screen.findByText(/Other copy/)).textContent).toContain(
-    readerEn.annotationUnlocated,
-  )
-  expect(screen.getByText(/A comment/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: readerEn.more }))
-  expect(await screen.findByText(readerEn.annotationEmpty)).toBeTruthy()
+  const section = await screen.findByRole('region', {
+    name: readerEn.detailsAttachments.replace('{count}', '2'),
+  })
+  expect(within(section).getAllByRole('button')).toHaveLength(1)
+  expect(within(section).getByRole('button', { name: translated.title })).toBeTruthy()
 })

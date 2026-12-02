@@ -6,6 +6,7 @@ import {
   IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconChevronUpOutlineRegular,
+  IconClockOutlineRegular,
   IconCloseOutlineRegular,
   IconFullscreenOutlineRegular,
   IconInfoOutlineRegular,
@@ -50,6 +51,10 @@ export interface ReaderToolbarProps {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
   }
+  readonly recent?: {
+    readonly open: boolean
+    readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
+  }
   readonly capture?: {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
@@ -68,21 +73,22 @@ function ToolbarAction({
   icon,
   open,
   toggle,
-  primary,
+  emphasis = false,
 }: {
   label: string
   short?: string
   icon: ReactNode
   open: boolean
   toggle: (event: MouseEvent<HTMLButtonElement>) => void
-  primary?: boolean
+  emphasis?: boolean
 }) {
   return (
     <Tooltip portal side="bottom" label={label}>
       <Button
         size="sm"
+        variant={emphasis ? 'outline' : 'ghost'}
         icon={icon}
-        className={primary ? css.primaryToolbarAction : css.secondaryToolbarAction}
+        className={clsx(css.toolbarAction, emphasis && css.toolbarEmphasis)}
         aria-label={label}
         aria-expanded={open}
         onClick={toggle}
@@ -103,6 +109,7 @@ export function ReaderToolbar({
   onToggleOutline,
   annotations,
   details,
+  recent,
   capture,
   quote,
   inert = false,
@@ -177,7 +184,7 @@ export function ReaderToolbar({
             label={t('capture')}
             short={t('captureShort')}
             icon={<IconFullscreenOutlineRegular size={14} />}
-            primary
+            emphasis
             {...capture}
           />
         )}
@@ -185,11 +192,11 @@ export function ReaderToolbar({
           <ToolbarAction
             label={t('quoteDocument')}
             icon={<IconPaperPlaneOutlineRegular size={14} />}
-            primary
+            emphasis
             {...quote}
           />
         )}
-        {(annotations || details) && <span className={css.divider} aria-hidden="true" />}
+        {(annotations || details || recent) && <span className={css.divider} aria-hidden="true" />}
         {annotations && (
           <ToolbarAction
             label={t('annotations')}
@@ -202,6 +209,13 @@ export function ReaderToolbar({
             label={t('details')}
             icon={<IconInfoOutlineRegular size={14} />}
             {...details}
+          />
+        )}
+        {recent && (
+          <ToolbarAction
+            label={t('recentReading')}
+            icon={<IconClockOutlineRegular size={14} />}
+            {...recent}
           />
         )}
       </div>

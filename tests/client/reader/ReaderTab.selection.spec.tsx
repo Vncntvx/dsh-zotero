@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerZh } from '../../../src/client/reader/locales.ts'
@@ -50,16 +50,22 @@ const writableAnnotations = {
 async function openSelection(excerpt: PdfSelection = selection, face: Partial<ReaderTabFace> = {}) {
   const runtime = pdfRuntime(excerpt)
   const menu = menuService()
+  const notify = vi.fn<(text: string, tone?: 'success') => void>()
   const inputActions = {
     insertQuote: vi.fn<(draft: string, quote: { body: string }) => boolean>(() => true),
     persistDraft: vi.fn(),
     submit: vi.fn(),
   }
-  const props = propsOf({ load: async () => runtime, contextMenus: menu.contextMenus, ...face })
+  const props = propsOf({
+    notify,
+    load: async () => runtime,
+    contextMenus: menu.contextMenus,
+    ...face,
+  })
   await act(async () => {
     render(<ReaderTab {...({ ...props, inputActions } as typeof props)} />)
   })
-  return { menu, inputActions, runtime }
+  return { menu, inputActions, runtime, notify }
 }
 
 it('leaves no selection controls on the page until the menu is opened', async () => {
@@ -70,12 +76,12 @@ it('leaves no selection controls on the page until the menu is opened', async ()
 })
 
 it('stages a selection question with physical page, folio, and precise location after Composer accepts it', async () => {
-  const { menu, runtime, inputActions } = await openSelection()
+  const { menu, runtime, inputActions, notify } = await openSelection()
   inputActions.insertQuote.mockReturnValueOnce(false)
   await act(async () => {
     runSelectionAction(menu, runtime, 'ask')
   })
-  expect(screen.getByText(readerZh.quoteFailed)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerZh.quoteFailed)
   expect(inputActions.persistDraft).not.toHaveBeenCalled()
   await act(async () => {
     runSelectionAction(menu, runtime, 'ask')
@@ -99,7 +105,7 @@ it('stages a selection question with physical page, folio, and precise location 
   ])
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
   expect(inputActions.submit).not.toHaveBeenCalled()
-  expect(screen.queryByText(readerZh.quoteFailed)).toBeNull()
+  expect(notify).toHaveBeenLastCalledWith(readerZh.quoteBatchAdded, 'success')
 })
 
 it('adds the original and translated passages to a draft and preserves the truncation warning', async () => {
@@ -208,12 +214,14 @@ it('keeps a pinned model route available when the session is not open', async ()
 it('shows the missing or failed cache response while leaving the original PDF selection usable', async () => {
   const region = { pageIndex: 0, box: [100, 200, 300, 400] } as const
   const openParsedPassage = vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error())
-  const { menu, runtime, inputActions } = await openSelection(selection, { openParsedPassage })
+  const { menu, runtime, inputActions, notify } = await openSelection(selection, {
+    openParsedPassage,
+  })
   runtime.controls.artifactSelection.mockResolvedValue(region)
   await act(async () => {
     runSelectionAction(menu, runtime, 'locate')
   })
-  await screen.findByText(readerZh.parsedMissing)
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.parsedMissing))
   expect(openParsedPassage).toHaveBeenCalledExactlyOnceWith(
     SESSION,
     expect.objectContaining({ attachmentRef: REF }),
@@ -223,7 +231,7 @@ it('shows the missing or failed cache response while leaving the original PDF se
   await act(async () => {
     runSelectionAction(menu, runtime, 'locate')
   })
-  expect(await screen.findByText(readerZh.parsedOpenFailed)).toBeTruthy()
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.parsedOpenFailed))
   await act(async () => {
     runSelectionAction(menu, runtime, 'quote')
   })
@@ -236,7 +244,7 @@ it('keeps a parsed lookup for the same selection and cancels it at a different o
     .fn<NonNullable<ReaderTabFace['openParsedPassage']>>()
     .mockReturnValueOnce(original.promise)
     .mockResolvedValueOnce(true)
-  const { menu, runtime } = await openSelection(selection, { openParsedPassage })
+  const { menu, runtime, notify } = await openSelection(selection, { openParsedPassage })
   await act(async () => {
     runSelectionAction(menu, runtime, 'locate')
   })
@@ -262,7 +270,7 @@ it('keeps a parsed lookup for the same selection and cancels it at a different o
   openSelectionMenu(runtime)
   expect(selectionActions(menu).find(({ id }) => id === 'locate')!.disabled).toBe(false)
   await act(async () => original.resolve(false))
-  expect(screen.queryByText(readerZh.parsedMissing)).toBeNull()
+  expect(notify).not.toHaveBeenCalled()
   await act(async () => {
     runSelectionAction(menu, runtime, 'locate')
   })
@@ -280,11 +288,11 @@ it('keeps the selected passage available to quote after clipboard denial', async
     .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
     .mockResolvedValueOnce(undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
-  const { menu, runtime, inputActions } = await openSelection()
+  const { menu, runtime, inputActions, notify } = await openSelection()
   await act(async () => {
     runSelectionAction(menu, runtime, 'copy')
   })
-  expect(await screen.findByText(readerZh.copyFailed)).toBeTruthy()
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.copyFailed))
   await act(async () => {
     runSelectionAction(menu, runtime, 'quote')
   })
@@ -293,7 +301,7 @@ it('keeps the selected passage available to quote after clipboard denial', async
   await act(async () => {
     runSelectionAction(menu, runtime, 'copy')
   })
-  expect(await screen.findByText(readerZh.copied)).toBeTruthy()
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.copied, 'success'))
   expect(writeText.mock.calls).toEqual([[selection.text], [selection.text]])
 })
 

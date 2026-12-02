@@ -1546,7 +1546,9 @@ function registerUi(ctx: ClientContext): void {
     },
     'dsh-zotero: document parsing surface',
   )
-  const reader = registerReader(ctx, preferenceSource)
+  const reader = registerReader(ctx, preferenceSource, (text, tone) =>
+    client.notifySurface(text, tone),
+  )
   const surfaces: UiSurfaces = {
     parse,
     parsedDocuments,

@@ -60,6 +60,7 @@ import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.
 import { AnnotationEditor } from './AnnotationEditor.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
+import { ReaderRecent } from './ReaderRecent.tsx'
 import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import { ReaderCapture } from './ReaderCapture.tsx'
 import { ReaderQuote, type ReaderReviews } from './ReaderQuote.tsx'
@@ -136,6 +137,8 @@ export interface ReaderTabFace {
   defaultCaptureWatermark?: () => boolean
   /** Shared menu service: the reader owns a `zoteroSelection` target per tab. */
   contextMenus?: ContextMenus
+  /** Raise one transient notice in the shell overlay, outside this tab. */
+  notify?: (text: string, tone?: 'success') => void
   translationPreferences?: {
     readonly getSnapshot: () => ReaderTranslationPreferences
     readonly subscribe: (listener: () => void) => () => void
@@ -333,6 +336,7 @@ function ReaderDocument({
   deleteAnnotation,
   openProtocol,
   defaultCaptureWatermark,
+  notify,
   useRemoteAccess,
   useAccess,
   useSession,
@@ -385,7 +389,6 @@ function ReaderDocument({
     selection: PdfSelection
   }>()
   const [creationResult, setCreationResult] = useState<ZoteroReaderCreateAnnotationsView>()
-  const [actionNotice, setActionNotice] = useState<string>()
   const [evidenceLocation, setEvidenceLocation] = useState<
     PdfEvidenceLocation | { kind: 'locating'; cancel: () => void } | { kind: 'failed' }
   >()
@@ -531,7 +534,6 @@ function ReaderDocument({
     setAnnotationDraft(undefined)
     setCreationResult(undefined)
     setAnnotationChoices([])
-    setActionNotice(undefined)
     let position:
       | Omit<ReadingState, 'attachmentRef' | 'panels' | 'readingSeconds' | 'lastVisitedAt'>
       | undefined
@@ -555,6 +557,9 @@ function ReaderDocument({
         fingerprint,
         itemRef,
         title: documentTitle.current?.slice(0, 500),
+        itemTitle: history.visits
+          .getSnapshot()
+          .find((entry) => entry.attachmentRef === attachmentRef)?.itemTitle,
         sectionPath: sectionTitle === undefined ? undefined : [sectionTitle],
         panels: panels.current,
         readingSeconds:
@@ -776,12 +781,11 @@ function ReaderDocument({
     parsedSelectionRequest.current = controller
     const signal = AbortSignal.any([tabSignal, controller.signal])
     setLocatingSelection(true)
-    setActionNotice(undefined)
     try {
       const opened = await locateInParsed(selection.pages, selection.text, signal)
-      if (!signal.aborted && !opened) setActionNotice(t('parsedMissing'))
+      if (!signal.aborted && !opened) notify?.(t('parsedMissing'))
     } catch {
-      if (!signal.aborted) setActionNotice(t('parsedOpenFailed'))
+      if (!signal.aborted) notify?.(t('parsedOpenFailed'))
     } finally {
       if (parsedSelectionRequest.current === controller) parsedSelectionRequest.current = null
       if (!signal.aborted) setLocatingSelection(false)
@@ -979,7 +983,6 @@ function ReaderDocument({
     await runAnnotationWrite(
       async (signal) => {
         setCreationResult(undefined)
-        setActionNotice(undefined)
         const result = await createAnnotations(
           {
             type: annotationDraft.type,
@@ -998,7 +1001,7 @@ function ReaderDocument({
         if (result.kind === 'settled') refreshAnnotations()
       },
       (cause) => {
-        setActionNotice(t('annotationSaveFailed', { message: messageOf(cause) }))
+        notify?.(t('annotationSaveFailed', { message: messageOf(cause) }))
         if (asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE')
           return
         setAnnotationDraft(undefined)
@@ -1068,11 +1071,11 @@ function ReaderDocument({
         body,
       })
     ) {
-      setActionNotice(t('quoteFailed'))
+      notify?.(t('quoteFailed'))
       return false
     }
     inputActions.persistDraft()
-    setActionNotice(undefined)
+    notify?.(t('quoteBatchAdded'), 'success')
     return true
   }
 
@@ -1118,8 +1121,14 @@ function ReaderDocument({
   const showTranslate = Boolean(inputActions || canModelTranslate || browserTranslationProvider())
   const copySelection = (excerpt: PdfSelection) => {
     void writeClipboard(excerpt.text).then(
-      (copied) => setActionNotice(t(copied ? 'copied' : 'copyFailed')),
-      () => setActionNotice(t('copyFailed')),
+      (copied) => {
+        if (tabSignal.aborted) return
+        if (copied) notify?.(t('copied'), 'success')
+        else notify?.(t('copyFailed'))
+      },
+      () => {
+        if (!tabSignal.aborted) notify?.(t('copyFailed'))
+      },
     )
   }
   // PDF selection actions live in the shared context menu, leaving the page
@@ -1230,7 +1239,8 @@ function ReaderDocument({
     drawers &&
     (outlineOpen ||
       (annotationsOpen && canReadAnnotations) ||
-      (rightPanel === 'details' && canReadDetails))
+      (rightPanel === 'details' && canReadDetails) ||
+      rightPanel === 'recent')
   const closeCapture = () => {
     setCaptureOpen(false)
     requestAnimationFrame(() => {
@@ -1327,6 +1337,13 @@ function ReaderDocument({
                 }
               : undefined
           }
+          recent={{
+            open: rightPanel === 'recent',
+            toggle: (event) => {
+              panelTrigger.current = event.currentTarget
+              toggleRightPanel('recent')
+            },
+          }}
         />
       )}
       {quoteTarget &&
@@ -1407,11 +1424,6 @@ function ReaderDocument({
             </ul>
           )}
         </div>
-      )}
-      {actionNotice && (
-        <p className={css.status} role="status">
-          {actionNotice}
-        </p>
       )}
       {evidenceLocation && (evidenceLocation.kind !== 'region' || targetArtifact) && (
         <div className={css.status}>
@@ -1651,8 +1663,10 @@ function ReaderDocument({
                       const url = pdfUrlOf(documentRef, { page: String(view.page) })
                       if (url)
                         void openProtocol(url).then(
-                          (ok) => setActionNotice(ok ? undefined : t('zoteroFailed')),
-                          () => setActionNotice(t('zoteroFailed')),
+                          (ok) => {
+                            if (!ok) notify?.(t('zoteroFailed'))
+                          },
+                          () => notify?.(t('zoteroFailed')),
                         )
                     }
                   : undefined
@@ -1731,6 +1745,42 @@ function ReaderDocument({
             />
           )}
         </div>
+        {view && rightPanel === 'recent' && (
+          <ReaderPanel
+            t={t}
+            side="right"
+            drawer={drawers}
+            onClose={() => {
+              toggleRightPanel('recent')
+              restorePanelTrigger()
+            }}
+            label={t('recentReading')}
+            layout={panelState.infoLayout}
+            inert={captureOpen}
+            save={(infoLayout) => {
+              updatePanels({ ...panels.current, infoLayout })
+              saveReadingState.current()
+            }}
+          >
+            <ReaderRecent
+              t={t}
+              sessionId={sessionId}
+              documentRef={documentRef}
+              tabSignal={tabSignal}
+              details={canReadDetails ? details : undefined}
+              visits={history.visits}
+              rememberTitles={history.rememberTitles}
+              resolve={resolve}
+              switchingDisabled={annotationBusy}
+              onSwitch={({ ref, title }) =>
+                tab.actions.openResource(readerAddress(sessionId, ref), {
+                  params: { title },
+                  revealIfOpened: false,
+                })
+              }
+            />
+          </ReaderPanel>
+        )}
         {view &&
           ((rightPanel === 'details' && canReadDetails) ||
             (annotationsOpen && canReadAnnotations)) && (
@@ -1770,8 +1820,7 @@ function ReaderDocument({
                   documentRef={documentRef}
                   tabSignal={tabSignal}
                   details={details}
-                  readAnnotations={canReadAnnotations ? annotations : undefined}
-                  visits={history.visits}
+                  rememberTitles={history.rememberTitles}
                   readNote={canReadNotes ? readNote : undefined}
                   readNoteImage={readNoteImage}
                   writeNote={canWriteNotes && canUseSession ? writeNote : undefined}
@@ -1782,10 +1831,10 @@ function ReaderDocument({
                   contextMenus={contextMenus}
                   resolve={resolve}
                   switchingDisabled={annotationBusy}
-                  onSwitch={({ ref, title }, position) =>
+                  onSwitch={({ ref, title }) =>
                     tab.actions.openResource(readerAddress(sessionId, ref), {
                       replaceTab: true,
-                      params: { title, ...(position ? { position } : {}) },
+                      params: { title },
                     })
                   }
                 />

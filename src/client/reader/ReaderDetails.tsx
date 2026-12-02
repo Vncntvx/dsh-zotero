@@ -1,17 +1,12 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button,
-  DisclosureRow,
   FileTypeIcon,
-  IconClockOutlineRegular,
   IconFolderCloseMedium,
-  IconListPenOutlineRegular,
   Tag,
-  Tooltip,
   classifyFileType,
   fileExtension,
-  relativeTime,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -21,7 +16,6 @@ import type {
   ZoteroNoteRowView,
 } from '../../contract.ts'
 import { isPdfContentType } from '../../media-types.ts'
-import type { PdfPageRegion } from '../../reader/evidence.ts'
 import { itemTypeLabelOf } from '../components/inspector/item-type-labels.ts'
 import { ClampedProse } from '../components/inspector/ClampedProse.tsx'
 import { CopyableMetaRow, MetaRow } from '../components/inspector/MetaRow.tsx'
@@ -30,32 +24,23 @@ import type { ReaderTabFace } from './ReaderTab.tsx'
 import { ReaderCitationCopy, type ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import { ReaderNote, ReaderNoteMutation } from './ReaderNote.tsx'
 import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
-import { ReaderSiblingAnnotations } from './ReaderSiblingAnnotations.tsx'
-import { emptyVisits, sameReadingLibrary, type ReadingVisits } from './reading-history.ts'
+import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import inspector from '../components/inspector/inspector.module.css'
 import css from './reader.module.css'
 
-interface ReaderDetailsProps extends PropsLocale<'zoteroReader'> {
+interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwitchOptions {
   readonly sessionId: string
   readonly documentRef: string
-  readonly tabSignal: AbortSignal
   readonly details: ReaderTabFace['details']
-  readonly readAnnotations?: ReaderTabFace['annotations']
   readonly readNote?: ReaderTabFace['readNote']
   readonly readNoteImage?: ReaderTabFace['readNoteImage']
-  readonly visits?: ReadingVisits
+  readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
   readonly writeNote?: ReaderTabFace['writeNote']
   readonly translate?: ReaderTabFace['translate']
   readonly citationCopy?: ReaderCitationOptions
   readonly canExport?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
-  readonly resolve: ReaderTabFace['resolve']
-  readonly switchingDisabled: boolean
-  readonly onSwitch: (
-    attachment: Pick<ZoteroAttachmentRowView, 'ref' | 'title'>,
-    position?: PdfPageRegion,
-  ) => void
 }
 
 function mergePage<T extends { readonly ref: string }>(
@@ -67,24 +52,15 @@ function mergePage<T extends { readonly ref: string }>(
   return [...new Map([...previous, ...page].map((row) => [row.ref, row])).values()]
 }
 
-const AGO_LABELS = {
-  minutes: 'agoMinutes',
-  hours: 'agoHours',
-  days: 'agoDays',
-  months: 'agoMonths',
-  years: 'agoYears',
-} as const
-
 export function ReaderDetails({
   t,
   sessionId,
   documentRef,
   tabSignal,
   details,
-  readAnnotations,
   readNote,
   readNoteImage,
-  visits = emptyVisits,
+  rememberTitles,
   writeNote,
   translate,
   citationCopy,
@@ -106,16 +82,17 @@ export function ReaderDetails({
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState<string>()
   const [pending, setPending] = useState(true)
-  const [switchError, setSwitchError] = useState<string>()
-  const [switching, setSwitching] = useState(false)
-  const [annotationAttachment, setAnnotationAttachment] = useState<string>()
   const [selectedNote, setSelectedNote] = useState<string>()
   const [creatingNote, setCreatingNote] = useState(false)
   const [noteStatus, setNoteStatus] = useState<string>()
   const [abstractStatus, setAbstractStatus] = useState<'abstractQuoteAdded' | 'quoteInsertFailed'>()
-  const [recentOpen, setRecentOpen] = useState(false)
-  const switchScope = useRef<AbortController | null>(null)
-  useEffect(() => () => switchScope.current?.abort(), [])
+
+  const { switching, switchError, switchTo } = useAttachmentSwitch({
+    tabSignal,
+    resolve,
+    switchingDisabled,
+    onSwitch,
+  })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -131,6 +108,7 @@ export function ReaderDetails({
     void details(request, signal).then(
       (next) => {
         if (signal.aborted) return
+        if (next.title !== '') rememberTitles?.(new Map([[documentRef, next.title]]))
         setResult((previous) => {
           const sameItem = previous?.item.ref === next.ref ? previous : undefined
           return {
@@ -152,36 +130,16 @@ export function ReaderDetails({
       },
     )
     return () => controller.abort()
-  }, [attempt, details, documentRef, notesOffset, requestedOffset, sessionId, tabSignal])
-
-  const recent = useSyncExternalStore(visits.subscribe, visits.getSnapshot).filter(
-    (entry) =>
-      entry.attachmentRef !== documentRef && sameReadingLibrary(entry.attachmentRef, documentRef),
-  )
-  const switchTo = async (
-    attachment: Pick<ZoteroAttachmentRowView, 'ref' | 'title'>,
-    position?: PdfPageRegion,
-  ) => {
-    if (switchingDisabled || switchScope.current || tabSignal.aborted) return
-    const controller = new AbortController()
-    switchScope.current = controller
-    const signal = AbortSignal.any([tabSignal, controller.signal])
-    setSwitching(true)
-    setSwitchError(undefined)
-    try {
-      const file = await resolve(attachment.ref, signal)
-      if (file.ref !== attachment.ref) throw new Error('Attachment identity changed')
-      if (!signal.aborted) {
-        if (position) onSwitch(attachment, position)
-        else onSwitch(attachment)
-      }
-    } catch {
-      if (!signal.aborted) setSwitchError(attachment.title)
-    } finally {
-      switchScope.current = null
-      if (!signal.aborted) setSwitching(false)
-    }
-  }
+  }, [
+    attempt,
+    details,
+    documentRef,
+    notesOffset,
+    requestedOffset,
+    sessionId,
+    tabSignal,
+    rememberTitles,
+  ])
 
   const item = result?.item
   const origin = [item?.venue || item?.publicationTitle, item?.date].filter(Boolean).join(' · ')
@@ -298,45 +256,6 @@ export function ReaderDetails({
           </Button>
         </div>
       )}
-      {recent.length > 0 && (
-        <DisclosureRow
-          icon={<IconClockOutlineRegular size={14} />}
-          title={t('recentReading')}
-          open={recentOpen}
-          expandable
-          expandOnRowClick
-          onToggle={() => setRecentOpen(!recentOpen)}
-        >
-          <ul className={css.annotationList}>
-            {recent.map(({ attachmentRef, title, pageIndex, lastVisitedAt }) => {
-              const age = relativeTime(lastVisitedAt, Date.now())
-              return (
-                <li key={attachmentRef} className={css.recentRow}>
-                  <Button
-                    size="sm"
-                    disabled={switchingDisabled || switching}
-                    onClick={() =>
-                      void switchTo({ ref: attachmentRef, title: title || attachmentRef })
-                    }
-                  >
-                    {title || attachmentRef}
-                  </Button>
-                  <span>
-                    {t('recentPage', { page: pageIndex + 1 })} ·{' '}
-                    <time
-                      className={css.meta}
-                      dateTime={new Date(lastVisitedAt).toISOString()}
-                      title={new Date(lastVisitedAt).toLocaleString()}
-                    >
-                      {t(age.unit === 'now' ? 'agoNow' : AGO_LABELS[age.unit], { count: age.n })}
-                    </time>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        </DisclosureRow>
-      )}
       {switchError !== undefined && (
         <p role="alert">{t('attachmentSwitchFailed', { title: switchError })}</p>
       )}
@@ -438,23 +357,6 @@ export function ReaderDetails({
                           </div>
                         )}
                         <span className={inspector.cardActions}>
-                          {readAnnotations && pdf && (
-                            <Tooltip portal side="bottom" label={t('annotations')}>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className={inspector.actionSeat}
-                                icon={<IconListPenOutlineRegular size={12} />}
-                                aria-label={t('siblingAnnotations', { title: attachment.title })}
-                                aria-expanded={annotationAttachment === attachment.ref}
-                                onClick={() =>
-                                  setAnnotationAttachment((open) =>
-                                    open === attachment.ref ? undefined : attachment.ref,
-                                  )
-                                }
-                              />
-                            </Tooltip>
-                          )}
                           {current ? (
                             <Tag tone="neutral">{t('detailsCurrent')}</Tag>
                           ) : extension ? (
@@ -462,17 +364,6 @@ export function ReaderDetails({
                           ) : null}
                         </span>
                       </div>
-                      {readAnnotations && annotationAttachment === attachment.ref && (
-                        <ReaderSiblingAnnotations
-                          t={t}
-                          sessionId={sessionId}
-                          attachmentRef={attachment.ref}
-                          tabSignal={tabSignal}
-                          read={readAnnotations}
-                          disabled={switchingDisabled || switching}
-                          onLocate={(position) => void switchTo(attachment, position)}
-                        />
-                      )}
                     </li>
                   )
                 })}

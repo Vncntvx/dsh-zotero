@@ -10,12 +10,17 @@ export interface HistoryEntry extends ReadingState {
   readonly fingerprint: string
   readonly itemRef?: string
   readonly title?: string
+  /** The parent item's title; `title` may be the attachment filename. */
+  readonly itemTitle?: string
 }
 
 export type ReadingVisits = Pick<
   SnapshotStore<readonly HistoryEntry[]>,
   'getSnapshot' | 'subscribe'
->
+> & {
+  /** Backfill a parent item's title on its stored visit without reordering it. */
+  readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
+}
 const noVisits: readonly HistoryEntry[] = []
 export const emptyVisits: ReadingVisits = {
   getSnapshot: () => noVisits,
@@ -60,6 +65,8 @@ function isHistoryEntry(entry: unknown): entry is HistoryEntry {
         refFieldsOf(value.itemRef)?.kind === 'item' &&
         sameReadingLibrary(value.attachmentRef, value.itemRef))) &&
     (value.title === undefined || (typeof value.title === 'string' && value.title.length <= 500)) &&
+    (value.itemTitle === undefined ||
+      (typeof value.itemTitle === 'string' && value.itemTitle.length <= 500)) &&
     typeof value.fingerprint === 'string' &&
     value.fingerprint.length <= 128 &&
     typeof value.pageIndex === 'number' &&
@@ -82,7 +89,8 @@ function isHistoryEntry(entry: unknown): entry is HistoryEntry {
     isPanelLayout(value.panels.infoLayout) &&
     (value.panels.infoTab === undefined ||
       value.panels.infoTab === 'annotations' ||
-      value.panels.infoTab === 'details') &&
+      value.panels.infoTab === 'details' ||
+      value.panels.infoTab === 'recent') &&
     typeof value.readingSeconds === 'number' &&
     Number.isFinite(value.readingSeconds) &&
     value.readingSeconds >= 0 &&
@@ -125,6 +133,24 @@ export function createReadingHistory(
   return {
     visits,
     refresh: () => visits.set(recent()),
+    rememberTitles(titles: ReadonlyMap<string, string>) {
+      if (titles.size === 0) return
+      const entries = recent()
+      let changed = false
+      const next = entries.map((entry) => {
+        const itemTitle = titles.get(entry.attachmentRef)
+        if (itemTitle === undefined || itemTitle === entry.itemTitle) return entry
+        changed = true
+        return { ...entry, itemTitle: itemTitle.slice(0, 500) }
+      })
+      if (!changed) return
+      try {
+        globalThis.localStorage.setItem(READING_HISTORY_KEY, JSON.stringify(next))
+      } catch {
+        // Keep resolved titles in this session when persistence fails.
+      }
+      visits.set(next)
+    },
     restore(ref: string, fingerprint: string) {
       if (!config().persistReadingState || !fingerprint) return undefined
       return recent().find(

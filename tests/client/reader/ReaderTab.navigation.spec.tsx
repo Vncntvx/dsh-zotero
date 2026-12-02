@@ -171,13 +171,14 @@ it('opens the resolved local file in native preview after a viewer failure', asy
   )
 })
 
-it('opens Zotero at the current physical page and clears the launch failure on retry', async () => {
+it('reports a rejected Zotero launch once and retries the same physical page', async () => {
   const openProtocol = vi
     .fn<Parameters<typeof ReaderTab>[0]['openProtocol']>()
     .mockRejectedValueOnce(new Error('Desktop unavailable'))
     .mockResolvedValueOnce(true)
+  const notify = vi.fn<(text: string, tone?: 'success') => void>()
   const runtime = pdfRuntime(undefined, { page: 2, count: 3, label: 'iv' })
-  render(<ReaderTab {...propsOf({ load: async () => runtime, openProtocol })} />)
+  render(<ReaderTab {...propsOf({ load: async () => runtime, openProtocol, notify })} />)
 
   const more = await screen.findByRole('button', { name: readerZh.toolbarMore })
   const launch = async () => {
@@ -185,9 +186,10 @@ it('opens Zotero at the current physical page and clears the launch failure on r
     fireEvent.click(await screen.findByRole('menuitem', { name: readerZh.zotero }))
   }
   await launch()
-  await screen.findByText(readerZh.zoteroFailed)
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.zoteroFailed))
   await launch()
-  await waitFor(() => expect(screen.queryByText(readerZh.zoteroFailed)).toBeNull())
+  await act(async () => {})
+  expect(notify).toHaveBeenCalledOnce()
   expect(openProtocol.mock.calls).toEqual([
     ['zotero://open-pdf/library/items/ABCD1234?page=2'],
     ['zotero://open-pdf/library/items/ABCD1234?page=2'],
@@ -219,8 +221,9 @@ it('releases a pending byte read on access revocation and ignores its late bytes
 
 it('uses the current physical page in the Zotero link and reports a failed native launch', async () => {
   const openProtocol = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const notify = vi.fn<(text: string, tone?: 'success') => void>()
   const runtime = pdfRuntime(undefined, { page: 2, label: 'iv' })
-  const props = propsOf({ openProtocol, load: async () => runtime })
+  const props = propsOf({ openProtocol, load: async () => runtime, notify })
   render(<ReaderTab {...props} />)
   const more = await screen.findByRole('button', { name: readerZh.toolbarMore })
   const clickOpen = async () => {
@@ -228,13 +231,13 @@ it('uses the current physical page in the Zotero link and reports a failed nativ
     fireEvent.click(await screen.findByRole('menuitem', { name: readerZh.zotero }))
   }
   await clickOpen()
-  await screen.findByText(readerZh.zoteroFailed)
+  await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerZh.zoteroFailed))
   expect(openProtocol).toHaveBeenCalledExactlyOnceWith(
     `zotero://open-pdf/library/items/${REF.split('/').at(-1)}?page=2`,
   )
   await clickOpen()
   await act(async () => {})
-  expect(screen.queryByText(readerZh.zoteroFailed)).toBeNull()
+  expect(notify).toHaveBeenCalledOnce()
 })
 
 it('waits for the viewer controls before acting on the initial page and evidence location', async () => {

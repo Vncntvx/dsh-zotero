@@ -447,7 +447,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 用 `--reader-non-pdf-history` 同时指定 `--reader-note-fixture-title` 和 `--reader-snapshot-fixture-title`。隔离的笔记和 HTML 快照需包含脚本预期的样本文字。重载已完成轮次后，浏览器重新打开笔记并核对快照中的确切高亮范围。
 
-双附件样本可传入 `--reader-sibling-pdf-title` 指定另一份 PDF 的标题。该附件第 2 个物理页需有正文为「Methods and findings」的原生标注。脚本从文献面板选择原件，跳到另一份附件的标注，再经详情面板切回。结果笔记样本还通过回环会话模型翻译选区并显示译文。
+双附件样本可传入 `--reader-sibling-pdf-title` 指定另一份 PDF 的标题；脚本据此在文献面板的 PDF 选择框中选回原件，再按单附件流程继续。结果笔记样本还通过回环会话模型翻译选区并显示译文。
 
 加上 `--reader-capture-image`，验证从输入区粘贴的已确认 PNG 和来源记录到达回环测试模型。用 `--reader-evidence-ref` 指定样本条目的限定 ref，验证检索证据和保存的论点链接可在阅读器中打开。加上 `--reader-semantic-model-dir` 指向已安装锁定 `lightweight` 模型的目录，要求检索实际发生 ONNX 匹配。已安装包检查还会向语义 Worker 提供一个缺失的模型目录，以核验错误回执。
 

@@ -36,6 +36,21 @@ it('restores the persisted page, scale, rotation and panels only for the same co
   expect(reloaded.restore(REF, '')).toBeUndefined()
 })
 
+it('backfills a parent item title without reordering the stored visit', () => {
+  const config = () => ({ historyLimit: 10, persistReadingState: true })
+  const history = createReadingHistory(config)
+  history.save({ ...entry, title: '2016_Liu et al.pdf' })
+
+  history.rememberTitles(new Map([[REF, 'A bayesian risk assessment model']]))
+
+  expect(history.visits.getSnapshot()).toEqual([
+    { ...entry, title: '2016_Liu et al.pdf', itemTitle: 'A bayesian risk assessment model' },
+  ])
+  const reloaded = createReadingHistory(config)
+  reloaded.refresh()
+  expect(reloaded.visits.getSnapshot()[0]?.itemTitle).toBe('A bayesian risk assessment model')
+})
+
 it('keeps the newest attachment in the configured history window', () => {
   const config = () => ({ historyLimit: 1, persistReadingState: true })
   const history = createReadingHistory(config)

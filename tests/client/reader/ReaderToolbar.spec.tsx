@@ -13,6 +13,27 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('opens the recent-reading rail from its labelled toolbar control', () => {
+  const toggle = vi.fn()
+  render(
+    <ReaderToolbar
+      t={t}
+      view={view}
+      pageInput="2"
+      outlineOpen={false}
+      onToggleOutline={vi.fn()}
+      onGoTo={vi.fn()}
+      onPageInput={vi.fn()}
+      recent={{ open: true, toggle }}
+    />,
+  )
+  const control = screen.getByRole('button', { name: readerEn.recentReading })
+  expect(control.textContent).toContain(readerEn.recentReading)
+  expect(control.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(control)
+  expect(toggle).toHaveBeenCalledOnce()
+})
+
 it('uses physical page numbers for navigation and displays a differing printed label', () => {
   const props = {
     t,

@@ -2032,35 +2032,6 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await pageInput.fill('1')
   await pageInput.press('Enter')
   await reader.getByRole('form', { name: /^Page 1 of \d+$/ }).waitFor()
-  if (READER_SIBLING_PDF_TITLE !== undefined) {
-    const originalTabId = await reader.evaluate((surface) =>
-      surface.closest('[data-sidebar-right-tab]')?.getAttribute('data-sidebar-right-tab'),
-    )
-    if (!originalTabId) throw new Error('Original attachment has no host tab identity')
-    const details = reader.getByRole('button', { name: 'Document details', exact: true })
-    await details.click()
-    const currentAttachment = reader.locator('aside li span[aria-current="true"]')
-    const originalTitle = await currentAttachment.innerText()
-    await reader
-      .getByRole('button', {
-        name: `Zotero annotations in ${READER_SIBLING_PDF_TITLE}`,
-        exact: true,
-      })
-      .click()
-    const siblingMark = reader.getByRole('button', { name: 'Methods and findings', exact: true })
-    await siblingMark.click()
-    await secondPage.waitFor()
-    await reader.locator('.page[data-page-number="2"] .zoteroEvidenceRegion').first().waitFor()
-    const siblingTabId = await reader.evaluate((surface) =>
-      surface.closest('[data-sidebar-right-tab]')?.getAttribute('data-sidebar-right-tab'),
-    )
-    if (!siblingTabId || siblingTabId === originalTabId)
-      throw new Error('Sibling annotation did not open its own attachment tab')
-    if ((await details.getAttribute('aria-expanded')) !== 'true') await details.click()
-    await reader.getByRole('button', { name: originalTitle, exact: true }).click()
-    await reader.getByRole('form', { name: /^Page 1 of \d+$/ }).waitFor()
-    console.log('browser reader ok: native sibling annotation opens its own PDF and page')
-  }
   await closeReader()
   console.log(
     `browser reader ok: first canvas ${initialMs} ms, restored page canvas ${reopenMs} ms`,
@@ -2230,8 +2201,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
       await page.mouse.down()
       await page.mouse.move(right, bottom, { steps: 4 })
       await page.mouse.up()
-      await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
-      await capture.getByRole('button', { name: 'More document actions' }).click()
+      await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
+      await capture.getByRole('button', { name: 'More capture actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Locate in parsed document', exact: true }).click()
       await figure.getByText('Synthetic figure region', { exact: false }).waitFor()
       await page
@@ -2266,13 +2237,17 @@ async function verifyReaderFlow(page, fixtureTitle) {
           steps: 4,
         })
         await page.mouse.up()
-        await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
-        if (await capture.locator('details p').count())
+        await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
+        const native = capture.getByRole('region', { name: 'Text in this region', exact: true })
+        if (await native.locator('blockquote').count())
           throw new Error('Cached region fixture must have no native PDF text in its crop')
         await capture.getByRole('button', { name: 'Read cached region text', exact: true }).click()
         const text = 'Synthetic scan transcription'
-        await capture.locator('details[open]').getByText(text, { exact: true }).waitFor()
-        await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
+        await capture
+          .getByRole('region', { name: 'Text from cached MinerU parsing', exact: true })
+          .getByText(text, { exact: true })
+          .waitFor()
+        await capture.getByRole('button', { name: 'Add to draft', exact: true }).click()
         await page.locator('[data-composer-quote]').getByText(text).waitFor()
         await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
         await page.getByRole('button', { name: 'Send message', exact: true }).click()

@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+/**
+ * Reader recent-reading rail: library filtering, title resolution, and
+ * reopening a stored visit.
+ * @module tests/client/reader/ReaderRecent
+ */
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { ReaderRecent } from '../../../src/client/reader/ReaderRecent.tsx'
+import { readerEn } from '../../../src/client/reader/locales.ts'
+import type { HistoryEntry } from '../../../src/client/reader/reading-history.ts'
+import { makeTranslate } from '../helpers/mock-translate.ts'
+import { deferred } from '../../helpers/sync.js'
+
+import { current, details, translated } from './support/reader-details.tsx'
+
+afterEach(cleanup)
+
+const t = makeTranslate(readerEn)
+const documentRef = `${current.ref}?server=instance-a`
+const ref = `${translated.ref}?server=instance-a`
+const visit = {
+  attachmentRef: ref,
+  title: '2016_Liu et al.pdf',
+  itemTitle: 'Recent paper',
+  fingerprint: 'copy-1',
+  pageIndex: 4,
+  pageOffset: 0,
+  fitMode: 'width',
+  zoom: 1,
+  rotation: 0,
+  panels: { outline: false, info: true },
+  readingSeconds: 12,
+  lastVisitedAt: 1000,
+} satisfies HistoryEntry
+
+function mount(overrides: Partial<Parameters<typeof ReaderRecent>[0]> = {}) {
+  const props = {
+    t,
+    sessionId: 'reader-session',
+    documentRef,
+    tabSignal: new AbortController().signal,
+    details: vi
+      .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['details']>>()
+      .mockResolvedValue(details),
+    visits: createSnapshotStore<readonly HistoryEntry[]>([]),
+    resolve: vi.fn<Parameters<typeof ReaderRecent>[0]['resolve']>(),
+    switchingDisabled: false,
+    onSwitch: vi.fn(),
+    ...overrides,
+  }
+  const view = render(<ReaderRecent {...props} />)
+  return { ...view, ...props }
+}
+
+it('reopens a recent PDF from the same qualified library after resolving it again', async () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([
+    { ...visit, attachmentRef: documentRef, itemTitle: 'Current paper' },
+    { ...visit, attachmentRef: ref.replace('instance-a', 'instance-b'), itemTitle: 'Other server' },
+    { ...visit, attachmentRef: ref.replace('user/0', 'group/123'), itemTitle: 'Other library' },
+    visit,
+  ])
+  const { onSwitch } = mount({
+    visits,
+    resolve: vi.fn().mockResolvedValue({ ref, path: 'fixtures/translated.pdf' }),
+  })
+  const button = screen.getByRole('button', { name: /Recent paper/ })
+  expect(button.style.height).toBe('auto')
+  expect(screen.queryByText(/Current paper|Other server|Other library/)).toBeNull()
+  fireEvent.click(button)
+  await act(async () => {})
+
+  expect(onSwitch).toHaveBeenCalledExactlyOnceWith({ ref, title: 'Recent paper' })
+})
+
+it('resolves a recent filename to its parent item title', async () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([{ ...visit, itemTitle: undefined }])
+  const read = vi
+    .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['details']>>()
+    .mockResolvedValue({ ...details, title: 'A bayesian risk assessment model' })
+  const rememberTitles = vi.fn()
+  mount({ visits, details: read, rememberTitles })
+
+  await screen.findByRole('button', { name: /A bayesian risk assessment model/ })
+  expect(read).toHaveBeenCalledWith(
+    { sessionId: 'reader-session', ref, offset: 0 },
+    expect.any(AbortSignal),
+  )
+  expect(rememberTitles).toHaveBeenCalledWith(new Map([[ref, 'A bayesian risk assessment model']]))
+})
+
+it('bounds title requests and stops before the next batch when the reader closes', async () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>(
+    Array.from({ length: 9 }, (_, i) => ({
+      ...visit,
+      attachmentRef: `zotero://user/0/attachment/ITEM000${i}?server=instance-a`,
+      itemTitle: undefined,
+    })),
+  )
+  const batch = deferred<typeof details>()
+  const read = vi.fn(() => batch.promise)
+  const rememberTitles = vi.fn()
+  const { unmount } = mount({ visits, details: read, rememberTitles })
+  expect(read).toHaveBeenCalledTimes(8)
+  unmount()
+  await act(async () => batch.resolve(details))
+  expect(read).toHaveBeenCalledTimes(8)
+  expect(rememberTitles).not.toHaveBeenCalled()
+})
+
+it('never falls back to a PDF filename or attachment ref for an unresolved title', () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([{ ...visit, itemTitle: undefined }])
+  mount({ visits, details: undefined })
+
+  expect(screen.getByText(readerEn.recentUntitled)).toBeTruthy()
+  expect(screen.queryByText('2016_Liu et al.pdf')).toBeNull()
+  expect(screen.queryByText(ref)).toBeNull()
+})
+
+it('shows the empty state when the library has no stored visits', () => {
+  mount({ documentRef })
+  expect(screen.getByText(readerEn.recentEmpty)).toBeTruthy()
+})
+
+it('reports a recent PDF that cannot be opened and keeps the current document', async () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([visit])
+  const { onSwitch } = mount({ visits, resolve: vi.fn().mockRejectedValue(new Error()) })
+  fireEvent.click(screen.getByRole('button', { name: /Recent paper/ }))
+  await act(async () => {})
+  expect((await screen.findByRole('alert')).textContent).toContain('Recent paper')
+  expect(onSwitch).not.toHaveBeenCalled()
+})

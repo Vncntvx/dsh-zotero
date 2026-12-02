@@ -221,12 +221,36 @@
 }
 
 /* A recently-read attachment stacks its title over its page and age. */
-.recentRow {
+.recentList {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 2px;
-  padding-block: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recentRow {
+  display: flex;
+}
+
+/* A recent visit is a two-line block, not a one-line control: the host button
+ * follows its content height (ContentButton), the title starts each line at the
+ * row edge, and the page/time line sits on the same text axis. */
+.recentRowButton {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.recentMeta {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* Below a full-size surface the panels stop splitting the width: two 288px
@@ -445,8 +469,14 @@
 
 /* The host owns the tab strip. Only the controls below it respond to Reader width.
  * Geometry mirrors the host's own document header (FileDiff): 38px, 8px start
- * and 6px end inset, 6px between controls. */
+ * and 6px end inset, 6px between controls. The row is the reading surface's
+ * chrome: it carries the pane header's hairline and layer fill, and it holds
+ * its own stacking level above the page, its panels, and the quote popover,
+ * so nothing painted over the page can take a click aimed at a toolbar
+ * control. */
 .toolbar {
+  position: relative;
+  z-index: 9;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -456,7 +486,8 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 0 6px 0 8px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .group,
@@ -475,15 +506,33 @@
   flex: none;
 }
 
-.primaryToolbarAction,
-.secondaryToolbarAction {
+/* Labeled toolbar actions take the host's outlined control — the button
+ * family for an action on a surface — so the two document actions read as
+ * buttons beside the icon-only chrome instead of as loose labels; the quiet
+ * toggles stay ghost. Fill, hover, focus, and disabled state remain the
+ * primitive's. */
+.toolbarAction {
   white-space: nowrap;
+  flex: none;
+}
+
+.toolbarEmphasis {
   flex: none;
 }
 
 .toolbar button[aria-expanded='true'],
 .floatBar button[aria-pressed='true'] {
   background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* An engaged chip in the capture bar takes the host's selected-chip dress
+ * (Pill.active): the ghost-active tint plus a 1px inset ring. There is no
+ * check mark — dsh marks selection with the chip's own fill, not a glyph. */
+.captureBar button[aria-expanded='true'],
+.captureBar button[aria-pressed='true'] {
+  background: var(--dsw-alias-button-ghost-active-fill);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-button-ghost-active-border);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1451,23 +1500,21 @@ textarea.field {
 }
 
 @container reader (width < 896px) {
-  .secondaryToolbarAction.secondaryToolbarAction {
+  .toolbarAction:not(.toolbarEmphasis) {
     inline-size: 28px;
   }
 
-  .secondaryToolbarAction > span:last-child {
+  .toolbarAction:not(.toolbarEmphasis) > span:last-child {
     display: none;
   }
 }
 
 @container reader (max-width: 480px) {
-  .primaryToolbarAction.primaryToolbarAction,
-  .captureCopyImage.captureCopyImage {
+  .toolbarAction.toolbarAction {
     inline-size: 28px;
   }
 
-  .primaryToolbarAction > span:last-child,
-  .captureCopyImage > span:last-child,
+  .toolbarAction > span:last-child,
   .printedLabel,
   .floatSearching .viewportControls {
     display: none;
@@ -1482,7 +1529,7 @@ textarea.field {
   }
 
   .captureBar {
-    gap: 6px;
+    gap: 8px;
   }
 
   .captureControls {
