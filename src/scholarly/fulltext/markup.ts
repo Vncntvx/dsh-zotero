@@ -5,6 +5,7 @@
  */
 
 import { decodeEntities, plain } from '../sources/helpers.js'
+import { raceWithSignal } from '../../race-signal.js'
 import { academicHtml } from './html.js'
 
 function tidy(text: string): string {
@@ -91,11 +92,14 @@ export function jatsToMarkdown(xml: string): string | undefined {
  * `PDFDocumentProxy` has no `destroy` of its own. `cleanup()` exists but only
  * releases page resources, which `destroy()` supersedes.
  */
-export async function extractPdfText(data: Uint8Array): Promise<string> {
+export async function extractPdfText(data: Uint8Array, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted()
   const { extractText, getDocumentProxy } = await import('unpdf')
+  signal?.throwIfAborted()
   const proxy = await getDocumentProxy(data, { verbosity: 0 })
   try {
-    const result = await extractText(proxy, { mergePages: false })
+    signal?.throwIfAborted()
+    const result = await raceWithSignal(extractText(proxy, { mergePages: false }), signal)
     const pages = result.text.map((pageText, idx) => `[page ${idx + 1}]\n${pageText.trim()}`)
     return pages.join('\n\n')
   } finally {

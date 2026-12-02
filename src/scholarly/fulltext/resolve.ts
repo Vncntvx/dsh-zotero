@@ -10,6 +10,7 @@
  */
 
 import { ZOTERO_SCHOLARLY_NO_FULLTEXT, ZoteroError, errorDetailOf } from '../../errors.js'
+import { measurePerformance, type DiagnosticSink } from '../../diagnostics.js'
 import { extractArxivId } from '../sources/arxiv.js'
 import { cleanDoi } from '../sources/helpers.js'
 import { lookupOpenAlex } from '../sources/openalex.js'
@@ -155,8 +156,9 @@ async function extractRemotePdf(
 
   let extracted: string
   try {
-    extracted = await extractPdfText(bytes)
+    extracted = await extractPdfText(bytes, signal)
   } catch (error) {
+    if (signal?.aborted) throw signal.reason ?? error
     return { kind: 'none', reason: 'parse', detail: errorDetailOf(error) }
   }
 
@@ -278,13 +280,14 @@ interface ScholarlyResolutionContext {
   readonly signal?: AbortSignal
   /** Artifact lookup slot, read lazily from `ctx.zotero.fulltextEnhancer()`. */
   readonly enhancer?: FulltextEnhancer
+  readonly sink?: DiagnosticSink | undefined
 }
 
 export async function resolveScholarlyFullText(
   target: PaperIdentifier,
   context: ScholarlyResolutionContext,
 ): Promise<FullTextRecord & { readonly issues?: readonly string[] }> {
-  const { http, keys, store, signal, enhancer } = context
+  const { http, keys, store, signal, enhancer, sink } = context
   const cacheKey = `${target.kind}-${target.kind === 'url' ? scholarlySourceIdentityOf(target.id) : target.id}`
   const reasons: string[] = []
   const issues: string[] = []
@@ -364,7 +367,9 @@ export async function resolveScholarlyFullText(
 
   // 1. arXiv directly
   if (target.kind === 'arxiv') {
-    const resolved = await resolveArxivFullText(target.id, http, signal, enhancer)
+    const resolved = await measurePerformance(sink, 'scholarly.arxiv', () =>
+      resolveArxivFullText(target.id, http, signal, enhancer),
+    )
     if ('record' in resolved) return await remember(resolved.record)
     throw new ZoteroError(
       `arXiv has no readable copy of ${target.id} right now. Tried: ${[...resolved.reasons, ...issues].join('; ')}.`,
@@ -374,7 +379,9 @@ export async function resolveScholarlyFullText(
 
   // 2. Direct PDF URL
   if (target.kind === 'url') {
-    const pdf = await fetchPdfText(target.id, http, signal, enhancer)
+    const pdf = await measurePerformance(sink, 'scholarly.pdf', () =>
+      fetchPdfText(target.id, http, signal, enhancer),
+    )
     if (pdf.kind === 'record') return await remember(pdf.record)
     throw new ZoteroError(
       `That URL did not yield readable PDF text (${pdf.reason}${
@@ -385,7 +392,16 @@ export async function resolveScholarlyFullText(
   }
 
   // 3. DOI / PMID / PMCID resolution
-  const record = await resolveDoiLikeRoute(target, http, keys, signal, reasons, remember, enhancer)
+  const record = await resolveDoiLikeRoute(
+    target,
+    http,
+    keys,
+    signal,
+    reasons,
+    remember,
+    enhancer,
+    sink,
+  )
   if (record !== undefined) return resultOf(record)
 
   const tried = [...reasons, ...issues].join('; ') || 'no route was available for this identifier'
@@ -414,20 +430,23 @@ async function resolveDoiLikeRoute(
   reasons: string[],
   remember: (record: FullTextRecord) => Promise<FullTextRecord>,
   enhancer?: FulltextEnhancer,
+  sink?: DiagnosticSink,
 ): Promise<FullTextRecord | undefined> {
   let pmcid: string | undefined = target.kind === 'pmcid' ? target.id : undefined
   let doi: string | undefined = target.kind === 'doi' ? target.id : undefined
 
   // Initiate Europe PMC lookup
-  const epmcPromise = lookupEuropePmc(
-    target.kind === 'doi'
-      ? { doi: target.id }
-      : target.kind === 'pmid'
-        ? { pmid: target.id }
-        : { pmcid: target.id },
-    http,
-    keys,
-    signal,
+  const epmcPromise = measurePerformance(sink, 'scholarly.europePmc', () =>
+    lookupEuropePmc(
+      target.kind === 'doi'
+        ? { doi: target.id }
+        : target.kind === 'pmid'
+          ? { pmid: target.id }
+          : { pmcid: target.id },
+      http,
+      keys,
+      signal,
+    ),
   ).catch((error) => {
     if (signal?.aborted) throw signal.reason ?? error
     reasons.push(`Europe PMC lookup: ${errorDetailOf(error)}`)
@@ -445,7 +464,9 @@ async function resolveDoiLikeRoute(
   if (pmcid !== undefined) {
     let xml: string | undefined
     try {
-      xml = await fetchPmcFullTextXml(pmcid, http, signal)
+      xml = await measurePerformance(sink, 'scholarly.pmc', () =>
+        fetchPmcFullTextXml(pmcid!, http, signal),
+      )
     } catch (error) {
       if (signal?.aborted) throw signal.reason ?? error
       reasons.push(`PMC full text (${pmcid}): ${errorDetailOf(error)}`)
@@ -492,7 +513,9 @@ async function resolveDoiLikeRoute(
     // Discover PDF alternatives only after the preferred PMC route has missed.
     const openAlexPromise =
       doi !== undefined
-        ? lookupOpenAlex(`doi:${doi}`, http, keys, signal)
+        ? measurePerformance(sink, 'scholarly.openAlex', () =>
+            lookupOpenAlex(`doi:${doi}`, http, keys, signal),
+          )
             .then((work) => ({ kind: 'openalex' as const, work }))
             .catch((error) => {
               if (signal?.aborted) throw signal.reason ?? error
@@ -503,16 +526,17 @@ async function resolveDoiLikeRoute(
 
     const unpaywallPromise =
       doi !== undefined && keys?.email !== undefined
-        ? http
-            .json<{
+        ? measurePerformance(sink, 'scholarly.unpaywall', () =>
+            http.json<{
               best_oa_location?: { url_for_pdf?: string | null } | null
               oa_locations?: Array<{ url_for_pdf?: string | null }>
             }>(
               `https://api.unpaywall.org/v2/${encodeURIComponent(doi)}?email=${encodeURIComponent(
-                keys.email,
+                keys.email!,
               )}`,
               { signal, timeoutMs: 25_000 },
-            )
+            ),
+          )
             .then((oa) => ({ kind: 'unpaywall' as const, oa }))
             .catch((error) => {
               if (signal?.aborted) throw signal.reason ?? error
@@ -528,7 +552,9 @@ async function resolveDoiLikeRoute(
       const preprintId = work.arxiv ?? (work.pdfUrl ? extractArxivId(work.pdfUrl) : undefined)
       if (preprintId !== undefined) {
         attemptedArxivIds.add(preprintId)
-        const preprint = await resolveArxivFullText(preprintId, http, signal, enhancer)
+        const preprint = await measurePerformance(sink, 'scholarly.arxiv', () =>
+          resolveArxivFullText(preprintId, http, signal, enhancer),
+        )
         if ('record' in preprint) {
           return await remember({
             ...preprint.record,
@@ -547,7 +573,9 @@ async function resolveDoiLikeRoute(
     if (candidatePdfUrls.length === 0) {
       let s2: Awaited<ReturnType<typeof lookupSemanticScholar>>
       try {
-        s2 = await lookupSemanticScholar(`DOI:${doi}`, http, keys, signal)
+        s2 = await measurePerformance(sink, 'scholarly.semanticScholar', () =>
+          lookupSemanticScholar(`DOI:${doi}`, http, keys, signal),
+        )
       } catch (error) {
         if (signal?.aborted) throw signal.reason ?? error
         s2 = undefined
@@ -557,36 +585,86 @@ async function resolveDoiLikeRoute(
     }
   }
 
-  // Iterate the discovered PDF addresses
-  for (const candidate of candidatePdfUrls.slice(0, 4)) {
+  const pending = candidatePdfUrls.slice(0, 4).map((candidate, index) => ({
+    candidate,
+    index,
+    origin:
+      extractArxivId(candidate.url) === undefined
+        ? new URL(candidate.url).origin
+        : 'https://arxiv.org',
+  }))
+  const failures: string[] = []
+  const running = new Map<
+    string,
+    { controller: AbortController; done: Promise<FullTextRecord | undefined> }
+  >()
+  const attempt = async (
+    { candidate, index }: (typeof pending)[number],
+    attemptSignal: AbortSignal,
+  ): Promise<FullTextRecord | undefined> => {
     const arxivPreprint = extractArxivId(candidate.url)
     if (arxivPreprint !== undefined && !attemptedArxivIds.has(arxivPreprint)) {
       attemptedArxivIds.add(arxivPreprint)
-      const preprint = await resolveArxivFullText(arxivPreprint, http, signal, enhancer)
+      const preprint = await resolveArxivFullText(arxivPreprint, http, attemptSignal, enhancer)
       if ('record' in preprint) {
-        return await remember({
+        return {
           ...preprint.record,
           source: `${preprint.record.source} (found via ${candidate.from})`,
-        })
+        }
       }
-      reasons.push(`arXiv:${arxivPreprint} via ${candidate.from}: ${preprint.reasons.join('; ')}`)
-      continue
+      failures[index] =
+        `arXiv:${arxivPreprint} via ${candidate.from}: ${preprint.reasons.join('; ')}`
+      return undefined
     }
 
     const pdf = await fetchPdfText(
       candidate.url,
       http,
-      signal,
+      attemptSignal,
       enhancer,
       `an open-access PDF (found via ${candidate.from})`,
     )
-    if (pdf.kind === 'record') return await remember(pdf.record)
-    reasons.push(
-      `open-access PDF via ${candidate.from}: ${pdf.reason}${
-        pdf.detail === undefined ? '' : ` (${pdf.detail})`
-      }`,
-    )
+    if (pdf.kind === 'record') return pdf.record
+    failures[index] = `open-access PDF via ${candidate.from}: ${pdf.reason}${
+      pdf.detail === undefined ? '' : ` (${pdf.detail})`
+    }`
+    return undefined
+  }
+  try {
+    while (pending.length > 0 || running.size > 0) {
+      signal?.throwIfAborted()
+      while (running.size < 2) {
+        const index = pending.findIndex(({ origin }) => !running.has(origin))
+        if (index < 0) break
+        const [entry] = pending.splice(index, 1)
+        const controller = new AbortController()
+        const attemptSignal =
+          signal === undefined ? controller.signal : AbortSignal.any([signal, controller.signal])
+        running.set(entry!.origin, {
+          controller,
+          done: measurePerformance(
+            sink,
+            'scholarly.pdf.candidate',
+            () => attempt(entry!, attemptSignal),
+            () => ({ source: entry!.candidate.from, position: entry!.index }),
+          ),
+        })
+      }
+      const result = await Promise.race(
+        [...running].map(async ([origin, { done }]) => ({ origin, record: await done })),
+      )
+      running.delete(result.origin)
+      signal?.throwIfAborted()
+      if (result.record !== undefined) {
+        for (const { controller } of running.values()) controller.abort()
+        return await remember(result.record)
+      }
+    }
+  } finally {
+    for (const { controller } of running.values()) controller.abort()
+    await Promise.allSettled([...running.values()].map(({ done }) => done))
   }
 
+  reasons.push(...failures)
   return undefined
 }

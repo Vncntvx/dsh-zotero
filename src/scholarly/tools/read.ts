@@ -18,9 +18,11 @@ import { presentJobArm, RUN_IN_BACKGROUND_PARAMETER } from '../../job-runner.js'
 import { metaRecordOf } from '../../tools/present.js'
 import { SCHOLARLY_JOB_OUTPUT_DESCRIPTOR, runScholarlyJob } from './jobs.js'
 import { toCleanJsonRecord, type ScholarlyToolHost } from './common.js'
+import type { DiagnosticSink } from '../../diagnostics.js'
 
 export interface ScholarlyReadHost extends ScholarlyToolHost {
   cache?: ScholarlyTextStore
+  diagnostics?(): DiagnosticSink | undefined
   maxContentChars?(): number
   /** The live inline token budget, the same number result delivery compares against. */
   maxInlineResultTokens?(): number
@@ -153,6 +155,7 @@ export function createScholarlyReadTool(
               store: host.cache,
               signal,
               enhancer: host.enrichmentEnhancer?.(),
+              sink: host.diagnostics?.(),
             })
             onProgress({
               phase: 'read',

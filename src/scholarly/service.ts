@@ -163,6 +163,7 @@ export class ScholarlyService extends Service {
       jobPolicy: () => jobPolicyOf(this.currentConfig),
       jobRunner: () => this.jobRunner,
       cache: this.store,
+      diagnostics: () => ctx.get('zotero')?.diagnostics.sink,
       // Optional dependency read through the official form: `ctx.get` returns
       // `undefined` when the local Zotero component is not composed, which is
       // exactly the in-library link's absent behavior.

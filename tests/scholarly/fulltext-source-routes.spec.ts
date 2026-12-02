@@ -158,11 +158,12 @@ it('revalidates the exact discovered PDF URL for a cached DOI without repeating 
     sourceIdentity: pdfUrl,
   })
   expect(enhancer.lookup).toHaveBeenCalledTimes(2)
-  for (const call of enhancer.lookup.mock.calls) {
-    expect(call).toEqual([
-      { key: pdfUrl, source: { kind: 'url', url: pdfUrl }, contentType: 'application/pdf' },
-      undefined,
-    ])
+  const lookup = {
+    key: pdfUrl,
+    source: { kind: 'url', url: pdfUrl },
+    contentType: 'application/pdf',
   }
+  expect(enhancer.lookup).toHaveBeenNthCalledWith(1, lookup, expect.any(AbortSignal))
+  expect(enhancer.lookup).toHaveBeenNthCalledWith(2, lookup, undefined)
   expect(fetch).toHaveBeenCalledTimes(count)
 })
