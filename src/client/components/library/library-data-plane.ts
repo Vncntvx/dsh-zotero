@@ -51,6 +51,8 @@ const MAX_SETTLED_ENTRIES = 128
 interface Flight {
   /** Aborts the wire call when the last interested caller leaves. */
   readonly controller: AbortController
+  readonly logicalKey: string
+  stale: boolean
   /** Cancellable callers still waiting for the answer. */
   cancelWaiters: number
   /**
@@ -61,6 +63,13 @@ interface Flight {
   /** Whether the wire call settled; a settled flight never aborts. */
   readonly isSettled: () => boolean
   readonly promise: Promise<RemoteResult<unknown>>
+}
+
+function retireFlight(flight: Flight, abandon: () => void): void {
+  if (flight.isSettled() || flight.pinned || flight.cancelWaiters > 0) return
+  abandon()
+  flight.controller.abort()
+  void flight.promise.catch(() => undefined)
 }
 
 /**
@@ -94,9 +103,7 @@ function joinFlight<R>(
     onLeave: (aborted) => {
       flight.cancelWaiters -= 1
       if (!aborted || flight.isSettled() || flight.pinned || flight.cancelWaiters > 0) return
-      abandon()
-      flight.controller.abort()
-      void flight.promise.catch(() => undefined)
+      retireFlight(flight, abandon)
     },
   })
 }
@@ -108,11 +115,27 @@ interface LibraryDataPlane extends LibraryPanelWireFace {
   setInstance: (serverId: string | undefined) => void
 }
 
-export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataPlane {
+export function createLibraryDataPlane(
+  face: LibraryPanelWireFace,
+  report?: (event: 'staleFlightAborted' | 'refreshWireOverlap') => void,
+): LibraryDataPlane {
   let generation = 0
+  let refreshGeneration = 0
   let instance: string | undefined
   const inflight = new Map<string, Flight>()
   const settled = new Map<string, { at: number; ttlMs: number; result: RemoteResult<unknown> }>()
+  const abandon = (key: string, flight: Flight): void => {
+    if (inflight.get(key) === flight) inflight.delete(key)
+    if (flight.stale) report?.('staleFlightAborted')
+  }
+  const invalidate = (): void => {
+    generation += 1
+    settled.clear()
+    for (const [key, flight] of inflight) {
+      flight.stale = true
+      retireFlight(flight, () => abandon(key, flight))
+    }
+  }
 
   const pruneExpired = (now: number): void => {
     for (const [key, entry] of settled) {
@@ -128,7 +151,8 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
   ): Promise<RemoteResult<R>> => {
     if (signal?.aborted === true) return Promise.reject(signal.reason)
     const requestGeneration = generation
-    const key = `${instance ?? ''}:${requestGeneration}:${method}:${JSON.stringify(request)}`
+    const logicalKey = JSON.stringify([instance, method, request])
+    const key = `${requestGeneration}:${logicalKey}`
     const now = Date.now()
     pruneExpired(now)
     const cached = settled.get(key)
@@ -137,6 +161,13 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
     }
     let flight = inflight.get(key)
     if (flight === undefined) {
+      if (
+        report !== undefined &&
+        [...inflight.values()].some(
+          (previous) => previous.stale && previous.logicalKey === logicalKey,
+        )
+      )
+        report('refreshWireOverlap')
       const controller = new AbortController()
       // The wire call carries a signal only when the caller that started this
       // flight had one: a flight nobody can cancel must not pretend otherwise,
@@ -152,6 +183,7 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
           if (
             result.ok &&
             requestGeneration === generation &&
+            !created.stale &&
             TTL_MS[method] > 0 &&
             !controller.signal.aborted
           ) {
@@ -174,6 +206,8 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
       )
       const created: Flight = {
         controller,
+        logicalKey,
+        stale: requestGeneration !== generation,
         cancelWaiters: 0,
         pinned: false,
         isSettled: () => done,
@@ -182,9 +216,7 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
       inflight.set(key, created)
       flight = created
     }
-    return joinFlight(flight, signal, () => {
-      if (inflight.get(key) === flight) inflight.delete(key)
-    })
+    return joinFlight(flight, signal, () => abandon(key, flight))
   }
 
   return {
@@ -197,8 +229,8 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
         wire === undefined ? face.browse(request) : face.browse(request, wire),
       ),
     search: (request: ZoteroLibrarySearchRequestView, signal?: AbortSignal) => {
-      const query = { ...request, cacheGeneration: generation }
-      return call('search', query, signal, (wire) =>
+      const query = { ...request, cacheGeneration: refreshGeneration }
+      return call('search', request, signal, (wire) =>
         wire === undefined ? face.search(query) : face.search(query, wire),
       )
     },
@@ -215,14 +247,14 @@ export function createLibraryDataPlane(face: LibraryPanelWireFace): LibraryDataP
         wire === undefined ? face.export(request) : face.export(request, wire),
       ),
     invalidate: () => {
-      generation += 1
-      settled.clear()
+      refreshGeneration += 1
+      invalidate()
     },
     setInstance: (serverId: string | undefined) => {
       if (serverId === instance) return
       instance = serverId
-      generation += 1
-      settled.clear()
+      refreshGeneration = 0
+      invalidate()
     },
   }
 }

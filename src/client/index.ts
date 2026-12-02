@@ -674,14 +674,17 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     <Request, Result>(call: (request: Request, signal?: AbortSignal) => Promise<Result>) =>
     (request: Request, signal?: AbortSignal): Promise<Result> =>
       signal === undefined ? call(request) : call(request, signal)
-  const plane = createLibraryDataPlane({
-    collectionPath: forward(ctx.remote.zotero.collectionPath),
-    browse: forward(ctx.remote.zotero.browse),
-    search: forward(ctx.remote.zotero.search),
-    item: forward(ctx.remote.zotero.item),
-    childPage: forward(ctx.remote.zotero.childPage),
-    export: forward(ctx.remote.zotero.export),
-  })
+  const plane = createLibraryDataPlane(
+    {
+      collectionPath: forward(ctx.remote.zotero.collectionPath),
+      browse: forward(ctx.remote.zotero.browse),
+      search: forward(ctx.remote.zotero.search),
+      item: forward(ctx.remote.zotero.item),
+      childPage: forward(ctx.remote.zotero.childPage),
+      export: forward(ctx.remote.zotero.export),
+    },
+    (event) => ctx.logger.debug('zotero: library request refresh', { event }),
+  )
   const refreshBindings = new Map<string, { refresh: () => void; clear: () => void }>()
   const refreshKey = (sessionId: string, tabId: string) => JSON.stringify([sessionId, tabId])
   const bindRefresh = (
