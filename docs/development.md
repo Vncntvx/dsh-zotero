@@ -109,6 +109,9 @@ npm run deps:check           # 查询 registry，列出落后于最新版的直�
 npm run verify:pack          # 校验打包产物文件完整性（含包内语义运行时资产的哈希与许可）
 npm run assets:semantic      # 下载并校验钉定的本地语义模型到 ~/.dsh/models
 npm run assets:runtime       # 从 devDependency 重新生成包内语义运行时资产
+npm run assets:readme        # 重新生成 README 双语 SVG（需要 python3）
+npm run assets:readme:check  # 校验已提交 SVG 与生成器一致；release:check 会调用
+npm run assets:market        # 重新生成插件市场 PNG（另需 rsvg-convert）
 npm run smoke -- --profile-dir <profile目录> # 已安装 profile + dsh 运行时，对真实 Zotero 执行八个只读入口
 npm run smoke:scholarly      # 需联网的手动 scholarly_get 冒烟，使用生产 DNS/undici/TLS 栈
 npm run smoke:discovery      # 打包产物 → 临时 profile（无需构建批准）→ dsh web 启动探针
@@ -408,7 +411,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 5. `npm run release:check`：发布门禁，依次运行 `format:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
 6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
-8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
+8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
 9. 计数回写：终批提交落地后复跑 `npm test`，把 `docs/development.md` 的「已运行门禁」段更新为当次真实 spec 文件数与测试数。
 
 `npm test` 与发布门禁不等价：它执行 `node scripts/test-lint.mjs` 加 `vitest run`（不跑覆盖率门禁），是日常回归命令；发布路径把这两件事分别交给第 3 步与第 5 步。
