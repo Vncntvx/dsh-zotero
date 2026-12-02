@@ -39,9 +39,10 @@ it('uses the configured source label as the default for each capture', () => {
   vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 100, 80))
   Object.defineProperty(overlay, 'setPointerCapture', { value: vi.fn() })
   expect(
-    (screen.getByRole('checkbox', { name: readerEn.captureIncludeSource }) as HTMLInputElement)
-      .checked,
-  ).toBe(true)
+    screen
+      .getByRole<HTMLButtonElement>('button', { name: readerEn.captureIncludeSource })
+      .getAttribute('aria-pressed'),
+  ).toBe('true')
   fireEvent.pointerDown(overlay, {
     pointerId: 4,
     isPrimary: true,

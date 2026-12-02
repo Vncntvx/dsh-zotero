@@ -198,7 +198,7 @@ it('quotes selected UTF-16 text and records only the pages the range touches', a
   fireEvent.change(panel.getByRole('combobox', { name: readerZh.quoteScope }), {
     target: { value: 'characters' },
   })
-  fireEvent.change(panel.getByRole('spinbutton', { name: readerZh.quoteLastPage }), {
+  fireEvent.change(panel.getByRole('spinbutton', { name: readerZh.quoteReadLastPage }), {
     target: { value: '2' },
   })
   fireEvent.click(panel.getByRole('button', { name: readerZh.quotePrepare }))

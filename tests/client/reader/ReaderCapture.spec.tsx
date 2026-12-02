@@ -96,7 +96,7 @@ it('clamps a backward drag to the page area and releases the confirmed preview o
 })
 
 async function captureAction(name: string) {
-  fireEvent.click(await screen.findByRole('button', { name: readerEn.toolbarMore }))
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.captureMore }))
   return screen.findByRole<HTMLButtonElement>('menuitem', { name })
 }
 it('cancels parsed-region navigation when the capture preview closes', async () => {
@@ -209,7 +209,7 @@ it('puts the region text and qualified source record in a draft for review', asy
   const input = { insertQuote: vi.fn().mockReturnValue(true), persistDraft: vi.fn() }
   const capture = vi.fn().mockResolvedValue(image)
   const { drag } = prepare(capture, input)
-  fireEvent.click(screen.getByRole('checkbox', { name: readerEn.captureIncludeSource }))
+  fireEvent.click(screen.getByRole('button', { name: readerEn.captureIncludeSource }))
   drag()
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureQuote }))
   expect(capture.mock.calls[0]?.[2]).toBe(source.title)
@@ -288,7 +288,7 @@ it('copies the qualified region record and readable text through separate action
     sourceType: 'screenshot',
     pages: image.regions,
   })
-  fireEvent.click(await captureAction(readerEn.captureCopyText))
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopyText }))
   expect(await screen.findByText(readerEn.captureTextCopied)).toBeTruthy()
   expect(writeText.mock.calls[1]).toEqual([image.text])
 })
@@ -322,7 +322,7 @@ it('keeps an image-only preview downloadable after clipboard access is denied', 
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopyImage }))
   expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
   const save = await captureAction(readerEn.captureSave)
-  expect(screen.queryByRole('menuitem', { name: readerEn.captureCopyText })).toBeNull()
+  expect(screen.queryByRole('button', { name: readerEn.captureCopyText })).toBeNull()
   fireEvent.click(save)
   expect(download).toHaveBeenCalledExactlyOnceWith(
     'zotero-pages-2.png',

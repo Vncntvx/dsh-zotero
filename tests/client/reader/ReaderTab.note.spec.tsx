@@ -106,7 +106,7 @@ it('translates only selected note text and drafts a citation to the same note re
   selection.addRange(range)
   fireEvent(document, new Event('selectionchange'))
 
-  fireEvent.contextMenu(article)
+  fireEvent.contextMenu(text.parentElement!, { clientX: 10, clientY: 10 })
   expect(menu.actions()).toContainEqual(expect.objectContaining({ id: 'capture' }))
   act(() =>
     menu

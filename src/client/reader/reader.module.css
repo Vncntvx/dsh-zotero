@@ -54,6 +54,10 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
+  /* Reserve the scrollbar gutter for every panel state: expanding a section —
+   * the abstract in particular — must not narrow the text column and reflow
+   * the title when the panel first becomes scrollable. */
+  scrollbar-gutter: stable;
   /* The library panel's inspector inset; the reader's details reuse the same
    * detail styles, so the rails share one content axis. */
   padding: 8px 16px 16px;
@@ -650,6 +654,14 @@
   box-shadow: var(--dsw-elevation-panel);
 }
 
+/* Anchored above its trigger, the surface grows upward from that edge: its
+ * height spans the band between the reader header and the button, so a short
+ * reader scrolls the form instead of pushing it over the toolbar. */
+.quotePopover[data-side='above'] {
+  inset-block-start: auto;
+  inset-block-end: var(--reader-popover-end, 38px);
+}
+
 .quoteSourceHeader {
   display: flex;
   flex-wrap: wrap;
@@ -762,6 +774,27 @@
 .quoteForm .quoteStatus,
 .quoteForm .quoteHint {
   margin: 0;
+}
+
+/* The character scope is its own block over the same read: a caption, the
+ * extracted text to pick from, then the two offsets. Separating it from the
+ * page window keeps the two scopes visibly different before and after a
+ * preview instead of stacking four look-alike fields in one grid. */
+.quoteCharacterSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.quoteCharacterText {
+  min-height: 6rem;
+}
+
+.quoteGroupLabel {
+  margin: 0;
+  font: var(--dsw-font-xs-strong-13);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .quoteActions {
@@ -1157,31 +1190,31 @@
   padding: 24px;
 }
 
-/* Capture mode is one compact bar: the instruction leads, the exit hint is
- * quiet, and the secondary controls sit on the trailing edge. The option that
- * shapes the quote lives in the preview, where its effect is visible. */
+/* Capture mode is one compact card of two bands: the instruction bar and, when
+ * opened, the coordinate form. Each band owns its padding so the form's
+ * separator can run edge to edge. */
 .captureControls {
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   max-inline-size: calc(100% - 16px);
   margin-block-start: 8px;
-  padding: 4px 6px 4px 12px;
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--dsw-elevation-panel);
 }
 
-/* One toolbar line: the gesture leads, its Esc hint is quiet, then a divider,
- * the capture option, and the trailing actions. */
+/* One instruction leads at the strong 14 step; every control beside it is a
+ * compact 28px control, so the bar reads as a single label and a single control
+ * tier instead of four competing type sizes. */
 .captureBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+  padding: 4px 6px 4px 12px;
 }
 
 .captureTitle {
@@ -1191,42 +1224,31 @@
   white-space: nowrap;
 }
 
-.captureExitHint {
-  flex: none;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-tertiary);
-  white-space: nowrap;
-}
-
-.captureDivider {
-  flex: none;
-  height: 14px;
-  border-inline-start: 0.5px solid var(--dsw-alias-border-l2);
+/* A notice that follows the bands carries the card's inline inset. */
+.captureControls > .captureHint,
+.captureControls > .captureError {
+  padding: 0 12px 4px;
 }
 
 .captureBarActions {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   margin-inline-start: auto;
 }
 
-.captureControls .captureForm {
-  width: 100%;
-  box-sizing: border-box;
-  padding-inline-end: 6px;
-}
-
 /* Preview is the reader's dialog: the host's dialog card geometry (panel
- * radius, 24px content axis, 16px/24 title) over the blurred mask. */
+ * radius, 24px content axis, 16px/24 title) over the blurred mask. The width
+ * hugs the capture — its CSS width plus that 24px axis — floored at 20rem so
+ * the footer still reads as a footer, capped at 34rem for wide selections. */
 .capturePanel {
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  width: min(100%, 34rem);
+  width: min(100%, clamp(20rem, var(--capture-panel-width, 20rem), 34rem));
   max-height: 100%;
   padding: 0 0 24px;
   border: 0;
@@ -1249,8 +1271,7 @@
 
 .captureHeader h2 {
   margin: 0;
-  font: var(--dsw-font-base-16);
-  font-weight: 500;
+  font: var(--dsw-font-base-strong-16);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1291,6 +1312,17 @@
   min-width: 0;
 }
 
+/* The section label and its action share one line: the copy button belongs to
+ * the text it copies, not to the dialog's footer. */
+.captureTextHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  align-self: stretch;
+  min-width: 0;
+}
+
 .captureLabel {
   margin: 0;
   font: var(--dsw-font-xxs-12);
@@ -1298,9 +1330,13 @@
 }
 
 /* The region text is a quote at the body tier, with the same caption rule the
- * reader gives every other quote. */
+ * reader gives every other quote. It fills the section instead of hugging its
+ * longest hard-wrapped PDF line, so its scrollbar sits on the content axis and
+ * lines up with the section label and the dialog's footer. */
 .captureText {
   margin: 0;
+  box-sizing: border-box;
+  inline-size: 100%;
   max-height: 9rem;
   overflow: auto;
   padding-inline-start: 14px;
@@ -1352,12 +1388,12 @@
 
 /* The captured page is content on a white card, so it keeps a hairline and
  * the document-preview fill it was cut from: without a frame a blank
- * selection reads as an empty box. */
+ * selection reads as an empty box. It fills the dialog's content axis; the
+ * panel is sized from the capture, so that is at most a slight upscale. */
 .capturePreview {
   display: block;
-  max-width: 100%;
+  width: 100%;
   max-height: 46vh;
-  margin-inline: auto;
   object-fit: contain;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-sm);
@@ -1368,15 +1404,18 @@
   max-height: 30vh;
 }
 
-/* A keyboard path to the region the pointer drags: four page-relative
- * numbers. */
+/* The coordinate form is its own band under the bar: a hairline spans the card,
+ * and the fields keep the host form's 13px label over a 32px input. */
 .captureForm {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  padding: 4px;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  padding: 10px 12px;
+  border-block-start: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .captureFields {
@@ -1394,8 +1433,7 @@
   align-items: stretch;
   gap: 6px;
   min-width: 0;
-  font: var(--dsw-font-xs-13);
-  font-weight: 500;
+  font: var(--dsw-font-xs-strong-13);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1538,10 +1576,6 @@ textarea.field {
 
   .captureFooter {
     flex-wrap: wrap;
-  }
-
-  .captureFooter > :first-child {
-    flex: 1 0 100%;
   }
 
   .toolbar {

@@ -144,15 +144,69 @@ it('positions the quote popover from its anchor and closes when the anchor leave
   const mounted = mountQuote({ anchor, boundary: boundaryRef })
   const dialog = screen.getByRole('dialog')
   Object.defineProperty(dialog, 'offsetWidth', { value: 240 })
-  Object.defineProperty(dialog, 'offsetHeight', { value: 180 })
 
   expect(dialog.style.getPropertyValue('--reader-popover-x')).toBe('140px')
-  expect(dialog.style.getPropertyValue('--reader-popover-y')).toBe('396px')
-  expect(dialog.style.getPropertyValue('--reader-popover-height')).toBe('388px')
+  expect(dialog.dataset.side).toBe('above')
+  expect(dialog.style.getPropertyValue('--reader-popover-height')).toBe('396px')
+  expect(dialog.style.getPropertyValue('--reader-popover-end')).toBe('204px')
 
   anchor.remove()
   fireEvent.scroll(boundary)
   expect(mounted.onClose).toHaveBeenCalledOnce()
+})
+
+it('keeps the quote popover inside the band below the reader header', () => {
+  const { boundary, anchor, boundaryRef } = geometry()
+  const header = document.createElement('div')
+  header.setAttribute('role', 'toolbar')
+  boundary.prepend(header)
+  vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 38))
+  mountQuote({ anchor, boundary: boundaryRef })
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.dataset.side).toBe('above')
+  expect(dialog.style.getPropertyValue('--reader-popover-height')).toBe('354px')
+  expect(dialog.style.getPropertyValue('--reader-popover-end')).toBe('204px')
+  cleanup()
+
+  // An anchor inside the header opens the form below it, never over it.
+  const second = geometry()
+  const headerB = document.createElement('div')
+  headerB.setAttribute('role', 'toolbar')
+  second.boundary.prepend(headerB)
+  vi.spyOn(headerB, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 38))
+  vi.spyOn(second.anchor, 'getBoundingClientRect').mockReturnValue(new DOMRect(700, 10, 40, 20))
+  mountQuote({ anchor: second.anchor, boundary: second.boundaryRef })
+  const below = screen.getByRole('dialog')
+  expect(below.dataset.side).toBe('below')
+  expect(below.style.getPropertyValue('--reader-popover-y')).toBe('42px')
+  expect(below.style.getPropertyValue('--reader-popover-height')).toBe('550px')
+})
+
+it('reuses one page read when the reader switches between page and character scopes', async () => {
+  const mounted = mountQuote()
+  const scope = screen.getByLabelText(t('quoteScope')) as HTMLSelectElement
+  fireEvent.change(scope, { target: { value: 'pages' } })
+  expect(screen.getByLabelText(t('quoteFirstPage'))).toBeTruthy()
+  expect(screen.getByText(t('quotePageRangeHint'))).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(t('quoteFirstPage')), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText(t('quoteLastPage')), { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('button', { name: t('quotePrepare') }))
+  await waitFor(() => expect(screen.getByText('Pages 1-2')).toBeTruthy())
+  expect(mounted.read).toHaveBeenCalledOnce()
+
+  // The character scope reads the same page window: the page fields say so
+  // and the extract stays loaded, so the character picker appears at once.
+  fireEvent.change(scope, { target: { value: 'characters' } })
+  expect(screen.getByLabelText(t('quoteReadFirstPage'))).toBeTruthy()
+  expect(screen.getByText(t('quoteCharacterRangeHint'))).toBeTruthy()
+  expect(screen.getByLabelText(t('quoteExtractedText'))).toBeTruthy()
+  expect(screen.getByLabelText(t('quoteFirstCharacter'))).toBeTruthy()
+  expect(mounted.read).toHaveBeenCalledOnce()
+
+  fireEvent.change(scope, { target: { value: 'full' } })
+  expect(screen.queryByLabelText(t('quoteExtractedText'))).toBeNull()
+  expect(screen.getByRole('button', { name: t('quotePrepare') })).toBeTruthy()
+  expect(mounted.read).toHaveBeenCalledOnce()
 })
 
 it('ignores pointer and key activity inside the quote popover', () => {

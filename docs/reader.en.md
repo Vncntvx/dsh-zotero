@@ -33,6 +33,8 @@ The PDF.js viewport converts PDF coordinates and handles CropBox, rotation and z
 
 An evidence source records document identity, source type, physical page index, printed page label, quote, rectangles, text range, and content fingerprint, with geometry, text, and page precision; section-scoped quotes also record their first and last section names as provenance only, never for PDF location. Location first paints an explicit rectangle or a Literature Trail region. Without geometry it scans the current PDF text, jumps to the unique hit, and paints a temporary, non-interactive region; a cross-page hit stops at its starting page, and multiple candidate pages or an incomplete scan defer to the reader. Clearing the target or re-rendering the page removes the layer. MinerU output participates only when the attachment fingerprint and version match. See [Architecture](architecture.en.md) for the surrounding contracts and concurrency boundaries.
 
+Citation scopes use distinct inputs: physical pages and in-page character ranges share a page-window read and retain the loaded text when switched; document-only, full-text, and bookmark scopes use their own fields. The popover stays below the reader header and shrinks into a scrollable form when space is limited, keeping the toolbar accessible.
+
 ## Budgets and limits
 
 | Item                        | Limit                                                              | Notes                                                                                                   |

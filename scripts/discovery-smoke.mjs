@@ -1756,15 +1756,16 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await leftField.and(page.locator(':focus')).waitFor()
   await coordinateForm.getByRole('spinbutton', { name: 'Height (%)', exact: true }).fill('20')
   await coordinateForm.getByRole('button', { name: 'Preview region', exact: true }).press('Enter')
-  const preview = capture.getByRole('img', { name: 'PDF capture preview', exact: true })
+  const preview = capture.getByRole('img', { name: 'Capture preview', exact: true })
   await preview.waitFor()
   const contained = await preview.evaluate((image) => {
-    const card = image.parentElement
+    const dialog = image.closest('[role="dialog"]')
+    const card = dialog?.querySelector('h2')?.closest('header')?.parentElement
     const mask = card?.previousElementSibling
     if (!card || !mask) return false
     const frame = mask.getBoundingClientRect()
     const bounds = card.getBoundingClientRect()
-    const footer = card.querySelector('button[aria-label="More document actions"]')?.parentElement
+    const footer = card.querySelector('button[aria-label="More capture actions"]')?.parentElement
     return (
       frame.left < bounds.left &&
       bounds.right < frame.right &&
@@ -1787,7 +1788,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
 
   await settleWidth(960)
   await captureButton.click()
-  await capture.getByRole('checkbox', { name: 'Include source footer' }).check()
+  await capture.getByRole('button', { name: 'Include source footer', pressed: false }).click()
+  await capture.getByRole('button', { name: 'Include source footer', pressed: true }).waitFor()
   const pageBox = await reader.locator('.page[data-page-number="1"] canvas').first().boundingBox()
   const captureBox = await capture.boundingBox()
   if (!pageBox || !captureBox) throw new Error('PDF capture target has no visible bounds')
@@ -1797,7 +1799,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await page.mouse.down()
   await page.mouse.move(left + 100, top + 45, { steps: 4 })
   await page.mouse.up()
-  await capture.getByRole('img', { name: 'PDF capture preview', exact: true }).waitFor()
+  await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
   await capture.getByRole('button', { name: 'Copy image', exact: true }).click()
   await capture.getByText('PNG copied. Paste it into the Composer to attach it.').waitFor()
   const signature = await page.evaluate(async () => {
@@ -1811,7 +1813,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   if (signature.join() !== '137,80,78,71,13,10,26,10')
     throw new Error('Reader clipboard does not contain a PNG')
   if (READER_CAPTURE_IMAGE)
-    await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
+    await capture.getByRole('button', { name: 'Add to draft', exact: true }).click()
   await capture.press('Escape')
   console.log('browser reader ok: confirmed PDF capture writes a real PNG to the clipboard')
   if (READER_CAPTURE_IMAGE) {

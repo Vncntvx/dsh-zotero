@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import clsx from 'clsx'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
@@ -122,6 +123,9 @@ export function ReaderQuote({
       }
       const bounds = reader.getBoundingClientRect()
       if (!bounds.width || !bounds.height) return
+      // The toolbar reserves the top band; the popover uses the space below it.
+      const chrome = reader.querySelector('[role="toolbar"]')
+      const floor = chrome ? Math.max(0, chrome.getBoundingClientRect().bottom - bounds.top + 4) : 0
       const trigger = anchor.getBoundingClientRect()
       const x = Math.max(
         8,
@@ -130,16 +134,20 @@ export function ReaderQuote({
           trigger.right - bounds.left - panel.offsetWidth,
         ),
       )
-      const below = bounds.bottom - trigger.bottom - 12
-      const above = trigger.top - bounds.top - 12
-      const useAbove = below < 180 && above > below
+      const below = bounds.height - (trigger.bottom - bounds.top) - 4 - 8
+      const above = trigger.top - bounds.top - 4 - floor
+      const useAbove = below < 200 && above > below
+      // Anchor to the trigger-facing edge and cap the form to the available reader band.
+      const y = Math.max(floor, trigger.bottom - bounds.top + 4)
+      panel.dataset.side = useAbove ? 'above' : 'below'
       panel.style.setProperty(
         '--reader-popover-height',
-        `${Math.max(0, useAbove ? above : below)}px`,
+        `${Math.max(0, useAbove ? above : bounds.height - y - 8)}px`,
       )
-      const y = useAbove
-        ? trigger.top - bounds.top - panel.offsetHeight - 4
-        : trigger.bottom - bounds.top + 4
+      panel.style.setProperty(
+        '--reader-popover-end',
+        `${Math.max(0, bounds.height - (trigger.top - bounds.top - 4))}px`,
+      )
       panel.style.setProperty('--reader-popover-x', `${x}px`)
       panel.style.setProperty('--reader-popover-y', `${y}px`)
     }
@@ -183,6 +191,7 @@ export function ReaderQuote({
   const [startSectionId, setStartSectionId] = useState(view.sectionId ?? '')
   const [endSectionId, setEndSectionId] = useState(view.sectionId ?? '')
   const [preview, setPreview] = useState<PdfExcerpt>()
+  const [previewRange, setPreviewRange] = useState<{ start: number; end: number }>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
   const request = useRef<AbortController | null>(null)
@@ -229,7 +238,23 @@ export function ReaderQuote({
 
   const reset = () => {
     setPreview(undefined)
+    setPreviewRange(undefined)
     setError(undefined)
+  }
+  // Page and character scopes share a read; other scopes use their own fields.
+  const changeScope = (next: QuoteScope) => {
+    const sameRead =
+      (next === 'pages' || next === 'characters') &&
+      pageScope &&
+      preview !== undefined &&
+      previewRange?.start === start &&
+      previewRange?.end === end
+    setScope(next)
+    setError(undefined)
+    if (!sameRead) {
+      setPreview(undefined)
+      setPreviewRange(undefined)
+    }
   }
   const load = async () => {
     if (!valid || tabSignal.aborted || request.current) return
@@ -243,6 +268,7 @@ export function ReaderQuote({
       const excerpt = await read(start, end, signal)
       signal.throwIfAborted()
       setPreview(excerpt)
+      setPreviewRange({ start, end })
       setFirstCharacter('1')
       setLastCharacter(String(excerpt.text.length))
     } catch {
@@ -442,8 +468,7 @@ export function ReaderQuote({
                   className={css.field}
                   value={scope}
                   onChange={(event) => {
-                    reset()
-                    setScope(event.target.value as QuoteScope)
+                    changeScope(event.target.value as QuoteScope)
                   }}
                 >
                   <option value="document">{t('quoteReferenceOnly')}</option>
@@ -456,7 +481,7 @@ export function ReaderQuote({
               {pageScope && (
                 <>
                   <label className={css.fieldLabel}>
-                    {t('quoteFirstPage')}
+                    {scope === 'characters' ? t('quoteReadFirstPage') : t('quoteFirstPage')}
                     <input
                       className={css.field}
                       type="number"
@@ -473,7 +498,7 @@ export function ReaderQuote({
                     />
                   </label>
                   <label className={css.fieldLabel}>
-                    {t('quoteLastPage')}
+                    {scope === 'characters' ? t('quoteReadLastPage') : t('quoteLastPage')}
                     <input
                       className={css.field}
                       type="number"
@@ -526,37 +551,15 @@ export function ReaderQuote({
                   </label>
                 </>
               )}
-              {scope === 'characters' && !!preview?.text && (
-                <>
-                  <label className={css.fieldLabel}>
-                    {t('quoteFirstCharacter')}
-                    <input
-                      className={css.field}
-                      type="number"
-                      min={1}
-                      max={preview.text.length}
-                      value={firstCharacter}
-                      onChange={(event) => setFirstCharacter(event.target.value)}
-                    />
-                  </label>
-                  <label className={css.fieldLabel}>
-                    {t('quoteLastCharacter')}
-                    <input
-                      className={css.field}
-                      type="number"
-                      min={1}
-                      max={preview.text.length}
-                      value={lastCharacter}
-                      onChange={(event) => setLastCharacter(event.target.value)}
-                    />
-                  </label>
-                </>
-              )}
             </div>
             {pagesInvalid && (
               <p id="reader-quote-page-error" className={css.fieldError}>
                 {t('quoteInvalidPages', { count: view.count })}
               </p>
+            )}
+            {scope === 'pages' && <p className={css.quoteHint}>{t('quotePageRangeHint')}</p>}
+            {scope === 'characters' && (
+              <p className={css.quoteHint}>{t('quoteCharacterRangeHint')}</p>
             )}
           </fieldset>
           {scope === 'sections' && valid && (
@@ -585,9 +588,10 @@ export function ReaderQuote({
         </p>
       )}
       {scope === 'characters' && !!preview?.text && (
-        <>
+        <section className={css.quoteCharacterSection} aria-label={t('quoteCharacterRange')}>
+          <p className={css.quoteGroupLabel}>{t('quoteCharacterRange')}</p>
           <textarea
-            className={css.field}
+            className={clsx(css.field, css.quoteCharacterText)}
             aria-label={t('quoteExtractedText')}
             value={preview.text}
             readOnly
@@ -600,12 +604,37 @@ export function ReaderQuote({
               }
             }}
           />
+          <div className={css.quoteFields}>
+            <label className={css.fieldLabel}>
+              {t('quoteFirstCharacter')}
+              <input
+                className={css.field}
+                type="number"
+                min={1}
+                max={preview.text.length}
+                value={firstCharacter}
+                onChange={(event) => setFirstCharacter(event.target.value)}
+              />
+            </label>
+            <label className={css.fieldLabel}>
+              {t('quoteLastCharacter')}
+              <input
+                className={css.field}
+                type="number"
+                min={1}
+                max={preview.text.length}
+                value={lastCharacter}
+                onChange={(event) => setLastCharacter(event.target.value)}
+              />
+            </label>
+          </div>
+          <p className={css.quoteHint}>{t('quoteCharacterHint')}</p>
           {!canInsert && (
             <p className={css.quoteStatus} role="status">
               {t('quoteInvalidCharacters')}
             </p>
           )}
-        </>
+        </section>
       )}
       {canInsert && (
         <>

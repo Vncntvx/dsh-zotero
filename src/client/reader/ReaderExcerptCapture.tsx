@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Button,
-  IconCloseOutlineRegular,
-  Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { downloadBlob } from '../download.ts'
 import { IconButton } from '../components/IconButton.tsx'
@@ -264,13 +260,11 @@ export function ReaderExcerptCapture({
     >
       <header className={css.excerptHeader}>
         <h2 className={css.excerptTitle}>{t('documentCapturePreview')}</h2>
-        <Tooltip portal label={t('closeCapture')}>
-          <IconButton
-            icon={<IconCloseOutlineRegular size={14} />}
-            aria-label={t('closeCapture')}
-            onClick={onClose}
-          />
-        </Tooltip>
+        <IconButton
+          icon={<IconCloseOutlineRegular size={14} />}
+          aria-label={t('closeCapture')}
+          onClick={onClose}
+        />
       </header>
       <div className={css.excerptBody}>
         {preview && (

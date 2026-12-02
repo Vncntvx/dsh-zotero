@@ -82,7 +82,7 @@ it('cancels a capture jump when cache access is withdrawn and allows a new jump 
   const openActions = () =>
     fireEvent.click(
       within(screen.getByRole('dialog', { name: t('capture') })).getByRole('button', {
-        name: t('toolbarMore'),
+        name: t('captureMore'),
       }),
     )
   const jump = () => screen.getByRole<HTMLButtonElement>('menuitem', { name: t('locateInParsed') })

@@ -1,13 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   Button,
-  Checkbox,
   IconCloseOutlineRegular,
-  IconCopyOutlineRegular,
   IconEllipsisOutlineMedium,
-  IconPaperPlaneOutlineRegular,
   Menu,
-  Tooltip,
   useModalLayer,
   writeClipboard,
   type MenuEntry,
@@ -290,7 +286,6 @@ export function ReaderCapture({
   }
   const actions: MenuEntry[] = [
     { id: 'download', label: t('captureSave') },
-    ...(excerptText ? [{ id: 'copy-text', label: t('captureCopyText') }] : []),
     { id: 'copy-source', label: t('captureCopySource') },
     ...(locateInParsed && preview?.regions.length === 1
       ? [{ id: 'locate', label: t('locateInParsed'), disabled: locating }]
@@ -363,16 +358,24 @@ export function ReaderCapture({
         </div>
       )}
       {preview && url ? (
-        <div className={css.capturePanel}>
+        <div
+          className={css.capturePanel}
+          /* The capture is rendered at up to 2× its CSS size, so the dialog is
+           * sized to the region it came from (plus the 24px content axis on
+           * each side), not to the bitmap. */
+          style={
+            {
+              '--capture-panel-width': `${Math.round(preview.width / (window.devicePixelRatio || 1)) + 48}px`,
+            } as CSSProperties
+          }
+        >
           <header className={css.captureHeader}>
             <h2>{t('capturePreview')}</h2>
-            <Tooltip portal label={t('cancel')}>
-              <IconButton
-                icon={<IconCloseOutlineRegular size={14} />}
-                aria-label={t('closeCapture')}
-                onClick={onClose}
-              />
-            </Tooltip>
+            <IconButton
+              icon={<IconCloseOutlineRegular size={14} />}
+              aria-label={t('closeCapture')}
+              onClick={onClose}
+            />
           </header>
           <div className={css.captureBody} data-has-text={excerptText ? '' : undefined}>
             <figure className={css.captureFigure}>
@@ -386,9 +389,20 @@ export function ReaderCapture({
                 className={css.captureTextBlock}
                 aria-label={t(extracted ? 'captureParsedText' : 'captureText')}
               >
-                <p className={css.captureLabel}>
-                  {t(extracted ? 'captureParsedText' : 'captureText')}
-                </p>
+                <div className={css.captureTextHeader}>
+                  <p className={css.captureLabel}>
+                    {t(extracted ? 'captureParsedText' : 'captureText')}
+                  </p>
+                  {excerptText && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => copy(excerptText, 'captureTextCopied')}
+                    >
+                      {t('captureCopyText')}
+                    </Button>
+                  )}
+                </div>
                 {excerptText ? (
                   <blockquote className={css.captureText}>{excerptText}</blockquote>
                 ) : (
@@ -426,25 +440,20 @@ export function ReaderCapture({
               {t('cancel')}
             </Button>
             {clipboard && (
-              <Tooltip portal label={t('captureCopyImage')}>
-                <Button
-                  className={css.captureCopyImage}
-                  size="sm"
-                  variant="outline"
-                  icon={<IconCopyOutlineRegular size={14} />}
-                  aria-label={t('captureCopyImage')}
-                  onClick={async () => {
-                    try {
-                      await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
-                      if (!tabSignal.aborted) setNotice('captureImageCopied')
-                    } catch {
-                      if (!tabSignal.aborted) setNotice('copyFailed')
-                    }
-                  }}
-                >
-                  <span>{t('captureCopyImage')}</span>
-                </Button>
-              </Tooltip>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
+                    if (!tabSignal.aborted) setNotice('captureImageCopied')
+                  } catch {
+                    if (!tabSignal.aborted) setNotice('copyFailed')
+                  }
+                }}
+              >
+                {t('captureCopyImage')}
+              </Button>
             )}
             <Menu
               open={actionsOpen}
@@ -453,14 +462,12 @@ export function ReaderCapture({
               autoFocus
               portal
               anchor={
-                <Tooltip portal label={t('toolbarMore')}>
-                  <IconButton
-                    icon={<IconEllipsisOutlineMedium size={14} />}
-                    aria-label={t('toolbarMore')}
-                    aria-expanded={actionsOpen}
-                    onClick={() => setActionsOpen(!actionsOpen)}
-                  />
-                </Tooltip>
+                <IconButton
+                  icon={<IconEllipsisOutlineMedium size={14} />}
+                  aria-label={t('captureMore')}
+                  aria-expanded={actionsOpen}
+                  onClick={() => setActionsOpen(!actionsOpen)}
+                />
               }
               items={actions}
               onClose={() => setActionsOpen(false)}
@@ -472,20 +479,13 @@ export function ReaderCapture({
                     `zotero-pages-${pageNumbers.join('-')}.png`,
                     'image/png',
                   )
-                else if (id === 'copy-text' && excerptText) copy(excerptText, 'captureTextCopied')
                 else if (id === 'copy-source')
                   copy(JSON.stringify(sourceRecord, null, 2), 'captureSourceCopied')
                 else if (id === 'locate') void openParsed()
               }}
             />
             {inputActions && (
-              <Button
-                size="sm"
-                variant="primary"
-                aria-describedby={hintId}
-                icon={<IconPaperPlaneOutlineRegular size={14} />}
-                onClick={quoteCapture}
-              >
+              <Button size="sm" variant="primary" aria-describedby={hintId} onClick={quoteCapture}>
                 {t('captureQuote')}
               </Button>
             )}
@@ -497,17 +497,19 @@ export function ReaderCapture({
             <span className={css.captureTitle} role="status">
               {t(pending ? 'capturePending' : 'captureInstructions')}
             </span>
-            <span className={css.captureExitHint}>{t('captureExitHint')}</span>
-            <span className={css.captureDivider} aria-hidden="true" />
-            <Checkbox
-              checked={includeSource}
-              disabled={pending}
-              label={t('captureIncludeSource')}
-              onChange={setIncludeSource}
-            />
             <span className={css.captureBarActions}>
               <Button
                 size="sm"
+                variant="outline"
+                disabled={pending}
+                aria-pressed={includeSource}
+                onClick={() => setIncludeSource(!includeSource)}
+              >
+                {t('captureIncludeSource')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 aria-label={t('captureRegionTitle')}
                 aria-expanded={advanced}
                 data-capture-advanced
@@ -515,13 +517,11 @@ export function ReaderCapture({
               >
                 {t('captureRegion')}
               </Button>
-              <Tooltip portal label={t('cancel')}>
-                <IconButton
-                  icon={<IconCloseOutlineRegular size={14} />}
-                  aria-label={t('closeCapture')}
-                  onClick={onClose}
-                />
-              </Tooltip>
+              <IconButton
+                icon={<IconCloseOutlineRegular size={14} />}
+                aria-label={t('closeCapture')}
+                onClick={onClose}
+              />
             </span>
           </div>
           {advanced && (
