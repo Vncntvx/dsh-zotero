@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   cancelParsedTranslationJob,
@@ -41,10 +42,13 @@ it('keeps translating after its originating view is gone and stores the result',
   expect(updates).toBeGreaterThan(0)
   resolve({ text: 'Translated', segments: [] })
   await expect.poll(() => findParsedTranslationJob('paper', 'version')?.status).toBe('completed')
+  await expect.poll(() => settled.mock.calls.length).toBe(1)
   expect(settled).toHaveBeenCalledExactlyOnceWith('completed')
   stop()
+  expect(findParsedTranslationJob('paper', 'version')?.persisted).toBe('saved')
   expect(
-    loadParsedTranslation({ artifactId: 'paper', fingerprint: 'version', target: 'en' })?.text,
+    (await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'version', target: 'en' }))
+      ?.text,
   ).toBe('Translated')
 })
 

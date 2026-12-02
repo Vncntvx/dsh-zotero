@@ -1,4 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import type {
+  ParsedTranslationEntry,
+  ParsedTranslationPersistence,
+} from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 import {
   clearParsedTranslation,
   loadLatestParsedTranslation,
@@ -6,106 +10,236 @@ import {
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
 
-function storage() {
-  const values = new Map<string, string>()
-  return {
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+function quota(): Error {
+  const error = new Error('The quota has been exceeded.')
+  error.name = 'QuotaExceededError'
+  return error
+}
+
+function memoryStore(options: { failQuota?: () => boolean } = {}): ParsedTranslationPersistence & {
+  readonly entries: Map<string, ParsedTranslationEntry>
+  readonly oldestRemoved: () => number
+} {
+  const entries = new Map<string, ParsedTranslationEntry>()
+  let removed = 0
+  const store: ParsedTranslationPersistence = {
+    async load(key) {
+      return entries.get(key)
+    },
+    async list(artifactId, fingerprint) {
+      return [...entries.values()].filter(
+        (entry) => entry.artifactId === artifactId && entry.fingerprint === fingerprint,
+      )
+    },
+    async save(entry) {
+      if (options.failQuota?.() === true) throw quota()
+      entries.set(entry.key, entry)
+    },
+    async remove(artifactId, fingerprint) {
+      for (const [key, entry] of entries)
+        if (entry.artifactId === artifactId && entry.fingerprint === fingerprint)
+          entries.delete(key)
+    },
+    async removeOldest(count) {
+      const oldest = [...entries.values()].sort((left, right) => left.savedAt - right.savedAt)
+      for (const entry of oldest.slice(0, count)) {
+        entries.delete(entry.key)
+        removed += 1
+      }
+    },
+  }
+  return { ...store, entries, oldestRemoved: () => removed }
+}
+
+const legacyKey = 'dsh-zotero:parsed-translation:v1:paper:version:zh'
+
+it('clears the legacy localStorage records on first use', async () => {
+  const values = new Map([
+    [legacyKey, '{"text":"old"}'],
+    ['unrelated', 'keep'],
+  ])
+  vi.stubGlobal('localStorage', {
     get length() {
       return values.size
     },
-    key(index: number) {
-      return Array.from(values.keys())[index] ?? null
-    },
-    getItem(key: string) {
-      return values.get(key) ?? null
-    },
-    setItem(key: string, value: string) {
-      values.set(key, value)
-    },
-    removeItem(key: string) {
-      values.delete(key)
-    },
-  }
-}
-
-it('round-trips a complete translation with its aligned segments', () => {
-  const store = storage()
-  saveParsedTranslation(
-    {
-      artifactId: 'paper',
-      fingerprint: 'version',
-      target: 'zh',
-      engine: 'browser',
-      text: '# 标题\n\n正文',
-      segments: [
-        { source: '# Title', translated: '# 标题' },
-        { source: 'Body', translated: '正文' },
-      ],
-    },
-    store,
-  )
+    key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => values.delete(key),
+  })
   expect(
-    loadParsedTranslation({ artifactId: 'paper', fingerprint: 'version', target: 'zh' }, store),
+    await loadParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
+      memoryStore(),
+    ),
+  ).toBeUndefined()
+  expect(values.has(legacyKey)).toBe(false)
+  expect(values.get('unrelated')).toBe('keep')
+})
+
+it('reports unavailable when the browser has no IndexedDB', async () => {
+  vi.stubGlobal('indexedDB', undefined)
+  const result = await saveParsedTranslation({
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    text: 'Translated',
+  })
+  expect(result).toBe('unavailable')
+})
+
+it('round-trips a complete translation with its aligned segments', async () => {
+  const store = memoryStore()
+  const source = 'Source paragraph. '.repeat(60_000)
+  const text = '# 标题\n\n正文'
+  expect(
+    await saveParsedTranslation(
+      {
+        artifactId: 'paper',
+        fingerprint: 'version',
+        target: 'zh',
+        engine: 'browser',
+        text,
+        segments: [{ source, translated: '# 标题' }],
+      },
+      store,
+    ),
+  ).toBe('saved')
+  expect(
+    await loadParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
+      store,
+    ),
   ).toMatchObject({
     artifactId: 'paper',
     fingerprint: 'version',
     target: 'zh',
     engine: 'browser',
-    text: '# 标题\n\n正文',
-    segments: [
-      { source: '# Title', translated: '# 标题' },
-      { source: 'Body', translated: '正文' },
-    ],
+    text,
+    segments: [{ source, translated: '# 标题' }],
   })
   expect(
-    loadParsedTranslation({ artifactId: 'paper', fingerprint: 'other', target: 'zh' }, store),
+    await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'other', target: 'zh' }, store),
   ).toBeUndefined()
 })
 
-it('restores the most recent target for one document version', () => {
-  const store = storage()
+it('keeps a 900k-character source and translation in one record', async () => {
+  const store = memoryStore()
+  const source = 'a'.repeat(900_000)
+  const text = '译'.repeat(900_000)
+  expect(
+    await saveParsedTranslation(
+      {
+        artifactId: 'big',
+        fingerprint: 'version',
+        target: 'zh',
+        engine: 'model',
+        text,
+        segments: [{ source, translated: text }],
+      },
+      store,
+    ),
+  ).toBe('saved')
+  const saved = await loadParsedTranslation(
+    { artifactId: 'big', fingerprint: 'version', target: 'zh' },
+    store,
+  )
+  expect(saved?.text.length).toBe(900_000)
+  expect(saved?.segments?.[0]?.source.length).toBe(900_000)
+})
+
+it('restores the most recent target for one document version', async () => {
+  const store = memoryStore()
   vi.spyOn(Date, 'now').mockReturnValueOnce(1).mockReturnValueOnce(2)
-  saveParsedTranslation(
+  await saveParsedTranslation(
     { artifactId: 'paper', fingerprint: 'version', target: 'en', engine: 'model', text: 'English' },
     store,
   )
-  saveParsedTranslation(
+  await saveParsedTranslation(
     { artifactId: 'paper', fingerprint: 'version', target: 'zh', engine: 'browser', text: '中文' },
     store,
   )
   expect(
-    loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'version' }, store)?.target,
+    (await loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'version' }, store))
+      ?.target,
   ).toBe('zh')
 })
 
-it('keeps only the newest translations in the small local cache', () => {
-  const store = storage()
-  let tick = 1
-  vi.spyOn(Date, 'now').mockImplementation(() => tick++)
-  for (let index = 0; index < 7; index += 1)
-    saveParsedTranslation(
+it('reports too-large without writing a record over the declared cap', async () => {
+  const store = memoryStore()
+  expect(
+    await saveParsedTranslation(
       {
-        artifactId: `paper-${index}`,
+        artifactId: 'paper',
         fingerprint: 'version',
         target: 'en',
         engine: 'model',
-        text: `Text ${index}`,
+        text: 'x'.repeat(3_000_001),
       },
       store,
-    )
-  expect(store.length).toBe(6)
-  expect(
-    loadParsedTranslation({ artifactId: 'paper-0', fingerprint: 'version', target: 'en' }, store),
-  ).toBeUndefined()
+    ),
+  ).toBe('too-large')
+  expect(store.entries.size).toBe(0)
 })
 
-it('clears one document version when its artifact changes', () => {
-  const store = storage()
-  saveParsedTranslation(
+it('deletes the oldest record and retries once after a quota failure', async () => {
+  let failNext = false
+  const store = memoryStore({
+    failQuota: () => {
+      const fail = failNext
+      failNext = false
+      return fail
+    },
+  })
+  await store.save({
+    key: 'old:v:en',
+    artifactId: 'old',
+    fingerprint: 'v',
+    target: 'en',
+    engine: 'model',
+    text: 'Old',
+    savedAt: 1,
+  })
+  failNext = true
+  expect(
+    await saveParsedTranslation(
+      { artifactId: 'new', fingerprint: 'v', target: 'en', engine: 'model', text: 'New' },
+      store,
+    ),
+  ).toBe('saved')
+  expect(store.oldestRemoved()).toBe(1)
+  expect(
+    await loadParsedTranslation({ artifactId: 'old', fingerprint: 'v', target: 'en' }, store),
+  ).toBeUndefined()
+  expect(
+    (await loadParsedTranslation({ artifactId: 'new', fingerprint: 'v', target: 'en' }, store))
+      ?.text,
+  ).toBe('New')
+})
+
+it('reports quota when the retry still cannot write', async () => {
+  const store = memoryStore({ failQuota: () => true })
+  expect(
+    await saveParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'en', engine: 'model', text: 'Text' },
+      store,
+    ),
+  ).toBe('quota')
+})
+
+it('clears one document version when its artifact changes', async () => {
+  const store = memoryStore()
+  await saveParsedTranslation(
     { artifactId: 'paper', fingerprint: 'old', target: 'en', engine: 'model', text: 'Old' },
     store,
   )
-  clearParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store)
+  await clearParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store)
   expect(
-    loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store),
+    await loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store),
   ).toBeUndefined()
 })

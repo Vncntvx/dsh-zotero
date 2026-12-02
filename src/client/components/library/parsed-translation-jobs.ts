@@ -1,4 +1,5 @@
 import { saveParsedTranslation } from './parsed-translation-storage.ts'
+import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
 import type { MarkdownTranslationSegment } from '../../parsed-translation.ts'
 import type { ReaderTranslationEngine } from '../../../reader/config.ts'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../../../constants.ts'
@@ -33,6 +34,8 @@ export interface ParsedTranslationJobView {
   readonly startedAt: number
   readonly finishedAt?: number
   readonly result?: ParsedTranslationJobResult
+  /** Set once the completed result's save attempt settled. */
+  readonly persisted?: ParsedTranslationPersistenceResult
 }
 
 interface JobRecord extends Omit<ParsedTranslationJobView, 'result'> {
@@ -185,7 +188,8 @@ export function startParsedTranslationJob(
         done: record.total,
         finishedAt: Date.now(),
       })
-      saveParsedTranslation({
+      notify()
+      void saveParsedTranslation({
         artifactId: record.artifactId,
         ...(record.fingerprint === undefined ? {} : { fingerprint: record.fingerprint }),
         target: record.target,
@@ -193,9 +197,13 @@ export function startParsedTranslationJob(
         text: result.text,
         segments: result.segments,
       })
-      prune()
-      notify()
-      request.onSettled?.('completed')
+        .catch((): ParsedTranslationPersistenceResult => 'unavailable')
+        .then((persisted) => {
+          Object.assign(record, { persisted })
+          prune()
+          notify()
+          request.onSettled?.('completed')
+        })
     },
     () => {
       if (record.status !== 'running') return
@@ -228,7 +236,13 @@ export function cancelParsedTranslationForDocument(artifactId: string, fingerpri
 
 /** Drop detached jobs when their document is discarded or a test ends. */
 export function clearParsedTranslationJobs(): void {
-  for (const job of registry.jobs.values()) if (job.status === 'running') job.abort.abort()
+  for (const job of registry.jobs.values()) {
+    if (job.status !== 'running') continue
+    // Mark cancelled before abort so the rejection handler cannot mark a
+    // cleared job as failed.
+    Object.assign(job, { status: 'cancelled', finishedAt: Date.now() })
+    job.abort.abort()
+  }
   registry.jobs.clear()
   notify()
 }

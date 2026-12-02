@@ -135,6 +135,12 @@ export const en = {
   parsedTranslationProgress: 'Translating document: {done}/{total}',
   parsedTranslationPreparing: 'Preparing document translation…',
   parsedTranslationFailed: 'Document translation failed. Try again.',
+  parsedTranslationTooLarge:
+    'This document is too long to save locally. The translation will not survive a reload.',
+  parsedTranslationStorageFull:
+    'Local storage is full. The translation was not saved and will not survive a reload.',
+  parsedTranslationStorageUnavailable:
+    'Local storage is unavailable. The translation was not saved and will not survive a reload.',
   parsedTranslationBackground: 'Translating in the background',
   parsedTranslationCancel: 'Cancel translation',
   parsedTranslationDone: 'Document translation finished.',
@@ -1159,6 +1165,9 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedTranslationProgress: '正在翻译全文：{done}/{total}',
   parsedTranslationPreparing: '正在准备翻译全文…',
   parsedTranslationFailed: '全文翻译失败，请稍后重试',
+  parsedTranslationTooLarge: '文档过长，译文未保存到本地，刷新后将不会保留',
+  parsedTranslationStorageFull: '本地存储空间已满，译文未保存，刷新后将不会保留',
+  parsedTranslationStorageUnavailable: '本地存储不可用，译文未保存，刷新后将不会保留',
   parsedTranslationBackground: '后台翻译中',
   parsedTranslationCancel: '取消翻译',
   parsedTranslationDone: '全文翻译已完成',

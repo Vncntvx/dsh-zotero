@@ -1,128 +1,123 @@
 /**
- * Stores completed Markdown translations by parsed artifact, fingerprint,
- * and target language for reuse when the document is reopened.
+ * Validates and stores completed parsed-document translations by artifact,
+ * fingerprint, and target language. Reports whether each result was saved
+ * or remains in memory.
  * @module dsh-zotero/client/components/library/parsed-translation-storage
  */
-const PREFIX = 'dsh-zotero:parsed-translation:v1:'
-const MAX_ENTRIES = 6
+
+import {
+  createIndexedDbPersistence,
+  type ParsedTranslationEngine,
+  type ParsedTranslationEntry,
+  type ParsedTranslationPersistence,
+  type ParsedTranslationSegment,
+} from './parsed-translation-indexeddb.ts'
+
+/** The legacy localStorage prefix, cleared once on first use. */
+const LEGACY_PREFIX = 'dsh-zotero:parsed-translation:v1:'
 const MAX_TEXT_CHARS = 3_000_000
 
-type TranslationEngine = 'browser' | 'model'
-
 /** One source/translation pair persisted with the document result. */
-export interface SavedParsedTranslationSegment {
-  readonly source: string
-  readonly translated: string
-}
+export type SavedParsedTranslationSegment = ParsedTranslationSegment
 
 /** One persisted full-document translation. */
-export interface SavedParsedTranslation {
-  readonly artifactId: string
+export type SavedParsedTranslation = Omit<ParsedTranslationEntry, 'key' | 'fingerprint'> & {
   readonly fingerprint?: string
-  readonly target: string
-  readonly engine: TranslationEngine
-  readonly text: string
-  readonly segments?: readonly SavedParsedTranslationSegment[]
-  readonly savedAt: number
 }
 
-/** The storage surface the browser offers, injectable for tests. */
-type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
+/** Outcome of saving a translation; callers report persistence failures. */
+export type ParsedTranslationPersistenceResult = 'saved' | 'too-large' | 'quota' | 'unavailable'
 
-function localStore(storage?: StorageLike): StorageLike | undefined {
-  if (storage !== undefined) return storage
+let defaultPersistence: ParsedTranslationPersistence | undefined
+let legacyCleared = false
+
+function persistenceOf(explicit?: ParsedTranslationPersistence): ParsedTranslationPersistence {
+  if (explicit !== undefined) return explicit
+  defaultPersistence ??= createIndexedDbPersistence()
+  return defaultPersistence
+}
+
+/** Clear legacy translation keys from localStorage on first use. */
+function clearLegacyTranslations(): void {
+  if (legacyCleared) return
+  legacyCleared = true
   try {
-    return globalThis.localStorage
+    const storage = globalThis.localStorage
+    const keys: string[] = []
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index)
+      if (key !== null && key.startsWith(LEGACY_PREFIX)) keys.push(key)
+    }
+    for (const key of keys) storage.removeItem(key)
   } catch {
-    return undefined
+    // A browser that denies localStorage has no legacy records to clear.
   }
 }
 
 function storageKey(artifactId: string, fingerprint: string | undefined, target: string): string {
-  return `${PREFIX}${encodeURIComponent(artifactId)}:${encodeURIComponent(fingerprint ?? '')}:${encodeURIComponent(target)}`
+  return `${encodeURIComponent(artifactId)}:${encodeURIComponent(fingerprint ?? '')}:${encodeURIComponent(target)}`
 }
 
-function documentPrefix(artifactId: string, fingerprint: string | undefined): string {
-  return `${PREFIX}${encodeURIComponent(artifactId)}:${encodeURIComponent(fingerprint ?? '')}:`
-}
-
-function readRecord(value: string | null): SavedParsedTranslation | undefined {
-  if (value === null) return undefined
-  try {
-    const record = JSON.parse(value) as Partial<SavedParsedTranslation>
-    if (
-      typeof record.artifactId !== 'string' ||
-      typeof record.text !== 'string' ||
-      record.text === '' ||
-      typeof record.target !== 'string' ||
-      (record.engine !== 'browser' && record.engine !== 'model') ||
-      typeof record.savedAt !== 'number'
-    )
-      return undefined
-    const segments = record.segments
-    if (
-      segments !== undefined &&
-      (!Array.isArray(segments) ||
-        segments.some(
-          (segment) =>
-            typeof segment !== 'object' ||
-            segment === null ||
-            typeof segment.source !== 'string' ||
-            typeof segment.translated !== 'string',
-        ))
-    )
-      return undefined
-    return record as SavedParsedTranslation
-  } catch {
-    return undefined
+function entryOf(translation: {
+  readonly artifactId: string
+  readonly fingerprint?: string
+  readonly target: string
+  readonly engine: ParsedTranslationEngine
+  readonly text: string
+  readonly segments?: readonly SavedParsedTranslationSegment[]
+}): ParsedTranslationEntry {
+  return {
+    key: storageKey(translation.artifactId, translation.fingerprint, translation.target),
+    artifactId: translation.artifactId,
+    fingerprint: translation.fingerprint ?? '',
+    target: translation.target,
+    engine: translation.engine,
+    text: translation.text,
+    ...(translation.segments === undefined ? {} : { segments: translation.segments }),
+    savedAt: Date.now(),
   }
 }
 
-function prune(storage: StorageLike): void {
-  const entries: { key: string; savedAt: number }[] = []
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index)
-    if (key === null || !key.startsWith(PREFIX)) continue
-    const record = readRecord(storage.getItem(key))
-    if (record === undefined) {
-      storage.removeItem(key)
-      continue
-    }
-    entries.push({ key, savedAt: record.savedAt })
-  }
-  entries.sort((a, b) => a.savedAt - b.savedAt)
-  for (const entry of entries.slice(0, Math.max(0, entries.length - MAX_ENTRIES)))
-    storage.removeItem(entry.key)
+function savedOf(entry: ParsedTranslationEntry): SavedParsedTranslation {
+  const { key: _key, fingerprint, ...rest } = entry
+  return fingerprint === '' ? rest : { ...rest, fingerprint }
+}
+
+function isQuotaError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'QuotaExceededError'
+  )
 }
 
 /**
  * Read a saved translation for this exact document version and target.
  * @param input - artifact identity and target language.
- * @param storage - browser storage, injectable for tests.
- * @returns the saved translation, or nothing when none exists.
+ * @param persistence - the store, injectable for tests.
+ * @returns the saved translation, or nothing when none exists or is unreadable.
  */
-export function loadParsedTranslation(
+export async function loadParsedTranslation(
   input: {
     readonly artifactId: string
     readonly fingerprint?: string
     readonly target: string
   },
-  storage?: StorageLike,
-): SavedParsedTranslation | undefined {
-  const store = localStore(storage)
-  if (store === undefined) return undefined
+  persistence?: ParsedTranslationPersistence,
+): Promise<SavedParsedTranslation | undefined> {
+  clearLegacyTranslations()
+  const store = persistenceOf(persistence)
   try {
-    const record = readRecord(
-      store.getItem(storageKey(input.artifactId, input.fingerprint, input.target)),
-    )
+    const entry = await store.load(storageKey(input.artifactId, input.fingerprint, input.target))
     if (
-      record === undefined ||
-      record.artifactId !== input.artifactId ||
-      record.fingerprint !== input.fingerprint ||
-      record.target !== input.target
+      entry === undefined ||
+      entry.artifactId !== input.artifactId ||
+      entry.fingerprint !== (input.fingerprint ?? '') ||
+      entry.target !== input.target
     )
       return undefined
-    return record
+    return savedOf(entry)
   } catch {
     return undefined
   }
@@ -132,97 +127,78 @@ export function loadParsedTranslation(
  * Read the most recent saved translation for one document version, regardless
  * of target. Reopening a tab restores the last result the reader chose.
  * @param input - artifact identity.
- * @param storage - browser storage, injectable for tests.
+ * @param persistence - the store, injectable for tests.
  * @returns the newest saved translation, or nothing when none exists.
  */
-export function loadLatestParsedTranslation(
+export async function loadLatestParsedTranslation(
   input: { readonly artifactId: string; readonly fingerprint?: string },
-  storage?: StorageLike,
-): SavedParsedTranslation | undefined {
-  const store = localStore(storage)
-  if (store === undefined) return undefined
+  persistence?: ParsedTranslationPersistence,
+): Promise<SavedParsedTranslation | undefined> {
+  clearLegacyTranslations()
+  const store = persistenceOf(persistence)
   try {
-    const prefix = documentPrefix(input.artifactId, input.fingerprint)
-    let latest: SavedParsedTranslation | undefined
-    for (let index = 0; index < store.length; index += 1) {
-      const key = store.key(index)
-      if (key === null || !key.startsWith(prefix)) continue
-      const record = readRecord(store.getItem(key))
-      if (
-        record === undefined ||
-        record.artifactId !== input.artifactId ||
-        record.fingerprint !== input.fingerprint
-      )
+    const entries = await store.list(input.artifactId, input.fingerprint ?? '')
+    let latest: ParsedTranslationEntry | undefined
+    for (const entry of entries) {
+      if (entry.artifactId !== input.artifactId || entry.fingerprint !== (input.fingerprint ?? ''))
         continue
-      if (latest === undefined || record.savedAt > latest.savedAt) latest = record
+      if (latest === undefined || entry.savedAt > latest.savedAt) latest = entry
     }
-    return latest
+    return latest === undefined ? undefined : savedOf(latest)
   } catch {
     return undefined
   }
 }
 
 /**
- * Persist one complete translation, pruning older entries and retrying once
- * after a storage error.
+ * Persist one complete translation. The adapter keeps the newest six across
+ * all documents; a quota failure deletes the oldest record and retries once.
  * @param translation - the complete translated Markdown and its identity.
- * @param storage - browser storage, injectable for tests.
+ * @param persistence - the store, injectable for tests.
+ * @returns whether the record is durable, and why not when it is not.
  */
-export function saveParsedTranslation(
+export async function saveParsedTranslation(
   translation: {
     readonly artifactId: string
     readonly fingerprint?: string
     readonly target: string
-    readonly engine: TranslationEngine
+    readonly engine: ParsedTranslationEngine
     readonly text: string
     readonly segments?: readonly SavedParsedTranslationSegment[]
   },
-  storage?: StorageLike,
-): void {
-  const store = localStore(storage)
-  if (store === undefined || translation.text.length > MAX_TEXT_CHARS) return
-  const key = storageKey(translation.artifactId, translation.fingerprint, translation.target)
-  const value = JSON.stringify({
-    artifactId: translation.artifactId,
-    ...(translation.fingerprint === undefined ? {} : { fingerprint: translation.fingerprint }),
-    target: translation.target,
-    engine: translation.engine,
-    text: translation.text,
-    ...(translation.segments === undefined ? {} : { segments: translation.segments }),
-    savedAt: Date.now(),
-  } satisfies SavedParsedTranslation)
+  persistence?: ParsedTranslationPersistence,
+): Promise<ParsedTranslationPersistenceResult> {
+  clearLegacyTranslations()
+  if (translation.text.length > MAX_TEXT_CHARS) return 'too-large'
+  const store = persistenceOf(persistence)
+  const entry = entryOf(translation)
   try {
-    store.setItem(key, value)
-    prune(store)
-  } catch {
+    await store.save(entry)
+    return 'saved'
+  } catch (error) {
+    if (!isQuotaError(error)) return 'unavailable'
     try {
-      prune(store)
-      store.setItem(key, value)
-      prune(store)
-    } catch {
-      // Keep local caching best-effort when browser storage is unavailable.
+      await store.removeOldest(1)
+      await store.save(entry)
+      return 'saved'
+    } catch (retry) {
+      return isQuotaError(retry) ? 'quota' : 'unavailable'
     }
   }
 }
 
-/** Clear the local full-document translation for one parsed artifact version. */
-export function clearParsedTranslation(
+/** Clear the local full-document translations for one parsed artifact version. */
+export async function clearParsedTranslation(
   input: {
     readonly artifactId: string
     readonly fingerprint?: string
   },
-  storage?: StorageLike,
-): void {
-  const store = localStore(storage)
-  if (store === undefined) return
+  persistence?: ParsedTranslationPersistence,
+): Promise<void> {
+  clearLegacyTranslations()
+  const store = persistenceOf(persistence)
   try {
-    const prefix = documentPrefix(input.artifactId, input.fingerprint)
-    const keys: string[] = []
-    for (let index = 0; index < store.length; index += 1) {
-      const key = store.key(index)
-      if (key !== null && key.startsWith(prefix)) keys.push(key)
-    }
-    for (const key of keys) store.removeItem(key)
+    await store.remove(input.artifactId, input.fingerprint ?? '')
   } catch {
     // Clearing a cache is best effort.
   }

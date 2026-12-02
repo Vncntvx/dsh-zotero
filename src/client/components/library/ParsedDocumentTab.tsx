@@ -73,6 +73,7 @@ import { excerptRegion } from '../../reader/excerpt-region.ts'
 import { excerptPrefix } from '../../reader/pdf-excerpt.ts'
 import { renderedRange } from '../../reader/rendered-range.ts'
 import { loadLatestParsedTranslation } from './parsed-translation-storage.ts'
+import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
 import {
   cancelParsedTranslationForDocument,
   findParsedTranslationJob,
@@ -391,6 +392,8 @@ function ParsedDocumentView(
     total: number
   }>()
   const [documentTranslationDownload, setDocumentTranslationDownload] = useState<number>()
+  const [documentTranslationPersisted, setDocumentTranslationPersisted] =
+    useState<ParsedTranslationPersistenceResult>()
   const [documentTranslationPickerOpen, setDocumentTranslationPickerOpen] = useState(false)
   const [documentTranslationDialogTarget, setDocumentTranslationDialogTarget] =
     useState<TargetLanguage>()
@@ -473,6 +476,7 @@ function ParsedDocumentView(
     setDocumentView('original')
     setDocumentTranslationProgress(undefined)
     setDocumentTranslationDownload(undefined)
+    setDocumentTranslationPersisted(undefined)
   }, [documentArtifactId, documentFingerprint])
   useEffect(() => {
     setMountedViews((current) =>
@@ -505,20 +509,26 @@ function ParsedDocumentView(
   }, [documentTranslation])
   useEffect(() => {
     if (documentArtifactId === undefined) return
-    const saved = loadLatestParsedTranslation({
+    let cancelled = false
+    void loadLatestParsedTranslation({
       artifactId: documentArtifactId,
       ...(documentFingerprint === undefined ? {} : { fingerprint: documentFingerprint }),
+    }).then((saved) => {
+      if (cancelled || saved === undefined) return
+      const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
+      if (target === undefined) return
+      setDocumentTranslation({
+        text: saved.text,
+        target,
+        engine: saved.engine,
+        ...(saved.segments === undefined ? {} : { segments: saved.segments }),
+      })
+      setDocumentTranslationPersisted('saved')
+      setDocumentView('split')
     })
-    if (saved === undefined) return
-    const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
-    if (target === undefined) return
-    setDocumentTranslation({
-      text: saved.text,
-      target,
-      engine: saved.engine,
-      ...(saved.segments === undefined ? {} : { segments: saved.segments }),
-    })
-    setDocumentView('split')
+    return () => {
+      cancelled = true
+    }
   }, [documentArtifactId, documentFingerprint])
   useEffect(() => {
     if (documentArtifactId === undefined) return
@@ -527,10 +537,12 @@ function ParsedDocumentView(
       if (job.status === 'running') {
         setDocumentTranslationProgress({ done: job.done, total: job.total })
         setDocumentTranslationDownload(job.download)
+        setDocumentTranslationPersisted(undefined)
         return
       }
       setDocumentTranslationProgress(undefined)
       setDocumentTranslationDownload(undefined)
+      if (job.status === 'completed') setDocumentTranslationPersisted(job.persisted)
       if (
         job.status === 'completed' &&
         job.result !== undefined &&
@@ -1239,6 +1251,20 @@ function ParsedDocumentView(
           </Button>
         </div>
       )}
+      {document &&
+        documentTranslation &&
+        documentTranslationPersisted !== undefined &&
+        documentTranslationPersisted !== 'saved' && (
+          <p role="status" className={css.progress}>
+            {t(
+              documentTranslationPersisted === 'too-large'
+                ? 'parsedTranslationTooLarge'
+                : documentTranslationPersisted === 'quota'
+                  ? 'parsedTranslationStorageFull'
+                  : 'parsedTranslationStorageUnavailable',
+            )}
+          </p>
+        )}
       {document &&
         excerpt &&
         !excerpt.signal.aborted &&

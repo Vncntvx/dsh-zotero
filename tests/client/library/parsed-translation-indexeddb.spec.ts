@@ -1,0 +1,129 @@
+import 'fake-indexeddb/auto'
+import { randomUUID } from 'node:crypto'
+import { expect, it } from 'vitest'
+import {
+  createIndexedDbPersistence,
+  MAX_PARSED_TRANSLATION_ENTRIES,
+  type ParsedTranslationEntry,
+} from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
+
+function entry(index: number, savedAt = index): ParsedTranslationEntry {
+  return {
+    key: `paper:version:en:${index}`,
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    text: `Text ${index}`,
+    savedAt,
+  }
+}
+
+function store() {
+  return createIndexedDbPersistence({
+    factory: indexedDB,
+    databaseName: `dsh-zotero-test-${randomUUID()}`,
+  })
+}
+
+it('stores, reads and removes one artifact version', async () => {
+  const persistence = store()
+  const first = entry(0, 1)
+  const second = { ...entry(1, 2), target: 'zh' }
+  await persistence.save(first)
+  await persistence.save(second)
+  expect(await persistence.load(first.key)).toEqual(first)
+  expect(await persistence.list('paper', 'version')).toHaveLength(2)
+  expect(await persistence.list('paper', 'other')).toEqual([])
+  await persistence.remove('paper', 'version')
+  expect(await persistence.load(first.key)).toBeUndefined()
+  expect(await persistence.list('paper', 'version')).toEqual([])
+})
+
+it('keeps the newest translations up to the cap', async () => {
+  const persistence = store()
+  for (let index = 0; index < MAX_PARSED_TRANSLATION_ENTRIES + 1; index += 1)
+    await persistence.save(entry(index))
+  expect(await persistence.load(entry(0).key)).toBeUndefined()
+  expect(await persistence.load(entry(MAX_PARSED_TRANSLATION_ENTRIES).key)).toBeDefined()
+  expect(await persistence.list('paper', 'version')).toHaveLength(MAX_PARSED_TRANSLATION_ENTRIES)
+})
+
+it('removes the oldest records across documents', async () => {
+  const persistence = store()
+  await persistence.save({ ...entry(0, 1), artifactId: 'older' })
+  await persistence.save({ ...entry(1, 2), artifactId: 'newer' })
+  await persistence.removeOldest(1)
+  expect(await persistence.list('older', 'version')).toEqual([])
+  expect(await persistence.list('newer', 'version')).toHaveLength(1)
+})
+
+it('closes the connection when another tab deletes the database', async () => {
+  const name = `dsh-zotero-test-${randomUUID()}`
+  const persistence = createIndexedDbPersistence({ factory: indexedDB, databaseName: name })
+  await persistence.save(entry(0))
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name)
+    request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error ?? new Error('delete failed'))
+    request.onblocked = () => reject(new Error('delete was blocked'))
+  })
+})
+
+function brokenFactory(mode: 'error' | 'blocked'): IDBFactory {
+  return {
+    open() {
+      let onerror: (() => void) | undefined
+      let onblocked: (() => void) | undefined
+      const request = {
+        onupgradeneeded: null,
+        onsuccess: null,
+        result: undefined,
+        error: new Error('open failed'),
+        set onerror(handler: () => void) {
+          onerror = handler
+        },
+        set onblocked(handler: () => void) {
+          onblocked = handler
+        },
+      }
+      queueMicrotask(() => (mode === 'error' ? onerror?.() : onblocked?.()))
+      return request as unknown as IDBOpenDBRequest
+    },
+  } as unknown as IDBFactory
+}
+
+it('reports an open error and a blocked open as unavailable reads', async () => {
+  const opening = createIndexedDbPersistence({
+    factory: brokenFactory('error'),
+    databaseName: 'unused',
+  })
+  const blocked = createIndexedDbPersistence({
+    factory: brokenFactory('blocked'),
+    databaseName: 'unused',
+  })
+  await expect(opening.load('key')).rejects.toThrow('open failed')
+  await expect(blocked.load('key')).rejects.toThrow('open was blocked')
+})
+
+it('ignores a malformed segment record instead of returning it', async () => {
+  const name = `dsh-zotero-test-${randomUUID()}`
+  const persistence = createIndexedDbPersistence({ factory: indexedDB, databaseName: name })
+  const record = entry(0)
+  await persistence.save(record)
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('translations', 'readwrite')
+      tx.objectStore('translations').put({ ...record, segments: [{ source: 1, translated: 'x' }] })
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => reject(tx.error ?? new Error('write failed'))
+    }
+    open.onerror = () => reject(open.error ?? new Error('open failed'))
+  })
+  expect(await persistence.load(record.key)).toBeUndefined()
+})

@@ -10,9 +10,15 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { expect, it } from 'vitest'
 import * as feature from '../../src/client/index.ts'
+import {
+  clearParsedTranslationJobs,
+  parsedTranslationJobSnapshot,
+  startParsedTranslationJob,
+} from '../../src/client/components/library/parsed-translation-jobs.ts'
 import { fakeWorld } from './helpers/apply-world.ts'
 
 it('boots the actual entry and withdraws its registered surfaces on unload', async () => {
+  clearParsedTranslationJobs()
   const ports = fakeWorld()
   const services = ports.ctx as Context
   const mock = RemoteMock.create()
@@ -140,7 +146,23 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
     await act(async () => client.reload('dsh-zotero'))
     expect(client.ctx.slots.entries('plugins.bundle.config')).toHaveLength(count)
     expect(client.ctx.contextMenus.registeredKinds.getSnapshot()).toContain('file')
+    let jobSignal: AbortSignal | undefined
+    startParsedTranslationJob({
+      sessionId: 'entry',
+      artifactId: 'entry-paper',
+      target: 'en',
+      engine: 'model',
+      title: 'Entry paper',
+      run: (signal) =>
+        new Promise<never>((_resolve, reject) => {
+          jobSignal = signal
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        }),
+    })
+    expect(parsedTranslationJobSnapshot()).toHaveLength(1)
     await client.unload('dsh-zotero')
+    expect(jobSignal?.aborted).toBe(true)
+    expect(parsedTranslationJobSnapshot()).toEqual([])
     expect(client.ctx.slots.entries('plugins.bundle.config')).toEqual([])
     expect(client.ctx.get('remote.zotero')).toBeUndefined()
   } finally {

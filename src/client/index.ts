@@ -8,6 +8,7 @@ import { createPdfReaderRegistry, type PdfReaderRegistry } from './url-pdf-reade
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createLibraryPreferenceSource } from './library-preferences.tsx'
 import type { LibraryPreferenceSource } from './library-preferences.tsx'
+import { clearParsedTranslationJobs } from './components/library/parsed-translation-jobs.ts'
 import type { LibraryPreferences } from '../library-preferences.js'
 /**
  * Zotero settings, browser half: one surface over the `zotero` namespace,
@@ -253,6 +254,10 @@ interface UiSurfaces {
 function registerSharedSurfaces(ctx: ClientContext, surfaces: UiSurfaces): void {
   const { client } = surfaces
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-zotero: page dictionaries')
+  ctx.effect(
+    () => () => clearParsedTranslationJobs(),
+    'dsh-zotero: parsed translation jobs teardown',
+  )
   ctx.effect(
     () => ctx.slots.provideRoot({ props: { useZoteroClient: () => client } }),
     'dsh-zotero: client face',

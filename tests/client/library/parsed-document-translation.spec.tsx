@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
-import { saveParsedTranslation } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import {
+  clearParsedTranslation,
+  saveParsedTranslation,
+} from '../../../src/client/components/library/parsed-translation-storage.ts'
 import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import type { ResolvedReaderConfig } from '../../../src/reader/config.ts'
 import { mockT } from '../helpers/mock-translate.ts'
@@ -20,6 +24,10 @@ afterEach(async () => {
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
   clearParsedTranslationJobs()
+  await clearParsedTranslation({
+    artifactId: METADATA.artifactId,
+    fingerprint: METADATA.fingerprint,
+  })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -228,16 +236,13 @@ it('asks for a translation mode and follows the browser translation choice', asy
 })
 
 it('restores the last local translation and offers retranslation', async () => {
-  saveParsedTranslation(
-    {
-      artifactId: METADATA.artifactId,
-      fingerprint: METADATA.fingerprint,
-      target: 'en',
-      engine: 'model',
-      text: '# Saved heading\n\nSaved paragraph 0.',
-    },
-    window.localStorage,
-  )
+  await saveParsedTranslation({
+    artifactId: METADATA.artifactId,
+    fingerprint: METADATA.fingerprint,
+    target: 'en',
+    engine: 'model',
+    text: '# Saved heading\n\nSaved paragraph 0.',
+  })
   const translate = await mount()
   expect(translate).not.toHaveBeenCalled()
   expect(await screen.findByText('Saved paragraph 0.')).toBeTruthy()

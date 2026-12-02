@@ -132,6 +132,10 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 
 `lookupArtifact` 按 store 实例、稳定发布代次与产物 ID 缓存 Markdown。缓存命中时核对元数据和正文的文件修订，以捕获同目录中其他 store 的写入。读取期间若代次发生变化，则不写入缓存。目录切换、丢弃和卸载均使旧正文失效。缓存最多保留两篇文档，总量不超过 64 MiB（按 UTF-16 计量）。`tests/host/enrichment-publication-reads.spec.ts` 验证同目录的替换、失败发布和删除。全文工具可显式保留已授权的有界正文十分钟，每会话最多四份、全局最多十六份及 32 MiB。令牌绑定会话、provider、来源和当前产物代次。`tests/tools/retrieve-fulltext-snapshot.spec.ts` 验证续读请求数、会话隔离、过期和撤权。
 
+### 解析译文缓存
+
+解析文档的完整译文与对齐分块存放在浏览器 IndexedDB（数据库 `dsh-zotero-parsed-translation`，对象仓库 `translations`）。主键由解析产物 ID、内容指纹和目标语言组成；`[artifactId, fingerprint]` 复合索引用于重开标签页时恢复该文档版本的最近结果。最多保留最新 6 份，每份文本上限为 3,000,000 个 UTF-16 代码单元；每次写入与淘汰在同一事务中完成。配额不足时删除最旧记录并重试一次。重试仍失败、文档超出上限或 IndexedDB 不可用时，译文仅保留在内存，任务视图记录 `too-large`、`quota` 或 `unavailable`，译文区提示刷新后会丢失。首次使用时清除旧的 `dsh-zotero:parsed-translation:v1:` localStorage 键。插件卸载时先将进行中的任务标记为取消，再中止任务，避免清理注册表后补发失败通知。`tests/client/library/parsed-translation-indexeddb.spec.ts`、`parsed-translation-storage.spec.ts` 与 `parsed-document-translation.spec.tsx` 验证容量、配额、恢复和提示。
+
 ### 结果交付与收据
 
 超预算结果必须完整存入附件并返回有界收据；存储失败明确失败，后台任务不改完整正文或截断正文。收据按发布时间保留每会话最近 128 次、全局最近 1,024 次交付，call/job 双键共同淘汰；删除收据不删除宿主保留的会话历史文件。坏收据逐条备份隔离。

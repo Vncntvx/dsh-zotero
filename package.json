@@ -320,6 +320,7 @@
     "esbuild": "^0.28.2",
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.8",
     "immer": "^10.1.1",
     "js-yaml": "^5.5.0",
     "jsdom": "^31.0.0",
