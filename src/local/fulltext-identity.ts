@@ -35,7 +35,11 @@ export async function parsedFulltextIdentities(
   refs: readonly string[],
   serverId: string,
   signal: AbortSignal,
-): Promise<{ entries: ReadonlyMap<string, FulltextIdentity>; verify: () => Promise<void> }> {
+): Promise<{
+  entries: ReadonlyMap<string, FulltextIdentity>
+  libraryVersion?: number
+  verify: () => Promise<void>
+}> {
   const parsedRefs = refs.map((ref) => parseSupportedRef(ref, ['attachment']))
   if (refs.length === 0) return { entries: new Map(), verify: async () => {} }
   const options = {
@@ -129,6 +133,7 @@ export async function parsedFulltextIdentities(
   }
   return {
     entries: result,
+    libraryVersion: attachments.libraryVersion,
     verify: async () => {
       const revision = await listingRevision(
         deps.client,

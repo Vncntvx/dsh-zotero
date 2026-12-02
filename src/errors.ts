@@ -451,6 +451,7 @@ export const ZOTERO_REMOTE_REASON: Record<
   ZOTERO_OUTPUT_TOO_LARGE: 'zotero/output-too-large',
   ZOTERO_CAPABILITY_UNAVAILABLE: 'zotero/capability-unavailable',
   ZOTERO_SOURCE_PAGE_STALE: 'zotero/source-page-stale',
+  ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED: 'zotero/source-page-stale',
   [ZOTERO_URL_PDF_DISABLED]: 'zotero/url-pdf',
   [ZOTERO_URL_PDF_BUSY]: 'zotero/url-pdf',
   [ZOTERO_URL_PDF_NOT_URL]: 'zotero/url-pdf',

@@ -612,14 +612,24 @@ export class LocalApiProvider implements ZoteroProvider {
     request: ZoteroFulltextRetrieveRequest,
     signal?: AbortSignal,
     spill?: import('../fulltext-spill.js').FulltextSpillSink,
+    snapshot?: import('./fulltext-snapshots.js').FulltextSnapshotAccess,
   ): Promise<ZoteroFulltextRetrieveResult>
   async retrieve(
     request: ZoteroRetrieveRequest,
     signal?: AbortSignal,
     spill?: import('../fulltext-spill.js').FulltextSpillSink,
+    snapshot?: import('./fulltext-snapshots.js').FulltextSnapshotAccess,
   ): Promise<ZoteroRetrieveResult> {
     const deps = this.deps()
-    return retrieveDomain(spill === undefined ? deps : { ...deps, spill }, request, signal)
+    return retrieveDomain(
+      {
+        ...deps,
+        ...(spill === undefined ? {} : { spill }),
+        ...(snapshot === undefined ? {} : { snapshot }),
+      },
+      request,
+      signal,
+    )
   }
 
   /**

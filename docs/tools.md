@@ -164,30 +164,33 @@ zotero_match_references(references=[{inputId:"ref-1", bibKey:"doe2024", doi:"10.
 | `attachmentPolicy` | string   | `"best"`   | `evidence` 模式：全文附件选取策略 `best`、`allIndexed`、`specified`                                                                                                                                                                           |
 | `attachmentRefs`   | string[] | —          | `evidence` 模式且 `attachmentPolicy="specified"` 时的附件 ref 列表                                                                                                                                                                            |
 | `source`           | object   | —          | `fulltext` 模式：恰好一个来源。`kind="ref"` 用 `ref` 指定 Zotero 附件；`kind="artifactId"` 用 64 位小写十六进制 `artifactId` 指定已解析产物（格式不符按参数错误拒绝）                                                                         |
-| `complete`         | boolean  | —          | `fulltext` 模式：一次读取整篇有界文档；结果为完整正文或整篇 `spillRef` 句柄。与 `start`、`maxChars`、`continuation` 互斥                                                                                                                      |
+| `complete`         | boolean  | —          | `fulltext` 模式：一次读取整篇有界文档；结果为完整正文或整篇 `spillRef` 句柄。与 `start`、`maxChars`、`continuation`、`consistency` 互斥                                                                                                       |
 | `start`            | integer  | `0`        | `fulltext` 模式：本次窗口的起始字符偏移                                                                                                                                                                                                       |
 | `maxChars`         | integer  | —          | `fulltext` 模式：每个窗口字符数，缺省取 `fulltextWindowChars`，不得超过它                                                                                                                                                                     |
 | `continuation`     | string   | —          | `fulltext` 模式：上一窗口返回的续读令牌；`start > 0` 时必填。来源或解析代际变化时拒绝续读                                                                                                                                                     |
+| `consistency`      | string   | —          | 仅限 `fulltext` 窗口。首窗与所有续窗传入 `"snapshot"`，在当前会话中复用首窗获准读取的正文。                                                                                                                                                   |
 
 ### 输出
 
-返回结构包含：`mode`；`evidence` 模式含 `ref`、`attachmentRef`、`attachmentContentType`、`coverage`、`attachments`、`evidence`（段落列表，每项含 source、sourceRef、attachmentRef、text、chunkIndex、chunkCount、comment、pageLabel、`matchKind`、matchedFields）、`truncated`、`sourcesSkipped`、`queryTerms`、`rankedRoutes`、`noMatch`；`fulltext` 模式只含 `mode` 与 `fulltext`（`sourceKind`、`sourceLabel`、`item`、`attachmentContentType`、`textFormat`、`artifact`、`coverage`、`totalChars`、`inputTruncated`、`start`、`end`、`text`、`isTruncated`、`nextStart`、`continuation`、`attachmentRef`、`spillRef`、`spillAvailable`）。
+返回结构包含：`mode`；`evidence` 模式含 `ref`、`attachmentRef`、`attachmentContentType`、`coverage`、`attachments`、`evidence`（段落列表，每项含 source、sourceRef、attachmentRef、text、chunkIndex、chunkCount、comment、pageLabel、`matchKind`、matchedFields）、`truncated`、`sourcesSkipped`、`queryTerms`、`rankedRoutes`、`noMatch`；`fulltext` 模式只含 `mode` 与 `fulltext`（`sourceKind`、`sourceLabel`、`item`、`attachmentContentType`、`textFormat`、`artifact`、`coverage`、`totalChars`、`inputTruncated`、`start`、`end`、`text`、`isTruncated`、`nextStart`、`continuation`、`consistency`、`attachmentRef`、`spillRef`、`spillAvailable`）。
 
 ### 说明
 
 - `matchKind` 标注每段返回原因：`lexical`（原文含查询词，可照原文引用）、`semantic`（仅语义匹配，不按含查询词的原文引用）、`hybrid`（两者）；
-- 每个本地附件全文窗口会重新验证附件元数据，有父条目时也验证父条目（每窗 1–2 次元数据读取）。不需要分页时用 `complete=true`；续读期间来源、正文或解析代际变化会返回 `ZOTERO_SOURCE_PAGE_STALE`，此时应从头读取。
+- 默认的当前源模式会对每个本地附件全文窗口重新验证附件元数据，有父条目时也验证父条目（每窗 1–2 次元数据读取）。不需要分页时用 `complete=true`；续读期间来源、正文或解析代际变化会返回 `ZOTERO_SOURCE_PAGE_STALE`，此时应从头读取。
+- 快照固定首窗的有界正文、UTF-16 偏移和出处，最长十分钟。续读须在同一工具会话传入 `consistency: "snapshot"`、`start: nextStart` 和 `continuation`。过期、淘汰和撤权均返回 `ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED`，从 `start=0` 重新读取。
 - 仅 `annotation` 来源包含页码标签（`pageLabel`）；全文段落不提供页码；
-- 不可用或未建立索引的来源记入 `sourcesSkipped`；`noMatch` 取值为 `no-overlap`（已读来源中没有匹配该查询的段落）或 `no-sources`（条目没有可排序段落），描述的是本次查询对本次读取的来源，不证明条目对主题沉默；
+- 不可用或未建立索引的来源记入 `sourcesSkipped`；`noMatch` 取值为 `no-overlap`（已读来源中没有匹配该查询的段落）或 `no-sources`（条目没有可排序段落），表示本次查询在本次读取来源中的结果；
 - 批注内容将高亮原文与用户评论一并纳入排序，`matchedFields` 标注匹配来源为 `text` 或 `comment`；语义命中的段落不标注字段（措辞无重合）；
 - 多附件策略下，未索引的附件明确标注为 `unindexed`，未读取的附件标注为 `unread`；
-- `fulltext` 的 `complete=true` 一次读取整篇有界文档：文档在交付预算内时返回完整正文；超出时由宿主 spill 存储给出整篇句柄（`spillRef`），此时 `text` 为空且 `spillAvailable` 为 `true`。`complete` 与 `start`、`maxChars`、`continuation` 互斥。省略 `complete` 时从 `start=0` 开始，按 `nextStart` 并携带上一窗口返回的 `continuation` 令牌续读直到 `isTruncated` 为 `false`；`start > 0` 须携带该令牌；来源标识、字符数或文本摘要不一致时拒绝续读以确保代际一致。`totalChars`、`start`、`end`、`nextStart` 均按 UTF-16 码元计数，窗口边界不拆分代理对；请求 1 码元且窗口从代理对开始时会返回完整的 2 码元。顺序拼接即完整文档（`inputTruncated` 为 `true` 时覆盖 `maxFulltextChars` 允许的有界部分）。`textFormat` 为 `markdown` 时来自解析产物，为 `text` 时来自 Zotero 全文索引；未命中产物时 `source.kind="ref"` 使用索引文本，`source.kind="artifactId"` 命中失败时返回明确错误。解析产物窗口没有 `coverage`；索引文本窗口带 Zotero 自身的索引覆盖率。首窗口在还有后续窗口、文档较长且宿主提供 spill 存储时会带 `spillRef`（`locator`、`bytes`、`retrievalHint`）与 `spillAvailable: true`，给出整篇有界文本的一次性取值句柄。默认窗口和交付预算下结果走内联交付，增大窗口或调低内联预算时可能落为 file 交付，文件保留完整窗口与后续位置。读取使用已有来源；解析、下载和上传由独立操作触发。
+- `fulltext` 的 `complete=true` 一次读取整篇有界文档：文档在交付预算内时返回完整正文；超出时由宿主 spill 存储给出整篇句柄（`spillRef`），此时 `text` 为空且 `spillAvailable` 为 `true`。省略 `complete` 时从 `start=0` 开始，按 `nextStart` 并携带上一窗口返回的 `continuation` 令牌续读直到 `isTruncated` 为 `false`；`start > 0` 须携带该令牌；来源标识、字符数或文本摘要不一致时拒绝续读以确保代际一致。`totalChars`、`start`、`end`、`nextStart` 均按 UTF-16 码元计数，窗口边界不拆分代理对；请求 1 码元且窗口从代理对开始时会返回完整的 2 码元。顺序拼接即完整文档（`inputTruncated` 为 `true` 时覆盖 `maxFulltextChars` 允许的有界部分）。`textFormat` 为 `markdown` 时来自解析产物，为 `text` 时来自 Zotero 全文索引；未命中产物时 `source.kind="ref"` 使用索引文本，`source.kind="artifactId"` 未命中时明确报错。解析产物窗口没有 `coverage`；索引文本窗口带 Zotero 自身的索引覆盖率。若文档较长且还有后续窗口，首窗口会在宿主支持 spill 存储时返回 `spillRef`（`locator`、`bytes`、`retrievalHint`）和 `spillAvailable: true`，作为整篇有界正文的一次性句柄。默认窗口和交付预算下结果走内联交付，增大窗口或调低内联预算时可能落为 file 交付，文件保留完整窗口与后续位置。读取使用选定来源；解析和文件传输由独立操作触发。
 
 ### 示例
 
 ```text
 zotero_retrieve(mode="evidence", ref="zotero://user/0/item/ABCD1234", query="attention mechanism", sources=["annotation", "fulltext"], passages=6)
 zotero_retrieve(mode="fulltext", source={kind: "ref", ref: "zotero://user/0/attachment/EFGH5678"}, start=0)
+zotero_retrieve(mode="fulltext", source={kind: "ref", ref: "zotero://user/0/attachment/EFGH5678"}, consistency="snapshot", start=0)
 zotero_retrieve(mode="fulltext", source={kind: "ref", ref: "zotero://user/0/attachment/EFGH5678"}, complete=true)
 ```
 
@@ -898,6 +901,7 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_RANGE_UNSUPPORTED`                 | 服务端未保留所请求版本至今的历史记录（409）                                                    |
 | `ZOTERO_NO_ATTACHMENT`                     | 条目下不存在指定类型的附件                                                                     |
 | `ZOTERO_NO_FULLTEXT`                       | 附件未建立全文索引                                                                             |
+| `ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED`         | 全文快照已过期、被淘汰或当前会话无法使用。从 `start=0` 重新读取。                              |
 | `ZOTERO_SOURCE_PAGE_STALE`                 | 文献轨迹翻页期间轨迹已变化，分页参数（offset + revision）失效（刷新后重试）                    |
 | `ZOTERO_URL_PDF_DISABLED`                  | 文献面板未开启 URL PDF 阅读授权                                                                |
 | `ZOTERO_URL_PDF_BUSY`                      | 已有两个 URL PDF 下载在运行（文献面板端点）                                                    |

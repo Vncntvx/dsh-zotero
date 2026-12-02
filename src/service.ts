@@ -24,6 +24,7 @@ import type {} from './job-kinds.js'
 
 import type { ZoteroCollectionPathRequestView, ZoteroCollectionPathResultView } from './contract.js'
 import { ZOTERO_SOURCE_PROJECTION_FAILED, type ZoteroStatusView } from './contract.js'
+import { FulltextSnapshots, snapshotExpired } from './local/fulltext-snapshots.js'
 import type { FulltextEnhancer } from './local/fulltext-enhancer.js'
 import { Service, type Context, type Fiber, type LoggerLevel } from '@deepseek-ai/cordis'
 import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
@@ -76,6 +77,7 @@ import {
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   ZOTERO_CAPABILITY_UNAVAILABLE,
+  ZOTERO_INVALID_ARGUMENT,
   ZOTERO_NOT_COMPOSED_MESSAGE,
   ZOTERO_PROVIDER_UNAVAILABLE,
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
@@ -288,6 +290,7 @@ export class ZoteroService extends Service {
    * empty. The provider reads it live per request, so mounting or unmounting the
    * row needs no rebuild.
    */
+  private readonly fulltextSnapshots = new FulltextSnapshots()
   private installedFulltextEnhancer: FulltextEnhancer | undefined
   /**
    * Optional evidence-ranking strategy installed by the enrichment component.
@@ -357,7 +360,14 @@ export class ZoteroService extends Service {
       initialConfig,
       configOf: () => this.config,
       invalidateConfig: () => {
+        const prior = this.config
         this.cachedConfig = undefined
+        const current = this.config
+        if (
+          prior.provider !== current.provider ||
+          prior.maxFulltextChars !== current.maxFulltextChars
+        )
+          this.fulltextSnapshots.clear()
       },
       applyTransportConfig: (config) => {
         this.buildTransport(config)
@@ -370,6 +380,7 @@ export class ZoteroService extends Service {
         for (const dispose of this.writeToolDisposes) dispose()
         this.writeToolDisposes = []
         this.readTools?.dispose()
+        this.fulltextSnapshots.clear()
       },
       'zotero: dynamic tools teardown',
     )
@@ -719,6 +730,7 @@ export class ZoteroService extends Service {
     }
     const providers = this.providers
     return this.ctx.effect(() => {
+      if (provider.id === this.config.provider) this.fulltextSnapshots.clear()
       providers.set(provider.id, provider)
       return () => {
         // Only remove the registration this effect installed: a transport
@@ -726,6 +738,7 @@ export class ZoteroService extends Service {
         // disposer must not delete it.
         if (providers.get(provider.id) === provider) {
           providers.delete(provider.id)
+          if (provider.id === this.config.provider) this.fulltextSnapshots.clear()
         }
       }
     }, 'zotero.registerProvider()')
@@ -852,6 +865,7 @@ export class ZoteroService extends Service {
    * @param enhancer - the enhancer to use, or none.
    */
   setFulltextEnhancer(enhancer: FulltextEnhancer | undefined): void {
+    if (this.installedFulltextEnhancer !== enhancer) this.fulltextSnapshots.clear()
     this.installedFulltextEnhancer = enhancer
   }
 
@@ -964,20 +978,39 @@ export class ZoteroService extends Service {
     request: ZoteroFulltextRetrieveRequest,
     signal?: AbortSignal,
     spill?: import('./fulltext-spill.js').FulltextSpillSink,
+    sessionId?: string,
   ): Promise<ZoteroFulltextRetrieveResult>
   async retrieve(
     request: ZoteroRetrieveRequest,
     signal?: AbortSignal,
     spill?: import('./fulltext-spill.js').FulltextSpillSink,
+    sessionId?: string,
   ): Promise<ZoteroRetrieveResult> {
     const provider = this.resolveProvider()
     // Retrieve and changes consume full-text sources internally; the public
     // domain gate is the capability for the requested operation, not a raw-text method.
     this.requireCapability(provider, 'retrieve')
     const retrieve = this.requireMethod(provider, 'retrieve')
-    return request.mode === 'fulltext'
-      ? await retrieve(request, signal, spill)
-      : await retrieve(request, signal)
+    if (request.mode !== 'fulltext') return await retrieve(request, signal)
+    if ('complete' in request && 'consistency' in request && request.consistency === 'snapshot')
+      throw new ZoteroError(
+        'complete cannot be combined with snapshot consistency.',
+        ZOTERO_INVALID_ARGUMENT,
+      )
+    if ('complete' in request || request.consistency !== 'snapshot')
+      return await retrieve(request, signal, spill)
+    if (sessionId === undefined || sessionId === '' || !(provider instanceof LocalApiProvider))
+      throw snapshotExpired()
+    const generationIsCurrent = this.fulltextSnapshots.capture()
+    return await provider.retrieve(request, signal, spill, {
+      registry: this.fulltextSnapshots,
+      sessionId,
+      current: () =>
+        generationIsCurrent() &&
+        this.config.provider === provider.id &&
+        this.providers.get(provider.id) === provider &&
+        provider.capabilities.has('retrieve'),
+    })
   }
 
   /**

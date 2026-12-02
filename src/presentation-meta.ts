@@ -516,6 +516,7 @@ export function projectRetrieveMeta(
         ...(read.coverage === undefined ? {} : { coverage: read.coverage }),
         totalChars: read.totalChars,
         inputTruncated: read.inputTruncated,
+        ...(read.consistency === undefined ? {} : { consistency: read.consistency }),
         start: read.start,
         end: read.end,
         isTruncated: read.isTruncated,

@@ -42,6 +42,8 @@ import {
   chunkFulltext,
   FULLTEXT_CONTINUATION_REQUIRED_MESSAGE,
   fulltextContinuationOf,
+  fulltextProofOf,
+  parseFulltextContinuation,
   fetchFulltext,
   fulltextWindowOf,
   isPdfCandidateContentType,
@@ -70,6 +72,7 @@ import type {
   ZoteroRetrieveRequest,
   ZoteroRetrieveResult,
 } from '../types.js'
+import { snapshotExpired } from './fulltext-snapshots.js'
 import type { EvidenceMatchKind } from '../evidence-item.js'
 
 /** The order `sourcesSkipped` reports in; stable regardless of the request order. */
@@ -494,24 +497,46 @@ async function readFulltextMode(
   request: ZoteroFulltextRetrieveWindowRequest,
   signal?: AbortSignal,
 ): Promise<ZoteroFulltextRetrieveResult> {
+  signal?.throwIfAborted()
   const continuation = request.continuation
-  // Requires a continuation token before source I/O for any offset past start=0.
   if (request.start > 0 && continuation === undefined)
     throw new ZoteroError(FULLTEXT_CONTINUATION_REQUIRED_MESSAGE, ZOTERO_INVALID_ARGUMENT)
-  const document = await readFulltextDocument(deps, request.source, signal)
-  // The window bound is a deployment limit, not only a tool-layer check: a
-  // same-process caller bypassing the tool cannot exceed it either.
+
+  const snapshot = request.consistency === 'snapshot' ? deps.snapshot : undefined
+  if (request.consistency === 'snapshot' && snapshot === undefined) throw snapshotExpired()
+  const previous = request.start > 0 ? continuation : undefined
+  const proof =
+    snapshot === undefined && continuation !== undefined
+      ? parseFulltextContinuation(continuation)
+      : undefined
+  if (snapshot !== undefined && request.start === 0 && continuation !== undefined)
+    throw snapshotExpired()
+  const publicationChecks: Array<() => boolean> = []
+  const document =
+    snapshot !== undefined && previous !== undefined
+      ? snapshot.registry.read(snapshot, request.source, previous)
+      : await readFulltextDocument(
+          deps,
+          request.source,
+          signal,
+          snapshot === undefined ? undefined : (valid) => publicationChecks.push(valid),
+        )
+  signal?.throwIfAborted()
   const { read, boundedText } = fulltextWindowOf(
     document,
     request.start,
     request.maxChars,
     deps.limits.maxFulltextChars,
   )
-  if (request.start > 0 && continuation !== undefined)
-    assertFulltextContinuation(document, boundedText, continuation)
-  const nextContinuation = read.isTruncated
-    ? fulltextContinuationOf(document, boundedText)
-    : undefined
+  let nextContinuation: string | undefined
+  if (
+    snapshot === undefined &&
+    ((proof !== undefined && previous !== undefined) || read.isTruncated)
+  ) {
+    const current = fulltextProofOf(document, boundedText)
+    if (proof !== undefined && previous !== undefined) assertFulltextContinuation(current, proof)
+    if (read.isTruncated) nextContinuation = fulltextContinuationOf(current)
+  }
   // One spill per read: only the first window pays for it, and only when
   // another window follows. Whether the document is large enough to be worth
   // a handle is the sink's decision (the tool layer prices it against the
@@ -520,8 +545,27 @@ async function readFulltextMode(
     request.start === 0 && read.isTruncated && deps.spill !== undefined
       ? await deps.spill(boundedText)
       : undefined
+  signal?.throwIfAborted()
+  if (snapshot !== undefined) {
+    const serverId = document.serverId
+    const valid = () =>
+      (serverId === undefined || deps.client.serverId === serverId) &&
+      publicationChecks.every((check) => check())
+    if (!snapshot.current() || !valid()) throw snapshotExpired()
+    if (read.isTruncated) {
+      nextContinuation =
+        previous ??
+        snapshot.registry.open(
+          snapshot,
+          request.source,
+          { ...document, text: boundedText, inputTruncated: read.inputTruncated },
+          valid,
+        )
+    }
+  }
   const fulltext: ZoteroFulltextRead = {
     ...read,
+    ...(snapshot === undefined ? {} : { consistency: 'snapshot' as const }),
     ...(nextContinuation === undefined ? {} : { continuation: nextContinuation }),
     ...(spillRef === undefined ? {} : { spillRef }),
     spillAvailable: spillRef !== undefined,

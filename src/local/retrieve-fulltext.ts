@@ -36,7 +36,9 @@ import {
   type FulltextEnhancer,
   type FulltextEnhancerInput,
   type FulltextLookupResult,
+  type FulltextPublicationObserver,
 } from './fulltext-enhancer.js'
+import type { FulltextSnapshotAccess } from './fulltext-snapshots.js'
 import type { EvidenceRanker } from './evidence-ranker.js'
 
 export { isPdfCandidateContentType } from './fulltext-enhancer.js'
@@ -59,6 +61,7 @@ export interface FulltextDeps {
   readonly ranker: EvidenceRanker
   /** Optional whole-document spill for fulltext-mode reads. */
   readonly spill?: FulltextSpillSink
+  readonly snapshot?: FulltextSnapshotAccess
 }
 
 /**
@@ -69,9 +72,12 @@ export async function lookupParsedFulltext(
   deps: FulltextDeps,
   input: FulltextEnhancerInput,
   signal: AbortSignal | undefined,
+  observe?: FulltextPublicationObserver,
 ): Promise<Extract<FulltextLookupResult, { kind: 'hit' }> | undefined> {
   if (deps.enhancer === undefined) return undefined
-  const outcome = await deps.enhancer.lookup(input, signal)
+  const outcome = observe
+    ? await deps.enhancer.lookup(input, signal, observe)
+    : await deps.enhancer.lookup(input, signal)
   if (outcome.kind === 'hit') return outcome
   if (outcome.kind === 'fault') throw outcome.error
   return undefined
@@ -82,8 +88,10 @@ export async function lookupParsedFulltext(
  * Parsed artifacts provide MinerU Markdown; indexed attachments provide
  * Zotero's text and coverage facts.
  */
-interface FulltextDocument {
+export interface FulltextDocument {
   readonly text: string
+  readonly inputTruncated?: boolean
+  readonly serverId?: string
   readonly textFormat: 'markdown' | 'text'
   readonly sourceKind: 'attachment' | 'url'
   /** Display label using an attachment ref or URL origin. */
@@ -130,6 +138,7 @@ async function readOneFulltext(
     serverId: string | undefined
   },
   signal: AbortSignal | undefined,
+  observe?: FulltextPublicationObserver,
 ): Promise<OneFulltextOutcome> {
   if (isPdfCandidateContentType(source.contentType) && deps.enhancer !== undefined) {
     const parsed = await lookupParsedFulltext(
@@ -140,6 +149,7 @@ async function readOneFulltext(
         ...(source.contentType === undefined ? {} : { contentType: source.contentType }),
       },
       signal,
+      observe,
     )
     if (parsed !== undefined) {
       return {
@@ -173,11 +183,12 @@ export async function readFulltextDocument(
   deps: FulltextDeps,
   source: import('../types.js').ZoteroFulltextSource,
   signal: AbortSignal | undefined,
+  observe?: FulltextPublicationObserver,
 ): Promise<FulltextDocument> {
   if (source.kind === 'artifactId') {
-    const outcome = deps.enhancer?.lookupArtifact
-      ? await deps.enhancer.lookupArtifact(source.artifactId, signal)
-      : undefined
+    const outcome = observe
+      ? await deps.enhancer?.lookupArtifact?.(source.artifactId, signal, observe)
+      : await deps.enhancer?.lookupArtifact?.(source.artifactId, signal)
     if (outcome === undefined) {
       throw new ZoteroError(
         'Reading a parsed artifact requires the dsh-zotero/enrichment component.',
@@ -196,7 +207,7 @@ export async function readFulltextDocument(
         'The parsed attachment artifact has no attachment identity.',
         ZOTERO_UNEXPECTED,
       )
-    const { serverId: _serverId, ...identity } =
+    const { serverId, ...identity } =
       outcome.attachmentRef === undefined
         ? { serverId: undefined }
         : await fulltextIdentityOf(deps.client, outcome.attachmentRef, signal)
@@ -206,6 +217,7 @@ export async function readFulltextDocument(
       sourceKind: outcome.sourceKind,
       sourceLabel: outcome.sourceLabel,
       artifact: outcome.provenance,
+      ...(serverId === undefined ? {} : { serverId }),
       ...identity,
     }
   }
@@ -225,6 +237,7 @@ export async function readFulltextDocument(
       contentType: attachmentContentType,
     },
     signal,
+    observe,
   )
   if (outcome.status === 'unindexed') {
     throw new ZoteroError(NO_FULLTEXT_MESSAGE, ZOTERO_NO_FULLTEXT)
@@ -234,6 +247,7 @@ export async function readFulltextDocument(
     textFormat: outcome.textFormat,
     sourceKind: 'attachment',
     sourceLabel: attachmentRef,
+    ...(serverId === undefined ? {} : { serverId }),
     ...(outcome.artifact === undefined ? {} : { artifact: outcome.artifact }),
     ...(outcome.coverage === undefined ? {} : { coverage: outcome.coverage }),
     ...identity,
@@ -292,7 +306,7 @@ export function fulltextWindowOf(
     ...(document.artifact === undefined ? {} : { artifact: document.artifact }),
     ...(document.coverage === undefined ? {} : { coverage: document.coverage }),
     totalChars,
-    inputTruncated: bounded.truncated,
+    inputTruncated: document.inputTruncated === true || bounded.truncated,
     start: offset,
     end,
     // The window detaches from the body it was cut from: it rides the tool
@@ -336,67 +350,84 @@ function fulltextArtifactIdentityOf(document: FulltextDocument): {
     : { fingerprint: document.artifact.fingerprint, generation: document.artifact.generation }
 }
 
-function fulltextDigestOf(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
+interface FulltextContinuationProof {
+  readonly v: 1
+  readonly source: string
+  readonly artifact: ReturnType<typeof fulltextArtifactIdentityOf>
+  readonly totalChars: number
+  readonly sha256: string
 }
 
-/**
- * Generates a stateless continuation token for a bounded document, binding
- * source identity, artifact generation, bounded length, and text SHA-256
- * across consecutive window reads.
- */
-export function fulltextContinuationOf(document: FulltextDocument, boundedText: string): string {
-  return Buffer.from(
-    JSON.stringify({
-      v: 1,
-      source: fulltextSourceIdentityOf(document),
-      artifact: fulltextArtifactIdentityOf(document),
-      totalChars: boundedText.length,
-      sha256: fulltextDigestOf(boundedText),
-    }),
-    'utf8',
-  ).toString('base64url')
-}
-
-/**
- * Validates a continuation token against the document's current source,
- * artifact generation, bounded length, and content digest.
- */
-export function assertFulltextContinuation(
+export function fulltextProofOf(
   document: FulltextDocument,
-  boundedText: string,
-  token: string,
-): void {
-  if (token.length > 4_096)
-    throw new ZoteroError(FULLTEXT_CONTINUATION_INVALID_MESSAGE, ZOTERO_INVALID_ARGUMENT)
+  text: string,
+): FulltextContinuationProof {
+  return {
+    v: 1,
+    source: fulltextSourceIdentityOf(document),
+    artifact: fulltextArtifactIdentityOf(document),
+    totalChars: text.length,
+    sha256: createHash('sha256').update(text, 'utf8').digest('hex'),
+  }
+}
+
+export function fulltextContinuationOf(proof: FulltextContinuationProof): string {
+  return Buffer.from(JSON.stringify(proof), 'utf8').toString('base64url')
+}
+
+/** Parse the legacy v1 token before reading the source. */
+export function parseFulltextContinuation(token: string): FulltextContinuationProof {
+  const invalid = () =>
+    new ZoteroError(FULLTEXT_CONTINUATION_INVALID_MESSAGE, ZOTERO_INVALID_ARGUMENT)
+  if (token.length > 4_096 || !/^[A-Za-z0-9_-]+$/.test(token)) throw invalid()
   let parsed: unknown
   try {
-    parsed = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'))
+    const decoded = Buffer.from(token, 'base64url')
+    if (decoded.toString('base64url') !== token) throw invalid()
+    parsed = JSON.parse(decoded.toString('utf8'))
   } catch {
-    throw new ZoteroError(FULLTEXT_CONTINUATION_INVALID_MESSAGE, ZOTERO_INVALID_ARGUMENT)
+    throw invalid()
   }
   const record = asRecord(parsed)
+  const artifact = asRecord(record?.artifact)
   if (
     record?.v !== 1 ||
     typeof record.source !== 'string' ||
+    record.source.length === 0 ||
     typeof record.totalChars !== 'number' ||
+    !Number.isSafeInteger(record.totalChars) ||
+    record.totalChars < 0 ||
     typeof record.sha256 !== 'string' ||
-    record.artifact === undefined
+    !/^[a-f0-9]{64}$/.test(record.sha256) ||
+    (record.artifact !== null &&
+      (typeof artifact?.fingerprint !== 'string' || typeof artifact.generation !== 'string'))
   )
-    throw new ZoteroError(FULLTEXT_CONTINUATION_INVALID_MESSAGE, ZOTERO_INVALID_ARGUMENT)
-  const expectedArtifact = fulltextArtifactIdentityOf(document)
-  const savedArtifact = record.artifact === null ? undefined : asRecord(record.artifact)
-  const artifactMatches =
-    expectedArtifact === null
-      ? record.artifact === null
-      : savedArtifact !== undefined &&
-        savedArtifact.fingerprint === expectedArtifact.fingerprint &&
-        savedArtifact.generation === expectedArtifact.generation
+    throw invalid()
+  return {
+    v: 1,
+    source: record.source,
+    artifact:
+      record.artifact === null
+        ? null
+        : {
+            fingerprint: artifact!.fingerprint as string,
+            generation: artifact!.generation as string,
+          },
+    totalChars: record.totalChars,
+    sha256: record.sha256,
+  }
+}
+
+export function assertFulltextContinuation(
+  expected: FulltextContinuationProof,
+  saved: FulltextContinuationProof,
+): void {
   if (
-    record.source !== fulltextSourceIdentityOf(document) ||
-    !artifactMatches ||
-    record.totalChars !== boundedText.length ||
-    record.sha256 !== fulltextDigestOf(boundedText)
+    saved.source !== expected.source ||
+    saved.totalChars !== expected.totalChars ||
+    saved.sha256 !== expected.sha256 ||
+    saved.artifact?.fingerprint !== expected.artifact?.fingerprint ||
+    saved.artifact?.generation !== expected.artifact?.generation
   )
     throw new ZoteroError(FULLTEXT_CONTINUATION_CHANGED_MESSAGE, ZOTERO_SOURCE_PAGE_STALE)
 }

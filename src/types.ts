@@ -524,6 +524,8 @@ export interface ZoteroFulltextRead {
    * `continuation` with `start=nextStart` to maintain generation consistency.
    */
   continuation?: string
+  /** Present when the window came from the session's immutable snapshot. */
+  consistency?: 'snapshot'
   /** Zotero attachment ref behind this read, when one is known. */
   attachmentRef?: string
   /**
@@ -582,6 +584,8 @@ export interface ZoteroFulltextRetrieveCompleteRequest extends ZoteroFulltextRet
 
 /** Read one character window of the document. */
 export interface ZoteroFulltextRetrieveWindowRequest extends ZoteroFulltextRetrieveBase {
+  /** Reuse the first authorized source version across this session's windows. */
+  consistency?: 'snapshot'
   /** Character offset of the first window. */
   start: number
   /** Maximum characters in one window. */

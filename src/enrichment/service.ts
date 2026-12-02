@@ -95,6 +95,7 @@ import {
   type FulltextEnhancer,
   type FulltextEnhancerInput,
   type FulltextLookupResult,
+  type FulltextPublicationObserver,
 } from '../local/fulltext-enhancer.js'
 import type { ArtifactId } from '../contract.js'
 import { EnrichmentConfigSchema, resolveEnrichmentConfig, type EnrichmentConfig } from './config.js'
@@ -595,8 +596,10 @@ export class EnrichmentService extends TypertRemoteService {
     }
 
     this.enhancer = {
-      lookup: async (input, signal) => await this.lookup(input, signal),
-      lookupArtifact: async (artifactId, signal) => await this.lookupArtifact(artifactId, signal),
+      lookup: async (input, signal, observe) =>
+        await this.lookup(input, signal, undefined, observe),
+      lookupArtifact: async (artifactId, signal, observe) =>
+        await this.lookupArtifact(artifactId, signal, observe),
     }
 
     // This component ships its own settings page; the schema-generated page
@@ -1243,12 +1246,17 @@ export class EnrichmentService extends TypertRemoteService {
     input: FulltextEnhancerInput,
     signal?: AbortSignal,
     snapshot?: EnrichmentPreferences,
+    observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult> {
     try {
       const cfg = snapshot ?? resolveEnrichmentConfig(this.config)
       if (!isPdfCandidateContentType(input.contentType)) return { kind: 'miss', reason: 'absent' }
       const store = await this.storeFactory(cfg, false)
-      return await this.lookupSource(input, store, signal)
+      const generation = store.stableGeneration
+      const result = await this.lookupSource(input, store, signal)
+      if (result.kind === 'hit' && observe !== undefined)
+        this.#observePublication(store, generation, cfg.outputDir, observe)
+      return result
     } catch (error) {
       return lookupFailureOf(error, signal)
     }
@@ -1262,21 +1270,41 @@ export class EnrichmentService extends TypertRemoteService {
   private async lookupArtifact(
     artifactId: ArtifactId,
     signal?: AbortSignal,
+    observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult> {
     try {
       const cfg = resolveEnrichmentConfig(this.config)
       const store = await this.storeFactory(cfg, false)
-      return await this.lookupArtifactFrom(artifactId, store, signal)
+      const generation = store.stableGeneration
+      const result = await this.lookupArtifactFrom(artifactId, store, signal)
+      if (result.kind === 'hit' && observe !== undefined)
+        this.#observePublication(store, generation, cfg.outputDir, observe)
+      return result
     } catch (error) {
       return lookupFailureOf(error, signal)
     }
   }
 
+  #observePublication(
+    store: ParsedArtifactStore,
+    generation: ParsedArtifactStore['stableGeneration'],
+    outputDir: EnrichmentPreferences['outputDir'],
+    observe: FulltextPublicationObserver,
+  ): void {
+    observe(
+      () =>
+        generation !== undefined &&
+        store.stableGeneration === generation &&
+        resolveEnrichmentConfig(this.config).outputDir === outputDir &&
+        (this.resolvedStore === undefined || this.resolvedStore.store === store),
+    )
+  }
+
   /**
    * The artifactId read with its read-through cache. The cache entry carries
    * everything a committed artifact's window read needs — the resolved source
-   * facts, provenance and Markdown — keyed by the artifact id and store's
-   * write counter. A hit answers with zero file reads; a miss resolves the
+   * facts, provenance and Markdown — scoped to the store instance and its
+   * stable generation. A hit answers with zero file reads; a miss resolves the
    * target once and fills the entry.
    */
   private async lookupArtifactFrom(

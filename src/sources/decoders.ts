@@ -186,6 +186,8 @@ type RetrieveMetaView = EvidenceRetrieveMetaView | FulltextRetrieveMetaView
 function fulltextReadOf(value: unknown): Omit<FulltextRead, 'callIds'> | null {
   if (!isRecord(value)) return null
   const sourceKind = value['sourceKind']
+  const consistency = value['consistency']
+  if (consistency !== undefined && consistency !== 'snapshot') return null
   const textFormat = value['textFormat']
   if (sourceKind !== 'attachment' && sourceKind !== 'url') return null
   if (textFormat !== 'markdown' && textFormat !== 'text') return null
@@ -243,6 +245,7 @@ function fulltextReadOf(value: unknown): Omit<FulltextRead, 'callIds'> | null {
     ...(artifact === undefined ? {} : { artifact }),
     ...(coverage === null ? {} : { coverage }),
     totalChars,
+    ...(consistency === undefined ? {} : { consistency }),
     inputTruncated,
     start,
     end,

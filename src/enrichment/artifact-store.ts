@@ -255,6 +255,7 @@ export class ParsedArtifactStore {
   private readonly sourcePublications = new ConcurrencyGate(1)
   /** Every attempted write advances this; per-generation read caches invalidate on it. */
   #writes = 0
+  #activeWrites = 0
   private inventoryCache:
     { readonly generation: number; readonly entries: readonly InventoryEntry[] } | undefined
 
@@ -281,9 +282,19 @@ export class ParsedArtifactStore {
    * itself is deliberately read per call — its I/O failures must surface,
    * never hide behind a cache.
    */
-  private touch(): void {
+  get stableGeneration(): number | undefined {
+    return this.#activeWrites === 0 ? this.#writes : undefined
+  }
+
+  private async mutate<T>(write: () => Promise<T>): Promise<T> {
     this.#writes++
+    this.#activeWrites++
     this.inventoryCache = undefined
+    try {
+      return await write()
+    } finally {
+      this.#activeWrites--
+    }
   }
 
   private ensureRoot(): Promise<void> {
@@ -338,14 +349,16 @@ export class ParsedArtifactStore {
 
   async putTask(cacheKey: string, task: ParseTaskRecord): Promise<void> {
     const record = taskReceipt.parse(task)
-    this.touch()
-    await this.deps.mkdir(join(this.root, 'tasks'))
-    await this.atomicWrite(this.taskPath(cacheKey), JSON.stringify(record))
+    await this.mutate(async () => {
+      await this.deps.mkdir(join(this.root, 'tasks'))
+      await this.atomicWrite(this.taskPath(cacheKey), JSON.stringify(record))
+    })
   }
 
   async deleteTask(cacheKey: string): Promise<void> {
-    this.touch()
-    await this.deps.rm(this.taskPath(cacheKey), { recursive: false, force: true })
+    await this.mutate(() =>
+      this.deps.rm(this.taskPath(cacheKey), { recursive: false, force: true }),
+    )
   }
 
   /** Reads never create directories, acquire locks, evict, or repair corrupt data. */
@@ -416,7 +429,10 @@ export class ParsedArtifactStore {
   }
 
   private async persist(cacheKey: string, artifact: ParsedArtifact): Promise<void> {
-    this.touch()
+    await this.mutate(() => this.writeArtifact(cacheKey, artifact))
+  }
+
+  private async writeArtifact(cacheKey: string, artifact: ParsedArtifact): Promise<void> {
     const markdownBytes = encoder.encode(artifact.markdown)
     const contentBytes =
       artifact.contentList === undefined ? undefined : encoder.encode(artifact.contentList)
@@ -716,8 +732,9 @@ export class ParsedArtifactStore {
     provided?: Awaited<ReturnType<ParsedArtifactStore['snapshot']>>,
     fresh = false,
   ): Promise<readonly InventoryEntry[]> {
-    const generation = this.#writes
-    if (!fresh && this.inventoryCache?.generation === generation) return this.inventoryCache.entries
+    const generation = this.stableGeneration
+    const cached = this.inventoryCache
+    if (!fresh && cached !== undefined && cached.generation === generation) return cached.entries
     const snapshot = provided ?? (await this.sourceSnapshot())
     const ids = new Set<string>([
       ...Object.values(snapshot.sources).map((record) => record.cacheKey),
@@ -736,7 +753,8 @@ export class ParsedArtifactStore {
         })
       }
     }
-    if (generation === this.#writes) this.inventoryCache = { generation, entries }
+    if (generation !== undefined && generation === this.stableGeneration)
+      this.inventoryCache = { generation, entries }
     return entries
   }
 
@@ -772,15 +790,17 @@ export class ParsedArtifactStore {
   ): Promise<number> {
     SHA256.parse(cacheKey)
     signal?.throwIfAborted()
-    this.touch()
-    return await this.withSourcePublicationLock(async () => {
-      signal?.throwIfAborted()
-      const removedAliases = await this.deleteSourcesLocked([cacheKey], signal)
-      if (await this.hasArtifactDirectory(cacheKey)) await this.removeArtifactDir(cacheKey, signal)
-      await this.deleteTask(cacheKey)
-      await afterDiscard?.()
-      return removedAliases
-    }, signal)
+    return await this.mutate(() =>
+      this.withSourcePublicationLock(async () => {
+        signal?.throwIfAborted()
+        const removedAliases = await this.deleteSourcesLocked([cacheKey], signal)
+        if (await this.hasArtifactDirectory(cacheKey))
+          await this.removeArtifactDir(cacheKey, signal)
+        await this.deleteTask(cacheKey)
+        await afterDiscard?.()
+        return removedAliases
+      }, signal),
+    )
   }
 
   /** Serialize a derived index update with source publication and artifact deletion. */
@@ -856,18 +876,19 @@ export class ParsedArtifactStore {
     if (keys.length === 0) throw new Error('A source publication requires at least one identity')
     const value = sourceRecordSchema.parse(record)
     signal?.throwIfAborted()
-    this.touch()
-    await this.withSourcePublicationLock(async () => {
-      signal?.throwIfAborted()
-      const current = await this.sourceSnapshot()
-      for (const key of keys) current.sources[key] = value
-      const snapshot = sourceIndexSchema.parse(current)
-      const bytes = encoder.encode(JSON.stringify(snapshot))
-      if (bytes.byteLength > SOURCE_INDEX_MAX_BYTES)
-        throw new Error('The parsed source index is too large')
-      signal?.throwIfAborted()
-      await this.atomicWrite(this.indexPath(), bytes, signal)
-    }, signal)
+    await this.mutate(() =>
+      this.withSourcePublicationLock(async () => {
+        signal?.throwIfAborted()
+        const current = await this.sourceSnapshot()
+        for (const key of keys) current.sources[key] = value
+        const snapshot = sourceIndexSchema.parse(current)
+        const bytes = encoder.encode(JSON.stringify(snapshot))
+        if (bytes.byteLength > SOURCE_INDEX_MAX_BYTES)
+          throw new Error('The parsed source index is too large')
+        signal?.throwIfAborted()
+        await this.atomicWrite(this.indexPath(), bytes, signal)
+      }, signal),
+    )
   }
 
   async putSource(

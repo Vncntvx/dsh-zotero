@@ -170,6 +170,7 @@ const fulltextReadSchema = lazySchema(() =>
       coverage: coverageSchema.optional(),
       totalChars: z.number().int().nonnegative(),
       inputTruncated: z.boolean(),
+      consistency: z.literal('snapshot').optional(),
       start: z.number().int().nonnegative(),
       end: z.number().int().nonnegative(),
       isTruncated: z.boolean(),

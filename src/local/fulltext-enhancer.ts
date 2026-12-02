@@ -56,10 +56,21 @@ export type FulltextLookupResult =
  * revalidating an indexed URL with one token-free `HEAD`.
  */
 export interface FulltextEnhancer {
-  lookup(input: FulltextEnhancerInput, signal?: AbortSignal): Promise<FulltextLookupResult>
+  lookup(
+    input: FulltextEnhancerInput,
+    signal?: AbortSignal,
+    observe?: FulltextPublicationObserver,
+  ): Promise<FulltextLookupResult>
   /** Reads one stored artifact by its branded opaque id. */
-  lookupArtifact?(artifactId: ArtifactId, signal?: AbortSignal): Promise<FulltextLookupResult>
+  lookupArtifact?(
+    artifactId: ArtifactId,
+    signal?: AbortSignal,
+    observe?: FulltextPublicationObserver,
+  ): Promise<FulltextLookupResult>
 }
+
+/** Capture the store generation at the read's starting point. */
+export type FulltextPublicationObserver = (valid: () => boolean) => void
 
 /**
  * Whether a source is a PDF `candidate`: an absent MIME type counts, because

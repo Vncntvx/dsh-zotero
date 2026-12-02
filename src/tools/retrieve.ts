@@ -109,7 +109,7 @@ const RETRIEVE_PARAMETERS = {
   complete: {
     type: 'boolean',
     description:
-      'Fulltext mode: read the whole bounded document once; returns its text or a spillRef. Excludes start, maxChars, and continuation.',
+      'Fulltext mode: read the whole bounded document once; returns its text or a spillRef. Excludes start, maxChars, continuation, and consistency.',
   },
   start: {
     type: 'integer',
@@ -119,6 +119,12 @@ const RETRIEVE_PARAMETERS = {
   maxChars: {
     type: 'integer',
     description: 'Fulltext mode: window chars, bounded by fulltextWindowChars.',
+  },
+  consistency: {
+    type: 'string',
+    enum: ['snapshot'],
+    description:
+      'Fulltext windows: preserve the first read in this session for ten minutes. Pass snapshot on every continuation.',
   },
   continuation: {
     type: 'string',
@@ -249,6 +255,7 @@ const FULLTEXT_READ_RECORD = {
     isTruncated: { type: 'boolean', required: true },
     nextStart: { type: 'integer' },
     continuation: { type: 'string' },
+    consistency: { type: 'string', enum: ['snapshot'] },
     attachmentRef: { type: 'string' },
     spillRef: {
       type: 'object',
@@ -314,9 +321,9 @@ export const RETRIEVE_SPECIFIED_EMPTY_MESSAGE =
 export const RETRIEVE_SPECIFIED_ONLY_MESSAGE =
   'attachmentRefs is only valid with attachmentPolicy="specified"'
 export const RETRIEVE_MODE_MIXED_MESSAGE =
-  'Evidence-only parameters (ref, query, queryVariants, sources, passages, attachmentPolicy, attachmentRefs) cannot be used with mode="fulltext"; fulltext-only parameters (source, complete, start, maxChars, continuation) cannot be used with mode="evidence".'
+  'Evidence-only parameters (ref, query, queryVariants, sources, passages, attachmentPolicy, attachmentRefs) cannot be used with mode="fulltext"; fulltext-only parameters (source, complete, start, maxChars, continuation, consistency) cannot be used with mode="evidence".'
 export const RETRIEVE_COMPLETE_MIXED_MESSAGE =
-  'complete cannot be combined with start, maxChars, or continuation.'
+  'complete cannot be combined with start, maxChars, continuation, or consistency.'
 export const RETRIEVE_SOURCE_REQUIRED_MESSAGE =
   'mode="fulltext" requires source with exactly one of ref or artifactId.'
 export const RETRIEVE_MAX_CHARS_MESSAGE =
@@ -385,7 +392,8 @@ function buildRequest(args: RetrieveArgs, config: ResolvedConfig): ZoteroRetriev
       if (
         args.start !== undefined ||
         args.maxChars !== undefined ||
-        args.continuation !== undefined
+        args.continuation !== undefined ||
+        args.consistency !== undefined
       )
         invalidArgs(RETRIEVE_COMPLETE_MIXED_MESSAGE)
       return { mode: 'fulltext', source: fulltextSourceOf(args), complete: true }
@@ -402,6 +410,7 @@ function buildRequest(args: RetrieveArgs, config: ResolvedConfig): ZoteroRetriev
       source: fulltextSourceOf(args),
       start,
       maxChars,
+      ...(args.consistency === undefined ? {} : { consistency: args.consistency }),
       ...(args.continuation === undefined ? {} : { continuation: args.continuation }),
     }
   }
@@ -410,7 +419,8 @@ function buildRequest(args: RetrieveArgs, config: ResolvedConfig): ZoteroRetriev
     args.complete !== undefined ||
     args.start !== undefined ||
     args.maxChars !== undefined ||
-    args.continuation !== undefined
+    args.continuation !== undefined ||
+    args.consistency !== undefined
   )
     invalidArgs(RETRIEVE_MODE_MIXED_MESSAGE)
   if (typeof args.ref !== 'string' || typeof args.query !== 'string')
@@ -650,7 +660,7 @@ export function renderRetrieve(_args: RetrieveArgs, value: RetrieveOutput): Cont
       read.isTruncated
         ? `${FULLTEXT_TRUNCATED_REMEDY} (nextStart=${read.nextStart}${
             read.continuation === undefined ? '' : `; continuation=${read.continuation}`
-          })`
+          }${read.consistency === 'snapshot' ? '; consistency=snapshot' : ''})`
         : '',
       read.coverage === undefined ? '' : coverageLineOf(read.coverage),
       read.spillRef === undefined
@@ -792,7 +802,7 @@ export function registerRetrieveTool(
         name: 'zotero_retrieve',
         description: [
           'mode="evidence": rank passages from one item\u2019s annotations, notes, abstract and full-text chunks against a query; matchKind: lexical = own words carry the query, semantic = meaning only (never quote as carrying the terms), hybrid = both; matchedFields names text or comment, truncated/sourcesSkipped report coverage; noMatch never means the item is silent on the subject.',
-          'mode="fulltext": read one document (bounded by maxFulltextChars); source is an attachment ref or stored artifactId. complete=true reads it whole in one call and returns the text or a spillRef; complete excludes start, maxChars, and continuation. Otherwise read windows from start=0, following nextStart and the continuation token until isTruncated is false. Windows may be inline or files; the first may name a whole-text spillRef. Parsed Markdown is preferred; Zotero index text is reported as text. Reads never start a parse or upload.',
+          'mode="fulltext": read one document (bounded by maxFulltextChars); source is an attachment ref or stored artifactId. complete=true reads it whole in one call and returns the text or a spillRef; complete excludes start, maxChars, continuation, and consistency. Otherwise read windows from start=0, following nextStart and the continuation token until isTruncated is false. Pass consistency="snapshot" on every window to reuse the first authorized text for up to ten minutes in this session. Windows may be inline or files; the first may name a whole-text spillRef. Parsed Markdown is preferred; Zotero index text is reported as text. Reads never start a parse or upload.',
           'Evidence mode: queryVariants adds phrasings (best score per passage wins); a note item contributes its own body and child notes every chunk (chunkIndex/chunkCount locate each); attachmentPolicy picks best (default), allIndexed, or specified via attachmentRefs (this item\u2019s children); results are capped by passage count and characters; truncated signals omitted evidence.',
         ].join(' '),
         parameters: RETRIEVE_PARAMETERS,
@@ -837,7 +847,12 @@ export function registerRetrieveTool(
                     retrievalHint: ref.retrievalHint,
                   }
             }
-            return await service.retrieve(request, exec.signal, spill)
+            return await service.retrieve(
+              request,
+              exec.signal,
+              spill,
+              exec.agent?.session.header.id,
+            )
           }
           return await service.retrieve(request, exec.signal)
         },
