@@ -63,6 +63,8 @@ import { evidenceMatchOf, normalizeRefKey, serverIdOf } from './evidence-match.j
 import {
   SOURCE_FILTER_MASK_FIELDS,
   hasIssue,
+  matchesSourceFilter,
+  type SourceFilter,
   sourceFilterMaskOf,
   type SourceFilterCounts,
 } from './filters.js'
@@ -70,7 +72,7 @@ import {
   ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS,
   ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES,
 } from '../constants.js'
-import type { ZoteroResolvedScope } from '../contract.js'
+import type { ZoteroResolvedScope, ZoteroSourcePageTarget } from '../contract.js'
 
 /** How one workspace read shapes its lists. */
 interface BuildSourceWorkspaceOptions {
@@ -377,6 +379,7 @@ export function fulltextKeyOf(
     | 'coverage'
     | 'totalChars'
     | 'inputTruncated'
+    | 'consistency'
     | 'start'
     | 'end'
     | 'isTruncated'
@@ -396,6 +399,7 @@ export function fulltextKeyOf(
     read.start,
     read.end,
     read.isTruncated,
+    read.consistency ?? null,
     read.attachmentRef ?? null,
     read.attachmentContentType ?? null,
     read.item?.ref ?? null,
@@ -549,6 +553,11 @@ function sameOverlay(left: PendingOverlay | undefined, right: PendingOverlay): b
     const b = right.items[i]!
     if (a.key !== b.key || a.operations.running !== b.operations.running) return false
     if (a.firstSeenAt !== b.firstSeenAt || a.lastTouchedAt !== b.lastTouchedAt) return false
+    if (
+      a.serverIds.length !== b.serverIds.length ||
+      a.serverIds.some((id, at) => id !== b.serverIds[at])
+    )
+      return false
   }
   return true
 }
@@ -589,7 +598,15 @@ interface ViewCache {
   issues: number
   overlay?: PendingOverlay
   /** The views built from the current fold and overlay; each shape is built at most once. */
-  built?: { windowed?: SourceWorkspace; full?: SourceWorkspace }
+  built?: {
+    windowed?: SourceWorkspace
+    full?: SourceWorkspace
+    page?: {
+      readonly overrides: ReadonlyMap<number, SourceItem>
+      readonly added: readonly SourceItem[]
+      readonly filterPositions: Map<SourceFilter, readonly number[]>
+    }
+  }
   /** The scalar revision this cache's views were built at. */
   scalarRevision: number
   /** How many entries of the index change log this cache has processed. */
@@ -667,6 +684,85 @@ export class SourceWorkspaceIndex {
     options: BuildSourceWorkspaceOptions = {},
   ): SourceWorkspace {
     const currentServerId = options.currentServerId
+    const { cache, overlay, built } = this.prepareView(pending, currentServerId)
+    if (options.windowed === false) {
+      built.full ??= this.freezeFull(cache, overlay, currentServerId)
+      return built.full
+    }
+    built.windowed ??= this.freezeWindowed(cache, overlay, currentServerId)
+    return built.windowed
+  }
+
+  /** Read a bounded page from the same fold used to build the wire view. */
+  page(
+    pending: readonly ToolBlockLike[],
+    target: ZoteroSourcePageTarget,
+    offset: number,
+    limit: number,
+    currentServerId?: string,
+  ): { readonly workspace: SourceWorkspace; readonly total: number } | undefined {
+    const { cache, overlay, built } = this.prepareView(pending, currentServerId)
+    built.windowed ??= this.freezeWindowed(cache, overlay, currentServerId)
+    const summary = built.windowed
+    if (target.kind === 'session') {
+      return {
+        workspace: {
+          ...summary,
+          sources: [],
+          exports: this.artifacts.slice(offset, offset + limit),
+        },
+        total: this.artifacts.length,
+      }
+    }
+    if (built.page === undefined) {
+      const overrides = new Map<number, SourceItem>()
+      const added: SourceItem[] = []
+      for (const item of overlay.items) {
+        const at = this.indexByKey.get(item.key)
+        if (at === undefined) added.push(item)
+        else overrides.set(at, mergePending(cache.items[at]!, item, currentServerId))
+      }
+      built.page = { overrides, added, filterPositions: new Map() }
+    }
+    const { overrides, added, filterPositions } = built.page
+    const itemAt = (at: number): SourceItem =>
+      at < cache.items.length
+        ? (overrides.get(at) ?? cache.items[at]!)
+        : added[at - cache.items.length]!
+    if (target.kind === 'source') {
+      const at = this.indexByKey.get(target.key)
+      const item = at === undefined ? added.find((row) => row.key === target.key) : itemAt(at)
+      if (item === undefined) return undefined
+      const rows = target.rows === 'fulltext' ? 'fulltextReads' : target.rows
+      const list = item[rows]
+      return {
+        workspace: {
+          ...summary,
+          sources: [{ ...windowedItem(item), [rows]: list.slice(offset, offset + limit) }],
+        },
+        total: list.length,
+      }
+    }
+    let positions: readonly number[] | undefined
+    if (target.filter !== 'all') {
+      positions = filterPositions.get(target.filter)
+      if (positions === undefined) {
+        const matching: number[] = []
+        for (let at = 0; at < summary.sourceTotal; at++) {
+          if (matchesSourceFilter(itemAt(at), target.filter)) matching.push(at)
+        }
+        positions = matching
+        filterPositions.set(target.filter, positions)
+      }
+    }
+    const total = positions?.length ?? summary.sourceTotal
+    const sources: SourceItem[] = []
+    for (let at = offset; at < Math.min(total, offset + limit); at++)
+      sources.push(windowedItem(itemAt(positions?.[at] ?? at)))
+    return { workspace: { ...summary, sources }, total }
+  }
+
+  private prepareView(pending: readonly ToolBlockLike[], currentServerId: string | undefined) {
     const cache = this.cacheFor(currentServerId)
     const changed = this.refreeze(cache, currentServerId)
     const overlay = this.overlayOf(pending, currentServerId)
@@ -680,13 +776,7 @@ export class SourceWorkspaceIndex {
       cache.scalarRevision = this.scalarRevision
       cache.built = {}
     }
-    const built = cache.built
-    if (options.windowed === false) {
-      built.full ??= this.freezeFull(cache, overlay, currentServerId)
-      return built.full
-    }
-    built.windowed ??= this.freezeWindowed(cache, overlay, currentServerId)
-    return built.windowed
+    return { cache, overlay, built: cache.built }
   }
 
   /**

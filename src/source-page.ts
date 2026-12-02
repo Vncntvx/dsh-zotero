@@ -22,9 +22,6 @@ import {
 } from './constants.js'
 import { ZoteroError, ZOTERO_NOT_FOUND, ZOTERO_SOURCE_PAGE_STALE, invalid } from './errors.js'
 import { requireZoteroService } from './service.js'
-import { filterSources } from './sources/filters.js'
-import type { SourceItem } from './sources/model.js'
-import { windowedItem } from './sources/window.js'
 import { zoteroSourcePageRequestSchema } from './wire-schemas.js'
 
 /**
@@ -68,10 +65,19 @@ export async function readSourcePage(
   const session = ctx.get('sessions')?.get(sessionId)
   if (session === undefined)
     throw new ZoteroError('The requested session is not open.', ZOTERO_NOT_FOUND)
-  const { workspace: full, revision } = await requireZoteroService(ctx, signal).sourceWorkspace(
+  const target = request.target
+  const cap =
+    target.kind === 'sources'
+      ? ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES
+      : ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS
+  const limit = Math.min(request.limit ?? cap, cap)
+  const offset = request.offset ?? 0
+  const { page, revision } = await requireZoteroService(ctx, signal).sourceWorkspacePage(
     session,
     signal,
-    request.currentServerId,
+    request,
+    offset,
+    limit,
   )
   signal.throwIfAborted()
   authorize()
@@ -84,41 +90,9 @@ export async function readSourcePage(
       ZOTERO_SOURCE_PAGE_STALE,
     )
   }
-  const cap =
-    request.target.kind === 'sources'
-      ? ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES
-      : ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS
-  const limit = Math.min(request.limit ?? cap, cap)
-  const offset = request.offset ?? 0
-  const target = request.target
-  let sources: readonly SourceItem[] = []
-  let exports = full.exports.slice(0, ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS)
-  let total: number
-  if (target.kind === 'sources') {
-    const matching = filterSources(full.sources, target.filter)
-    total = matching.length
-    sources = matching.slice(offset, offset + limit).map(windowedItem)
-  } else if (target.kind === 'source') {
-    const item = full.sources.find((source) => source.key === target.key)
-    if (item === undefined)
-      throw new ZoteroError('The requested source is not in this session.', ZOTERO_NOT_FOUND)
-    const rows = target.rows
-    const list: readonly unknown[] =
-      rows === 'searches'
-        ? item.searches
-        : rows === 'evidence'
-          ? item.evidence
-          : rows === 'exports'
-            ? item.exports
-            : item.fulltextReads
-    total = list.length
-    sources = [
-      { ...windowedItem(item), [rows]: list.slice(offset, offset + limit) },
-    ] as SourceItem[]
-  } else {
-    total = full.exports.length
-    exports = full.exports.slice(offset, offset + limit)
-  }
+  if (page === undefined)
+    throw new ZoteroError('The requested source is not in this session.', ZOTERO_NOT_FOUND)
+  const { total, workspace } = page
   if (offset > 0 && offset >= total) invalid('The page offset is outside this list.')
   // The page owns the requested slice, not the whole fold: the browser
   // appends the workspace's rows to what it already shows, so a full list
@@ -130,6 +104,6 @@ export async function readSourcePage(
     offset,
     limit,
     total,
-    workspace: { ...full, sources, exports },
+    workspace,
   }
 }

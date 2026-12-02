@@ -34,6 +34,7 @@ interface LedgerBlockFact {
   readonly isError: boolean
   readonly error?: { readonly name: string; readonly code: string; readonly reason?: string }
   readonly meta?: JsonValue
+  readonly tracked?: true
 }
 
 /** One call whose result has not landed yet. */
@@ -54,15 +55,6 @@ export interface SourceLedgerState {
    */
   readonly blockChunks?: ChunkedList<LedgerBlockFact> | undefined
   readonly pending: Readonly<Record<string, LedgerPendingCall>>
-  /**
-   * Call ids that need a durable dedupe: the ones a `tool/ptc-dispatch`
-   * settled, because that arm records without a pending entry (a dispatch may
-   * outlive its turn). The tool/result arm needs no record — its pending entry
-   * is the dedupe and is deleted in the same step — so this stays small even on
-   * a long session. A Set cannot survive the strict zod state schema, so the
-   * ids ride the state as a plain record.
-   */
-  readonly recorded: Readonly<Record<string, true>>
 }
 
 /** The projection state: the complete durable fold. */
@@ -72,36 +64,60 @@ export interface SourceLedgerProjectionState {
 
 /** The empty fold state. */
 export function emptyLedgerState(): SourceLedgerState {
-  return { pending: {}, recorded: {} }
+  return { pending: {} }
 }
 
-/** How many settled facts the state holds. */
+type FactChunk = ChunkedList<LedgerBlockFact>
+
+const chunkCounts = new WeakMap<FactChunk, number>()
+const dispatchesByHead = new WeakMap<FactChunk, Set<string>>()
+
+/** Get the fact count from the closest counted chunk, including after checkpoint restore. */
 export function blockCountOf(state: SourceLedgerState): number {
+  const uncached: FactChunk[] = []
+  let chunk = state.blockChunks
   let count = 0
-  for (const _fact of iterateChunkedList(state.blockChunks)) count += 1
+  while (chunk !== undefined) {
+    const prior = chunkCounts.get(chunk)
+    if (prior !== undefined) {
+      count = prior
+      break
+    }
+    uncached.push(chunk)
+    chunk = chunk.previous
+  }
+  for (let at = uncached.length - 1; at >= 0; at--) {
+    const node = uncached[at]!
+    count += node.values.length
+    chunkCounts.set(node, count)
+  }
   return count
 }
 
-/** Every settled fact, flattened. Used by a rebuild, not by the per-event fold. */
+/** Return settled facts in transcript order for restoration and branch forks. */
 export function factsOf(state: SourceLedgerState): readonly LedgerBlockFact[] {
   return [...iterateChunkedList(state.blockChunks)]
 }
 
-/**
- * The settled facts at or after one transcript index, without materializing the
- * prefix the caller already folded.
- * @param state - the fold state.
- * @param start - the first fact index to return.
- * @returns the facts in transcript order.
- */
-export function factsFrom(state: SourceLedgerState, start: number): readonly LedgerBlockFact[] {
-  const facts: LedgerBlockFact[] = []
-  let index = 0
-  for (const fact of iterateChunkedList(state.blockChunks)) {
-    if (index >= start) facts.push(fact)
-    index += 1
+/** Return the fact a fold event appended when it settles a new outcome. */
+export function appendedFactOf(
+  previous: SourceLedgerState,
+  next: SourceLedgerState,
+): LedgerBlockFact | undefined {
+  if (previous.blockChunks === next.blockChunks) return undefined
+  return next.blockChunks?.values.at(-1)
+}
+
+function dispatchesOf(head: FactChunk | undefined): Set<string> {
+  if (head === undefined) return new Set()
+  const cached = dispatchesByHead.get(head)
+  if (cached !== undefined) return cached
+  const dispatches = new Set<string>()
+  for (let chunk: FactChunk | undefined = head; chunk !== undefined; chunk = chunk.previous) {
+    for (const fact of chunk.values) if (fact.tracked === true) dispatches.add(fact.callId)
   }
-  return facts
+  dispatchesByHead.set(head, dispatches)
+  return dispatches
 }
 
 /**
@@ -214,7 +230,9 @@ function record(
   tracked: boolean,
 ): SourceLedgerState {
   if (!belongsInTrail(block)) return state
-  if (state.recorded[block.callId] === true) return state
+  const previous = state.blockChunks
+  const dispatches = dispatchesOf(previous)
+  if (dispatches.has(block.callId)) return state
   const fact: LedgerBlockFact = {
     callId: block.callId,
     seq: block.seq,
@@ -229,12 +247,16 @@ function record(
     isError: block.isError,
     ...(block.error === undefined ? {} : { error: block.error }),
     ...(block.meta === undefined ? {} : { meta: block.meta as JsonValue }),
+    ...(tracked ? { tracked: true } : {}),
   }
-  return {
-    ...state,
-    blockChunks: appendChunkedList(state.blockChunks, fact),
-    ...(tracked ? { recorded: { ...state.recorded, [block.callId]: true } } : {}),
-  }
+  const blockChunks = appendChunkedList(previous, fact)
+  chunkCounts.set(blockChunks, blockCountOf(state) + 1)
+  // Transfer ownership to the new head. An earlier head or a restored
+  // checkpoint derives its own set on first append, so branches cannot share mutations.
+  if (previous !== undefined) dispatchesByHead.delete(previous)
+  if (tracked) dispatches.add(block.callId)
+  dispatchesByHead.set(blockChunks, dispatches)
+  return { ...state, blockChunks }
 }
 
 /**

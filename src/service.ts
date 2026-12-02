@@ -42,7 +42,6 @@ import type {} from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SourceLedgerProjectionState } from './sources/event-ledger.js'
-import type { SourceWorkspace } from './sources/model.js'
 import { readSourcePage } from './source-page.js'
 import type { ZoteroSourcePageRequestView, ZoteroSourcePageResultView } from './contract.js'
 import {
@@ -549,12 +548,17 @@ export class ZoteroService extends Service {
     return this.sourceProjectionState
   }
 
-  /** Read the complete ledger at one synchronous Session cut; never serves it directly on the wire. */
-  async sourceWorkspace(
+  /** Read a page from one synchronous session snapshot. */
+  async sourceWorkspacePage(
     session: Session,
     signal: AbortSignal,
-    currentServerId?: string,
-  ): Promise<{ readonly revision: number; readonly workspace: SourceWorkspace }> {
+    request: ZoteroSourcePageRequestView,
+    offset: number,
+    limit: number,
+  ): Promise<{
+    readonly revision: number
+    readonly page: ReturnType<SourceLedgerProjection['pageOf']>
+  }> {
     const status = await this.sourceProjectionStatus(signal)
     const handle = this.sourceProjectionHandle
     if (status.state !== 'ready' || handle === undefined) {
@@ -566,11 +570,17 @@ export class ZoteroService extends Service {
     signal.throwIfAborted()
     const state = handle.stateOf(session)
     const revision = session.seq - 1
-    // The complete view is read through the projection instance that produced
-    // the state, so this endpoint and the wire view share one incremental fold
-    // per revision instead of each rebuilding the whole trail.
-    const workspace = this.sourceLedgerProjection.fullWorkspaceOf(state, currentServerId)
-    return { revision, workspace }
+    const page =
+      request.revision !== undefined && request.revision !== revision
+        ? undefined
+        : this.sourceLedgerProjection.pageOf(
+            state,
+            request.target,
+            offset,
+            limit,
+            request.currentServerId,
+          )
+    return { revision, page }
   }
 
   /**

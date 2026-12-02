@@ -23,7 +23,7 @@ import type {} from './types.js'
 import {
   blockCountOf,
   emptyLedgerState,
-  factsFrom,
+  appendedFactOf,
   factsOf,
   foldLedgerEvent,
   pendingBlocksOf,
@@ -32,8 +32,10 @@ import {
   type SourceLedgerState,
 } from '../sources/event-ledger.js'
 import { SourceWorkspaceIndex } from '../sources/ledger.js'
+import type { ZoteroSourcePageTarget } from '../contract.js'
 import type { SourceWorkspace } from '../sources/model.js'
 import { sourceWorkspaceSchema } from '../sources/workspace-schema.js'
+import { asRecord } from '../json.js'
 
 /** The projection key the browser reads. */
 const SOURCE_LEDGER_KEY = 'zoteroSources'
@@ -53,6 +55,7 @@ const blockFactSchema = z
       .strict()
       .optional(),
     meta: z.json().optional(),
+    tracked: z.literal(true).optional(),
   })
   .strict()
 
@@ -66,20 +69,44 @@ const pendingCallSchema = z
   })
   .strict()
 
+const singleChunkSchema = chunkedListSchema(blockFactSchema)
+const checkpointChunks = z.transform((head, ctx): SourceLedgerState['blockChunks'] => {
+  const chunks: NonNullable<SourceLedgerState['blockChunks']>['values'][] = []
+  const seen = new Set<object>()
+  let node = head
+  while (node !== undefined) {
+    const record = asRecord(node)
+    if (record === undefined || seen.has(record)) {
+      ctx.issues.push({ code: 'custom', message: 'Invalid source ledger chunk chain', input: node })
+      return z.NEVER
+    }
+    seen.add(record)
+    const { previous, ...shallow } = record
+    const parsed = singleChunkSchema.safeParse(shallow)
+    if (!parsed.success) {
+      ctx.issues.push({ code: 'custom', message: 'Invalid source ledger chunk', input: node })
+      return z.NEVER
+    }
+    chunks.push(parsed.data.values)
+    node = previous
+  }
+  let restored: SourceLedgerState['blockChunks']
+  for (let i = chunks.length - 1; i >= 0; i--) {
+    restored = { values: chunks[i]!, ...(restored === undefined ? {} : { previous: restored }) }
+  }
+  return restored
+})
+
 /**
  * The fold state's strict schema. Exported so the spec can prove the bounds
  * the writer respects are also the bounds a replayed state must satisfy.
  */
-export const ledgerStateSchema = z
+export const ledgerStateSchema: z.ZodType<SourceLedgerState> = z
   .object({
-    // The fold appends through the harness chunked list: the recursive schema
-    // enforces the 64-value chunk bound and rejects empty chunks and unknown
-    // fields, so a corrupt or foreign state cannot claim an unbounded append
-    // cost. `undefined` is the empty list.
-    blockChunks: chunkedListSchema(blockFactSchema).optional(),
+    // Validate each chunk with the Harness schema. Walking the chain here
+    // keeps validation independent of the call stack depth at long checkpoints.
+    blockChunks: checkpointChunks.optional(),
     pending: z.record(z.string(), pendingCallSchema),
-    // The recorded callIds the fold dedupes against; see SourceLedgerState.
-    recorded: z.record(z.string(), z.literal(true)),
   })
   .strict()
 
@@ -103,6 +130,7 @@ type SourceLedgerProjectionDefinition = Omit<
 /** One session's incremental fold; `index.applied` is the number of blocks it covers. */
 interface LedgerChain {
   readonly index: SourceWorkspaceIndex
+  head: SourceLedgerState['blockChunks']
 }
 
 /** The literature-trail projection together with the fold cache it owns. */
@@ -117,6 +145,13 @@ export interface SourceLedgerProjection {
    * @returns the aggregated workspace over the full fold.
    */
   fullWorkspaceOf(state: SourceLedgerProjectionState, currentServerId?: string): SourceWorkspace
+  pageOf(
+    state: SourceLedgerProjectionState,
+    target: ZoteroSourcePageTarget,
+    offset: number,
+    limit: number,
+    currentServerId?: string,
+  ): ReturnType<SourceWorkspaceIndex['page']>
   /**
    * Drop every cached fold and view. The definition stays usable: the next
    * read rebuilds once from the state it is handed.
@@ -146,7 +181,7 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
   const currentChain = (state: SourceLedgerProjectionState): LedgerChain | undefined => {
     const chain = chains.get(state)
     if (chain === undefined) return undefined
-    return chain.index.applied === blockCountOf(state.ledger) ? chain : undefined
+    return chain.head === state.ledger.blockChunks ? chain : undefined
   }
 
   const chainOf = (state: SourceLedgerProjectionState): LedgerChain => {
@@ -154,7 +189,7 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
     if (current !== undefined) return current
     const index = new SourceWorkspaceIndex()
     for (const fact of factsOf(state.ledger)) index.apply(settledBlockOf(fact))
-    const rebuilt: LedgerChain = { index }
+    const rebuilt: LedgerChain = { index, head: state.ledger.blockChunks }
     chains.set(state, rebuilt)
     return rebuilt
   }
@@ -171,10 +206,9 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
 
   const definition: SourceLedgerProjectionDefinition = {
     key: SOURCE_LEDGER_KEY,
-    // Version 4 moves the settled facts onto the harness chunked list shape
-    // ({ values, previous } links instead of nested arrays); older checkpoints
-    // fail the state schema and replay the event log.
-    stateVersion: 4,
+    // Version 5 records PTC deduplication in the settled facts. Version 4
+    // checkpoints replay the durable events through the new reducer.
+    stateVersion: 5,
     stateSchema,
     init: () => ({
       ledger: emptyLedgerState() satisfies SourceLedgerState,
@@ -185,10 +219,10 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
       const next = { ...state, ledger }
       const chain = currentChain(state)
       if (chain !== undefined) {
-        for (const fact of factsFrom(ledger, chain.index.applied)) {
-          chain.index.apply(settledBlockOf(fact))
-        }
-        chains.set(next, { index: chain.index })
+        const fact = appendedFactOf(state.ledger, ledger)
+        if (fact !== undefined) chain.index.apply(settledBlockOf(fact))
+        chain.head = ledger.blockChunks
+        chains.set(next, chain)
       }
       return next
     },
@@ -202,6 +236,14 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
   return {
     definition,
     fullWorkspaceOf: (state, currentServerId) => read(state, currentServerId, false),
+    pageOf: (state, target, offset, limit, currentServerId) =>
+      chainOf(state).index.page(
+        pendingBlocksOf(state.ledger),
+        target,
+        offset,
+        limit,
+        currentServerId,
+      ),
     dispose: () => {
       chains = new WeakMap()
       compactView = createSourceWireView()

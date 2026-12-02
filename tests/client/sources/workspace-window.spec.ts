@@ -13,7 +13,8 @@ import {
   ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS,
   ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES,
 } from '../../../src/constants.js'
-import { buildSourceWorkspace } from '../../../src/sources/ledger.js'
+import { buildSourceWorkspace, SourceWorkspaceIndex } from '../../../src/sources/ledger.js'
+import { running } from '../helpers/blocks.ts'
 import { REF, block, searchMetaOf } from './reducer-fixtures.ts'
 
 /** The retrieve projection one real `zotero_retrieve` returns, per passage index. */
@@ -42,6 +43,47 @@ function retrieveMetaOf(index: number): Record<string, unknown> {
 }
 
 describe('buildSourceWorkspace windows', () => {
+  it('paginates filtered history and pending overlays in the same order as the full fold', () => {
+    const count = ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES + 50
+    const rows = Array.from({ length: count }, (_, i) => ({
+      ref: REF(`P${String(i).padStart(7, '0')}`),
+    }))
+    const pendingRef = REF('PENDING1')
+    const blocks = [
+      block('search', 1, 'zotero_search', {}, { meta: searchMetaOf(rows) }),
+      ...rows
+        .slice(-4)
+        .map(({ ref }, i) =>
+          block(`r${i}`, i + 2, 'zotero_retrieve', { ref }, { meta: retrieveMetaOf(i) }),
+        ),
+    ]
+    const pending = [rows.at(-2)!.ref, pendingRef].map((ref, i) =>
+      running({ name: 'zotero_get', argsRaw: JSON.stringify({ ref }), callId: `p${i}` }),
+    )
+    const index = new SourceWorkspaceIndex()
+    for (const entry of blocks) index.apply(entry)
+    const full = buildSourceWorkspace([...blocks, ...pending], { windowed: false })
+    const expected = full.sources.slice(-5, -1)
+    const target = { kind: 'sources', filter: 'evidence' } as const
+    expect(index.applied).toBe(blocks.length)
+    expect(index.page(pending, target, 0, 2)?.workspace.sources).toEqual(expected.slice(0, 2))
+    expect(index.page(pending, target, 2, 8)).toMatchObject({
+      total: 4,
+      workspace: { sources: expected.slice(2), filterCounts: { evidence: 4, all: count + 1 } },
+    })
+    expect(
+      index.page(pending, { kind: 'sources', filter: 'all' }, count - 1, 3)?.workspace.sources,
+    ).toEqual(full.sources.slice(-2))
+    const pendingKey = full.sources.at(-1)!.key
+    const pendingTarget = { kind: 'source', key: pendingKey, rows: 'evidence' } as const
+    expect(index.page(pending, pendingTarget, 0, 1)).toMatchObject({
+      total: 0,
+      workspace: { sources: [{ ref: pendingRef, operations: { running: 1 } }] },
+    })
+    expect(index.page([], pendingTarget, 0, 1)).toBeUndefined()
+    expect(index.page([], target, 2, 8)?.workspace.sources[0]?.operations.running).toBe(0)
+  })
+
   it('caps the source union and keeps the exact totals and filter counts', () => {
     const rows = Array.from({ length: ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES + 50 }, (_, i) => ({
       ref: REF(`S${String(i).padStart(4, '0')}`),
@@ -113,6 +155,24 @@ describe('buildSourceWorkspace windows', () => {
     const workspace = buildSourceWorkspace(blocks)
     expect(workspace.sources[0]!.fulltextReads).toHaveLength(ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS)
     expect(workspace.sources[0]!.fulltextReadsTotal).toBe(ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS + 5)
+    const index = new SourceWorkspaceIndex()
+    for (const entry of blocks) index.apply(entry)
+    const offset = ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS
+    expect(
+      index.page(
+        [],
+        { kind: 'source', key: workspace.sources[0]!.key, rows: 'fulltext' },
+        offset,
+        2,
+      ),
+    ).toMatchObject({
+      total: offset + 5,
+      workspace: {
+        sources: [
+          { fulltextReads: [{ start: offset * 12_000 }, { start: (offset + 1) * 12_000 }] },
+        ],
+      },
+    })
   })
 
   it('caps exports and keeps the session-wide ref count exact', () => {

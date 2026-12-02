@@ -14,7 +14,7 @@ export interface ReaderPanelLayout {
 export interface ReaderPanelState {
   readonly outline: boolean
   readonly info: boolean
-  readonly infoTab?: 'annotations' | 'details'
+  readonly infoTab?: 'annotations' | 'details' | 'recent'
   readonly outlineLayout?: ReaderPanelLayout
   readonly infoLayout?: ReaderPanelLayout
 }

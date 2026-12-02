@@ -73,7 +73,9 @@ export function sourceFilterMaskOf(item: SourceItem): number {
   return mask
 }
 
-/** The filter ids in their bar order, derived from the predicate table. */
+export function matchesSourceFilter(item: SourceItem, filter: SourceFilter): boolean {
+  return filter === 'all' || SOURCE_FILTER_PREDICATES[filter]?.(item) === true
+}
 
 /**
  * Narrow the sources to one filter. Callers pass whatever list they render —

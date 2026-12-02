@@ -20,7 +20,7 @@ describe('the projection lifecycle', () => {
     const { definition } = createSourceLedgerProjection()
     const initial = definition.init({} as never, 0 as never)
     expect(initial).toEqual({
-      ledger: { pending: {}, recorded: {} },
+      ledger: { pending: {} },
     })
 
     const called = definition.apply(
@@ -64,10 +64,9 @@ describe('the projection lifecycle', () => {
         meta: { kind: 'applied', ref: 'zotero://user/0/item/ABCD1234' },
       }),
     )
-    // No block, no recorded entry: the trail is a read ledger, and folding a
+    // No settled fact: the trail is a read ledger, and folding a
     // write used to grow the projection state for the session's lifetime.
     expect(result).toBe(call)
     expect(factsOf(result)).toEqual([])
-    expect(result.recorded).toEqual({})
   })
 })

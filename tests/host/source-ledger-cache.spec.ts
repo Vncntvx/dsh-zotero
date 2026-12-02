@@ -75,7 +75,7 @@ describe('the page-view cache', () => {
 describe('chunked block storage', () => {
   it('does not record a read tool the trail has no fold arm for', () => {
     let state = foldLedgerEvent(
-      { pending: {}, recorded: {} },
+      { pending: {} },
       event('tool/call', { callId: 'b1', name: 'zotero_browse', arguments: '{}' }),
     )
     state = foldLedgerEvent(
@@ -89,7 +89,7 @@ describe('chunked block storage', () => {
   })
 
   it('appends facts in bounded chunks and replays them in order', () => {
-    let state = foldLedgerEvent({ pending: {}, recorded: {} }, event('turn/start', { turn: 1 }))
+    let state = foldLedgerEvent({ pending: {} }, event('turn/start', { turn: 1 }))
     for (let i = 0; i < 600; i += 1) {
       for (const next of searchPair(`c${i}`)) state = foldLedgerEvent(state, next)
     }
@@ -120,24 +120,30 @@ describe('chunked block storage', () => {
     }
     // 65 values in one chunk exceeds the harness chunk capacity.
     const oversized: unknown = { values: Array.from({ length: 65 }, () => fact) }
-    expect(
-      ledgerStateSchema.safeParse({ blockChunks: oversized, pending: {}, recorded: {} }).success,
-    ).toBe(false)
+    expect(ledgerStateSchema.safeParse({ blockChunks: oversized, pending: {} }).success).toBe(false)
     // An unknown field in a chunk node is rejected, not carried.
     const unknownField: unknown = {
       values: [fact],
       previous: undefined,
       extra: true,
     }
-    expect(
-      ledgerStateSchema.safeParse({ blockChunks: unknownField, pending: {}, recorded: {} }).success,
-    ).toBe(false)
+    expect(ledgerStateSchema.safeParse({ blockChunks: unknownField, pending: {} }).success).toBe(
+      false,
+    )
     // The empty list is the absent key, and a well-formed single chunk parses.
-    expect(ledgerStateSchema.safeParse({ pending: {}, recorded: {} }).success).toBe(true)
+    expect(ledgerStateSchema.safeParse({ pending: {} }).success).toBe(true)
     expect(
-      ledgerStateSchema.safeParse({ blockChunks: { values: [fact] }, pending: {}, recorded: {} })
-        .success,
+      ledgerStateSchema.safeParse({ blockChunks: { values: [fact] }, pending: {} }).success,
     ).toBe(true)
+  })
+
+  it('refuses a malformed predecessor or a cycle without recursing', () => {
+    const [call, result] = searchPair('checkpoint')
+    const state = foldLedgerEvent(foldLedgerEvent({ pending: {} }, call!), result!)
+    const head = { values: state.blockChunks!.values, previous: null as unknown }
+    expect(ledgerStateSchema.safeParse({ ...state, blockChunks: head }).success).toBe(false)
+    head.previous = head
+    expect(ledgerStateSchema.safeParse({ ...state, blockChunks: head }).success).toBe(false)
   })
 })
 
@@ -156,5 +162,87 @@ describe('the lazy projection fold', () => {
     expect(spy).toHaveBeenCalledTimes(2)
     projection.dispose()
     spy.mockRestore()
+  })
+
+  it.each(['ordinary', 'ptc', 'mixed'] as const)(
+    'only applies appended %s facts at 1k, 10k and 100k history lengths',
+    (kind) => {
+      const projection = createSourceLedgerProjection()
+      const factory = createEventFactory()
+      let state = projection.definition.init({} as never, 0 as never)
+      projection.definition.wire.view(state)
+      const spy = vi.spyOn(SourceWorkspaceIndex.prototype, 'apply')
+      try {
+        for (let i = 1; i <= 100_000; ++i) {
+          const callId = `instrument-${i}`
+          if (kind === 'ordinary' || (kind === 'mixed' && i % 2 === 0)) {
+            state = projection.definition.apply(
+              state,
+              factory('tool/call', {
+                callId,
+                name: 'zotero_search',
+                arguments: '{"query":"observation"}',
+              }),
+            )
+            state = projection.definition.apply(
+              state,
+              factory('tool/result', {
+                message: { toolCallId: callId, content: [], isError: false },
+              }),
+            )
+          } else {
+            state = projection.definition.apply(
+              state,
+              factory('tool/ptc-dispatch', {
+                rootCallId: 'root',
+                parentCallId: 'root',
+                subCallId: callId,
+                name: 'zotero_search',
+                arguments: { query: 'observation' },
+                content: [],
+                isError: false,
+              }),
+            )
+          }
+          if (i === 1000 || i === 10_000 || i === 100_000) {
+            expect(spy).toHaveBeenCalledTimes(i)
+            expect(projection.definition.wire.view(state)).toBeDefined()
+            expect(spy).toHaveBeenCalledTimes(i)
+          }
+        }
+        expect(factsOf(state.ledger)).toHaveLength(100_000)
+        if (kind === 'mixed') {
+          spy.mockRestore()
+          const restored = ledgerStateSchema.parse(JSON.parse(JSON.stringify(state.ledger)))
+          expect(factsOf(restored)).toEqual(factsOf(state.ledger))
+        }
+      } finally {
+        spy.mockRestore()
+        projection.dispose()
+      }
+    },
+  )
+
+  it('rebuilds PTC deduplication independently on historical and restored branches', () => {
+    const factory = createEventFactory()
+    const dispatch = (id: string) =>
+      factory('tool/ptc-dispatch', {
+        rootCallId: 'root',
+        parentCallId: 'root',
+        subCallId: id,
+        name: 'zotero_search',
+        arguments: { query: 'observation' },
+        content: [],
+        isError: false,
+      })
+    const before = foldLedgerEvent({ pending: {} }, dispatch('prior'))
+    const left = foldLedgerEvent(before, dispatch('new'))
+    const right = foldLedgerEvent(before, dispatch('new'))
+    const checkpoint = ledgerStateSchema.parse(JSON.parse(JSON.stringify(right)))
+    const continued = foldLedgerEvent(checkpoint, dispatch('new'))
+    expect(factsOf(left).map(({ callId }) => callId)).toEqual(['prior', 'new'])
+    expect(factsOf(right).map(({ callId }) => callId)).toEqual(['prior', 'new'])
+    expect(factsOf(continued)).toEqual(factsOf(right))
+    expect(factsOf(before).map(({ callId }) => callId)).toEqual(['prior'])
   })
 })

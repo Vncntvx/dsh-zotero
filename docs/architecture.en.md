@@ -108,7 +108,7 @@ A parse receipt carries target identity, generation, mode, cached or new artifac
 
 ### Literature Trail
 
-The trail shows only read and export facts produced in the current session; it records no writes and no out-of-library literature. Projection state version is 3 and holds only the chunked ledger; a strict schema rejects extra fields from older versions, and the host rebuilds by replaying session events. Running, failed, and stopped calls count only toward `operations`; ref-less searches additionally count toward `searchOperations`. Search episodes fold by identity; the client materializes `evidenceMatch` from the status probe. The host retains complete events and bodies; paging never truncates their content.
+The trail shows only read and export facts produced in the current session; it records no writes and no out-of-library literature. Projection state version 5 records deduplicated PTC calls and pending calls in the chunked ledger. The host replays durable events for older checkpoints. The active branch reuses cumulative chunk counts and the PTC deduplication set. Paging reads from the incremental index. `tests/host/source-ledger-cache.spec.ts` covers history, forks, and long-session appends. Running, failed, and stopped calls count only toward `operations`; ref-less searches additionally count toward `searchOperations`. Search episodes fold by identity; the client materializes `evidenceMatch` from the status probe. The host retains complete events and bodies; paging never truncates their content.
 
 ## State, Storage, and Consistency
 
@@ -140,7 +140,7 @@ Browse cards keep at most 20 full prefix rows and count JSON separators inside a
 
 ### Trail Persistent State
 
-Projection state stores only facts that participate in folding; the strict version-3 schema rejects extra fields from older versions, and the host rebuilds by replaying session events. Inherited events fold like ordinary events. Retrieval tools reject `includeTrashed`, so trail occurrences never claim that capability. Production reads use only the incremental `SourceWorkspaceIndex`; tests read through the real projection instead of keeping a second full-replay implementation.
+Projection version 5 persists PTC deduplication markers in settled facts. The host restores older checkpoints by replaying session events. Each active branch derives its own dispatch ID set and applies only newly settled facts to its index. Paging uses the same index, slices by offset, and reuses filtered positions while the view stays current. The host checks session permission before and after reading a page. `tests/host/source-page.spec.ts` covers paging and permission.
 
 ### External Cache
 
