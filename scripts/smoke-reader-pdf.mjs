@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
 
-function fixturePdf() {
+function fixturePdf(font = 'Helvetica') {
   const pages = [
     'BT /F1 20 Tf 28 76 Td (Research Reader) Tj 0 -26 Td (Cropped passage) Tj ET',
     'BT /F1 20 Tf 18 176 Td (Methods and findings) Tj ET',
@@ -19,7 +19,7 @@ function fixturePdf() {
     '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 180] /CropBox [20 20 300 160] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 220 330] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Type /Font /Subtype /Type1 /BaseFont /${font} >>`,
     ...pages.map((value) => `<< /Length ${value.length} >>\nstream\n${value}\nendstream`),
     '<< /Type /Outlines /First 9 0 R /Last 11 0 R /Count 2 >>',
     '<< /Title (Methods) /Parent 8 0 R /Dest [4 0 R /Fit] /First 10 0 R /Last 10 0 R /Count 1 /Next 11 0 R >>',
@@ -28,6 +28,64 @@ function fixturePdf() {
     '<< /Nums [0 << /S /r >> 1 << /S /D >>] >>',
   ]
   return serializePdf(objects)
+}
+
+function cjkFixturePdf() {
+  const text = 'BT /F1 24 Tf 40 90 Td <4E2D6587> Tj ET'
+  const unicodeMap = [
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /Adobe-Identity-UCS def',
+    '/CMapType 2 def',
+    '1 begincodespacerange <0000> <FFFF> endcodespacerange',
+    '2 beginbfchar <4E2D> <4E2D> <6587> <6587> endbfchar',
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end',
+  ].join('\n')
+  return serializePdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 140] /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [5 0 R] /ToUnicode 7 0 R >>',
+    '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 4 >> /DW 1000 >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    `<< /Length ${unicodeMap.length} >>\nstream\n${unicodeMap}\nendstream`,
+  ])
+}
+
+function jpxFixturePdf() {
+  const image = Buffer.from(
+    'AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAABAAAAAQAAwgHAAAAAAAPY29scgEAAAAAABAAAAChanAyY/9P/1EALwAAAAAABAAAAAQAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAAYCAgAB/1wAFiBASEhQSEhQSEhQSEhQSEhQSEhQ/2QAEQABTGF2YzYzLjI0LjEwMP+QAAoAAAAAACsAAf+T32gQBeMA32gQAtcAAAAAAAAAAAAAAAAAAAAAAAD/2Q==',
+    'base64',
+  )
+  const content = 'q 40 0 0 40 0 0 cm /Image Do Q'
+  const parts = [Buffer.from('%PDF-1.7\n')]
+  const offsets = []
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 40 40] /Resources << /XObject << /Image 4 0 R >> >> /Contents 5 0 R >>',
+    `<< /Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode /Length ${image.length} >>\nstream\n`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ]
+  for (const [index, object] of objects.entries()) {
+    offsets.push(Buffer.concat(parts).length)
+    parts.push(Buffer.from(`${index + 1} 0 obj\n${object}`))
+    if (index === 3) parts.push(image, Buffer.from('\nendstream'))
+    parts.push(Buffer.from('\nendobj\n'))
+  }
+  const xrefOffset = Buffer.concat(parts).length
+  const entries = offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)
+  parts.push(
+    Buffer.from(
+      `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n${entries.join('')}trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+    ),
+  )
+  return new Uint8Array(Buffer.concat(parts))
 }
 
 /** @param {readonly string[]} objects */
@@ -142,6 +200,128 @@ async function verifyPaperLayout(page) {
   assert.ok(paper.bluePixels > 500, 'The region capture preserves the chart bars')
   assert.deepEqual(paper.repeated, { kind: 'ambiguous', pages: [0] })
   assert.equal(paper.highlightedRepeated, false)
+}
+
+/** @param {import('playwright').Page} page */
+async function verifyCjkCMap(page) {
+  const excerpt = await page.evaluate(async (file) => {
+    const runtime =
+      /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
+        window
+      ).readerRuntime
+    const host = document.querySelector('#reader')
+    if (!(host instanceof HTMLElement) || !runtime) throw new Error('Missing PDF runtime')
+    const reader = await runtime.mountPdf(
+      host,
+      new TextEncoder().encode(file),
+      AbortSignal.timeout(10_000),
+      () => {},
+    )
+    try {
+      return (await reader.readExcerpt(1, 1, AbortSignal.timeout(10_000))).text
+    } finally {
+      await reader.dispose()
+    }
+  }, cjkFixturePdf())
+  assert.match(excerpt, /中文/)
+}
+
+/** @param {import('playwright').Page} page */
+async function verifyFindCloseClearsHighlights(page) {
+  const highlights = await page.evaluate(async (file) => {
+    const runtime =
+      /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
+        window
+      ).readerRuntime
+    const host = document.querySelector('#reader')
+    if (!(host instanceof HTMLElement) || !runtime) throw new Error('Missing PDF runtime')
+    const reader = await runtime.mountPdf(
+      host,
+      new TextEncoder().encode(file),
+      AbortSignal.timeout(10_000),
+      () => {},
+    )
+    try {
+      reader.find('Cropped passage', false)
+      const deadline = performance.now() + 10_000
+      while (performance.now() < deadline) {
+        if (host.shadowRoot?.querySelector('.textLayer .highlight')) break
+        await new Promise(requestAnimationFrame)
+      }
+      if (!host.shadowRoot?.querySelector('.textLayer .highlight'))
+        throw new Error('PDF text search did not highlight its result')
+      reader.closeFind()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return host.shadowRoot?.querySelectorAll('.textLayer .highlight').length ?? 0
+    } finally {
+      await reader.dispose()
+    }
+  }, fixturePdf())
+  assert.equal(highlights, 0, 'Closing PDF search removes its highlights')
+}
+
+/** @param {import('playwright').Page} page */
+async function verifyStandardFont(page) {
+  const requested = page.waitForResponse(
+    (response) => response.url().includes('/standard_fonts/') && response.ok(),
+  )
+  await Promise.all([
+    requested,
+    page.evaluate(async (file) => {
+      const { readerRuntime } =
+        /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
+          window
+        )
+      const host = document.querySelector('#reader')
+      if (!(host instanceof HTMLElement) || !readerRuntime) throw new Error('Missing PDF runtime')
+      const signal = AbortSignal.timeout(10_000)
+      const reader = await readerRuntime.mountPdf(
+        host,
+        new TextEncoder().encode(file),
+        signal,
+        () => {},
+      )
+      try {
+        await reader.readExcerpt(1, 1, signal)
+      } finally {
+        await reader.dispose()
+      }
+    }, fixturePdf('Symbol')),
+  ])
+}
+
+/** @param {import('playwright').Page} page */
+async function verifyJpxWasm(page) {
+  const pixels = await page.evaluate(async (bytes) => {
+    const runtime =
+      /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
+        window
+      ).readerRuntime
+    const host = document.querySelector('#reader')
+    if (!(host instanceof HTMLElement) || !runtime) throw new Error('Missing PDF runtime')
+    const reader = await runtime.mountPdf(
+      host,
+      new Uint8Array(bytes),
+      AbortSignal.timeout(10_000),
+      () => {},
+    )
+    try {
+      const deadline = performance.now() + 10_000
+      let canvas
+      while (performance.now() < deadline) {
+        canvas = host.shadowRoot?.querySelector('.page canvas')
+        if (canvas instanceof HTMLCanvasElement && canvas.width > 0) break
+        await new Promise(requestAnimationFrame)
+      }
+      if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing JPX PDF canvas')
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Missing JPX canvas context')
+      return [...context.getImageData(1, 1, 1, 1).data]
+    } finally {
+      await reader.dispose()
+    }
+  }, Array.from(jpxFixturePdf()))
+  assert.ok(pixels[2] > pixels[0] && pixels[2] > pixels[1], 'The JPX blue sample decoded')
 }
 
 function scanFixture() {
@@ -448,6 +628,11 @@ try {
 }
 try {
   const page = await browser.newPage({ viewport: { width: 800, height: 540 } })
+  const pdfAssetRequests = new Set()
+  page.on('request', (request) => {
+    const pathname = new URL(request.url()).pathname
+    if (pathname.includes('/assets/vendor/pdfjs-dist/')) pdfAssetRequests.add(pathname)
+  })
   const pageErrors = /** @type {Error[]} */ ([])
   page.on('pageerror', (error) => pageErrors.push(error))
   await page.route('https://reader.test/', (route) =>
@@ -455,6 +640,23 @@ try {
       contentType: 'text/html',
       body: '<!doctype html><div id="reader" style="position:absolute;inset:20px"></div>',
     }),
+  )
+  const pdfAssetRoot = resolve(dirname(bundlePath), 'assets/vendor/pdfjs-dist')
+  await page.route(
+    'https://reader.test/plugins/dsh-zotero/assets/vendor/pdfjs-dist/**',
+    async (route) => {
+      const pathname = new URL(route.request().url()).pathname
+      const assetPath = decodeURIComponent(
+        pathname.slice('/plugins/dsh-zotero/assets/vendor/pdfjs-dist/'.length),
+      )
+      const file = resolve(pdfAssetRoot, assetPath)
+      const fromRoot = relative(pdfAssetRoot, file)
+      if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || fromRoot.startsWith(sep)) {
+        await route.fulfill({ status: 404 })
+        return
+      }
+      await route.fulfill({ path: file })
+    },
   )
   await page.goto('https://reader.test/')
   await page.addScriptTag({
@@ -625,12 +827,12 @@ try {
     surface.focus()
     surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    if (fixture.readerViews?.at(-1)?.page !== 1)
-      throw new Error('Page-up keyboard navigation failed')
+    if (fixture.readerViews?.at(-1)?.page !== 2)
+      throw new Error('Page-up changed the physical page instead of scrolling')
     surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 50))
     if (fixture.readerViews?.at(-1)?.page !== 2)
-      throw new Error('Page-down keyboard navigation failed')
+      throw new Error('Page-down changed the physical page instead of scrolling')
     reader.setEvidence(undefined)
     if (document.querySelector('#reader')?.shadowRoot?.querySelector('.zoteroEvidence'))
       throw new Error('The temporary evidence region was not cleared')
@@ -691,7 +893,7 @@ try {
   const lastLayer = page.locator('.page[data-page-number="2"][data-loaded] .textLayer')
   await firstLayer.getByText('Cropped passage').waitFor()
   await lastLayer.getByText('Methods and findings').waitFor()
-  const selected = await page.evaluate(() => {
+  const selected = await page.evaluate(async () => {
     const fixture =
       /** @type {Window & { readerSelection?: import('../src/client/reader/pdf-runtime.ts').PdfSelection }} */ (
         window
@@ -708,6 +910,7 @@ try {
       throw new Error('Missing searchable PDF text nodes')
     selection.setBaseAndExtent(last, 7, first, 9)
     document.dispatchEvent(new Event('selectionchange'))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
     if (!selection.toString().includes('Reader'))
       throw new Error('Browser selection lost the first page')
     if (!fixture.readerSelection) {
@@ -995,6 +1198,22 @@ try {
   }
   await verifyRangedPdf(page)
   await verifyPaperLayout(page)
+  await verifyCjkCMap(page)
+  await verifyFindCloseClearsHighlights(page)
+  await verifyJpxWasm(page)
+  await verifyStandardFont(page)
+  assert.ok(
+    [...pdfAssetRequests].some((path) => path.endsWith('/cmaps/UniGB-UCS2-H.bcmap')),
+    'The packaged CJK CMap loaded',
+  )
+  assert.ok(
+    [...pdfAssetRequests].some((path) => path.endsWith('/wasm/openjpeg.wasm')),
+    'The packaged JPEG 2000 decoder loaded',
+  )
+  assert.ok(
+    [...pdfAssetRequests].some((path) => path.includes('/standard_fonts/')),
+    'A packaged standard font loaded',
+  )
   await verifyTextCapture(page, bundlePath)
   assert.deepEqual(pageErrors, [])
   process.stdout.write(`Reader PDF browser smoke passed (${engine} ${browser.version()})\n`)

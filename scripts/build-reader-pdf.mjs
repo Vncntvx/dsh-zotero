@@ -1,14 +1,43 @@
 /** Build the PDF.js runtime as a Harness package-local browser chunk. */
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
+import { cp, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import * as esbuild from 'esbuild'
 
 const require = createRequire(import.meta.url)
 const chunk = 'client.reader-pdf.js'
+const pdfjsRoot = dirname(require.resolve('pdfjs-dist/package.json'))
+const PDFJS_ASSET_DIRS = ['cmaps', 'wasm', 'standard_fonts']
+
+/**
+ * Every regular file under a directory, as package-relative file paths.
+ * @param {string} root
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function filesUnder(root, dir = root) {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return filesUnder(root, path)
+      return entry.isFile() ? [relative(root, path).split(sep).join('/')] : []
+    })
+    .sort()
+}
+
+/**
+ * Files the Reader PDF chunk adds to the published package. These are files,
+ * not directories: `prepare` and `verify-pack` read and compare each path.
+ */
 export const readerPdfPackPaths = [
   `lib/${chunk}`,
+  ...PDFJS_ASSET_DIRS.flatMap((asset) =>
+    filesUnder(join(pdfjsRoot, asset)).map(
+      (path) => `lib/assets/vendor/pdfjs-dist/${asset}/${path}`,
+    ),
+  ),
   'lib/reader-pdf.LICENSE',
   'lib/reader-pdf.NOTICE',
 ]
@@ -44,7 +73,7 @@ export const shadowTheme = [
 
 /** @param {string} root repository root. @param {string} pluginId Harness package id. */
 export async function buildReaderPdf(root, pluginId) {
-  const pdfjs = dirname(require.resolve('pdfjs-dist/package.json'))
+  const pdfjs = pdfjsRoot
   const assets = await esbuild.build({
     entryPoints: [join(pdfjs, 'web/pdf_viewer.css')],
     bundle: true,
@@ -68,6 +97,9 @@ export async function buildReaderPdf(root, pluginId) {
   )
   const output = join(root, 'lib')
   await mkdir(output, { recursive: true })
+  const assetRoot = join(output, 'assets/vendor/pdfjs-dist')
+  for (const asset of PDFJS_ASSET_DIRS)
+    await cp(join(pdfjs, asset), join(assetRoot, asset), { recursive: true })
   const result = await esbuild.build({
     absWorkingDir: root,
     entryPoints: ['src/client/reader/pdf-runtime.ts'],
@@ -93,7 +125,9 @@ export async function buildReaderPdf(root, pluginId) {
               'export const stylesheet = ' +
               JSON.stringify(stylesheet) +
               '\nexport const workerSource = ' +
-              JSON.stringify(workerSource),
+              JSON.stringify(workerSource) +
+              '\nexport const assetBase = ' +
+              JSON.stringify(`plugins/${pluginId}/assets/vendor/pdfjs-dist/`),
           }))
         },
       },
@@ -108,6 +142,7 @@ export async function buildReaderPdf(root, pluginId) {
   for (const input of Object.keys(result.metafile.inputs)) {
     if (
       input !== 'src/client/reader/pdf-runtime.ts' &&
+      input !== 'src/client/reader/canvas-png.ts' &&
       input !== 'src/client/reader/pdf-file.ts' &&
       input !== 'src/client/reader/annotation-color.ts' &&
       input !== 'src/client/reader/pdf-capture.ts' &&
@@ -115,7 +150,9 @@ export async function buildReaderPdf(root, pluginId) {
       input !== 'src/client/reader/pdf-evidence.ts' &&
       input !== 'src/client/reader/pdf-outline-detection.ts' &&
       input !== 'src/client/reader/text-boundary.ts' &&
+      input !== 'src/client/reader/rendered-range.ts' &&
       input !== 'src/utf16.ts' &&
+      input !== 'src/sha256-hex.ts' &&
       input !== 'src/race-signal.ts' &&
       input !== 'reader-pdf:reader-pdf-assets' &&
       !input.startsWith('node_modules/pdfjs-dist/')

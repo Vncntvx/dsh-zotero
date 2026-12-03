@@ -22,7 +22,7 @@
  * @module scripts/build-prepare
  */
 
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { assertBuildFresh, writeBuildState } from './build-state.mjs'
@@ -177,10 +177,14 @@ await buildClientBundle()
 
 for (const output of REQUIRED_OUTPUTS) {
   try {
-    readFileSync(join(root, output))
+    const path = join(root, output)
+    if (output.endsWith('/')) {
+      if (!statSync(path).isDirectory() || readdirSync(path).length === 0)
+        throw new Error('Missing asset directory or contents')
+    } else readFileSync(path)
   } catch {
     throw new Error(`prepare did not produce ${output}; the package would not be loadable`)
   }
 }
 writeBuildState()
-console.log(`prepare ok: ${REQUIRED_OUTPUTS.join(', ')}`)
+console.log(`prepare ok: ${REQUIRED_OUTPUTS.length} outputs`)

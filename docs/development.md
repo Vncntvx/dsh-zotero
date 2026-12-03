@@ -106,7 +106,7 @@ npm run test:calibration     # 语义标定自检（离线协议，不加载模�
 npm run harness:check        # 检查上游 Harness 版本钉与产物一致性
 npm run harness:pin -- <ver> # 统一更新 Harness 依赖版本钉
 npm run deps:check           # 查询 registry，列出落后于最新版的直接依赖
-npm run verify:pack          # 校验打包产物文件完整性（含包内语义运行时资产的哈希与许可）
+npm run verify:pack          # 校验打包产物文件完整性（含包内语义运行时资产与 PDF.js 运行时资产的哈希/许可）
 npm run assets:semantic      # 下载并校验钉定的本地语义模型到 ~/.dsh/models
 npm run assets:runtime       # 从 devDependency 重新生成包内语义运行时资产
 npm run assets:readme        # 重新生成 README 双语 SVG（需要 python3）
@@ -410,7 +410,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；
 5. `npm run release:check`：发布门禁，依次运行 `format:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
-6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
+6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm`、`standard_fonts` 运行时资产逐个列入打包清单，`package.json#files` 必须包含 `lib/assets/vendor/pdfjs-dist/**/*`，缺失任一文件或只声明目录都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
 8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
 9. 计数回写：终批提交落地后复跑 `npm test`，把 `docs/development.md` 的「已运行门禁」段更新为当次真实 spec 文件数与测试数。
