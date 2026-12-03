@@ -973,15 +973,14 @@ export async function mountPdf(
     )
     const restorePosition = async (verified: string) => {
       const position = preferences?.restore(verified, userNavigated)
-      if (position && position.pageIndex > 0) {
+      if (!userNavigated && position && position.pageIndex > 0) {
         const target = viewer.getPageView(position.pageIndex) as PDFPageView | undefined
         if (target && !target.pdfPage) {
           // An unloaded page inherits page one's dimensions. Materialize
           // the saved page before scrolling so that offset can be reached.
           const page = await pdf.getPage(position.pageIndex + 1).catch(() => undefined)
           lifetime.signal.throwIfAborted()
-          if (userNavigated) return
-          if (page && !target.pdfPage) target.setPdfPage(page)
+          if (page && !target.pdfPage && !userNavigated) target.setPdfPage(page)
         }
         measurePage(position.pageIndex)
       }

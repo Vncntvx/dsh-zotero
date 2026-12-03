@@ -126,6 +126,32 @@ it('fits and rotates the current PDF while an unavailable outline destination le
   expect(runtime.controls.goTo).toHaveBeenLastCalledWith(2)
 })
 
+it('retries only the failed PDF page and keeps navigation available after another render failure', async () => {
+  const runtime = pdfRuntime(undefined, { count: 2 })
+  runtime.controls.retryPage.mockRejectedValueOnce(new Error('Canvas creation failed'))
+  const props = propsOf({ load: async () => runtime })
+  render(<ReaderTab {...props} />)
+  await screen.findByRole('textbox', { name: readerZh.page })
+  const onFailure = runtime.mountPdf.mock.lastCall?.[5]?.onPageFailure
+  expect(onFailure).toBeTypeOf('function')
+  act(() => onFailure?.(2, new Error('Temporary render failure')))
+  expect(
+    await screen.findByText(
+      t('pageRenderFailed', { page: 2, message: 'Temporary render failure' }),
+    ),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: readerZh.retry }))
+  expect(
+    await screen.findByText(t('pageRenderFailed', { page: 2, message: 'Canvas creation failed' })),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: readerZh.retry }))
+  expect(screen.queryByRole('button', { name: readerZh.retry })).toBeNull()
+  expect(runtime.controls.retryPage.mock.calls).toEqual([[2], [2]])
+  expect(props.read).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: readerZh.next }))
+  expect(runtime.controls.goTo).toHaveBeenLastCalledWith(2)
+})
+
 it('labels generated headings and navigates to their physical pages', async () => {
   const runtime = pdfRuntime(undefined, { count: 3 })
   runtime.controls.getOutline.mockResolvedValue([

@@ -77,6 +77,48 @@ it('cancels the digest and an active range when the mounted viewer closes', asyn
   expect(host.shadowRoot?.querySelector('.pdfViewer')).toBeNull()
 })
 
+it('publishes the verified fingerprint and position when the reader navigates during page restoration', async () => {
+  const digest = deferred<string>()
+  const restoring = deferred<Awaited<ReturnType<typeof pdf.page>>>()
+  pdf.unloadedPages.add(1)
+  pdf.page.mockImplementationOnce(() => restoring.promise)
+  const restore = vi.fn(() => ({
+    pageIndex: 1,
+    pageOffset: 0.5,
+    zoom: 2,
+    fitMode: 'free' as const,
+    rotation: 0 as const,
+  }))
+  const onPosition = vi.fn()
+  const controls = await mountPdf(
+    host,
+    file(() => digest.promise),
+    lifetime.signal,
+    sawPage,
+    {
+      restore,
+      onPosition,
+    },
+  )
+  try {
+    digest.resolve(fingerprint)
+    await vi.waitFor(() => expect(pdf.page).toHaveBeenCalledWith(2))
+    expect(restore).toHaveBeenCalledExactlyOnceWith(fingerprint, false)
+    controls.goTo(1)
+    restoring.resolve(await pdf.page(2))
+    await vi.waitFor(() => {
+      expect(sawPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, fingerprint }))
+      expect(onPosition).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageIndex: 0, fitMode: 'width' }),
+      )
+    })
+    controls.goTo(2)
+    expect(onPosition).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 1 }))
+  } finally {
+    await controls.dispose()
+  }
+})
+
 it('fails a mounted viewer when a later range identifies a changed file', async () => {
   const completion = deferred<string>()
   const failed = vi.fn()

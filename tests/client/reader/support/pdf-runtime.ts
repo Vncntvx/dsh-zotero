@@ -23,6 +23,7 @@ const pdf = vi.hoisted(() => ({
   finishFirstRender: vi.fn(),
   pageReset: vi.fn(),
   pageDraw: vi.fn(async () => {}),
+  unloadedPages: new Set<number>(),
 }))
 
 export { pdf }
@@ -120,7 +121,8 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
         width: (sideways ? 100 : 160) * this.currentScale,
         height: (sideways ? 160 : 100) * this.currentScale,
         scale: this.currentScale,
-        pdfPage: { view: [0, 0, 160, 100] },
+        pdfPage: pdf.unloadedPages.has(index) ? undefined : { view: [0, 0, 160, 100] },
+        setPdfPage: () => pdf.unloadedPages.delete(index),
         viewport: {
           width: 160,
           height: 100,
@@ -241,6 +243,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  pdf.unloadedPages.clear()
   lifetime.abort()
   host.remove()
   vi.restoreAllMocks()
