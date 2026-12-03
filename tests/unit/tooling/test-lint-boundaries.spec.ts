@@ -67,7 +67,7 @@ it('locks the coverage floors the gate enforces', () => {
       lines: 89.4,
     },
     statements: 95.7,
-    branches: 91.9,
+    branches: 91.85,
     functions: 96.6,
     lines: 96.9,
   })

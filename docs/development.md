@@ -335,7 +335,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 ### 已运行门禁（真实结果）
 
-- `npm test`：705 个 spec 文件、7327 个测试，703 个文件通过 / 2 个文件跳过（需实时 Zotero 与写入探针，共 27 个测试跳过）/ 0 失败；没有任何测试加载模型或访问网络。终批提交后复跑本节并回写计数（见发布检查清单第 9 步）。
+- `npm test`：863 个 spec 文件、8350 个测试，861 个文件通过 / 2 个文件跳过（需实时 Zotero 与写入探针，共 29 个测试跳过）/ 0 失败；没有任何测试加载模型或访问网络。终批提交后复跑本节并回写计数（见发布检查清单第 9 步）。
 - `npm run release:check`：退出码 0（format、strict harness、lint:test、lint:hooks、style:check、typecheck、coverage、build、verify:pack 全通过；`verify:pack` 核对打包条目）。
 - `npm run build:client`、`npx vitest run tests/host/doc-examples.spec.ts`：通过。
 

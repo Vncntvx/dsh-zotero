@@ -129,8 +129,11 @@ export const coverageThresholds = {
   // The Reader rebuild then landed the capture, annotation and context-menu
   // chrome after that calibration, diluting the global average again.
   // Before: 96.2 / 92.6 / 96.8. After (measured): 95.88 / 92.08 / 96.75.
+  // A clean-install run can miss the model installer's defensive
+  // directory-existence branch that a warm run hits by timing; keep the ratchet
+  // just under both readings (91.89 clean, 91.90 warm).
   statements: 95.7,
-  branches: 91.9,
+  branches: 91.85,
   functions: 96.6,
   lines: 96.9,
 }

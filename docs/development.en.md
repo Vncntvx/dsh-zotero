@@ -335,7 +335,7 @@ The following were not run this round and are marked "Not accepted". Before runn
 
 ### Gates actually run (real results)
 
-- `npm test`: 705 spec files / 7327 tests — 703 files passed, 2 files skipped (requiring live Zotero and the write probe, totaling 27 skipped tests), 0 failed; no test loads a model or uses the network. Re-run this section after the final batch of commits and write the counts back (release checklist step 9).
+- `npm test`: 863 spec files / 8350 tests — 861 files passed, 2 files skipped (requiring live Zotero and the write probe, totaling 29 skipped tests), 0 failed; no test loads a model or uses the network. Re-run this section after the final batch of commits and write the counts back (release checklist step 9).
 - `npm run release:check`: exit 0 (format, strict harness, lint:test, lint:hooks, style:check, typecheck, coverage, build, verify:pack all pass; `verify:pack` checked the packed entries).
 - `npm run build:client` and `npx vitest run tests/host/doc-examples.spec.ts`: pass.
 
