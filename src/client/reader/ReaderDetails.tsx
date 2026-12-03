@@ -4,6 +4,8 @@ import {
   Button,
   FileTypeIcon,
   IconFolderCloseMedium,
+  IconListPenOutlineRegular,
+  IconPlusOutlineRegular,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -481,7 +483,7 @@ export function ReaderDetails({
                         {note.text || t('noteEmpty')}
                       </p>
                       {(readNote || long) && (
-                        <div className={inspector.cardActions}>
+                        <div className={inspector.noteActions}>
                           {long && (
                             <Button
                               size="sm"
@@ -503,7 +505,9 @@ export function ReaderDetails({
                           {readNote && (
                             <Button
                               size="sm"
+                              variant="outline"
                               className={inspector.actionSeat}
+                              icon={<IconListPenOutlineRegular size={12} />}
                               aria-describedby={previewId}
                               data-note-open={note.ref}
                               onClick={() => setSelectedNote(note.ref)}

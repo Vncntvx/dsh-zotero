@@ -1234,16 +1234,6 @@
   white-space: pre-wrap;
 }
 
-/* Card footer and actions */
-.cardFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 2px;
-  min-width: 0;
-}
-
 /* One child listing's pager: a quiet inline row, not a full-bleed footer. */
 .childPager {
   display: flex;

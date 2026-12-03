@@ -203,3 +203,47 @@ it('requires an explicit confirmation before deleting a note, then refreshes the
   )
   expect(detailsRead).toHaveBeenCalledTimes(2)
 })
+
+it('expands and collapses a long note preview in the details list', async () => {
+  const ref = itemRef(NOTE_KEY)
+  const text = 'A long note '.repeat(50)
+  const readNote = vi.fn()
+  mount({
+    readNote,
+    details: vi.fn().mockResolvedValue({
+      ...details,
+      notes: {
+        offset: 0,
+        limit: 1,
+        returned: 1,
+        total: 1,
+        items: [{ ref, text, truncated: false }],
+      },
+    }),
+  })
+  const expand = await screen.findByRole('button', { name: readerEn.noteExpand })
+  expect(expand.getAttribute('aria-expanded')).toBe('false')
+  const preview = document.getElementById(expand.getAttribute('aria-controls')!)
+  expect(preview?.textContent).toBe(text)
+  fireEvent.click(expand)
+  const collapse = screen.getByRole('button', { name: readerEn.noteCollapse })
+  expect(collapse.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(collapse)
+  expect(
+    screen.getByRole('button', { name: readerEn.noteExpand }).getAttribute('aria-expanded'),
+  ).toBe('false')
+  expect(readNote).not.toHaveBeenCalled()
+})
+
+it('closes the create-note composer without writing when cancelled', async () => {
+  const writeNote = vi.fn()
+  mount({
+    details: vi.fn().mockResolvedValue({ ...details, noteWriteEnabled: true }),
+    writeNote,
+  })
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.noteCreate }))
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: readerEn.cancel }))
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull()
+  expect(writeNote).not.toHaveBeenCalled()
+})

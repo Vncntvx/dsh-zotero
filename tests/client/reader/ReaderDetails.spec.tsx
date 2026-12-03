@@ -200,7 +200,26 @@ it('refreshes the note list from the start after deleting a later-page note', as
   )
   expect(read.mock.calls.map(([request]) => request.notesOffset)).toEqual([undefined, 1, undefined])
   expect(await screen.findByText(first.text)).toBeTruthy()
-  expect(screen.queryByText(later.text)).toBeNull()
+  await waitFor(() => expect(screen.queryByText(later.text)).toBeNull())
+})
+
+it('restores focus to the note row after returning from note reading', async () => {
+  const note = { ref: itemRef(NOTE_KEY), text: 'Methods note', truncated: false }
+  mount({
+    readNote: vi.fn().mockResolvedValue({ ...note, title: note.text, version: 9 }),
+    details: vi.fn().mockResolvedValue({
+      ...details,
+      notes: { items: [note], offset: 0, limit: 1, total: 1, returned: 1 },
+    }),
+  })
+  const noteRow = () =>
+    screen.getByRole('button', { name: readerEn.noteOpen, description: note.text })
+  fireEvent.click(
+    await screen.findByRole('button', { name: readerEn.noteOpen, description: note.text }),
+  )
+  const article = await screen.findByRole('article', { name: note.text })
+  fireEvent.click(within(article).getByRole('button', { name: readerEn.noteBack }))
+  await waitFor(() => expect(document.activeElement).toBe(noteRow()))
 })
 
 it('switches only after the new PDF resolves', async () => {

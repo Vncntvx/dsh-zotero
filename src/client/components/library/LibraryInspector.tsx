@@ -25,6 +25,7 @@ import {
   IconFolderCloseMedium,
   IconInspectOutlineMedium,
   IconLinkOutlineRegular,
+  IconListPenOutlineRegular,
   IconNewChatOutlineRegular,
   IconPlusOutlineRegular,
   Tag,
@@ -261,9 +262,11 @@ function OpenNoteButton({
   return (
     <>
       <Button
-        variant="ghost"
+        variant="outline"
         size="sm"
         className={inspector.actionSeat}
+        icon={<IconListPenOutlineRegular size={12} />}
+        aria-label={t('libraryOpenNoteReader')}
         disabled={pending}
         onClick={async () => {
           if (request.current) return
@@ -282,7 +285,7 @@ function OpenNoteButton({
           }
         }}
       >
-        {t('libraryOpenNoteReader')}
+        {t('libraryOpenNoteShort')}
       </Button>
       {failed && <span role="alert">{t('libraryOpenNoteReaderFailed')}</span>}
     </>
@@ -292,11 +295,14 @@ function OpenNoteButton({
 function NoteItem({
   t,
   note,
+  index,
   openNote,
   inputActions,
 }: {
   readonly t: TranslateNS<'zotero'>
   readonly note: ZoteroNoteRowView
+  /** 1-based position across the whole note list, not just this page. */
+  readonly index: number
   readonly openNote?: OpenNote
   readonly inputActions: InputActions | undefined
 }) {
@@ -310,14 +316,15 @@ function NoteItem({
 
   return (
     <li className={inspector.noteCard}>
+      <span className={inspector.noteIndex}>#{index}</span>
       <div className={clsx(inspector.noteText, isLong && !expanded && inspector.cardClamped)}>
         {note.text}
       </div>
       {note.truncated && !expanded && (
         <span className={css.truncatedHint}>{t('libraryAbstractTruncated')}</span>
       )}
-      <div className={css.cardFooter}>
-        {isLong ? (
+      <div className={inspector.noteActions}>
+        {isLong && (
           <Button
             variant="ghost"
             size="sm"
@@ -331,34 +338,30 @@ function NoteItem({
               className={clsx(inspector.toggleChevron, expanded && inspector.toggleChevronOpen)}
             />
           </Button>
-        ) : (
-          <span />
         )}
-        <div className={inspector.cardActions}>
-          {openNote && (
-            <OpenNoteButton t={t} noteRef={note.ref} title={t('libraryMetaNote')} open={openNote} />
-          )}
-          <CopyButton
-            value={note.text}
-            label={t('copy')}
-            copiedLabel={t('copied')}
+        {openNote && (
+          <OpenNoteButton t={t} noteRef={note.ref} title={t('libraryMetaNote')} open={openNote} />
+        )}
+        <CopyButton
+          value={note.text}
+          label={t('copy')}
+          copiedLabel={t('copied')}
+          className={inspector.actionSeat}
+          icon={<IconCopyOutlineRegular size={11} />}
+          title={t('libraryCopyNote')}
+        />
+        {inputActions !== undefined && (
+          <Button
+            variant="outline"
+            size="sm"
             className={inspector.actionSeat}
-            icon={<IconCopyOutlineRegular size={11} />}
-            title={t('libraryCopyNote')}
-          />
-          {inputActions !== undefined && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={inspector.actionSeat}
-              icon={<IconNewChatOutlineRegular size={11} />}
-              onClick={handleInsert}
-              aria-label={t('libraryInsertNote')}
-            >
-              {t('libraryInsertNote')}
-            </Button>
-          )}
-        </div>
+            icon={<IconNewChatOutlineRegular size={11} />}
+            onClick={handleInsert}
+            aria-label={t('libraryInsertNote')}
+          >
+            {t('libraryAddToChat')}
+          </Button>
+        )}
       </div>
     </li>
   )
@@ -915,11 +918,12 @@ function LibraryInspectorBody({
           retry={() => retryChild('notes')}
           pageTo={(offset) => pageChild('notes', offset)}
         >
-          {detail.notes.items.map((note) => (
+          {detail.notes.items.map((note, position) => (
             <NoteItem
               key={note.ref}
               t={t}
               note={note}
+              index={(detail.notes?.offset ?? 0) + position + 1}
               inputActions={inputActions}
               openNote={openNote}
             />
