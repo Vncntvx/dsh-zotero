@@ -257,6 +257,7 @@ it('restores attachment scroll and pane state, preserving one drawer on resize',
       readingSeconds: 12,
       textPosition: 0.75,
       title: 'Resolved attachment title',
+      format: 'markdown',
     }),
   )
   clock.mockReturnValue(10_000)

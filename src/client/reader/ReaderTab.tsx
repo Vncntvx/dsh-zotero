@@ -45,6 +45,7 @@ import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import { readerAttachmentAddress, readerTarget } from './address.ts'
+import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
 import { AnnotationEditor } from './AnnotationEditor.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
@@ -185,7 +186,7 @@ export function ReaderTab(props: ReaderTabProps) {
           key={`${address}:${tab.navigation.revision}`}
           t={props.t}
           refString={target.ref}
-          title={tab.navigation.params?.title ?? props.t('title')}
+          title={tab.navigation.params?.title ?? readerTabTitle(address) ?? props.t('title')}
           sessionId={props.sessionId}
           tabSignal={tab.signal}
           citation={tab.navigation.params?.textCitation}
@@ -200,11 +201,11 @@ export function ReaderTab(props: ReaderTabProps) {
           citationCopy={props.citationCopy}
           canExport={canExport}
           resolve={props.resolve}
-          onSwitch={({ ref, title, contentType }) =>
-            tab.actions.openResource(readerAttachmentAddress(props.sessionId, ref, contentType), {
-              params: { title },
-            })
-          }
+          onSwitch={({ ref, title, contentType }) => {
+            const next = readerAttachmentAddress(props.sessionId, ref, contentType)
+            rememberReaderTabTitle(next, title)
+            tab.actions.openResource(next, { params: { title } })
+          }}
           translate={
             canTranslate && (session === 'open' || translationPreferences.route !== undefined)
               ? props.translate
@@ -270,12 +271,15 @@ function ReaderDocument({
     tab.navigation.params?.expectedFingerprint ??
     targetArtifact?.contentFingerprint ??
     targetQuote?.contentFingerprint
-  const documentTitle = useRef(tab.navigation.params?.title)
+  // A restored tab loses its opener params; use the remembered title for
+  // captures, citations, and saved visits.
+  const rememberedTitle = readerTabTitle(tab.navigation.address)
+  const documentTitle = useRef(tab.navigation.params?.title ?? rememberedTitle)
   const fallbackTitle = useRef(t('title'))
   fallbackTitle.current = t('title')
   useEffect(() => {
-    documentTitle.current = tab.navigation.params?.title
-  }, [tab.navigation.params?.title])
+    documentTitle.current = tab.navigation.params?.title ?? rememberedTitle
+  }, [tab.navigation.params?.title, rememberedTitle])
   const host = useRef<HTMLDivElement>(null)
   const readerNode = useRef<HTMLElement>(null)
   const selectedAnnotationRow = useRef<HTMLLIElement>(null)
@@ -430,7 +434,7 @@ function ReaderDocument({
           itemRef: location?.parentRef,
           instanceId: attachment.serverId,
           libraryRef: `zotero://${attachment.libraryType}/${attachment.libraryId}/`,
-          title: tab.navigation.params?.title ?? fallbackTitle.current,
+          title: tab.navigation.params?.title ?? rememberedTitle ?? fallbackTitle.current,
           fingerprint: view.fingerprint,
         }
       : undefined
@@ -483,6 +487,7 @@ function ReaderDocument({
         ...position,
         attachmentRef,
         fingerprint,
+        format: 'pdf',
         itemRef,
         title: documentTitle.current?.slice(0, 500),
         itemTitle: history.visits
@@ -1769,11 +1774,11 @@ function ReaderDocument({
               rememberTitles={history.rememberTitles}
               resolve={resolve}
               switchingDisabled={annotationBusy}
-              onSwitch={({ ref, title, contentType }) =>
-                tab.actions.openResource(readerAttachmentAddress(sessionId, ref, contentType), {
-                  params: { title },
-                })
-              }
+              onSwitch={({ ref, title, contentType }) => {
+                const next = readerAttachmentAddress(sessionId, ref, contentType)
+                rememberReaderTabTitle(next, title)
+                tab.actions.openResource(next, { params: { title } })
+              }}
             />
           </ReaderPanel>
         )}
@@ -1827,11 +1832,11 @@ function ReaderDocument({
                   contextMenus={contextMenus}
                   resolve={resolve}
                   switchingDisabled={annotationBusy}
-                  onSwitch={({ ref, title, contentType }) =>
-                    tab.actions.openResource(readerAttachmentAddress(sessionId, ref, contentType), {
-                      params: { title },
-                    })
-                  }
+                  onSwitch={({ ref, title, contentType }) => {
+                    const next = readerAttachmentAddress(sessionId, ref, contentType)
+                    rememberReaderTabTitle(next, title)
+                    tab.actions.openResource(next, { params: { title } })
+                  }}
                 />
               )}
               {annotationsOpen && canReadAnnotations && (

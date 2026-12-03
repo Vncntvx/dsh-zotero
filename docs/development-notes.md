@@ -241,3 +241,15 @@
 - **复核触发**：更新 `pdfjs-dist` 或变更宿主分段读取上限。
 - **验证**：`READER_PDF_LARGE_RANGES=1 npm run smoke:reader-pdf` 检查分段上限、正文指纹与 Worker 退出。
 - **后续处理**：采用上游上限并删除构建时替换，保留分段验证。
+
+## DN-57：刷新恢复侧栏标签丢失导航参数
+
+- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.3`）。
+- **上游特性**：资源型标签经 `sidebarRight.openResourceIn` 携带 `params`；`sidebar.right.pane.tab.title` 标题槽读 `tab.navigation.params` 渲染芯片，布局记录标题只在打开时由 `title(address)` 捕获一次。
+- **上游缺陷**：浏览器刷新后 `TabDomain.sync` 以 `params: undefined` 重建 occurrence（`tab-domain.ts` 的 `hold` 分支），布局记录仍是 `title(address)` 的打开时文本。阅读器标签因此从文件名退回「阅读器」，正文里捕获、引文与阅读记录使用的文档名也一并丢失。
+- **本地补丁**：`src/client/reader/tab-title.ts` 在打开、打开笔记与阅读器内切换附件时按地址记住标题（localStorage `dsh-zotero:reader:tab-titles:v1`，内存缓存，64 条上限）；`registerReader` 的 `title(address)` 与标题槽、`ReaderTab` 的 `documentTitle`、`pdfSource.title` 与文本标题都以记住的标题兜底。
+- **为什么是妥协**：记住的标题在 Zotero 内改名后会过期，直到再次从库里打开该标签；其他窗口的打开不会同步本窗口。其余阅读器参数（`position`、`evidenceQuote`、`artifactEvidence`、`expectedFingerprint`、`textCitation`、`noteVersion`）是导航意图，刷新后标签仍在阅读记录的位置打开同一份文档，只是不再复现那一次跳转与校验。
+- **上游期望**：恢复标签时保留 navigation params，或提供设置/重取标签标题的公共入口（例如恢复时重算 `title(address)`，或 `setTabTitle`）。
+- **复核触发**：每次 pin 升级后检查 `packages/client/ui-sidebar-right/src/client/tab-domain.ts` 的 `sync`/`hold` 是否仍以 `params: undefined` 重建，以及 `tab-registry.ts` 是否新增恢复钩子。
+- **验证**：`tests/client/reader/tab-title.spec.ts` 覆盖记忆、上限与冷启动恢复；`tests/client/reader/register.title.spec.tsx` 覆盖打开时写入布局标题、恢复后芯片仍显示文档名、未记忆时回退本地化名称。
+- **后续处理**：上游保留 params 或提供标题设置入口后删除 `tab-title.ts`，标题槽改回只读 `params.title`，同步删除 `register.ts`、`ReaderTab.tsx` 的兜底调用与两个 spec。

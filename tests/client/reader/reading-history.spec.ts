@@ -138,6 +138,15 @@ it('ignores invalid persisted reading positions', () => {
   expect(history.restore(REF, entry.fingerprint)).toEqual(entry)
 })
 
+it('keeps a visit format only when it names a supported document format', () => {
+  const history = createReadingHistory(() => ({ historyLimit: 2, persistReadingState: true }))
+
+  history.save({ ...entry, format: 'markdown' })
+  history.save({ ...entry, attachmentRef: OTHER_REF, format: 'docx' as never })
+
+  expect(history.visits.getSnapshot()).toEqual([{ ...entry, format: 'markdown' }])
+})
+
 it('skips parsing a reading-history record above the storage size bound', () => {
   localStorage.setItem(READING_HISTORY_KEY, ' '.repeat(1_000_001))
   const parse = vi.spyOn(JSON, 'parse')

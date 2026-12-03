@@ -224,6 +224,7 @@ export function ReaderTextDocument({
         attachmentRef: refString,
         itemRef: attachment.parentRef,
         title: readingMetadata.current.title.slice(0, 500),
+        format: attachment.format,
         itemTitle: history.visits.getSnapshot().find((entry) => entry.attachmentRef === refString)
           ?.itemTitle,
         fingerprint,

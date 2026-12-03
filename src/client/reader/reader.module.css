@@ -338,37 +338,82 @@
   align-self: flex-start;
 }
 
-/* A recently-read attachment stacks its title over its page and age. */
+/* Recent visits use harness file cards: one framed block per document, with
+ * the title above its meta line. */
 .recentList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Match the host control's radius so the hover fill stays inside the border. */
 .recentRow {
   display: flex;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-specific-input-major);
 }
 
-/* A recent visit is a two-line block, not a one-line control: the host button
- * follows its content height (ContentButton), the title starts each line at the
- * row edge, and the page/time line sits on the same text axis. */
+/* ContentButton fills the card so its hover fill covers the whole card. */
 .recentRowButton {
   flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: stretch;
   justify-content: flex-start;
-  gap: 2px;
   max-width: 100%;
   white-space: normal;
   text-align: left;
 }
 
+/* The button's inline padding is 14px; -4px margins place the card 10px from
+ * the frame while keeping the hover fill edge-to-edge. */
+.recentCard {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 6px;
+  margin-inline: -4px;
+  padding-block: 8px;
+  min-inline-size: 0;
+}
+
+/* Keep the rank's type aligned with the title; the gutter fits two digits. */
+.recentOrdinal {
+  flex: none;
+  min-inline-size: 1.6em;
+  text-align: end;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.recentBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+/* Use the host file card's title tier. */
+.recentTitle {
+  font-weight: 500;
+}
+
+/* The meta line pairs the host file glyph with the library's kind label. */
 .recentMeta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.recentKindIcon {
+  flex: none;
 }
 
 /* Below a full-size surface the panels stop splitting the width: two 288px

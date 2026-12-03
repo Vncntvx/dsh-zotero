@@ -1,10 +1,15 @@
-/** The right rail's recent-reading list: parent item titles, page, and age. */
+/** Right-rail list of recent visits with item title, file type, page, and age. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  FileTypeIcon,
+  relativeTime,
+  type FileTypeKind,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { attachmentKindOf, fileTypeKindFor } from '../components/inspector/attachment-kind.ts'
 import { ContentButton } from '../components/ContentButton.tsx'
 import type { ReaderTabFace } from './reader-face.ts'
-import { sameReadingLibrary, type ReadingVisits } from './reading-history.ts'
+import { sameReadingLibrary, type HistoryEntry, type ReadingVisits } from './reading-history.ts'
 import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import css from './reader.module.css'
 
@@ -17,6 +22,27 @@ const AGO_LABELS = {
 } as const
 const TITLE_BATCH_SIZE = 8
 const TITLE_BACKFILL_LIMIT = 32
+
+/** Map a stored format to the content type used by the library's kind badge. */
+const FORMAT_CONTENT_TYPES = {
+  pdf: 'application/pdf',
+  html: 'text/html',
+  markdown: 'text/markdown',
+  text: 'text/plain',
+} as const
+
+/** Return a visit's host glyph kind and library kind label. */
+function attachmentTypeOf(entry: HistoryEntry): { kind: FileTypeKind; label: string } {
+  // Older visits predate `format`; infer the type from their text position.
+  const format = entry.format ?? (entry.textPosition === undefined ? 'pdf' : undefined)
+  const contentType = format === undefined ? '' : FORMAT_CONTENT_TYPES[format]
+  const filename = entry.title ?? ''
+  const label = attachmentKindOf(contentType, filename)
+  return {
+    kind: fileTypeKindFor(contentType, filename),
+    label: label === '' ? 'TXT' : label,
+  }
+}
 
 interface ReaderRecentProps extends PropsLocale<'zoteroReader'>, AttachmentSwitchOptions {
   readonly sessionId: string
@@ -106,11 +132,12 @@ export function ReaderRecent({
       {recent.length === 0 ? (
         <p className={css.empty}>{t('recentEmpty')}</p>
       ) : (
-        <ul className={css.recentList}>
-          {recent.map((entry) => {
+        <ol className={css.recentList}>
+          {recent.map((entry, index) => {
             const label =
               entry.itemTitle ?? recentTitles.get(entry.attachmentRef) ?? t('recentUntitled')
             const age = relativeTime(entry.lastVisitedAt, Date.now())
+            const type = attachmentTypeOf(entry)
             return (
               <li key={entry.attachmentRef} className={css.recentRow}>
                 <ContentButton
@@ -119,22 +146,35 @@ export function ReaderRecent({
                   disabled={switchingDisabled || switching}
                   onClick={() => void switchTo({ ref: entry.attachmentRef, title: label })}
                 >
-                  <span>{label}</span>
-                  <span className={css.recentMeta}>
-                    {entry.textPosition === undefined &&
-                      `${t('recentPage', { page: entry.pageIndex + 1 })} · `}
-                    <time
-                      dateTime={new Date(entry.lastVisitedAt).toISOString()}
-                      title={new Date(entry.lastVisitedAt).toLocaleString()}
-                    >
-                      {t(age.unit === 'now' ? 'agoNow' : AGO_LABELS[age.unit], { count: age.n })}
-                    </time>
+                  <span className={css.recentCard}>
+                    <span className={css.recentOrdinal} aria-hidden="true">
+                      #{index + 1}
+                    </span>
+                    <span className={css.recentBody}>
+                      <span className={css.recentTitle}>{label}</span>
+                      <span className={css.recentMeta}>
+                        <FileTypeIcon kind={type.kind} size={14} className={css.recentKindIcon} />
+                        <span>
+                          {type.label} ·{' '}
+                          {entry.textPosition === undefined &&
+                            `${t('recentPage', { page: entry.pageIndex + 1 })} · `}
+                          <time
+                            dateTime={new Date(entry.lastVisitedAt).toISOString()}
+                            title={new Date(entry.lastVisitedAt).toLocaleString()}
+                          >
+                            {t(age.unit === 'now' ? 'agoNow' : AGO_LABELS[age.unit], {
+                              count: age.n,
+                            })}
+                          </time>
+                        </span>
+                      </span>
+                    </span>
                   </span>
                 </ContentButton>
               </li>
             )
           })}
-        </ul>
+        </ol>
       )}
       {switchError !== undefined && (
         <p role="alert">{t('attachmentSwitchFailed', { title: switchError })}</p>

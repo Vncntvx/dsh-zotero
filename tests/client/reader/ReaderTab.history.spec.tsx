@@ -67,7 +67,12 @@ it('saves the initial page and accrues reading time only while the Reader tab is
     }),
   )
   expect(props.history.save).toHaveBeenLastCalledWith(
-    expect.objectContaining({ pageIndex: 0, readingSeconds: 0, sectionPath: ['Methods'] }),
+    expect.objectContaining({
+      pageIndex: 0,
+      readingSeconds: 0,
+      sectionPath: ['Methods'],
+      format: 'pdf',
+    }),
   )
 
   clock.mockReturnValue(3000)

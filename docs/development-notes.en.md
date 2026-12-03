@@ -241,3 +241,15 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Review trigger**: A `pdfjs-dist` upgrade or a change to the host range limit.
 - **Verification**: `READER_PDF_LARGE_RANGES=1 npm run smoke:reader-pdf` checks the range cap, full fingerprint, and Worker shutdown.
 - **Follow-up**: Use the upstream limit and delete the build-time replacement. Keep the range checks.
+
+## DN-57: Restored sidebar tabs drop their navigation params
+
+- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.2.3-alpha.3`).
+- **Upstream feature**: Resource tabs carry `params` through `sidebarRight.openResourceIn`; the `sidebar.right.pane.tab.title` seat renders the chip from `tab.navigation.params`, and the layout record captures `title(address)` once, at open time.
+- **Upstream defect**: After a browser reload `TabDomain.sync` rebuilds the occurrence with `params: undefined` (`tab-domain.ts`, the `hold` branch) while the layout record keeps the open-time `title(address)`. A Reader tab therefore falls back from the file name to "Reader", and the document name used by captures, citations, and the saved visit is lost with it.
+- **Local patch**: `src/client/reader/tab-title.ts` remembers a title per address on open, note open, and attachment switches inside the Reader (localStorage `dsh-zotero:reader:tab-titles:v1`, in-memory cache, 64 entries). `registerReader`'s `title(address)` and title seat, plus `ReaderTab`'s `documentTitle`, `pdfSource.title`, and text title, fall back to the remembered title.
+- **Why this is a compromise**: A remembered title goes stale after the item is renamed in Zotero until the tab is opened from the library again; a tab opened in another window does not update this one. The remaining Reader params (`position`, `evidenceQuote`, `artifactEvidence`, `expectedFingerprint`, `textCitation`, `noteVersion`) carry navigation intent: after a reload the tab opens the same document at its saved reading position, without replaying that jump or its verification.
+- **Upstream expectation**: Restored tabs keep their navigation params, or the host offers a public way to set or re-resolve a tab title (recompute `title(address)` on restore, or `setTabTitle`).
+- **Review trigger**: On every pin bump, check whether `sync`/`hold` in `packages/client/ui-sidebar-right/src/client/tab-domain.ts` still rebuilds with `params: undefined`, and whether `tab-registry.ts` gained a restore hook.
+- **Verification**: `tests/client/reader/tab-title.spec.ts` covers the memory, its bound, and cold-start restore; `tests/client/reader/register.title.spec.tsx` covers the open-time layout title, the chip after a restore, and the localized fallback for an address nothing remembered.
+- **Follow-up**: Once upstream keeps params or offers a title setter, delete `tab-title.ts`, read only `params.title` in the title seat, and drop the fallbacks in `register.ts` and `ReaderTab.tsx` with both specs.

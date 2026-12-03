@@ -31,6 +31,7 @@ import { readerShellEn, readerShellZh } from './shell-locales.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import type { ReaderReviews } from './ReaderQuote.tsx'
 import { createReadingHistory, READING_HISTORY_KEY, type HistoryEntry } from './reading-history.ts'
+import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import type { LibraryPreferenceSource } from '../library-preferences.tsx'
 import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'
 import type { HistoricalCitation, HistoricalTextCitation } from './historical-citations.ts'
@@ -340,7 +341,7 @@ export function registerReader(
           keepMounted: true,
           patterns: [READER_TAB_PATTERN],
           canOpen: (address) => readerTarget(address) !== undefined,
-          title: () => t('title'),
+          title: (address) => readerTabTitle(address) ?? t('title'),
         })
         const disposeBody = scope.slots.inject('sidebar.right.pane.tab', () =>
           scope.slots.register(
@@ -360,7 +361,15 @@ export function registerReader(
               key: TAB_ID,
               locale: 'zoteroReaderShell',
             },
-            (props) => props.useTabInfo().tab.navigation.params?.title ?? props.t('title'),
+            // A restored tab loses its opener params; use the remembered title.
+            (props) => {
+              const { tab } = props.useTabInfo()
+              return (
+                tab.navigation.params?.title ??
+                readerTabTitle(tab.navigation.address) ??
+                props.t('title')
+              )
+            },
           ),
         )
         open = async (
@@ -399,13 +408,16 @@ export function registerReader(
               typeof ui?.ReaderTab !== 'function'
             )
               return false
+            // Remembered before the open so the layout captures this title, not the fallback.
+            const title =
+              location.title.trim() && (!pdf || !/^pdf$/i.test(location.title.trim()))
+                ? location.title.trim()
+                : location.path.split(/[\\/]/).pop() || t('title')
+            rememberReaderTabTitle(address, title)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination,
               params: {
-                title:
-                  location.title.trim() && (!pdf || !/^pdf$/i.test(location.title.trim()))
-                    ? location.title.trim()
-                    : location.path.split(/[\\/]/).pop() || t('title'),
+                title,
                 ...(evidence === undefined
                   ? {}
                   : 'artifactRegion' in evidence
@@ -432,6 +444,7 @@ export function registerReader(
             signal.throwIfAborted()
             if (!active || !access.getSnapshot() || typeof ui?.ReaderTab !== 'function')
               return false
+            rememberReaderTabTitle(address, title)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination: 'sidebar',
               params: { title, ...(noteVersion !== undefined && { noteVersion }) },

@@ -83,6 +83,48 @@ it('reopens a recent PDF from the same qualified library after resolving it agai
   })
 })
 
+it('numbers each recent visit in display order without changing the row name', () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([
+    { ...visit, attachmentRef: ref, itemTitle: 'Newer paper' },
+    { ...visit, attachmentRef: ref.replace('TRANSL01', 'TRANSL02'), itemTitle: 'Older paper' },
+  ])
+  mount({ visits })
+
+  const rows = screen.getAllByRole('listitem')
+  expect(rows.map((row) => row.querySelector('[aria-hidden="true"]')?.textContent)).toEqual([
+    '#1',
+    '#2',
+  ])
+  expect(screen.getByRole('button', { name: /^Newer paper/ })).toBeTruthy()
+})
+
+it('labels each recent visit with the format it was read in', () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([
+    { ...visit, attachmentRef: ref, itemTitle: 'Newer paper', format: 'pdf' },
+    {
+      ...visit,
+      attachmentRef: ref.replace('TRANSL01', 'TRANSL02'),
+      itemTitle: 'Older paper',
+      textPosition: 0.5,
+      format: 'markdown',
+    },
+  ])
+  mount({ visits })
+
+  const rows = screen.getAllByRole('listitem')
+  expect(rows[0]?.textContent).toContain('PDF')
+  expect(rows[1]?.textContent).toContain('MD')
+})
+
+it('reads a visit stored before formats were kept as a PDF when it has no text position', () => {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([
+    { ...visit, itemTitle: 'Legacy paper' },
+  ])
+  mount({ visits })
+
+  expect(screen.getByRole('listitem').textContent).toContain('PDF')
+})
+
 it('resolves a recent filename to its parent item title', async () => {
   const visits = createSnapshotStore<readonly HistoryEntry[]>([{ ...visit, itemTitle: undefined }])
   const read = vi

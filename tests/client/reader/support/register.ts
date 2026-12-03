@@ -76,6 +76,7 @@ export function register(served = true) {
     openProtocol: vi.fn(),
   }
   const registerSlot = vi.fn()
+  const registerTab = vi.fn((_definition: unknown) => closeTab)
   const config = createSnapshotStore<{ value?: ResolvedReaderConfig }>({})
   const ctx = {
     inject: (_deps: unknown, mount: (scope: unknown) => void) => mount(ctx),
@@ -90,7 +91,7 @@ export function register(served = true) {
     locale: { register: registerLocale, bind: () => (key: string) => key },
     remote: { zotero, workspaceFiles: { readBytes, stat } },
     remoteAccess: { source: () => ({ getSnapshot: readAccess }) },
-    sidebarRightTabs: { register: () => closeTab },
+    sidebarRightTabs: { register: registerTab },
     sidebarRight: { openResourceIn },
     slots: {
       inject: (_slot: string, mount: () => void) => {
@@ -125,5 +126,6 @@ export function register(served = true) {
     fileWindow,
     zotero,
     registerSlot,
+    registerTab,
   }
 }

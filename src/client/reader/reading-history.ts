@@ -12,6 +12,8 @@ export interface HistoryEntry extends ReadingState {
   readonly fingerprint: string
   /** Scroll progress for a continuous document. */
   readonly textPosition?: number
+  /** The format the visit was read in; absent on visits stored before it was kept. */
+  readonly format?: 'pdf' | 'html' | 'markdown' | 'text'
   readonly itemRef?: string
   readonly title?: string
   /** The parent item's title; `title` may be the attachment filename. */
@@ -80,6 +82,11 @@ function isHistoryEntry(entry: unknown): entry is HistoryEntry {
       (typeof value.textPosition === 'number' &&
         value.textPosition >= 0 &&
         value.textPosition <= 1)) &&
+    (value.format === undefined ||
+      value.format === 'pdf' ||
+      value.format === 'html' ||
+      value.format === 'markdown' ||
+      value.format === 'text') &&
     typeof value.pageIndex === 'number' &&
     Number.isSafeInteger(value.pageIndex) &&
     value.pageIndex >= 0 &&
