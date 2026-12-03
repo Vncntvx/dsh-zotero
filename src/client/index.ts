@@ -631,8 +631,8 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
 
 /**
  * Whether the library sidebar surface is enabled: the library namespace's own
- * switch, ready only once its snapshot arrives. `webEnabled` is not part of
- * this gate — it governs the literature trail, not the panel.
+ * switch, ready only once its snapshot arrives. `webEnabled` governs the
+ * literature trail.
  */
 function sidebarEnabledOf(
   libraryForm: ConfigForm<Record<string, unknown>>,
@@ -752,7 +752,6 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     invalidate: plane.invalidate,
     setInstance: plane.setInstance,
     export: (request) => plane.export(request),
-    write: (request) => ctx.remote.zotero.write(request),
     resolveAttachment: (ref: string) => ctx.remote.zotero.resolveAttachment(ref),
     openResource: (url: string) => ctx.sidebarRight.openResource(url),
   })
@@ -1266,16 +1265,11 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     }
   }
 
-  // The `library` settings namespace is served exactly while the
-  // `dsh-zotero/library` row is composed; with the row off, no surface
-  // registers and no `zotero/browse|search|item|childPage|export|write` call is made.
+  // Serve library settings and register its surface only while the
+  // `dsh-zotero/library` row is composed.
   //
-  // The panel is additionally gated on the Host's remote access: a peer
-  // without the global `zotero/browse` grant may not read the library, so the
-  // whole surface group (tab type, body, title, tab menu, composer button,
-  // deliverable and document actions) stays withdrawn for it. The write
-  // entry has its own, narrower gate: `zotero/write` resolves the session
-  // resource, so it is answered per session inside the panel.
+  // Require the Host's global `zotero/browse` grant before registering the
+  // library tab, body, title, menu, composer, deliverable, or document actions.
   ctx.effect(
     () =>
       ctx.configForms.whileServed([ZOTERO_LIBRARY_SETTINGS_NAMESPACE], () =>

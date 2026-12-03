@@ -18,7 +18,7 @@
  * @module tests/integration/zotero.integration
  */
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { assert, beforeAll, describe, expect, it } from 'vitest'
 import { LocalApiProvider } from '../../src/local/provider.js'
 import { parseRef } from '../../src/refs.js'
 import { PROVIDER_LIMITS, zoteroError } from '../helpers/provider-harness.js'
@@ -35,6 +35,7 @@ function describeOutcome(result: unknown): string {
 
 let provider: LocalApiProvider
 let firstItemRef: string | undefined
+let citableItemRef: string | undefined
 
 describe.runIf(process.env.ZOTERO_INTEGRATION === '1')('live Zotero local API', () => {
   beforeAll(() => {
@@ -83,7 +84,7 @@ describe.runIf(process.env.ZOTERO_INTEGRATION === '1')('live Zotero local API', 
         sort: 'dateModified',
         direction: 'desc',
         offset: 0,
-        limit: 3,
+        limit: 25,
       },
       undefined,
       { includeSupplemental: false },
@@ -95,6 +96,9 @@ describe.runIf(process.env.ZOTERO_INTEGRATION === '1')('live Zotero local API', 
       expect(parseRef(item.ref).kind).toBe('item')
     }
     firstItemRef = result.items[0]?.ref
+    citableItemRef = result.items.find(
+      (item) => item.title.trim() && !['note', 'attachment', 'annotation'].includes(item.itemType),
+    )?.ref
   })
 
   it('reads the first hit back through getItem', async () => {
@@ -109,16 +113,12 @@ describe.runIf(process.env.ZOTERO_INTEGRATION === '1')('live Zotero local API', 
     expect(detail.children.total).toBeGreaterThanOrEqual(0)
   })
 
-  it('exports a citation for the first hit', async () => {
-    if (firstItemRef === undefined) {
-      throw new Error(
-        '[integration] library has no items; fixture prerequisite missing for export check',
-      )
-    }
-    const result = await provider.export({ refs: [parseRef(firstItemRef)], format: 'citation' })
+  it('exports a citation for a bibliographic item', async () => {
+    assert(citableItemRef, '[integration] fixture needs a titled bibliographic item')
+    const result = await provider.export({ refs: [parseRef(citableItemRef)], format: 'citation' })
     if (result.format !== 'citation') throw new Error('unreachable')
     expect(result.citations).toHaveLength(1)
-    expect(result.citations[0]!.ref).toBe(firstItemRef)
+    expect(result.citations[0]!.ref).toBe(citableItemRef)
     expect(result.citations[0]!.text.length).toBeGreaterThan(0)
   })
 

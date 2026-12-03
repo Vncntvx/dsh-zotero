@@ -1256,9 +1256,9 @@ export interface ZoteroLibrarySearchRequestView {
   readonly yearTo?: number
   readonly hasAttachment?: boolean
   /**
-   * The panel's data generation: every refresh or post-write invalidation
-   * bumps it, so the host's filtered-search index treats the request as a new
-   * filter definition instead of serving a page of the previous scan.
+   * The panel's data generation: every refresh and invalidation bumps it, so
+   * the host's filtered-search index treats the request as a new filter
+   * definition instead of serving a page of the previous scan.
    */
   readonly cacheGeneration?: number
 }
@@ -1628,111 +1628,11 @@ export const ZOTERO_LIBRARY_SERVICE_KEY = 'zoteroLibrary'
 export const ZOTERO_READER_SERVICE_KEY = 'reader'
 export { ZOTERO_ENRICHMENT_SERVICE_KEY }
 
-/**
- * Panel writes use the same closed arguments and execution pipeline as the
- * tools. The type is hand-written here: this module stays free of value
- * imports from the zod layer: and the wire schema in `wire-schemas.ts` is
- * pinned back to it with `satisfies z.ZodType<…>`, so the two cannot drift in
- * either direction.
- */
-interface ZoteroLibraryWriteRequest<Operation extends string, Args> {
-  readonly sessionId: string
-  readonly operation: Operation
-  readonly args: Args
-}
-interface ZoteroLibraryWriteFields {
-  readonly title?: string
-  readonly date?: string
-  readonly url?: string
-  readonly doi?: string
-  readonly abstractNote?: string
-  readonly publicationTitle?: string
-  readonly extra?: string
-}
-interface ZoteroLibraryWriteCreator {
-  readonly creatorType: string
-  readonly name?: string
-  readonly firstName?: string
-  readonly lastName?: string
-}
-interface ZoteroLibraryWriteCreateItem {
-  readonly itemType: string
-  readonly title?: string
-  readonly url?: string
-  readonly date?: string
-  readonly doi?: string
-  readonly abstractNote?: string
-  readonly publicationTitle?: string
-  readonly tags?: readonly string[]
-  readonly collections?: readonly string[]
-  readonly creators?: readonly ZoteroLibraryWriteCreator[]
-}
-interface ZoteroLibraryWriteBatchUpdate {
-  readonly ref: string
-  readonly addTags?: readonly string[]
-  readonly removeTags?: readonly string[]
-  readonly addCollections?: readonly string[]
-  readonly removeCollections?: readonly string[]
-}
-interface ZoteroLibraryWriteCondition {
-  readonly condition: string
-  readonly operator: string
-  readonly value: string
-}
-export type ZoteroLibraryWriteRequestView =
-  | ZoteroLibraryWriteRequest<'updateItem', { ref: string; set: ZoteroLibraryWriteFields }>
-  | ZoteroLibraryWriteRequest<
-      'updateTags',
-      { ref: string; add?: readonly string[]; remove?: readonly string[] }
-    >
-  | ZoteroLibraryWriteRequest<
-      'updateMembership',
-      { ref: string; add?: readonly string[]; remove?: readonly string[] }
-    >
-  | ZoteroLibraryWriteRequest<'createItem', ZoteroLibraryWriteCreateItem>
-  | ZoteroLibraryWriteRequest<
-      'createNote',
-      {
-        markdown: string
-        parentItem?: string
-        collections?: readonly string[]
-        tags?: readonly string[]
-        sourceRefs?: readonly string[]
-      }
-    >
-  | ZoteroLibraryWriteRequest<'updateNote', { ref: string; markdown: string }>
-  | ZoteroLibraryWriteRequest<'createCollection', { name: string; parent?: string }>
-  | ZoteroLibraryWriteRequest<
-      'updateCollection',
-      { collection: string; name?: string; parent?: string }
-    >
-  | ZoteroLibraryWriteRequest<'deleteCollection', { collection: string }>
-  | ZoteroLibraryWriteRequest<
-      'createSavedSearch',
-      { name: string; conditions: readonly ZoteroLibraryWriteCondition[] }
-    >
-  | ZoteroLibraryWriteRequest<
-      'updateSavedSearch',
-      { search: string; name?: string; conditions?: readonly ZoteroLibraryWriteCondition[] }
-    >
-  | ZoteroLibraryWriteRequest<'deleteSavedSearch', { search: string }>
-  | ZoteroLibraryWriteRequest<'trash', { refs: readonly string[] }>
-  | ZoteroLibraryWriteRequest<'restore', { refs: readonly string[] }>
-  | ZoteroLibraryWriteRequest<
-      'batch',
-      {
-        create?: readonly ZoteroLibraryWriteCreateItem[]
-        update?: readonly ZoteroLibraryWriteBatchUpdate[]
-        delete?: readonly string[]
-      }
-    >
 export interface ZoteroLibraryWriteResultView {
   readonly kind: 'applied' | 'restored' | 'partial' | 'declined' | 'committed-unverified' | 'failed'
   readonly message: string
   readonly code?: string
 }
-const ZOTERO_LIBRARY_WRITE_METHOD = 'write'
-export const ZOTERO_LIBRARY_WRITE_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryWriteRequestView'
 export const ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryWriteResultView'
 /**
  * Build one library invocation descriptor: every panel endpoint takes a single
@@ -1774,14 +1674,6 @@ export function zoteroReaderInvocation(
     result,
     ZOTERO_READER_SERVICE_KEY,
   )
-}
-
-/** The panel write invocation (the plan-review card's own endpoint). */
-export function zoteroLibraryWriteInvocation(
-  param: InvocationDescriptor['parameters'][number]['codec'],
-  result: InvocationDescriptor['result'],
-): InvocationDescriptor {
-  return libraryInvocation('dsh-zotero#zotero/write', ZOTERO_LIBRARY_WRITE_METHOD, param, result)
 }
 
 /** The panel browse invocation (one navigation listing). */
@@ -2040,9 +1932,6 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: Record<string, never>,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroJournalMetricsRefreshView>>
-  write: (
-    request: ZoteroLibraryWriteRequestView,
-  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   status: (signal?: AbortSignal) => Promise<RemoteResult<ZoteroStatusView>>
   resolveAttachment: (ref: string) => Promise<RemoteResult<ZoteroAttachmentLocationView>>
   diagnostics: () => Promise<RemoteResult<ZoteroDiagnosticsView>>

@@ -540,7 +540,6 @@ describe('the browser-half entry', () => {
     const browse = vi.spyOn(wire, 'browse')
     const item = vi.spyOn(wire, 'item')
     const childPage = vi.spyOn(wire, 'childPage')
-    const write = vi.spyOn(wire, 'write')
     const resolveAttachment = vi.spyOn(world, 'resolveAttachment')
     const status = vi.spyOn(world, 'status')
     // The panel's export read goes through the plane too, so its wire method
@@ -579,13 +578,6 @@ describe('the browser-half entry', () => {
     // The second identical copy is answered by the plane's cache, not the wire.
     await face.export(exportRequest)
     expect(exportSpy).toHaveBeenCalledTimes(1)
-    const writeRequest = {
-      sessionId: 's1',
-      operation: 'createCollection' as const,
-      args: { name: 'New' },
-    }
-    await face.write(writeRequest)
-    expect(write).toHaveBeenCalledWith(writeRequest)
     await face.resolveAttachment('zotero://user/0/item/ABCD1234')
     expect(resolveAttachment).toHaveBeenCalledWith('zotero://user/0/item/ABCD1234')
     await face.status()

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Per-prefix library-version fencing and the narrow refresh a saved-search write earns. */
+/** Per-prefix library-version fencing and saved-search lane recovery. */
 import { act, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -92,20 +92,6 @@ it('fails the branch when the library keeps changing under one prefix', async ()
   })
 })
 
-it('reloads only the saved-search lane after a saved-search write', async () => {
-  const { result, face } = setupLibraryFeed()
-  await waitFor(() => expect(result.current.savedSearches.phase).toBe('ready'))
-  await waitFor(() => expect(result.current.treeLane(undefined)?.phase).toBe('ready'))
-  vi.mocked(face.browse).mockClear()
-  vi.mocked(face.collectionPath).mockClear()
-  act(() => result.current.refreshAffected('savedSearches'))
-  await waitFor(() => expect(face.browse).toHaveBeenCalledTimes(1))
-  expect(vi.mocked(face.browse).mock.calls.map(([request]) => request.kind)).toEqual([
-    'savedSearches',
-  ])
-  expect(face.collectionPath).not.toHaveBeenCalled()
-})
-
 it('repairs a failed saved-search lane from offset zero', async () => {
   let fail = true
   const browse = vi.fn<LibraryFeedFace['browse']>(async (request) => {
@@ -124,6 +110,6 @@ it('repairs a failed saved-search lane from offset zero', async () => {
   const { result } = setupLibraryFeed({ browse })
   await waitFor(() => expect(result.current.savedSearches.phase).toBe('error'))
   fail = false
-  act(() => result.current.refreshAffected('savedSearches'))
+  act(() => result.current.retrySavedSearches())
   await waitFor(() => expect(result.current.savedSearches.phase).toBe('ready'))
 })

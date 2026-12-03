@@ -204,7 +204,7 @@ Browsing positions use v3 storage, isolated by browser, Zotero `serverId` and co
 
 URL PDF reading accepts only a qualified attachment ref belonging to the current local Zotero instance. The service resolves the URL itself and accepts no arbitrary URL input. Every host passes public-address and DNS checks, connections use the pinned answers, and every redirect is revalidated with HTTPS downgrade refused. Requests carry no browser cookies, credentials or Referer. Downloads are limited to 32 MiB, 60 seconds, 5 redirects and 2 concurrent reads; media type and PDF signature are checked. Failures never return partial files or retry automatically; revoking permission cancels active downloads. Complete PDFs are staged in private random temporary directories and opened through the public host file reader in the owning session's sidebar or floating panel. Closing the last reader or unloading the plugin releases its file; at most 16 reading files are retained. Saving settings and restoring tabs never initiates an external download. The browser retains the attachment source ref; a restored reader offers an explicit Reload PDF tab-menu action that revalidates permission and source before replacing the original session tab. Download URLs are never persisted. This permission enables no external index searches, Agent tools or scholarly prompt section.
 
-The panel requires a composed component row and `rightSidebarEnabled`; `webEnabled` controls only the literature trail. Without the component, no panel surface or endpoint call exists. Panel writes retain the core approval seam and require the owning session to be running.
+The panel requires a composed component row and `rightSidebarEnabled`; `webEnabled` controls the literature trail.
 
 ---
 

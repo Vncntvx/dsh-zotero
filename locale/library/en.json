@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-zotero/library",
-    "description": "Literature panel: a right-sidebar view of the full library. Browse personal and group libraries with their collection trees, tags, saved searches, and trash; search items by metadata or full text and apply filters; inspect item details, read PDFs, copy citations or BibTeX, and add items to the chat. Write access must be enabled in settings; changes are written back to Zotero after session approval."
+    "description": "Literature panel: a right-sidebar view of the full library. Browse personal and group libraries with their collection trees, tags, saved searches, and trash; search items by metadata or full text and apply filters; inspect item details, read PDFs, copy citations or BibTeX, and add items to the chat."
   }
 }

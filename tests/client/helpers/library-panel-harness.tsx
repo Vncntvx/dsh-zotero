@@ -51,7 +51,6 @@ export interface ScriptedFace {
   invalidate: () => void
   setInstance?: (serverId: string | undefined) => void
   resolveAttachment: (ref: string) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  write: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
   openResource: (url: string) => void
 }
 
@@ -129,9 +128,6 @@ export function mountPanel(
         },
       })),
     openResource: overrides.openResource ?? vi.fn(),
-    write:
-      overrides.write ??
-      vi.fn(async () => ({ ok: true, value: { kind: 'applied', message: 'done' } })),
   }
   const viewStore: LibraryViewStore = surface.viewStore ?? createLibraryViewStore()
   const { props, contextMenuTargets } = panelStubProps({

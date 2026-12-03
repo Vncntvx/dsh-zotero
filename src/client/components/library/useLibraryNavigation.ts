@@ -425,9 +425,8 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
 
   /**
    * Reload every lane from offset 0 at whatever version the library is now.
-   * The manual refresh and a collection write both need the whole tree: a
-   * collection write can move any ancestor, and the located path has to be
-   * re-proven. Saved-search writes use {@link refreshSaved} instead.
+   * The manual refresh needs the whole tree, and the located path has to be
+   * re-proven.
    */
   const rebuild = useCallback(() => {
     resetEpoch()
@@ -457,17 +456,6 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
       if (epoch.current === current && live.current) await locateRef.current()
     })()
   }, [load, resetEpoch])
-  /**
-   * Reload only the saved-search lane after a saved-search write. The write
-   * advanced the library version, so this prefix restarts at offset 0 and
-   * re-reads at the new version; collection lanes are independent listings
-   * and keep their rows instead of being rebuilt and re-located.
-   */
-  const refreshSaved = useCallback(() => {
-    const lane = state.current.get(SAVED)
-    const loadedRows = (lane?.phase === 'ready' ? lane : lane?.previous)?.rows.length ?? 0
-    void load(SAVED, Math.max(loadedRows, prefixes[SAVED] ?? 0), true)
-  }, [load, prefixes])
   /** Loaded rows per lane key; the feed persists exactly this record. */
   const persistedPrefixes = useMemo(
     () =>
@@ -501,7 +489,6 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     locateError,
     locate,
     refresh: rebuild,
-    refreshSaved,
     cancelLocate,
     treeLane,
     savedSearches: (lane(SAVED) ?? { phase: 'loading' }) as NavigationLane<SavedSearchRowView>,

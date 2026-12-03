@@ -70,7 +70,7 @@ Once you enable journal metrics and save your EasyScholar key, metrics appear fo
 
 Copying citations uses the same source as `zotero_export`, with style and language following the configuration defaults. BibTeX can be used in LaTeX directly, and the citation key is emitted with the entry. When copying fails, the reason is shown inline in the action row.
 
-Local attachments open in the right reader of the owning conversation; URL attachments open in a new browser tab. A host refusal degrades to an inline hint. The panel belongs to the session of the current tab, so write approvals and plan cards go to that session as well.
+The panel belongs to the current tab's conversation. Local attachments open in its right reader, while URL attachments open in a new browser tab. If the host refuses an open request, the panel shows an inline hint.
 
 The panel loads data once the connection is confirmed. When offline, the area below the toolbar displays troubleshooting guidance until the connection is restored.
 
@@ -109,7 +109,7 @@ Write tools are off by default. Turning on `writeEnabled` in settings registers 
 | Library-wide tags   | `zotero_delete_library_tags`                                                             | Delete tags library-wide by name (irreversible); unmatched names are ignored, so a retry is idempotent                                   |
 | Batch               | `zotero_batch_items`                                                                     | Create, retag, recollect, or trash items in one call, merged under one plan card                                                         |
 
-Every write passes a capability check, session approval, and a plan review card. Irreversible operations declare their impact on the plan card first. When a commit result is unverified, the status reads "submitted, unconfirmed". Writes in the panel go the same way as agent writes and differ only in who triggers them; panel writes require the owning conversation to be running.
+Every write passes a capability check, session approval, and a plan review card. Irreversible operations declare their impact on the plan card first. When a commit result is unverified, the status reads "submitted, unconfirmed".
 
 ## Scholarly Retrieval (Optional Component)
 

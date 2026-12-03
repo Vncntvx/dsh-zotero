@@ -109,10 +109,9 @@ interface LibraryFeed {
   readonly inspector: LibraryItemState | undefined
   /** Bumped by {@link LibraryFeed.refresh}; effects that re-read on refresh key on it. */
   readonly refreshToken: number
-  /** Changes when tags may differ: a refresh, an item write, or a new instance. */
+  /** Changes when tags may differ: a refresh or a new instance. */
   readonly tagsRefresh: number
   readonly refresh: () => void
-  readonly refreshAffected: (kind: 'items' | 'collections' | 'savedSearches') => void
   readonly retryLibraries: () => void
   readonly retryList: () => void
   readonly retryInspector: () => void
@@ -228,14 +227,9 @@ export function useLibraryFeed(
   const inspectorTicketOf = useCallback(() => seq.current.inspector, [])
   const childFeed = useLibraryChildFeed(face, selectedRef, inspectorTicketOf, setInspector)
   const { childStates, pageChild, reset: resetChildren } = childFeed
-  // Live reads for the stable post-write refresh: a form that resolves after
-  // its own unmount still refreshes the scope the user sees now, not the one
-  // captured when the write was submitted.
   useEffect(() => {
     if (memory?.disclosure && memory.disclosure.ref !== selectedRef) memory.disclosure = undefined
   }, [selectedRef, memory])
-  const selectedRefRef = useRef(selectedRef)
-  selectedRefRef.current = selectedRef
   const restoredServer = useRef<string | null>(null)
   const restoredSession = useRef<string | null>(null)
   const viewIdentity = librarySessionKeyOf(serverId, sessionId)
@@ -287,7 +281,6 @@ export function useLibraryFeed(
     locate: locateNavigation,
   } = navigation
   const reloadCachedTree = navigation.refresh
-  const refreshSavedLane = navigation.refreshSaved
 
   /**
    * Reset on every library change: hydration on a server switch and an
@@ -793,26 +786,6 @@ export function useLibraryFeed(
     reloadCachedTree()
   }, [face, reloadCachedTree])
 
-  /**
-   * The post-write invalidation, stable so a write form can invoke it after
-   * its own unmount. Reads the live refs: the refreshed scope is the one the
-   * user sees now, not the one captured when the write was submitted. A
-   * collection write can move any ancestor, so it rebuilds the tree and
-   * re-proves the located path; a saved-search write owns one lane. An item
-   * write can add or drop tags, so the tag pane re-reads its vocabulary.
-   */
-  const refreshAffected = useCallback(
-    (kind: 'items' | 'collections' | 'savedSearches'): void => {
-      face.invalidate?.()
-      if (kind === 'collections') reloadCachedTree()
-      if (kind === 'savedSearches') refreshSavedLane()
-      if (kind === 'items') setTagsRefresh((token) => token + 1)
-      setListRetry((value) => value + 1)
-      if (selectedRefRef.current !== undefined) setInspectorRetry((value) => value + 1)
-    },
-    [face, reloadCachedTree, refreshSavedLane],
-  )
-
   useEffect(() => {
     // `phase: 'ready'` means the listing walked to its end, so a missing
     // library is a real absence (a deleted group), not a paging gap.
@@ -942,7 +915,6 @@ export function useLibraryFeed(
     refreshToken,
     tagsRefresh,
     refresh,
-    refreshAffected,
     retryLibraries: () => setLibraryRetry((value) => value + 1),
     retryList,
     retryInspector,

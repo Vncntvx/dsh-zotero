@@ -49,7 +49,7 @@ never in a file named after a number or a function.
   completeness, and fusion contracts in their own modules rather than mixing
   them into files spanning every adapter's parsing and requests.
 - Library tests retain their ownership across lanes: pure view mapping under
-  `unit/library-views.spec.ts`, host composition and write entry under `host/library/`, and
+  `unit/library-views.spec.ts`, host composition under `host/library/`, and
   browser behaviour under `client/library/`. Do not duplicate a suite to make
   a feature appear under one directory.
 - Enrichment tests keep their ownership across the existing lanes rather than
@@ -74,10 +74,10 @@ never in a file named after a number or a function.
   upstream package's unpublished source tree.
 - The harness approval-refusal boundary lives in
   `src/library-write-denial.ts` and is verified at contract level by
-  `host/write/library-write-denial.spec.ts` and at gateway level by
-  `host/write/library-write.spec.ts`. Both consume the one
-  `host/support/tool-batch.ts` fixture; the refusal sentences and their
-  matchers have a single home in the production module.
+  `host/write/library-write-denial.spec.ts`, which consumes the one
+  `host/support/tool-batch.ts` fixture; `host/write/reader-annotations.spec.ts`
+  covers the gateway-level decline. The refusal sentences and their matchers
+  have a single home in the production module.
 - The host protocol endpoint's `RemoteError` shape is read by
   `host/support/open-protocol.ts`, shared by `host/remote.spec.ts` (injected
   launcher cases) and `host/protocol-launcher.spec.ts` (real process cases).

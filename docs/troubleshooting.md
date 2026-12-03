@@ -127,7 +127,7 @@
 ## 19. 文献面板不出现
 
 - **现象**：右侧边栏没有「文献面板」标签页或快捷入口；设置页的「文献面板」标签页只显示一条指向「包含的组件」的提示。
-- **原因**：文献面板要出现，需要两闸同时成立：`dsh-zotero/library` 组件行已组合；组件自己的 `rightSidebarEnabled`（「文献面板 → 侧边栏显示设置 → 在右侧侧边栏显示」）开启。任意一处关闭都不会注册面板表面，也不会发起 `zotero/browse|collectionPath|search|item|childPage|export|write` 请求。
+- **原因**：文献面板要出现，需要两闸同时成立：`dsh-zotero/library` 组件行已组合；组件自己的 `rightSidebarEnabled`（「文献面板 → 侧边栏显示设置 → 在右侧侧边栏显示」）开启。两闸都满足时才注册面板表面并允许 `zotero/browse|collectionPath|search|item|childPage|export` 请求。
 - **排查**：
   1. 在插件管理器「包含的组件」中确认 `dsh-zotero/library` 行已启用并重载插件；
   2. 打开设置页「文献面板」标签页或 `dsh-zotero#library` 行的「配置」，确认「在右侧侧边栏显示」已开启并保存；该开关保存后即时生效；

@@ -54,7 +54,6 @@ describe('the zotero typert manifest', () => {
       'readerCreateAnnotations',
       'readerDeleteAnnotation',
       'export',
-      'write',
     ])
     for (const invocation of TYPERT_MANIFEST.invocations) {
       expect(invocation.namespace).toBe('zotero')
@@ -85,7 +84,6 @@ describe('the zotero typert manifest', () => {
           'item',
           'childPage',
           'export',
-          'write',
         ].includes(invocation.method)
       ) {
         expect(invocation.service).toBe('zoteroLibrary')

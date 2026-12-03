@@ -11,10 +11,8 @@ import {
  * the right sidebar. It mounts while its entry is selected, so requests stop
  * when the panel closes.
  *
- * The pane-tab slot binds the panel to one conversation: file reads anchor to
- * that session's right reader, and the write drawer sends its approval and
- * plan card to that conversation — never to whichever session sits first in
- * the host's list.
+ * The pane-tab slot binds the panel to one conversation: file reads open in
+ * that session's right reader.
  * @module dsh-zotero/client/components/library/ZoteroLibraryPanel
  */
 
@@ -73,12 +71,7 @@ import {
 import { LibraryInspector } from './LibraryInspector.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { LibraryTagPicker } from './LibraryTagPicker.tsx'
-import { LibraryWrite } from './LibraryWrite.tsx'
-import type {
-  ZoteroAttachmentRowView,
-  ZoteroLibraryWriteRequestView,
-  ZoteroLibraryWriteResultView,
-} from '../../../contract.ts'
+import type { ZoteroAttachmentRowView } from '../../../contract.ts'
 import css from './library.module.css'
 import noticeCss from '../notice.module.css'
 import type { ReaderNoteOpener, ReaderOpener } from '../../reader/register.ts'
@@ -133,9 +126,6 @@ export interface ZoteroLibraryPanelFace extends LibraryPanelWireFace {
   ) => void
   /** Opens the session's parsed-document manager tab. */
   readonly openParsedManager?: () => void
-  readonly write: (
-    request: ZoteroLibraryWriteRequestView,
-  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
 }
 
 export type ZoteroLibraryPanelProps = PropsRuntime<'sidebar.right.pane.tab'> &
@@ -234,11 +224,9 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
 
   // The connectivity lamp: the shared probe hook owns the in-flight, unmount,
   // and rejection guards. One probe on open, another on every refresh.
-  // The panel is a session-scoped surface, but its wire reads target the
-  // global resource: the gateway resolves no session id from a browse request.
-  // A refused action would fail on every call, so the panel skips the request
-  // and renders one localized notice instead. The write drawer reads the
-  // session action itself and passes it down as `writeAllowed`.
+  // Browse uses the global resource because the gateway resolves no session ID
+  // from that request. Check access before probing and show one localized
+  // notice when access is denied.
   const canBrowse = props.useRemoteAccess('zotero/browse')
   const {
     state: probeState,
@@ -250,9 +238,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     enabled: canBrowse,
   })
 
-  // The feed reads only: every non-feed member (probe, export, write, the
-  // right reader) is read from props where it is used, so this inner face
-  // stays the narrow shape `useLibraryFeed` and the filters rail consume.
+  // The feed and filters rail share this narrow input.
   const face = useMemo<LibraryFeedFace>(
     () => ({
       collectionPath: props.collectionPath,
@@ -320,12 +306,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     if (feed.refreshToken > 0) void runProbe()
   }, [feed.refreshToken, runProbe])
 
-  // The pane-tab slot is session-scoped: `props.sessionId` names the
-  // conversation this tab belongs to, so file reads and write approvals anchor
-  // to it — never to whatever session happens to sit first in the host list.
-  const sessionRunning = props.useSession(
-    ({ running, removed, subagent }) => running && !removed && subagent === null,
-  )
+  // `props.sessionId` identifies this tab's conversation and scopes its file reads.
   const {
     resolveAttachment,
     openReader,
@@ -354,11 +335,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   }, [sessionRemoved, props.sessionId, props.viewStore])
   const cwd = props.useSessions((snapshot) => snapshot.byId[props.sessionId]?.cwd)
   const client = props.useZoteroClient()
-  // The write entry answers the session resource: `zotero/write` carries the
-  // owning session, so a peer without the grant on this session must not see
-  // a form whose submission the Host would refuse. The read actions resolve
-  // the global resource instead, so the panel itself is gated on those.
-  const writeAllowed = props.useAccess('zotero/write')
   // The citation export, the attachment lookup, and the desktop hand-off are
   // global-resource actions, so each answers the global grant separately: a
   // peer that may read the library but not export it keeps the list and loses
@@ -569,11 +545,8 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   }, [probeState.data, t])
 
   const preferencesValue = useMemo(() => ({ ...accepted, memory }), [accepted, memory])
-  // Keep the column open while the write drawer acts on the inspected scope.
-  const writeDrawer =
-    probeState.data?.write?.enabled === true && feed.currentLibrary.type === 'user'
-  // Show the detail column when a row is selected or the write drawer is open.
-  const detailOpen = feed.selectedRef !== undefined || writeDrawer
+  // Show the detail column when a row is selected.
+  const detailOpen = feed.selectedRef !== undefined
   return (
     <LibraryPreferencesContext.Provider value={preferencesValue}>
       <div className={css.panel}>
@@ -825,27 +798,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                   feed.narrowPane !== 'inspector' && css.columnPaneHidden,
                 )}
               >
-                {/* Write Support Drawer: acts on the inspected scope, so it
-                 * lives in the inspector column above the detail. */}
-                {writeDrawer && (
-                  <LibraryWrite
-                    // Remount the form when the inspected scope changes.
-                    key={JSON.stringify([feed.scopeKey, feed.selectedRef ?? null])}
-                    t={t}
-                    write={props.write}
-                    sessionId={props.sessionId}
-                    sessionRunning={sessionRunning}
-                    writeAllowed={writeAllowed}
-                    selectedRef={feed.selectedRef}
-                    collectionRef={
-                      feed.selection.kind === 'collection' ? feed.selection.ref : undefined
-                    }
-                    searchRef={
-                      feed.selection.kind === 'savedSearch' ? feed.selection.ref : undefined
-                    }
-                    refreshAffected={feed.refreshAffected}
-                  />
-                )}
                 <LibraryInspector
                   t={t}
                   inspector={feed.inspector}

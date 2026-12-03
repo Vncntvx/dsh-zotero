@@ -1,6 +1,6 @@
 /**
- * The zoteroLibrary subcomponent host service: remote endpoint forwarding,
- * configuration resolution, and write delegation through the library write pipeline.
+ * The zoteroLibrary subcomponent host service: remote endpoint forwarding and
+ * configuration resolution.
  * @module tests/library-service
  */
 
@@ -9,7 +9,6 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ZoteroLibraryService } from '../../src/library/service.js'
 import { LibraryConfigSchema } from '../../src/library/config.js'
-import { ZOTERO_CAPABILITY_UNAVAILABLE } from '../../src/errors.js'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import {
   browseRequestOf,
@@ -391,21 +390,5 @@ describe('the zoteroLibrary host service', () => {
     } finally {
       zotero.get = origGet
     }
-  })
-
-  it('delegates write requests to executeLibraryWrite with capability gating', async () => {
-    lane = await setupHostLane({ writeEnabled: false })
-    await lane.ctx.plugin(ZoteroLibraryService, {})
-
-    const service = lane.ctx.get('zoteroLibrary') as ZoteroLibraryService
-    const writeRequest = {
-      sessionId: 'test-session',
-      operation: 'createNote' as const,
-      args: { markdown: 'test note' },
-    }
-
-    await expect(service.write(writeRequest, LIVE_SIGNAL)).rejects.toMatchObject({
-      details: { code: ZOTERO_CAPABILITY_UNAVAILABLE },
-    })
   })
 })

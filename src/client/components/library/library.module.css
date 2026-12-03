@@ -1274,112 +1274,6 @@
   gap: 4px;
 }
 
-/* ── Write drawer ─────────────────────────────────────────────────────── */
-
-/* The write drawer is the host DisclosureRow; only its seat belongs here. */
-.writeCard {
-  flex: none;
-  margin-bottom: 12px;
-}
-
-.writeForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-.writeField {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-/* The host Input owns single-line fields; select/textarea are Zotero-specific
- * form controls with no host primitive, so they keep their geometry here. */
-.writeInputSeat {
-  width: 100%;
-}
-
-.writeSelect,
-.writeTextarea {
-  font: var(--dsw-font-s-14);
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  box-sizing: border-box;
-}
-
-/* Single-line select tracks the host Input's H32; the textarea keeps the same
- * type, stroke, radius and fill but grows with its rows. */
-.writeSelect {
-  height: 32px;
-  padding: 0 8px;
-}
-
-.writeTextarea {
-  min-height: 32px;
-  padding: 6px 8px;
-  resize: vertical;
-}
-
-.writeSelect:focus-visible,
-.writeTextarea:focus-visible {
-  outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
-}
-
-.writeConditionRow {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.writeConditionField {
-  flex: 1;
-}
-
-.writeSubmitButton {
-  align-self: flex-start;
-}
-
-.writeResult {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.writeResultTitle {
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-}
-
-.writeResultText {
-  margin: 0;
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-  font: var(--dsw-font-xxxs-11);
-  color: var(--dsw-alias-label-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.writeResultFailed,
-.writeResultFailed .writeResultTitle {
-  color: var(--dsw-alias-state-error-primary);
-}
-
 /* ── Reduced motion ───────────────────────────────────────────────────── */
 
 /* ── Responsive ladders ─────────────────────────────────────────────────
@@ -1408,9 +1302,7 @@
 @media (pointer: coarse) {
   .searchInputWrap input,
   .filterNumberSeat input,
-  .tagSearchInput input,
-  .writeSelect,
-  .writeTextarea {
+  .tagSearchInput input {
     font-size: 16px;
   }
 }
@@ -1489,10 +1381,6 @@
 
   .paginator {
     padding-inline: 8px;
-  }
-
-  .writeConditionRow {
-    flex-wrap: wrap;
   }
 }
 

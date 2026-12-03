@@ -17,7 +17,7 @@ src/
   skills/               # Host 端按需研究 SOP：定义、Recipe、组件分层注册；维护与验证见 skills.md
   library/              # 文献面板子组件（ZoteroLibraryService、配置 schema）
   library-views.ts      # 文献面板 wire 视图与域请求的双向映射（含 export）
-  library-write.ts      # 文献面板写入口：进入注册工具管线与审批接缝
+  library-write.ts      # 会话写入口：进入注册工具管线与审批接缝
   local/provider.ts     # LocalApiProvider（Zotero Local API 适配）
   local/*-domain.ts     # 领域管线（search、export、changes、browse、write 等）
   local/                # 辅助模块：detail、retrieve、retrieve-fulltext、attachment-location、scope-directory、scope-paths、search-index、search-query、item-schema-directory、changes-cursor、item-batch 等

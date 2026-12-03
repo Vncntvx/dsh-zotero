@@ -119,7 +119,6 @@ import type {
   ZoteroLibraryExportRequestView,
   ZoteroLibraryExportResultView,
   ZoteroLibrarySortField,
-  ZoteroLibraryWriteRequestView,
 } from './contract.js'
 import type { ZoteroItemizedExportFormat } from './types.js'
 import {
@@ -137,7 +136,6 @@ import {
   ZOTERO_LIBRARY_ITEM_RESULT_TYPE_SYMBOL,
   ZOTERO_LIBRARY_SEARCH_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_SEARCH_RESULT_TYPE_SYMBOL,
-  ZOTERO_LIBRARY_WRITE_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_PARAM_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_RESULT_TYPE_SYMBOL,
@@ -154,7 +152,6 @@ import {
   zoteroLibraryExportInvocation,
   zoteroLibraryItemInvocation,
   zoteroLibrarySearchInvocation,
-  zoteroLibraryWriteInvocation,
   zoteroOpenProtocolInvocation,
   zoteroReportClientErrorInvocation,
   zoteroResolveAttachmentInvocation,
@@ -1127,121 +1124,6 @@ const zoteroLibraryExportResultSchema = lazySchema(() =>
     .readonly(),
 ) satisfies z.ZodType<ZoteroLibraryExportResultView>
 
-const writeText = lazySchema(() => z.string().min(1))
-const writeList = lazySchema(() => z.array(writeText))
-const writeFields = lazySchema(() =>
-  z
-    .object({
-      title: writeText.optional(),
-      date: writeText.optional(),
-      url: writeText.optional(),
-      doi: writeText.optional(),
-      abstractNote: writeText.optional(),
-      publicationTitle: writeText.optional(),
-      extra: writeText.optional(),
-    })
-    .strict(),
-)
-const writeCreateItem = lazySchema(() =>
-  z
-    .object({
-      itemType: writeText,
-      title: writeText.optional(),
-      url: writeText.optional(),
-      date: writeText.optional(),
-      doi: writeText.optional(),
-      abstractNote: writeText.optional(),
-      publicationTitle: writeText.optional(),
-      tags: writeList.optional(),
-      collections: writeList.optional(),
-      creators: z
-        .array(
-          z
-            .object({
-              creatorType: writeText,
-              name: z.string().optional(),
-              firstName: z.string().optional(),
-              lastName: z.string().optional(),
-            })
-            .strict(),
-        )
-        .optional(),
-    })
-    .strict(),
-)
-const writeBatchUpdate = lazySchema(() =>
-  z
-    .object({
-      ref: writeText,
-      addTags: writeList.optional(),
-      removeTags: writeList.optional(),
-      addCollections: writeList.optional(),
-      removeCollections: writeList.optional(),
-    })
-    .strict(),
-)
-const writeConditions = lazySchema(() =>
-  z
-    .array(z.object({ condition: writeText, operator: z.string(), value: z.string() }).strict())
-    .min(1),
-)
-const writeBase = { sessionId: writeText }
-const writeArm = <N extends string, S extends z.ZodRawShape>(operation: N, shape: S) =>
-  z
-    .object({ ...writeBase, operation: z.literal(operation), args: z.object(shape).strict() })
-    .strict()
-
-/**
- * Closed panel mutation union. Extra or malformed nested fields are rejected
- * at the gateway. `satisfies` pins the schema's output to the hand-written
- * `ZoteroLibraryWriteRequestView`, so drift between the two fails at compile
- * time.
- */
-export const zoteroLibraryWriteRequestSchema = lazySchema(() =>
-  z.discriminatedUnion('operation', [
-    writeArm('updateItem', { ref: writeText, set: writeFields }),
-    writeArm('updateTags', {
-      ref: writeText,
-      add: writeList.optional(),
-      remove: writeList.optional(),
-    }),
-    writeArm('updateMembership', {
-      ref: writeText,
-      add: writeList.optional(),
-      remove: writeList.optional(),
-    }),
-    writeArm('createItem', writeCreateItem.unwrap().shape),
-    writeArm('createNote', {
-      markdown: writeText,
-      parentItem: writeText.optional(),
-      collections: writeList.optional(),
-      tags: writeList.optional(),
-      sourceRefs: writeList.optional(),
-    }),
-    writeArm('updateNote', { ref: writeText, markdown: writeText }),
-    writeArm('createCollection', { name: writeText, parent: writeText.optional() }),
-    writeArm('updateCollection', {
-      collection: writeText,
-      name: writeText.optional(),
-      parent: writeText.optional(),
-    }),
-    writeArm('deleteCollection', { collection: writeText }),
-    writeArm('createSavedSearch', { name: writeText, conditions: writeConditions }),
-    writeArm('updateSavedSearch', {
-      search: writeText,
-      name: writeText.optional(),
-      conditions: writeConditions.optional(),
-    }),
-    writeArm('deleteSavedSearch', { search: writeText }),
-    writeArm('trash', { refs: writeList }),
-    writeArm('restore', { refs: writeList }),
-    writeArm('batch', {
-      create: z.array(writeCreateItem).optional(),
-      update: z.array(writeBatchUpdate).optional(),
-      delete: writeList.optional(),
-    }),
-  ]),
-) satisfies z.ZodType<ZoteroLibraryWriteRequestView>
 const zoteroLibraryWriteResultSchema = lazySchema(() =>
   z
     .object({
@@ -2325,10 +2207,6 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
   export: zoteroLibraryExportInvocation(
     strictCodec(ZOTERO_LIBRARY_EXPORT_REQUEST_TYPE_SYMBOL, zoteroLibraryExportRequestSchema),
     strictCodec(ZOTERO_LIBRARY_EXPORT_RESULT_TYPE_SYMBOL, zoteroLibraryExportResultSchema),
-  ),
-  write: zoteroLibraryWriteInvocation(
-    strictCodec(ZOTERO_LIBRARY_WRITE_REQUEST_TYPE_SYMBOL, zoteroLibraryWriteRequestSchema),
-    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
   ),
 } satisfies Record<keyof ZoteroRemoteContract, InvocationDescriptor>)
 export const ZOTERO_COMMON_INVOCATIONS: readonly InvocationDescriptor[] = Object.freeze(

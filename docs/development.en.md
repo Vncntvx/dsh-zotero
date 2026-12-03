@@ -17,7 +17,7 @@ src/
   skills/               # Host-only research SOP definitions, recipes and component-scoped registration; see skills.en.md for maintenance and verification
   library/              # Literature panel subcomponent (ZoteroLibraryService, config schema)
   library-views.ts      # Bidirectional mapping between the literature panel's wire views and domain requests (including export)
-  library-write.ts      # Literature panel write entry: enters the registered tool pipeline and approval seam
+  library-write.ts      # Session write entry: enters the registered tool pipeline and approval seam
   local/provider.ts     # LocalApiProvider (Zotero Local API adapter)
   local/*-domain.ts     # Domain pipelines (search, export, changes, browse, write, and so on)
   local/                # Helper modules: detail, retrieve, retrieve-fulltext, attachment-location, scope-directory, scope-paths, search-index, search-query, item-schema-directory, changes-cursor, item-batch, and so on

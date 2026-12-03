@@ -3,9 +3,9 @@
  * over the wire reads. Identical in-flight requests collapse into one, and a
  * settled read answers an identical request within its TTL window. The cache
  * is pinned to one Zotero instance: `setInstance` re-keys the cache when the
- * confirmed `serverId` changes, so a restart can never answer from the
- * previous instance. `invalidate()` drops the cache and bumps the key
- * generation; the feed calls it on every refresh and after a write.
+ * confirmed `serverId` changes, so a restart starts with a fresh cache.
+ * `invalidate()` drops the cache and bumps the key generation; the feed calls
+ * it on every refresh.
  *
  * Callers may abandon a read. Interest in one shared in-flight request is
  * reference-counted, and the wire call is aborted only when its last waiter

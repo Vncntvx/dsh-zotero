@@ -41,39 +41,6 @@ describe('the settled panel', () => {
       face.search.mock.invocationCallOrder[0]!,
     )
   })
-  it('anchors collection and saved-search writes to the selected scope and drops drafts on scope changes', async () => {
-    const sessions = { ids: ['s1'], byId: { s1: { cwd: '/tmp/ws', running: true } } }
-    const { face } = mountPanel(
-      {
-        status: vi.fn(async () => ({
-          ok: true,
-          value: { ...CONNECTED, write: { enabled: true, alwaysAllow: false } },
-        })),
-      },
-      sessions,
-    )
-    fireEvent.click(await screen.findByText('LLM Papers'))
-    fireEvent.click(await screen.findByRole('button', { name: zh.libraryWriteActions }))
-    fireEvent.change(screen.getByLabelText(zh.libraryWriteOperation), {
-      target: { value: 'updateCollection' },
-    })
-    const ref = screen.getByLabelText(zh.libraryWriteCollection) as HTMLTextAreaElement
-    expect(ref.value).toBe('zotero://user/0/collection/COLL0001')
-    fireEvent.change(screen.getByLabelText(zh.libraryWriteName), {
-      target: { value: 'Unsaved collection draft' },
-    })
-    fireEvent.click(screen.getByText(zh.libraryTrash))
-    sessions.byId.s1.running = false
-    fireEvent.click(screen.getByRole('button', { name: zh.refresh }))
-    // The refresh re-keys the drawer, so its controlled disclosure may start
-    // closed again; open it once the re-render has settled.
-    await waitFor(() => {
-      const trigger = screen.getByRole('button', { name: zh.libraryWriteActions })
-      if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger)
-      expect(screen.getByText(zh.libraryWriteNeedsSession)).toBeTruthy()
-    })
-    expect(face.write).not.toHaveBeenCalled()
-  })
   it('closes the library, sort and connection-detail menus with Escape', async () => {
     const { face } = mountPanel()
     await screen.findByText('FlashAttention-2')
@@ -158,26 +125,6 @@ describe('the settled panel', () => {
       listTab.click()
     })
     expect(listTab.getAttribute('aria-selected')).toBe('true')
-  })
-
-  it('renders write drawer when write capability is enabled in probe status', async () => {
-    mountPanel(
-      {
-        status: vi.fn(async () => ({
-          ok: true,
-          value: {
-            ...CONNECTED,
-            write: { enabled: true, alwaysAllow: false },
-          },
-        })),
-      },
-      {
-        ids: ['s1'],
-        byId: { s1: { cwd: '/tmp/ws', running: true } },
-      },
-    )
-
-    expect(await screen.findByText(zh.libraryWriteActions)).toBeTruthy()
   })
 
   it('renders the inspector sections for a selected row', async () => {
@@ -466,21 +413,5 @@ describe('lane states', () => {
     })
     // Every browse lane (root tree and saved searches) reports the failure.
     expect((await screen.findAllByText('listing failed')).length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('disables the write drawer while the pane session is not running and keeps the panel usable', async () => {
-    mountPanel(
-      {
-        status: vi.fn(async () => ({
-          ok: true,
-          value: { ...CONNECTED, write: { enabled: true, authorized: true } },
-        })),
-      },
-      { ids: [], byId: {} },
-    )
-    expect(await screen.findByText(zh.libraryWriteActions)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh.libraryWriteActions }))
-    expect(await screen.findByText(zh.libraryWriteNeedsSession)).toBeTruthy()
-    expect(await screen.findByText('FlashAttention-2')).toBeTruthy()
   })
 })

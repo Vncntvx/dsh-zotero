@@ -206,9 +206,8 @@ export const ZOTERO_LIBRARY_VERSION_HEADER = 'last-modified-version'
 /**
  * The personal-library write tools. One authoritative list for the capability
  * surface, the model-facing policy, the shell-write detector's audit copy,
- * the literature panel's write entry, and the subagent write policy, so a
- * rename or a new write tool cannot leave any consumer telling the user a
- * different set.
+ * and the subagent write policy. Adding or renaming a write tool must update
+ * this list and every consumer.
  */
 export const ZOTERO_WRITE_TOOL_NAMES = [
   'zotero_create_note',

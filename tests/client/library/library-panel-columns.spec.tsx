@@ -4,9 +4,8 @@
  * @module tests/client/library/library-panel-columns
  */
 import { cleanup, fireEvent, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONNECTED, mountPanel } from '../helpers/library-panel-harness.tsx'
-import { zh } from '../../../src/client/locales.ts'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mountPanel } from '../helpers/library-panel-harness.tsx'
 
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
@@ -27,17 +26,6 @@ describe('the detail column follows the selection', () => {
     const { view } = mountPanel()
     fireEvent.click(await screen.findByText('FlashAttention-2'))
     expect(await screen.findByRole('heading', { name: /FlashAttention-2/ })).toBeDefined()
-    expect(detailClosed(view.container)).toBe(false)
-  })
-
-  it('keeps the column open while the write drawer applies to the scope', async () => {
-    const { view } = mountPanel({
-      status: vi.fn(async () => ({
-        ok: true,
-        value: { ...CONNECTED, write: { enabled: true, alwaysAllow: false } },
-      })),
-    })
-    await screen.findByRole('button', { name: zh.libraryWriteActions })
     expect(detailClosed(view.container)).toBe(false)
   })
 })

@@ -204,7 +204,7 @@ EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主�
 
 普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Zotero 原生写入需要在 Harness 轮次内记录审批决定，并经过会话审批和计划审查。阅读器直接写入时，若没有对应的工具调用，则省略调用 ID，使网关能序列化审批请求。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
 
-表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定、导航状态与写入口以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
+表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定与导航状态以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
 
 PDF、文本附件和 Zotero 笔记的选区操作由 `zoteroSelection` 菜单承载。文本附件与笔记在菜单打开时绑定选区文本和范围，供复制、引用、翻译与摘录图片使用。摘录图片的几何和文本布局同步捕获，预览首次遇到 KaTeX 公式时加载共享字体。字体加载或图像解码失败时使用标准文字排版。
 

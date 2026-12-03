@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The feed's defensive seams: a retried tree lane, a listing that fails, and
- * the post-write refresh that touches only its lanes.
+ * The feed's defensive seams: a retried tree lane and a listing that fails.
  * @module tests/client/library/library-feed.seams
  */
 
@@ -47,18 +46,5 @@ describe('unguarded seams', () => {
     await waitFor(() =>
       expect(result.current.libraries).toEqual({ phase: 'error', message: 'listing down' }),
     )
-  })
-
-  it('refreshes only the lanes a write touched', async () => {
-    const { result, face } = setup()
-    await waitFor(() => expect(result.current.libraries.phase).toBe('ready'))
-    await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-    vi.mocked(face.search).mockClear()
-    vi.mocked(face.item).mockClear()
-
-    act(() => result.current.refreshAffected('items'))
-    await waitFor(() => expect(face.search).toHaveBeenCalledTimes(1))
-    // No row is selected, so the inspector lane stays idle.
-    expect(face.item).not.toHaveBeenCalled()
   })
 })

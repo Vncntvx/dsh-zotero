@@ -23,7 +23,7 @@ it('locks the reviewed ratchet ceilings and grandfathered paths', () => {
     HELPER_SIZE_BASELINE: {
       'tests/client/helpers/source-fixtures.ts': 128,
       'tests/client/helpers/apply-world.ts': 350,
-      'tests/client/helpers/library-panel-harness.tsx': 150,
+      'tests/client/helpers/library-panel-harness.tsx': 146,
       'tests/host/support/enrichment-parse-endpoints.ts': 332,
       'tests/host/support/enrichment-parse-jobs.ts': 323,
     },
@@ -35,7 +35,7 @@ it('locks the coverage floors the gate enforces', () => {
   // this spec in the same commit, with the before/after evidence the config
   // comments carry. Re-siting a floor updates both places at once.
   expect(coverageThresholds).toEqual({
-    'src/*.ts': { statements: 98, branches: 95.8, functions: 98, lines: 98 },
+    'src/*.ts': { statements: 98, branches: 95.7, functions: 98, lines: 98 },
     'src/transport/**': { statements: 98.57, branches: 98.13, functions: 99.9, lines: 99.9 },
     'src/library/**': { statements: 96.88, branches: 91.08, functions: 99.9, lines: 98.48 },
     'src/skills/**': { statements: 100, branches: 100, functions: 100, lines: 100 },

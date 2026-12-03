@@ -44,7 +44,6 @@ import {
   ZOTERO_URL_PDF_DISABLED,
 } from '../errors.js'
 import { assertExportRefsWithinCap } from '../export-limits.js'
-import { executeLibraryWrite } from '../library-write.js'
 import {
   browseRequestOf,
   browseViewOf,
@@ -74,8 +73,6 @@ import {
   type ZoteroLibraryExportResultView,
   type ZoteroLibraryItemRequestView,
   type ZoteroLibrarySearchRequestView,
-  type ZoteroLibraryWriteRequestView,
-  type ZoteroLibraryWriteResultView,
   type ZoteroSearchResultView,
 } from '../contract.js'
 import { LibraryConfigSchema, resolveLibraryConfig, type LibraryConfig } from './config.js'
@@ -86,7 +83,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** The library panel's host service: browse, search, item detail, child page, export, journal metrics, and approved writes. */
+/** The library panel's host service: browse, search, item detail, child page, export, and journal metrics. */
 export class ZoteroLibraryService extends TypertRemoteService {
   private readonly urlPdf: UrlPdfReader
   private readonly metrics: JournalMetrics
@@ -339,15 +336,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
       assertExportRefsWithinCap(request.refs.length, service.config.maxExportRefs, invalid)
       return exportViewOf(await service.exportText(exportRequestOf(request), signal))
     })
-  }
-
-  async write(
-    request: ZoteroLibraryWriteRequestView,
-    signal: AbortSignal,
-  ): Promise<ZoteroLibraryWriteResultView> {
-    // The whole pipeline rides `domainCall`, so a missing service, a disabled
-    // write, and an unroutable session all answer with a stable code.
-    return domainCall(() => executeLibraryWrite(this.ctx, request, signal))
   }
 }
 

@@ -16,7 +16,6 @@ import inspectorSource from '../../../src/client/components/library/LibraryInspe
 import filtersSource from '../../../src/client/components/library/LibraryFilters.tsx?raw'
 import tagPickerSource from '../../../src/client/components/library/LibraryTagPicker.tsx?raw'
 import treeSource from '../../../src/client/components/library/LibraryTree.tsx?raw'
-import writeSource from '../../../src/client/components/library/LibraryWrite.tsx?raw'
 import laneControlsSource from '../../../src/client/components/library/LibraryLaneControls.tsx?raw'
 import pagerSource from '../../../src/client/components/library/LibraryPager.tsx?raw'
 import modelSource from '../../../src/client/components/library/library-model.ts?raw'
@@ -38,7 +37,6 @@ const SOURCES: Readonly<Record<string, string>> = {
   'LibraryFilters.tsx': filtersSource,
   'LibraryTagPicker.tsx': tagPickerSource,
   'LibraryTree.tsx': treeSource,
-  'LibraryWrite.tsx': writeSource,
   'LibraryLaneControls.tsx': laneControlsSource,
   'LibraryPager.tsx': pagerSource,
   'library-model.ts': modelSource,

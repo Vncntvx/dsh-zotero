@@ -11,7 +11,6 @@ import {
   ZOTERO_EXPORT_FORMATS,
   ZOTERO_SORT_FIELDS,
   ZOTERO_ITEMIZED_EXPORT_FORMATS,
-  ZOTERO_UPDATABLE_ITEM_FIELDS,
   ZOTERO_YEAR_MAX,
   ZOTERO_YEAR_MIN,
   ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES,
@@ -22,11 +21,8 @@ import {
   zoteroLibrarySearchRequestSchema,
   zoteroLibrarySortSchema,
   zoteroLibraryItemizedExportFormatSchema,
-  zoteroLibraryWriteRequestSchema,
   zoteroSourcePageResultSchema,
 } from '../../src/wire-schemas.js'
-
-const SESSION = { sessionId: 'test-session' }
 
 describe('the panel wire schemas derive from the domain constants', () => {
   it('offers exactly the domain sort fields, in domain order', () => {
@@ -41,28 +37,6 @@ describe('the panel wire schemas derive from the domain constants', () => {
     expect(zoteroLibraryItemizedExportFormatSchema.unwrap().options).toEqual([
       ...ZOTERO_ITEMIZED_EXPORT_FORMATS,
     ])
-  })
-
-  it('accepts every updatable item field in an updateItem set', () => {
-    for (const field of ZOTERO_UPDATABLE_ITEM_FIELDS) {
-      expect(
-        zoteroLibraryWriteRequestSchema.parse({
-          ...SESSION,
-          operation: 'updateItem',
-          args: { ref: 'zotero://user/0/item/ABCD1234', set: { [field]: 'x' } },
-        }),
-      ).toBeTruthy()
-    }
-  })
-
-  it('refuses a set field outside the updatable set', () => {
-    expect(() =>
-      zoteroLibraryWriteRequestSchema.parse({
-        ...SESSION,
-        operation: 'updateItem',
-        args: { ref: 'zotero://user/0/item/ABCD1234', set: { notAnUpdatableField: 'x' } },
-      }),
-    ).toThrow()
   })
 
   it('bounds years to the shared closed interval', () => {

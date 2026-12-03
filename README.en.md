@@ -30,7 +30,9 @@
   <a href="#license">License</a>
 </p>
 
-**dsh-zotero is a research workbench plugin that brings your local Zotero library into DeepSeek Harness.** Start with a research question. The agent searches for papers, extracts passages with source locations, compares papers, and generates citations. Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, browse collections, read PDFs, and copy citations.
+**dsh-zotero is a research workbench plugin for DeepSeek Harness that aims to make AI agents research collaborators.** The agent starts with your local Zotero library and helps you find and read papers, synthesize evidence, and cite sources you can verify. You can review the evidence and the agent's work, and decide how to use the results.
+
+Use the literature trail to check the search scope, passages, and skipped sources. In the literature panel, browse collections, read PDFs, and copy citations.
 
 The agent selects and loads research SOPs during the session for single-paper digests, evidence synthesis, manuscript reference audits, and library governance. With scholarly retrieval enabled, it can also survey a topic across indexes, trace citation networks, and verify references.
 

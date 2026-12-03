@@ -4,6 +4,15 @@
 
 dsh-zotero works with the local Zotero library. Models use tools and readers use the interface. The five decoupled components support the Literature panel, Literature Trail, and the optional Document Reader.
 
+## Product Mission and Design Principles
+
+dsh-zotero aims to make AI agents research collaborators that researchers can supervise. The agent works with verifiable scholarly evidence across the research process, from framing a question and finding and reading papers to synthesizing evidence, writing, and citing sources. Researchers retain the authority to review the work and make decisions.
+
+- **Agent-native**. Organize capabilities around research tasks so the agent can connect search, reading, comparison, and citation in a single workflow. Let it carry sources and intermediate results forward from one step to the next.
+- **Evidence-grounded**. Make key claims traceable to the literature and, where possible, to specific passages. Distinguish what a paper reports, what the agent infers, and what the available evidence leaves unresolved.
+- **Human-in-the-loop**. Researchers set the direction, check evidence, correct the agent's judgments, and decide whether to use its results. Agent writes to the library require researcher approval. Remote parsing requires the researcher to submit a specific document.
+- **Local-first**. Use the researcher's local Zotero library as the starting point for search, reading, and citation. When broader coverage is needed, researchers can enable external scholarly search and assess new findings alongside their existing collection.
+
 ## Two Entry Points
 
 The system provides independent entry points for the model and the user:
@@ -50,7 +59,7 @@ The plugin is split into five components with distinct roles:
 ### Component Roles
 
 - **Core component**: The plugin body. Manages communication with the local Zotero API (`127.0.0.1:23119`), registers 8 read tools and 15 write tools, and maintains the literature trail and configuration options.
-- **Literature panel component**: Exposes read and write endpoints (`browse`, `search`, `item`, etc.) to the frontend; local-library operations forward to the core service. Explicit user reading of URL PDFs has its own `allowUrlPdfRead` permission and public download boundary. It can be unmounted entirely if the sidebar is not needed.
+- **Literature panel component**: Exposes read-only endpoints (`browse`, `search`, `item`, etc.) to the frontend; local-library operations forward to the core service. Explicit user reading of URL PDFs has its own `allowUrlPdfRead` permission and public download boundary. It can be unmounted entirely if the sidebar is not needed.
 - **Scholarly retrieval component**: Provides external academic retrieval for the agent. When disabled, no scholarly tools are registered; when enabled, it registers seven tools querying allowlisted academic platforms (HTTPS) and open-access PDF hosts (with public address validation; HTTPS PDF targets support fake-IP placeholders). The client displays an outbound disclosure while the component is enabled, outlining destination hosts; it discloses again after observing the component off and back on.
 - **Document parsing component**: Provides explicit document parsing, artifact lookup, and local semantic model management. Enabling the component grants MinerU parsing access; an egress notice is shown while the component is enabled, and it discloses again after observing the component off and back on. Ordinary `zotero_retrieve` and `scholarly_read` calls query valid Markdown via the read-only `FulltextEnhancer.lookup` and `lookupArtifact` and prioritize it, falling back to Zotero fulltext or local PDF extraction on a miss. Local semantic ranking runs independently using local embedding models.
 - **Document Reader** opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes. Attachment identity and verification belong to the owning session and Zotero instance. Native annotation and note changes use core write approvals.

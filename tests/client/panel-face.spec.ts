@@ -29,7 +29,6 @@ interface PanelFaceSlice {
   item: (request: { ref: string }) => Promise<Wire>
   childPage: (request: { kind: string }) => Promise<Wire>
   export: (request: Record<string, never>) => Promise<Wire>
-  write: (request: Record<string, never>) => Promise<Wire>
   resolveAttachment: (ref: string) => Promise<Wire>
   openResource: (url: string) => void
   openParsed: (attachment: { ref: string; title: string }, title: string, itemRef: string) => void
@@ -114,10 +113,6 @@ describe('the library panel face', () => {
     expect((await panel.childPage({ kind: 'notes' })).ok).toBe(true)
     expect((await panel.export({})).ok).toBe(true)
     expect((await panel.resolveAttachment('zotero://user/0/attachment/P1')).ok).toBe(true)
-  })
-
-  it('sends the write lane through the approval seam', async () => {
-    expect((await panel.write({})).ok).toBe(true)
   })
 
   it('opens a URL through the shell', () => {

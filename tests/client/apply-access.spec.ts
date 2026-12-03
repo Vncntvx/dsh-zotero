@@ -27,14 +27,6 @@ describe('the literature panel access gate', () => {
     expect(world.contextMenuRegistrations).toEqual([])
   })
 
-  it('keeps the panel when only the write grant is missing', async () => {
-    const world = fakeWorld()
-    world.grantedActions.delete('zotero/write')
-    await applyEntry(world)
-
-    expect(world.sidebarRightTabDefinitions).toHaveLength(3)
-  })
-
   it('declares the access seam the panel reads', async () => {
     const world = fakeWorld()
     await applyEntry(world)

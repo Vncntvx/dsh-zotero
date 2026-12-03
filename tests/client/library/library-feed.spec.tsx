@@ -174,7 +174,7 @@ describe('instance preferences', () => {
   })
 })
 
-describe('targeted recovery and write refresh', () => {
+describe('targeted recovery and refresh', () => {
   it('reports rejected library and saved-search reads and recovers each independently', async () => {
     const pending = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
     let rejectLibraries = true,
@@ -324,40 +324,6 @@ describe('targeted recovery and write refresh', () => {
     )
   })
 
-  it.each(['items', 'collections', 'savedSearches'] as const)(
-    'refreshes only the affected navigation lane after a %s write',
-    async (kind) => {
-      const invalidate = vi.fn()
-      const { result, face } = setup({ invalidate })
-      await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-      act(() => result.current.toggleCollection('zotero://user/0/collection/COLL0001'))
-      await waitFor(() =>
-        expect(result.current.treeLane('zotero://user/0/collection/COLL0001')?.phase).toBe('ready'),
-      )
-      act(() => result.current.selectItem(ITEM_DETAIL.ref))
-      await waitFor(() => expect(result.current.inspector?.phase).toBe('ready'))
-      const browse = vi.mocked(face.browse),
-        search = vi.mocked(face.search),
-        item = vi.mocked(face.item)
-      browse.mockClear()
-      search.mockClear()
-      item.mockClear()
-      act(() => result.current.refreshAffected(kind))
-      await waitFor(() => expect(search).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(item).toHaveBeenCalledTimes(1))
-      expect(invalidate).toHaveBeenCalledTimes(1)
-      const kinds = browse.mock.calls.map(([request]) => request.kind)
-      expect(kinds).toEqual(
-        kind === 'items'
-          ? []
-          : kind === 'collections'
-            ? ['collections', 'savedSearches', 'collections']
-            : ['savedSearches'],
-      )
-      expect(result.current.selectedRef).toBe(ITEM_DETAIL.ref)
-    },
-  )
-
   it('retries the library list, search and inspector without resetting selection', async () => {
     const { result, face } = setup()
     await waitFor(() => expect(result.current.list.phase).toBe('ready'))
@@ -379,15 +345,11 @@ describe('targeted recovery and write refresh', () => {
     expect(result.current.selectedRef).toBe(ITEM_DETAIL.ref)
   })
 
-  it('bumps the tag token on a refresh or an item write, not on a collection write', async () => {
+  it('bumps the tag token on a refresh', async () => {
     const { result } = setup()
     await waitFor(() => expect(result.current.list.phase).toBe('ready'))
     const initial = result.current.tagsRefresh
-    await act(async () => result.current.refreshAffected('collections'))
-    expect(result.current.tagsRefresh).toBe(initial)
-    await act(async () => result.current.refreshAffected('items'))
-    expect(result.current.tagsRefresh).toBe(initial + 1)
     await act(async () => result.current.refresh())
-    expect(result.current.tagsRefresh).toBe(initial + 2)
+    expect(result.current.tagsRefresh).toBe(initial + 1)
   })
 })

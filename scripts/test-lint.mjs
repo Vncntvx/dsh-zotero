@@ -109,17 +109,16 @@ export const MAX_SPEC_LINES = 726
 export const STANDARD_SPEC_LINES = 400
 
 export const SPEC_SIZE_BASELINE = Object.freeze({
-  'tests/client/apply.spec.ts': 661,
+  'tests/client/apply.spec.ts': 653,
   'tests/client/enrichment/enrichment-model-controller.spec.ts': 451,
   'tests/client/enrichment/enrichment-model-form.spec.tsx': 486,
   'tests/client/enrichment/parse-dialog.spec.tsx': 403,
   'tests/client/library/library-inspector.spec.tsx': 712,
   'tests/client/library/library-panel.interaction.spec.tsx': 508,
-  'tests/client/library/library-panel.states.spec.tsx': 486,
+  'tests/client/library/library-panel.states.spec.tsx': 417,
   'tests/client/library/library-tree.spec.tsx': 461,
-  'tests/client/library/library-write.spec.tsx': 591,
   'tests/client/library/journal-metrics.spec.tsx': 433,
-  'tests/client/library/remote-contract-library.spec.ts': 503,
+  'tests/client/library/remote-contract-library.spec.ts': 482,
   'tests/client/open/PdfReadButton.spec.tsx': 463,
   'tests/client/reader/pdf-runtime.spec.ts': 432,
   'tests/client/settings/scholarly-form.spec.tsx': 435,
@@ -144,7 +143,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/host/enrichment-parse-endpoints.spec.ts': 404,
   'tests/host/enrichment-parse-once.spec.ts': 494,
   'tests/host/http-client.spec.ts': 681,
-  'tests/host/library-service.spec.ts': 411,
+  'tests/host/library-service.spec.ts': 394,
   'tests/host/lifecycle.spec.ts': 589,
   'tests/host/remote.spec.ts': 408,
   'tests/host/source-ledger.spec.ts': 546,
@@ -207,7 +206,7 @@ export const MAX_HELPER_LINES = 300
 export const HELPER_SIZE_BASELINE = Object.freeze({
   'tests/client/helpers/source-fixtures.ts': 128,
   'tests/client/helpers/apply-world.ts': 350,
-  'tests/client/helpers/library-panel-harness.tsx': 150,
+  'tests/client/helpers/library-panel-harness.tsx': 146,
   'tests/host/support/enrichment-parse-endpoints.ts': 332,
   'tests/host/support/enrichment-parse-jobs.ts': 323,
 })

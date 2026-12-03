@@ -52,7 +52,7 @@ describe('probe-driven chrome', () => {
 
     // The cached snapshot paints the workspace; it never opens the library
     // lanes and never flashes the offline note while the probe is in flight.
-    // (The write form's item-type vocabulary is a separate, ungated read.)
+    // (The item-type vocabulary is a separate, ungated read.)
     const browsed = () => face.browse.mock.calls.map(([request]) => request.kind)
     expect(screen.queryByText(zh.libraryOfflineNote)).toBeNull()
     expect(browsed()).not.toContain('libraries')

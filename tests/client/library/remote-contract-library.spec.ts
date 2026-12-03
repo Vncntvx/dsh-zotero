@@ -13,7 +13,6 @@ import {
   ZOTERO_LIBRARY_ITEM_RESULT_TYPE_SYMBOL,
   ZOTERO_LIBRARY_SEARCH_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_SEARCH_RESULT_TYPE_SYMBOL,
-  ZOTERO_LIBRARY_WRITE_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL,
 } from '../../../src/contract.ts'
 import { runRemoteParitySpec, type ParityCase } from '../helpers/remote-parity.ts'
@@ -260,27 +259,7 @@ const PARITY_CASES: readonly ParityCase[] = [
     ],
   },
   {
-    method: 'write',
-    boundary: { kind: 'param', index: 0 },
-    wire: 'library write request',
-    typeSymbol: ZOTERO_LIBRARY_WRITE_REQUEST_TYPE_SYMBOL,
-    valid: { sessionId: 'session-1', operation: 'createNote', args: { markdown: 'hello' } },
-    incomplete: [
-      { operation: 'createNote', args: { markdown: 'hello' } },
-      { sessionId: 'session-1', args: { markdown: 'hello' } },
-      { sessionId: 'session-1', operation: 'createNote' },
-    ],
-    malformed: [
-      { sessionId: 'session-1', operation: 'createNote', args: { markdown: 1 } },
-      { sessionId: 'session-1', operation: 'createNote', args: { markdown: 'hello', extra: true } },
-    ],
-    undeclared: [
-      { sessionId: 'session-1', operation: 'createNote', args: { markdown: 'hello' }, extra: true },
-    ],
-    badEnum: [{ sessionId: 'session-1', operation: 'unknown', args: {} }],
-  },
-  {
-    method: 'write',
+    method: 'readerWriteNote',
     boundary: { kind: 'result' },
     wire: 'library write result',
     typeSymbol: ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL,
