@@ -120,7 +120,7 @@ it('copies the parent item citation through the Library export permission', asyn
   }
 })
 
-it('quotes selected note excerpts across pages and reports a shortened source', async () => {
+it('pages through notes and quotes one note from its own row', async () => {
   const items = [
     { ref: itemRef(NOTE_KEY), text: 'First note', truncated: true },
     { ref: itemRef('NOTE0002'), text: 'Second note', truncated: false },
@@ -142,21 +142,13 @@ it('quotes selected note excerpts across pages and reports a shortened source', 
       notes: { items: [items[1]!], offset: 1, limit: 1, total: 2, returned: 1 },
     })
   mount({ inputActions, details: read })
-  fireEvent.click(await screen.findByText(readerEn.quoteNoteBatch))
-  fireEvent.click(screen.getByRole('checkbox', { name: items[0]!.text }))
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.quote }))
+  expect(inputActions.insertQuote).toHaveBeenCalledExactlyOnceWith(items[0]!.text)
   fireEvent.click(screen.getByRole('button', { name: readerEn.moreNotes }))
-  fireEvent.click(await screen.findByRole('checkbox', { name: items[1]!.text }))
+  await screen.findByText(items[1]!.text)
   expect(screen.getByText(current.title).getAttribute('aria-current')).toBe('true')
   expect(screen.queryByRole('button', { name: readerEn.moreNotes })).toBeNull()
   expect(read.mock.calls.map(([request]) => request.notesOffset)).toEqual([undefined, 1])
-  fireEvent.click(screen.getByRole('button', { name: readerEn.quoteAddDraft }))
-  const [draft, quote] = inputActions.insertQuote.mock.calls[0]!
-  expect(quote?.body).toContain(readerEn.quoteBatchTruncated)
-  expect(JSON.parse(draft.split('\n\n').at(-1)!)).toMatchObject([
-    { sourceType: 'note', itemRef: details.ref, noteRef: items[0]!.ref, excerptTruncated: true },
-    { sourceType: 'note', itemRef: details.ref, noteRef: items[1]!.ref },
-  ])
-  expect(inputActions.persistDraft).toHaveBeenCalledOnce()
 })
 
 it('refreshes the note list from the start after deleting a later-page note', async () => {
@@ -188,7 +180,7 @@ it('refreshes the note list from the start after deleting a later-page note', as
   )
   fireEvent.click(await screen.findByRole('button', { name: readerEn.annotationDeleteConfirm }))
   expect(writeNote).not.toHaveBeenCalled()
-  const confirmation = screen.getByRole('form', { name: readerEn.noteDelete })
+  const confirmation = screen.getByRole('dialog', { name: readerEn.noteDelete })
   fireEvent.click(
     within(confirmation).getByRole('button', { name: readerEn.annotationDeleteConfirm }),
   )
@@ -198,7 +190,13 @@ it('refreshes the note list from the start after deleting a later-page note', as
     { operation: 'delete', ref: later.ref, sessionId: 'reader-session', expectedVersion: 9 },
     expect.any(AbortSignal),
   )
-  expect(read.mock.calls.map(([request]) => request.notesOffset)).toEqual([undefined, 1, undefined])
+  await waitFor(() =>
+    expect(read.mock.calls.map(([request]) => request.notesOffset)).toEqual([
+      undefined,
+      1,
+      undefined,
+    ]),
+  )
   expect(await screen.findByText(first.text)).toBeTruthy()
   await waitFor(() => expect(screen.queryByText(later.text)).toBeNull())
 })

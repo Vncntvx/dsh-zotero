@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
@@ -147,6 +147,37 @@ it('submits only changed text against the displayed note version and preserves t
   expect(readNote).toHaveBeenCalledTimes(2)
 })
 
+it('opens the note editor straight from the row edit action', async () => {
+  const ref = itemRef(NOTE_KEY)
+  const readNote = vi.fn().mockResolvedValue({
+    ref,
+    version: 4,
+    title: 'Research note',
+    text: 'Original text',
+    truncated: false,
+  })
+  mount({
+    readNote,
+    writeNote: vi.fn(),
+    details: vi.fn().mockResolvedValue({
+      ...details,
+      noteWriteEnabled: true,
+      notes: {
+        offset: 0,
+        limit: 1,
+        returned: 1,
+        total: 1,
+        items: [{ ref, text: 'Original text', truncated: false }],
+      },
+    }),
+  })
+  fireEvent.click(await screen.findByRole('button', { name: readerEn.noteEdit }))
+  const form = await screen.findByRole('form', { name: readerEn.noteEdit })
+  expect(within(form).getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    'Original text',
+  )
+})
+
 it('creates a linked note from the details panel and refreshes the list after approval', async () => {
   const writeNote = vi.fn().mockResolvedValue({ kind: 'applied', message: 'Saved the new note' })
   const detailsRead = vi.fn().mockResolvedValue({ ...details, noteWriteEnabled: true })
@@ -185,7 +216,7 @@ it('requires an explicit confirmation before deleting a note, then refreshes the
     await screen.findByRole('button', { name: readerEn.noteOpen, description: note.text }),
   )
   fireEvent.click(await screen.findByRole('button', { name: readerEn.annotationDeleteConfirm }))
-  const confirmation = screen.getByRole('form', { name: readerEn.noteDelete })
+  const confirmation = screen.getByRole('dialog', { name: readerEn.noteDelete })
   expect(writeNote).not.toHaveBeenCalled()
   fireEvent.click(
     within(confirmation).getByRole('button', { name: readerEn.annotationDeleteConfirm }),
@@ -201,7 +232,7 @@ it('requires an explicit confirmation before deleting a note, then refreshes the
     },
     expect.any(AbortSignal),
   )
-  expect(detailsRead).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(detailsRead).toHaveBeenCalledTimes(2))
 })
 
 it('expands and collapses a long note preview in the details list', async () => {

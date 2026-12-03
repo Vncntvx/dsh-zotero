@@ -864,9 +864,15 @@ function ReaderDocument({
         }
       },
       (cause) => {
-        setAnnotationNotice({ message: t(failure, { message: messageOf(cause) }), warning: false })
-        if (asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE')
-          return
+        const approvalUnavailable =
+          asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
+        setAnnotationNotice({
+          message: approvalUnavailable
+            ? t('writeApprovalUnavailable')
+            : t(failure, { message: messageOf(cause) }),
+          warning: false,
+        })
+        if (approvalUnavailable) return
         close()
         refreshAnnotations()
       },
@@ -952,9 +958,14 @@ function ReaderDocument({
         if (result.kind === 'settled') refreshAnnotations()
       },
       (cause) => {
-        notify?.(t('annotationSaveFailed', { message: messageOf(cause) }))
-        if (asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE')
-          return
+        const approvalUnavailable =
+          asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
+        notify?.(
+          approvalUnavailable
+            ? t('writeApprovalUnavailable')
+            : t('annotationSaveFailed', { message: messageOf(cause) }),
+        )
+        if (approvalUnavailable) return
         setAnnotationDraft(undefined)
         setSelection(undefined)
         refreshAnnotations()

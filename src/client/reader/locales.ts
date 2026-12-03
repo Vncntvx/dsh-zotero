@@ -184,6 +184,8 @@ export const readerEn = {
   annotationDeleting: 'Deleting…',
   annotationConflict: 'The annotation changed in Zotero. Reader is refreshing the annotations.',
   annotationSaveFailed: 'Could not confirm the annotation update. {message}',
+  writeApprovalUnavailable:
+    'Zotero writes need approval during an active conversation turn. Send a message to start a turn and try again, or make the change in Zotero.',
   cancel: 'Cancel',
   refresh: 'Refresh',
   filter: 'Filter annotations',
@@ -512,6 +514,8 @@ export const readerZh: typeof readerEn = {
   annotationDeleting: '正在删除…',
   annotationConflict: '标注已在 Zotero 中更改，正在刷新标注',
   annotationSaveFailed: '无法确认标注更新。{message}',
+  writeApprovalUnavailable:
+    'Zotero 写入需要在一个正在进行的对话轮次中确认。请先发送一条消息开始回合后重试，或直接在 Zotero 中修改',
   cancel: '取消',
   refresh: '刷新',
   filter: '筛选标注',

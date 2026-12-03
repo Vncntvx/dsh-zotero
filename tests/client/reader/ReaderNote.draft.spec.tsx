@@ -205,7 +205,7 @@ it('keeps an approval-unavailable draft editable without treating it as a submit
   editDraft()
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
   await screen.findByRole('alert')
-  expect(screen.getByRole('alert').textContent).toBe(refusal.message)
+  expect(screen.getByRole('alert').textContent).toBe(readerEn.writeApprovalUnavailable)
   first.unmount()
 
   render(<ReaderNoteMutation {...editor} />)

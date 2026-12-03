@@ -3,8 +3,10 @@ import clsx from 'clsx'
 import {
   Button,
   FileTypeIcon,
+  IconEditOutlineRegular,
   IconFolderCloseMedium,
   IconListPenOutlineRegular,
+  IconNewChatOutlineRegular,
   IconPlusOutlineRegular,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -31,7 +33,6 @@ import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import { ReaderCitationCopy, type ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import { ReaderNote, ReaderNoteMutation } from './ReaderNote.tsx'
-import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
 import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import inspector from '../components/inspector/inspector.module.css'
 import css from './reader.module.css'
@@ -83,6 +84,8 @@ export function ReaderDetails({
   const [failed, setFailed] = useState<string>()
   const [pending, setPending] = useState(true)
   const [selectedNote, setSelectedNote] = useState<string>()
+  /** Open the selected note in its editor. */
+  const [editNote, setEditNote] = useState(false)
   const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set())
   const [creatingNote, setCreatingNote] = useState(false)
   const [noteStatus, setNoteStatus] = useState<string>()
@@ -195,6 +198,7 @@ export function ReaderDetails({
     const closed = selectedNote
     if (message !== undefined) setNoteStatus(message)
     setSelectedNote(undefined)
+    setEditNote(false)
     if (message !== undefined) refreshNotes()
     requestAnimationFrame(() => {
       const root = detailsRoot.current
@@ -224,6 +228,7 @@ export function ReaderDetails({
           onBack={() => closeNote()}
           onDeleted={(message) => closeNote(message)}
           onEdited={refreshNotes}
+          editOnOpen={editNote}
           inputActions={inputActions}
           contextMenus={contextMenus}
         />
@@ -455,17 +460,6 @@ export function ReaderDetails({
                   {t('noteCreate')}
                 </Button>
               )}
-              {inputActions && result.notes.length > 0 && (
-                <ReaderBatchQuote
-                  t={t}
-                  kind="note"
-                  entries={result.notes}
-                  itemRef={item.ref}
-                  title={item.title}
-                  tabSignal={tabSignal}
-                  inputActions={inputActions}
-                />
-              )}
               <ul className={inspector.childList}>
                 {result.notes.map((note, position) => {
                   const long = isLongNotePreview(note)
@@ -484,7 +478,7 @@ export function ReaderDetails({
                       >
                         {note.text || t('noteEmpty')}
                       </p>
-                      {(readNote || long) && (
+                      {(readNote || long || noteWriter !== undefined || inputActions) && (
                         <div className={inspector.noteActions}>
                           {long && (
                             <Button
@@ -512,9 +506,40 @@ export function ReaderDetails({
                               icon={<IconListPenOutlineRegular size={12} />}
                               aria-describedby={previewId}
                               data-note-open={note.ref}
-                              onClick={() => setSelectedNote(note.ref)}
+                              onClick={() => {
+                                setEditNote(false)
+                                setSelectedNote(note.ref)
+                              }}
                             >
                               {t('noteOpen')}
+                            </Button>
+                          )}
+                          {noteWriter !== undefined && !note.truncated && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className={inspector.actionSeat}
+                              icon={<IconEditOutlineRegular size={12} />}
+                              aria-describedby={previewId}
+                              onClick={() => {
+                                setEditNote(true)
+                                setSelectedNote(note.ref)
+                              }}
+                            >
+                              {t('noteEdit')}
+                            </Button>
+                          )}
+                          {inputActions && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className={inspector.actionSeat}
+                              icon={<IconNewChatOutlineRegular size={12} />}
+                              onClick={() =>
+                                inputActions.insertQuote(note.text.replace(/\r\n?/gu, '\n'))
+                              }
+                            >
+                              {t('quote')}
                             </Button>
                           )}
                         </div>

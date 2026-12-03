@@ -170,7 +170,9 @@
   background: var(--dsw-alias-bg-document-preview);
 }
 
-.standaloneNote > .noteBody {
+/* The read view and editor share one bounded, centred sheet. */
+.standaloneNote > .noteBody,
+.standaloneNote > form {
   flex: none;
   box-sizing: border-box;
   width: 100%;

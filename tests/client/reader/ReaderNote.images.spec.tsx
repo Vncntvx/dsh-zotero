@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ReaderNote } from '../../../src/client/reader/ReaderNote.tsx'
@@ -129,12 +129,14 @@ it('closes an edit or delete mutation and restores focus to the initiating butto
     />,
   )
   fireEvent.click(await screen.findByRole('button', { name: readerEn.noteEdit }))
-  fireEvent.click(screen.getByRole('button', { name: readerEn.cancel }))
+  const editor = await screen.findByRole('form', { name: readerEn.noteEdit })
+  fireEvent.click(within(editor).getByRole('button', { name: readerEn.cancel }))
   await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
   expect(document.activeElement).toBe(screen.getByRole('button', { name: readerEn.noteEdit }))
 
   fireEvent.click(screen.getByRole('button', { name: readerEn.annotationDeleteConfirm }))
-  fireEvent.click(screen.getByRole('button', { name: readerEn.cancel }))
+  const dialog = await screen.findByRole('dialog', { name: readerEn.noteDelete })
+  fireEvent.click(within(dialog).getAllByRole('button', { name: readerEn.cancel }).at(-1)!)
   await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: readerEn.annotationDeleteConfirm }),

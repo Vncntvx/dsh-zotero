@@ -204,7 +204,7 @@ it('keeps a versioned annotation edit available when approval requires an active
   fireEvent.change(comment, { target: { value: 'Keep this editable comment' } })
   const save = screen.getByRole<HTMLButtonElement>('button', { name: t('annotationSave') })
   fireEvent.click(save)
-  await screen.findByText(t('annotationSaveFailed', { message: refusal.message }))
+  await screen.findByText(t('writeApprovalUnavailable'))
   expect(comment.value).toBe('Keep this editable comment')
   expect(save.matches(':disabled')).toBe(false)
   expect(annotations).toHaveBeenCalledOnce()

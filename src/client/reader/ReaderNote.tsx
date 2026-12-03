@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconChevronLeftOutlineRegular,
+  Modal,
+  Toast,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -38,6 +43,8 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly onBack?: () => void
   readonly onDeleted: (message: string) => void
   readonly onEdited?: () => void
+  /** Open directly in the editor. */
+  readonly editOnOpen?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
 }
@@ -55,15 +62,26 @@ export function ReaderNote({
   onBack,
   onDeleted,
   onEdited,
+  editOnOpen,
   inputActions,
   contextMenus,
 }: ReaderNoteProps) {
   const [note, setNote] = useState<ZoteroReaderNoteView>()
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [notice, setNotice] = useState<'noteQuoteAdded' | 'noteQuoteFailed'>()
+  const [notice, setNotice] = useState<{
+    seq: number
+    kind: 'noteQuoteAdded' | 'noteQuoteFailed'
+  }>()
+  const noticeSeq = useRef(0)
+  const showNotice = (kind: 'noteQuoteAdded' | 'noteQuoteFailed') => {
+    noticeSeq.current += 1
+    setNotice({ seq: noticeSeq.current, kind })
+  }
   const [saved, setSaved] = useState<string>()
-  const [mutation, setMutation] = useState<'edit' | 'delete'>()
+  const [mutation, setMutation] = useState<'edit' | 'delete' | undefined>(
+    editOnOpen ? 'edit' : undefined,
+  )
   const noteRoot = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const imageLabel = t('noteImage')
@@ -105,7 +123,12 @@ export function ReaderNote({
   }, [attempt, read, refString, sessionId, tabSignal])
 
   const back = onBack && (
-    <Button size="sm" onClick={onBack}>
+    <Button
+      size="sm"
+      variant="outline"
+      icon={<IconChevronLeftOutlineRegular size={12} />}
+      onClick={onBack}
+    >
       {t('noteBack')}
     </Button>
   )
@@ -144,23 +167,20 @@ export function ReaderNote({
         ?.focus()
     })
   }
-  if (write && mutation && note.version !== undefined) {
+  if (write && mutation === 'edit' && note.version !== undefined && !note.truncated) {
     return (
       <ReaderNoteMutation
         t={t}
-        action={{ operation: mutation, ref: note.ref, sessionId, expectedVersion: note.version }}
-        initialMarkdown={mutation === 'edit' ? note.text : undefined}
+        action={{ operation: 'edit', ref: note.ref, sessionId, expectedVersion: note.version }}
+        initialMarkdown={note.text}
         signal={tabSignal}
         write={write}
         onCancel={() => closeMutation()}
         onReload={refresh}
         onApplied={(message) => {
-          if (mutation === 'delete') onDeleted(message)
-          else {
-            setSaved(message)
-            onEdited?.()
-            refresh()
-          }
+          setSaved(message)
+          onEdited?.()
+          refresh()
         }}
       />
     )
@@ -234,7 +254,7 @@ export function ReaderNote({
             variant="outline"
             onClick={() => {
               if (tabSignal.aborted) return
-              setNotice(quote() ? 'noteQuoteAdded' : 'noteQuoteFailed')
+              showNotice(quote() ? 'noteQuoteAdded' : 'noteQuoteFailed')
             }}
           >
             {t('quote')}
@@ -264,7 +284,25 @@ export function ReaderNote({
       </div>
       {(content?.truncated || content === undefined) && <p role="status">{t('notePartial')}</p>}
       {saved && <p role="status">{saved}</p>}
-      {notice && <p role="status">{t(notice)}</p>}
+      {notice && (
+        <Toast
+          key={`note-quote-${String(notice.seq)}`}
+          text={t(notice.kind)}
+          tone={notice.kind === 'noteQuoteAdded' ? 'success' : undefined}
+          onDone={() => setNotice(undefined)}
+        />
+      )}
+      {write && mutation === 'delete' && note.version !== undefined && (
+        <ReaderNoteMutation
+          t={t}
+          action={{ operation: 'delete', ref: note.ref, sessionId, expectedVersion: note.version }}
+          signal={tabSignal}
+          write={write}
+          onCancel={() => closeMutation()}
+          onReload={refresh}
+          onApplied={(message) => onDeleted(message)}
+        />
+      )}
     </article>
   )
 }
@@ -439,9 +477,7 @@ export function ReaderNoteMutation({
     if (value === (initialMarkdown ?? '')) updateDraft(undefined)
     else updateDraft({ version, fields: { markdown: value } })
   }
-  const label = t(
-    operation === 'create' ? 'noteCreate' : operation === 'edit' ? 'noteEdit' : 'noteDelete',
-  )
+  const label = t(operation === 'create' ? 'noteCreate' : 'noteEdit')
   const submit = async () => {
     if (active.current || locked || blocked || signal.aborted) return
     let request: ZoteroReaderWriteNoteRequest
@@ -496,14 +532,44 @@ export function ReaderNoteMutation({
       }
     } catch (cause) {
       if (writeSignal.aborted) return
-      setError(messageOf(cause))
-      if (asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE') {
-        finishDraft(draft)
-      } else setLocked(true)
+      const approvalUnavailable =
+        asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
+      setError(approvalUnavailable ? t('writeApprovalUnavailable') : messageOf(cause))
+      if (approvalUnavailable) finishDraft(draft)
+      else setLocked(true)
     } finally {
       active.current = null
       if (!writeSignal.aborted) setPending(false)
     }
+  }
+  // Deletion uses a host modal, leaving the note readable behind its mask.
+  if (operation === 'delete') {
+    return (
+      <Modal
+        open
+        onClose={onCancel}
+        title={t('noteDelete')}
+        closeLabel={t('cancel')}
+        tone="warning"
+        footer={
+          <>
+            <Button size="sm" type="button" onClick={onCancel}>
+              {t('cancel')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={pending || locked}
+              onClick={() => void submit()}
+            >
+              {pending ? t('annotationSaving') : t('annotationDeleteConfirm')}
+            </Button>
+          </>
+        }
+      >
+        {error && <p role="alert">{error}</p>}
+      </Modal>
+    )
   }
   return (
     <form
@@ -525,7 +591,7 @@ export function ReaderNoteMutation({
             )}
           </>
         )}
-        {!blocked && operation !== 'delete' && (
+        {!blocked && (
           <label className={css.fieldLabel}>
             Markdown
             <textarea
@@ -551,7 +617,6 @@ export function ReaderNoteMutation({
             )}
           </label>
         )}
-        {operation === 'delete' && <p>{t('noteDelete')}</p>}
         {!blocked && !pending && !locked && draft && retention && (
           <p role="status">
             {t(
@@ -580,15 +645,11 @@ export function ReaderNoteMutation({
           )}
           <Button
             size="sm"
-            variant={operation === 'delete' ? undefined : 'primary'}
+            variant="primary"
             type="submit"
             disabled={locked || pending || blocked !== undefined}
           >
-            {pending
-              ? t('annotationSaving')
-              : operation === 'delete'
-                ? t('annotationDeleteConfirm')
-                : t('noteSave')}
+            {pending ? t('annotationSaving') : t('noteSave')}
           </Button>
         </div>
       </fieldset>

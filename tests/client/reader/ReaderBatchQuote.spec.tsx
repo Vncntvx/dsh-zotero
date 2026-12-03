@@ -96,3 +96,49 @@ it('offers the next annotation again when the user deselects one at the eight-en
   expect(choices.filter((choice) => choice.checked)).toHaveLength(8)
   expect(choices[0]?.disabled).toBe(true)
 })
+
+it('quotes a truncated note with its note provenance', () => {
+  const entry = {
+    ref: itemRef('NOTE0001'),
+    text: `Long finding ${'x'.repeat(200)}`,
+    truncated: true,
+  }
+  const insertQuote = vi.fn<(draft: string) => boolean>(() => true)
+  render(
+    <ReaderBatchQuote
+      t={t}
+      kind="note"
+      itemRef={itemRef()}
+      title="Example article"
+      entries={[entry]}
+      inputActions={{ insertQuote, persistDraft: vi.fn() }}
+      tabSignal={new AbortController().signal}
+    />,
+  )
+
+  fireEvent.click(screen.getByText(readerEn.quoteNoteBatch))
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: readerEn.quoteAddDraft }))
+
+  const [draft] = insertQuote.mock.lastCall!
+  expect(draft).toContain(readerEn.quoteBatchTruncated)
+  expect(JSON.parse(draft.split('\n\n').at(-1)!)).toMatchObject([
+    { sourceType: 'note', noteRef: entry.ref, itemRef: itemRef(), title: expect.any(String) },
+  ])
+})
+
+it('stays absent when no entry has quotable text', () => {
+  const { container } = render(
+    <ReaderBatchQuote
+      t={t}
+      kind="note"
+      itemRef={itemRef()}
+      title="Example article"
+      entries={[{ ref: itemRef('NOTE0001'), text: '  ', truncated: false }]}
+      inputActions={{ insertQuote: vi.fn(() => true), persistDraft: vi.fn() }}
+      tabSignal={new AbortController().signal}
+    />,
+  )
+
+  expect(container.textContent).toBe('')
+})
