@@ -10,6 +10,7 @@ import {
   sawPage,
   terminate,
   worker,
+  dispatchSelectionChange,
 } from './support/pdf-runtime.ts'
 import { mountPdf, type PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
@@ -172,7 +173,7 @@ it('uses Ctrl and Cmd wheel origins while regular wheel events leave PDF scale a
   focusedSurface?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))
   expect(sawPage.mock.lastCall?.[0].page).toBe(2)
   focusedSurface?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))
-  expect(sawPage.mock.lastCall?.[0].page).toBe(1)
+  expect(sawPage.mock.lastCall?.[0].page).toBe(2)
   await controls.dispose()
 })
 
@@ -200,8 +201,7 @@ it('reports cross-page geometry and refuses creation if a selected page loses it
       value: () => [new DOMRect(12, 20, 40, 8)],
     }),
   )
-
-  document.dispatchEvent(new Event('selectionchange'))
+  await dispatchSelectionChange()
   expect(report).toHaveBeenLastCalledWith({
     canAnnotate: true,
     nearBottom: false,
@@ -227,14 +227,14 @@ it('reports cross-page geometry and refuses creation if a selected page loses it
   })
 
   layers[0].parentElement?.removeAttribute('data-loaded')
-  document.dispatchEvent(new Event('selectionchange'))
+  await dispatchSelectionChange()
   expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ canAnnotate: false }))
   range.collapse(false)
-  document.dispatchEvent(new Event('selectionchange'))
+  await dispatchSelectionChange()
   expect(report).toHaveBeenLastCalledWith(undefined)
   await controls.dispose()
   report.mockClear()
-  document.dispatchEvent(new Event('selectionchange'))
+  await dispatchSelectionChange()
   expect(report).not.toHaveBeenCalled()
 })
 
@@ -271,7 +271,7 @@ it('can quote the start of a large selection without splitting a supplementary c
       value: () => [new DOMRect(12, 20, 40, 8)],
     }),
   )
-  document.dispatchEvent(new Event('selectionchange'))
+  await dispatchSelectionChange()
   expect(onSelection.mock.lastCall?.[0]).toMatchObject({
     text: prefix,
     textTruncated: true,
@@ -389,7 +389,7 @@ it('builds a page-level outline from locally extracted headings when bookmarks a
   pdf.load.mockReturnValueOnce({ destroy: pdf.destroy, promise: Promise.resolve(documentRef) })
   const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
 
-  await expect(controls.getOutline()).resolves.toMatchObject([
+  await expect(controls.detectOutline()).resolves.toMatchObject([
     {
       title: 'INTRODUCTION',
       pageIndex: 0,

@@ -929,6 +929,13 @@ const zoteroReaderCreateAnnotationsRequestSchema = lazySchema(() =>
       type: z.enum(['highlight', 'underline']),
       color: z.string().regex(/^#[0-9a-f]{6}$/i),
       comment: z.string().optional(),
+      file: z.strictObject({
+        path: z.string().min(1),
+        absolutePath: z.string().min(1),
+        version: z.string().min(1),
+        length: z.number().int().positive().max(0x7fffffff),
+        fingerprint: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+      }),
       pages: z
         .array(
           z

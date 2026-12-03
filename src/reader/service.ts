@@ -25,6 +25,7 @@ import {
   domainCall,
   invalid,
   ZOTERO_INVALID_ARGUMENT,
+  ZOTERO_FILE_UNREADABLE,
   ZoteroError,
   ZOTERO_NOT_FOUND,
   ZOTERO_UNEXPECTED,
@@ -74,6 +75,29 @@ function requireReaderAccess(
     action: `zotero/${method}`,
     reason: 'no-allow',
   })
+}
+
+async function verifyReaderPdfIdentity(
+  reader: Pick<ReaderService, 'readerPdfDigest'>,
+  sessionId: SessionId,
+  file: ZoteroReaderCreateAnnotationsRequest['file'],
+  signal: AbortSignal,
+): Promise<void> {
+  const current = await reader.readerPdfDigest(
+    {
+      sessionId,
+      path: file.path,
+      absolutePath: file.absolutePath,
+      version: file.version,
+      length: file.length,
+    },
+    signal,
+  )
+  if (current !== file.fingerprint)
+    throw new ZoteroError(
+      'The PDF changed after the annotation was reviewed.',
+      ZOTERO_FILE_UNREADABLE,
+    )
 }
 
 /**
@@ -451,7 +475,7 @@ export class ReaderService extends TypertRemoteService {
   }
 
   async readerCreateAnnotations(
-    { sessionId, ref, ...input }: ZoteroReaderCreateAnnotationsRequest,
+    { sessionId, ref, file, ...input }: ZoteroReaderCreateAnnotationsRequest,
     signal: AbortSignal,
   ): Promise<ZoteroReaderCreateAnnotationsView> {
     return await domainCall<ZoteroReaderCreateAnnotationsView>(async () => {
@@ -470,6 +494,7 @@ export class ReaderService extends TypertRemoteService {
             `**Create ${input.pages.length} PDF ${input.type} annotations**`,
             WRITE_PLAN_LIBRARY_LINE,
             `- Attachment: ${planValue(ref)}`,
+            `- Verified PDF version: ${planValue(file.fingerprint)}`,
             `- Color: ${planValue(input.color.toLowerCase())}`,
             ...(input.comment?.trim()
               ? [`- Comment on each annotation: ${planValue(input.comment.trim().normalize())}`]
@@ -480,6 +505,8 @@ export class ReaderService extends TypertRemoteService {
             ),
           ].join('\n'),
         },
+        async (writeSignal) =>
+          verifyReaderPdfIdentity(this, SessionId(sessionId), file, writeSignal),
       )
       if ('kind' in result) return { kind: 'declined' }
       return {

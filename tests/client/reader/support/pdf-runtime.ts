@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { mountPdf } from '../../../../src/client/reader/pdf-runtime.ts'
 
+export function dispatchSelectionChange() {
+  document.dispatchEvent(new Event('selectionchange'))
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+}
+
 const pdf = vi.hoisted(() => ({
   load: vi.fn(),
   page: vi.fn(),
@@ -14,6 +19,10 @@ const pdf = vi.hoisted(() => ({
   fit: vi.fn(),
   scale: vi.fn(),
   viewerOptions: vi.fn(),
+  findDocument: vi.fn(),
+  finishFirstRender: vi.fn(),
+  pageReset: vi.fn(),
+  pageDraw: vi.fn(async () => {}),
 }))
 
 export { pdf }
@@ -55,7 +64,13 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
     currentScale = 1
     private scaleValue = 'page-width'
     firstPagePromise = Promise.resolve()
-    constructor(private readonly options: { viewer: HTMLElement; eventBus: EventBus }) {
+    constructor(
+      private readonly options: {
+        viewer: HTMLElement
+        eventBus: EventBus
+        findController: { setDocument(document: unknown): void }
+      },
+    ) {
       pdf.viewerOptions(options)
       pdf.bus = options.eventBus
     }
@@ -80,6 +95,9 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
         this.options.viewer.append(div)
         this.pageViews.set(number - 1, { div })
       }
+      pdf.finishFirstRender.mockImplementation(() =>
+        this.options.findController.setDocument(documentRef),
+      )
       this.options.eventBus.dispatch('pagesinit')
     }
     setPageLabels() {}
@@ -97,6 +115,8 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
       const sideways = this.pagesRotation % 180 !== 0
       return {
         ...page,
+        reset: pdf.pageReset,
+        draw: pdf.pageDraw,
         width: (sideways ? 100 : 160) * this.currentScale,
         height: (sideways ? 160 : 100) * this.currentScale,
         scale: this.currentScale,
@@ -139,7 +159,11 @@ vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => {
     EventBus,
     FindState,
     PDFViewer,
-    PDFFindController: class {},
+    PDFFindController: class {
+      setDocument(document: unknown) {
+        pdf.findDocument(document)
+      }
+    },
     PDFLinkService: class {
       externalLinkEnabled = true
       goToDestination = pdf.destination

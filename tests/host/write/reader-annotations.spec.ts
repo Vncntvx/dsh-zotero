@@ -42,6 +42,13 @@ const input = {
   type: 'underline',
   color: '#ffd400',
   comment: 'Read with results',
+  file: {
+    path: 'papers/paper.pdf',
+    absolutePath: '/library/papers/paper.pdf',
+    version: 'v1',
+    length: 128,
+    fingerprint: `sha256:${'a'.repeat(64)}`,
+  },
   pages: [0, 1].map((pageIndex) => ({
     pageIndex,
     text: `Selected text ${pageIndex + 1}`,
@@ -74,6 +81,7 @@ async function boot() {
     },
   )
   await lane.ctx.plugin(ReaderService, {})
+  vi.spyOn(lane.ctx.reader, 'readerPdfDigest').mockResolvedValue(input.file.fingerprint)
   return lane
 }
 
@@ -81,6 +89,10 @@ it('reviews the page texts and comment through both approvals before issuing one
   const host = await boot()
   const questions = host.ctx.userQuestions as unknown as ApprovingQuestions
   const order: string[] = []
+  vi.mocked(host.ctx.reader.readerPdfDigest).mockImplementation(async () => {
+    order.push('verify PDF identity')
+    return input.file.fingerprint
+  })
   const approve = questions.ask.bind(questions)
   questions.ask = async (request) => {
     expect(approvalAsks).toHaveLength(1)
@@ -109,7 +121,7 @@ it('reviews the page texts and comment through both approvals before issuing one
 
   const result = await host.ctx.reader.readerCreateAnnotations(input, new AbortController().signal)
 
-  expect(order).toEqual(['plan review', 'Zotero POST'])
+  expect(order).toEqual(['plan review', 'verify PDF identity', 'Zotero POST'])
   expect(approvalAsks).toHaveLength(1)
   expect(approvalAsks[0]).not.toHaveProperty('callId')
   expect(questions.asks).toHaveLength(1)
@@ -132,6 +144,20 @@ it('reviews the page texts and comment through both approvals before issuing one
       { pageIndex: 1, status: 'committed-unverified' },
     ],
   })
+})
+
+it('stops before Zotero when the PDF changes after plan review', async () => {
+  const host = await boot()
+  grantAuthorize(host.mock)
+  const questions = host.ctx.userQuestions as unknown as ApprovingQuestions
+  vi.mocked(host.ctx.reader.readerPdfDigest).mockResolvedValue(`sha256:${'b'.repeat(64)}`)
+
+  await expect(
+    host.ctx.reader.readerCreateAnnotations(input, new AbortController().signal),
+  ).rejects.toThrow('PDF changed after the annotation was reviewed')
+
+  expect(questions.asks).toHaveLength(1)
+  expect(host.mock.requests).toHaveLength(0)
 })
 
 it('refuses a session without write access before approval or Zotero requests', async () => {
@@ -278,4 +304,34 @@ it('returns a conflict and sends no DELETE when the version changes before execu
   expect(questions.asks).toHaveLength(1)
   expect(JSON.stringify(questions.asks[0])).toContain('Permanently delete')
   expect(host.mock.requests.every(({ method }) => method === 'GET')).toBe(true)
+})
+
+it('runs an annotation edit through approval and plan review without the Library component', async () => {
+  const host = await boot()
+  grantAuthorize(host.mock)
+  host.mock.route('GET', '/api/', (_req, _res, helpers) =>
+    helpers.json({}, { 'Zotero-Server-ID': SERVER_ID }),
+  )
+  serveItemRead(host.mock, {
+    version: 10,
+    data: { itemType: 'annotation', annotationType: 'highlight', annotationComment: 'old' },
+  })
+  host.mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, _res, helpers) =>
+    helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, ''),
+  )
+
+  const result = await host.ctx.reader.readerUpdateAnnotation(
+    {
+      sessionId: input.sessionId,
+      ref: `zotero://user/0/annotation/${ITEM_KEY}`,
+      expectedVersion: 10,
+      set: { annotationComment: 'new' },
+    },
+    new AbortController().signal,
+  )
+
+  expect(result, result.message).toMatchObject({ kind: 'applied' })
+  expect(approvalAsks).toHaveLength(1)
+  expect(host.mock.requests.filter((entry) => entry.method === 'PATCH')).toHaveLength(1)
+  expect(host.ctx.get('zoteroLibrary')).toBeUndefined()
 })

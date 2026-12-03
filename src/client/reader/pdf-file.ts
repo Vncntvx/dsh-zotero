@@ -15,6 +15,7 @@ const MAX_FILE_BYTES = 0x7fffffff
 
 export interface PdfFile {
   readonly length: number
+  readonly identity: { readonly absolutePath: string; readonly version: string }
   readonly initialData: Uint8Array<ArrayBuffer>
   read(
     begin: number,
@@ -187,6 +188,7 @@ export async function openPdfFile(
   const length = size
   return {
     length,
+    identity: { absolutePath: initial.absolutePath, version: initial.version },
     initialData: initial.data,
     async digest(request) {
       const signal = AbortSignal.any([lifetime, request])

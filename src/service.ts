@@ -1104,6 +1104,7 @@ export class ZoteroService extends Service {
     methodName: M,
     request: Parameters<NonNullable<ZoteroProvider[M]>>[0],
     preflight?: ZoteroWritePreflight,
+    beforeCommit?: (signal: AbortSignal) => Promise<void>,
   ): Promise<Awaited<ReturnType<NonNullable<ZoteroProvider[M]>>> | ZoteroWriteDeclined> {
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
@@ -1124,7 +1125,10 @@ export class ZoteroService extends Service {
       signal?: AbortSignal,
     ) => Promise<Awaited<ReturnType<NonNullable<ZoteroProvider[M]>>>>
     return await runWriteOperation(this.writeOperationGate, call.exec.signal, (signal) =>
-      invoke(request, signal),
+      (async () => {
+        await beforeCommit?.(signal)
+        return await invoke(request, signal)
+      })(),
     )
   }
 
@@ -1243,9 +1247,10 @@ export class ZoteroService extends Service {
   async createAnnotations(
     request: ZoteroCreateAnnotationsRequest,
     call: ZoteroWriteCall,
+    beforeCommit?: (signal: AbortSignal) => Promise<void>,
   ): Promise<ZoteroCreateAnnotationsResult | ZoteroWriteDeclined> {
     annotationCreateEntries(request)
-    return await this.dispatchWrite(call, 'createAnnotations', request)
+    return await this.dispatchWrite(call, 'createAnnotations', request, undefined, beforeCommit)
   }
 
   async deleteAnnotation(

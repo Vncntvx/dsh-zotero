@@ -9,6 +9,7 @@ const fingerprint = `sha256:${'a'.repeat(64)}`
 
 function file(digest: PdfFile['digest']): PdfFile {
   return {
+    identity: { absolutePath: '/library/paper.pdf', version: 'v1' },
     initialData: new Uint8Array([1, 2]),
     length: 4,
     read: vi.fn(async () => new Uint8Array([3, 4])),
@@ -104,7 +105,12 @@ it('fails a mounted viewer when a later range identifies a changed file', async 
 
 it.each([
   { result: '', message: 'fingerprint is invalid' },
-  { result: new Error('File changed on the host'), message: 'File changed on the host' },
+  {
+    result: Object.assign(new Error('File changed on the host'), {
+      code: 'zotero/file-unreadable',
+    }),
+    message: 'File changed on the host',
+  },
 ])(
   'tears down the viewer when the digest cannot attest the document',
   async ({ result, message }) => {
@@ -133,3 +139,22 @@ it.each([
     expect(terminate).toHaveBeenCalledOnce()
   },
 )
+
+it('keeps rendered pages available when fingerprint infrastructure fails transiently', async () => {
+  const completion = deferred<string>()
+  const failed = vi.fn()
+  const controls = await mountPdf(
+    host,
+    file(() => completion.promise),
+    lifetime.signal,
+    sawPage,
+    undefined,
+    { onFailure: failed },
+  )
+  completion.reject(new Error('Digest worker unavailable'))
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(failed).not.toHaveBeenCalled()
+  expect(host.shadowRoot?.querySelector('.pdfViewer')).not.toBeNull()
+  await controls.dispose()
+})

@@ -310,9 +310,7 @@ it('preserves native selection while opening and canceling a highlight draft', a
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>()
   const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
   await act(async () => {})
-  await act(async () => {
-    runSelectionAction(menu, runtime, 'highlight')
-  })
+  await act(async () => runSelectionAction(menu, runtime, 'highlight'))
   const form = within(screen.getByRole('form', { name: readerZh.addHighlight }))
   fireEvent.change(form.getByLabelText(readerZh.annotationComment), { target: { value: 'Draft' } })
   fireEvent.click(form.getByRole('button', { name: readerZh.cancel }))
@@ -337,10 +335,43 @@ it('reports a declined highlight without trying to verify or resubmit the write'
 
   await screen.findByText(readerZh.annotationsDeclined)
   expect(createAnnotations).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ type: 'highlight', pages: selection.pages }),
+    expect.objectContaining({
+      type: 'highlight',
+      pages: selection.pages,
+      file: {
+        path: 'papers/paper.pdf',
+        absolutePath: '/library/papers/paper.pdf',
+        version: 'v1',
+        length: 128,
+        fingerprint: 'fingerprint',
+      },
+    }),
     expect.any(AbortSignal),
   )
   expect(annotations).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('form', { name: readerZh.addHighlight })).toBeNull()
+})
+
+it('refuses to save a selection after the mounted PDF identity changes', async () => {
+  const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>()
+  const { menu, runtime, notify } = await openSelection(selection, {
+    annotations: vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations),
+    createAnnotations,
+  })
+  runtime.controls.sourceIdentity = {
+    absolutePath: '/library/other.pdf',
+    version: 'v2',
+    length: 256,
+  }
+
+  await act(async () => {
+    runSelectionAction(menu, runtime, 'highlight')
+  })
+  fireEvent.submit(screen.getByRole('form', { name: readerZh.addHighlight }))
+  await act(async () => {})
+
+  expect(createAnnotations).not.toHaveBeenCalled()
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining(readerZh.quoteAttachmentChanged))
   expect(screen.queryByRole('form', { name: readerZh.addHighlight })).toBeNull()
 })
 

@@ -29,3 +29,20 @@ it('reports PDF search progress, result counts, and misses from the viewer', asy
   })
   expect(onFindStatus).toHaveBeenCalledTimes(calls)
 })
+
+it('invalidates an in-flight PDF text extraction when search closes', async () => {
+  const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
+  controls.find('first query', false)
+  const firstSearchDocument = pdf.findDocument.mock.lastCall?.[0]
+  expect(firstSearchDocument).toEqual(expect.objectContaining({ getPage: expect.any(Function) }))
+  pdf.finishFirstRender()
+  expect(pdf.findDocument).toHaveBeenLastCalledWith(firstSearchDocument)
+
+  controls.closeFind()
+  await Promise.resolve()
+  expect(pdf.findDocument).toHaveBeenLastCalledWith(null)
+
+  controls.find('next query', false)
+  expect(pdf.findDocument.mock.lastCall?.[0]).not.toBe(firstSearchDocument)
+  await controls.dispose()
+})

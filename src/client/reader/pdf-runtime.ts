@@ -24,7 +24,8 @@ import type {
   PdfRect,
 } from '../../reader/evidence.ts'
 import { raceWithSignal } from '../../race-signal.ts'
-import { stylesheet, workerSource } from 'reader-pdf-assets'
+import { bytesToHex } from '../../sha256-hex.ts'
+import { assetBase, stylesheet, workerSource } from 'reader-pdf-assets'
 import { PDF_CHUNK_BYTES, type PdfFile } from './pdf-file.ts'
 import { annotationColorOf } from './annotation-color.ts'
 import { capturePdfRegion } from './pdf-capture.ts'
@@ -36,6 +37,9 @@ import {
 } from './pdf-evidence.ts'
 import { excerptPrefix, MAX_EXCERPT_TEXT, readPdfExcerpt } from './pdf-excerpt.ts'
 import { detectPdfOutline, type PdfOutlineTextPage } from './pdf-outline-detection.ts'
+import { renderedOffset } from './rendered-range.ts'
+
+const MAX_SELECTION_RECTS_PER_PAGE = 1_024
 
 type PdfPosition = Pick<ReadingState, 'pageIndex' | 'pageOffset' | 'zoom' | 'fitMode' | 'rotation'>
 
@@ -219,6 +223,11 @@ export interface PdfSelection {
    * the bottom edge would sit on top of what was just selected.
    */
   readonly nearBottom?: boolean
+  readonly sourceIdentity?: {
+    readonly absolutePath: string
+    readonly version: string
+    readonly length: number
+  }
 }
 
 export interface PdfPasswordRequest {
@@ -235,6 +244,7 @@ interface PdfInteractions {
   readonly onSelection?: (selection: PdfSelection | undefined) => void
   readonly onAnnotationPick?: (refs: readonly string[]) => void
   readonly onFindStatus?: (status: PdfFindStatus) => void
+  readonly onPageFailure?: (pageNumber: number, error: unknown) => void
   readonly onFailure?: (reason: unknown) => void
 }
 
@@ -244,7 +254,14 @@ export async function mountPdf(
   signal: AbortSignal,
   onPage: (view: PdfView) => void,
   preferences?: PdfPreferences,
-  { onPassword, onSelection, onAnnotationPick, onFindStatus, onFailure }: PdfInteractions = {},
+  {
+    onPassword,
+    onSelection,
+    onAnnotationPick,
+    onFindStatus,
+    onPageFailure,
+    onFailure,
+  }: PdfInteractions = {},
 ) {
   signal.throwIfAborted()
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
@@ -310,6 +327,8 @@ export async function mountPdf(
   void failed.catch(() => undefined)
   try {
     const ranged = !(data instanceof Uint8Array)
+    const sourceIdentity =
+      data instanceof Uint8Array ? undefined : { ...data.identity, length: data.length }
     // Byte injection is used by the standalone PDF.js smoke fixture.
     const digest = ranged
       ? data.digest(lifetime.signal).then((fingerprint) => {
@@ -318,11 +337,23 @@ export async function mountPdf(
           return fingerprint
         })
       : globalThis.crypto?.subtle?.digest('SHA-256', data).then(
-          (bytes) =>
-            `sha256:${Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')}`,
+          (bytes) => `sha256:${bytesToHex(new Uint8Array(bytes))}`,
           () => undefined,
         )
-    void digest?.catch(reportFailure)
+    void digest?.catch((error: unknown) => {
+      if (lifetime.signal.aborted) return
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String(error.code)
+          : undefined
+      if (
+        !ranged ||
+        code === 'zotero/file-unreadable' ||
+        code === 'remote-access/denied' ||
+        (error instanceof Error && error.message === 'The PDF fingerprint is invalid')
+      )
+        reportFailure(error)
+    })
     const range = ranged ? new PDFDataRangeTransport(data.length, data.initialData) : undefined
     if (range !== undefined) {
       const file = data as PdfFile
@@ -354,6 +385,10 @@ export async function mountPdf(
             disableStream: true,
           }),
       worker: bridge,
+      cMapUrl: `${assetBase}cmaps/`,
+      cMapPacked: true,
+      wasmUrl: `${assetBase}wasm/`,
+      standardFontDataUrl: `${assetBase}standard_fonts/`,
       enableXfa: false,
       useWorkerFetch: false,
       stopAtErrors: true,
@@ -381,10 +416,25 @@ export async function mountPdf(
       return outline
     })
     void outlineReady.catch(() => undefined)
+    let generatedOutline: Promise<readonly PdfOutline[]> | undefined
     const eventBus = new EventBus()
     const linkService = new PDFLinkService({ eventBus, ignoreDestinationZoom: true })
     linkService.externalLinkEnabled = false
-    const findController = new PDFFindController({ eventBus, linkService })
+    let searchDocument: object | undefined
+    const findController = new (class extends PDFFindController {
+      override setDocument(document: typeof pdf | null) {
+        // Keep the current find controller when the viewer rebinds the PDF after
+        // its first render, preserving any search started before that render.
+        if (document === pdf && searchDocument) return
+        // The declaration omits `null`, which PDF.js uses to clear the document.
+        super.setDocument(document!)
+      }
+    })({ eventBus, linkService })
+    const startSearch = () => {
+      if (searchDocument) return
+      searchDocument = { getPage: pdf.getPage.bind(pdf) }
+      findController.setDocument(searchDocument as typeof pdf)
+    }
     const reportFindStatus = (event: {
       readonly matchesCount: { readonly current: number; readonly total: number }
       readonly state?: number
@@ -432,7 +482,9 @@ export async function mountPdf(
       : ((await Promise.race([digest, failed])) ??
         `pdfjs:${pdf.fingerprints.filter(Boolean).join(':')}`)
     let userNavigated = false
+    let navigationRevision = 0
     const markNavigation = () => {
+      navigationRevision += 1
       if (fingerprint === undefined) userNavigated = true
     }
     for (const event of ['pointerdown', 'wheel', 'keydown', 'touchstart'])
@@ -536,10 +588,6 @@ export async function mountPdf(
         if (event.key === '+' || event.key === '-') zoom(event.key === '+' ? 1.2 : 1 / 1.2)
         else if (event.key === 'Home' || event.key === 'End')
           goTo(event.key === 'Home' ? 1 : pdf.numPages)
-        else if (event.key === 'PageUp' || event.key === 'ArrowUp')
-          goTo(viewer.currentPageNumber - 1)
-        else if (event.key === 'PageDown' || event.key === 'ArrowDown')
-          goTo(viewer.currentPageNumber + 1)
         else return
         event.preventDefault()
       },
@@ -565,9 +613,15 @@ export async function mountPdf(
         return undefined
       return endpoints
     }
+    let lastSelection: string | undefined
     function reportSelection() {
       const endpoints = selectedEndpoints()
-      if (!onSelection || !endpoints) return onSelection?.(undefined)
+      if (!onSelection) return
+      if (!endpoints) {
+        if (lastSelection) onSelection(undefined)
+        lastSelection = undefined
+        return
+      }
       const range = document.createRange()
       range.setStart(endpoints.startContainer, endpoints.startOffset)
       range.setEnd(endpoints.endContainer, endpoints.endOffset)
@@ -625,7 +679,7 @@ export async function mountPdf(
           fragment.setEnd(node, end)
           let placed = false
           for (const rect of fragment.getClientRects()) {
-            if (rects.length >= 1024) break
+            if (rects.length >= MAX_SELECTION_RECTS_PER_PAGE) break
             const mapped = pdfTextRect(rect, frame, viewport)
             if (!mapped) continue
             anchorTop ??= rect.top
@@ -637,16 +691,16 @@ export async function mountPdf(
         const text = textParts.join('').trim()
         if (!text) continue
         if (text.length > MAX_EXCERPT_TEXT) textTruncated = true
-        if (textTruncated || !rects.length || rects.length === 1024) complete = false
-        const prefix = document.createRange()
-        prefix.setStart(layer, 0)
-        prefix.setEnd(segment.startContainer, segment.startOffset)
+        if (textTruncated || !rects.length || rects.length === MAX_SELECTION_RECTS_PER_PAGE)
+          complete = false
+        const textOffset = renderedOffset(layer, segment.startContainer, segment.startOffset)
+        if (textOffset === undefined) continue
         selectedPages.push({
           pageIndex,
           rects,
           text: excerptPrefix(text, MAX_EXCERPT_TEXT),
           pageLabel: labels?.[pageIndex] || String(pageIndex + 1),
-          textOffset: Math.min(prefix.toString().length, 999999),
+          textOffset: Math.min(textOffset, 999999),
           top:
             rects.length === 0
               ? 0
@@ -669,23 +723,42 @@ export async function mountPdf(
       const nearBottom =
         anchorTop !== undefined && pane.height > 0 && anchorTop - pane.top > pane.height * 0.6
       textTruncated ||= text.length > MAX_EXCERPT_TEXT
-      onSelection(
-        text
-          ? {
-              text: excerptPrefix(text, MAX_EXCERPT_TEXT),
-              pages: selectedPages,
-              ...(textTruncated ? { textTruncated: true } : {}),
-              canAnnotate:
-                complete && selectedPages.length === lastPage - firstPage + 1 && !textTruncated,
-              nearBottom,
-            }
-          : undefined,
-      )
+      const selected: PdfSelection | undefined = text
+        ? {
+            text: excerptPrefix(text, MAX_EXCERPT_TEXT),
+            pages: selectedPages,
+            ...(textTruncated ? { textTruncated: true } : {}),
+            canAnnotate:
+              complete && selectedPages.length === lastPage - firstPage + 1 && !textTruncated,
+            nearBottom,
+            ...(sourceIdentity ? { sourceIdentity } : {}),
+          }
+        : undefined
+      const signature = selected && JSON.stringify(selected)
+      if (lastSelection === signature) return
+      lastSelection = signature
+      onSelection(selected)
     }
     if (onSelection) {
-      document.addEventListener('selectionchange', reportSelection, { signal: lifetime.signal })
-      container.addEventListener('pointerup', reportSelection, { signal: lifetime.signal })
-      container.addEventListener('keyup', reportSelection, { signal: lifetime.signal })
+      const options = { signal: lifetime.signal }
+      let frame: number | undefined
+      const schedule = () => {
+        if (frame !== undefined) return
+        frame = requestAnimationFrame(() => {
+          frame = undefined
+          reportSelection()
+        })
+      }
+      document.addEventListener('selectionchange', schedule, options)
+      container.addEventListener('pointerup', schedule, options)
+      container.addEventListener('keyup', schedule, options)
+      lifetime.signal.addEventListener(
+        'abort',
+        () => {
+          if (frame !== undefined) cancelAnimationFrame(frame)
+        },
+        { once: true },
+      )
     }
     if (onAnnotationPick) {
       container.addEventListener(
@@ -710,7 +783,8 @@ export async function mountPdf(
         { signal: lifetime.signal },
       )
     }
-    let annotations: readonly ZoteroAnnotationRowView[] = []
+    let annotations = new Map<number, ZoteroAnnotationRowView[]>()
+    let annotationPages = new Map<string, number>()
     let selectedAnnotation: string | undefined
     let evidence: PdfPageRegion | undefined
     // Both layers take their chrome from the shadow theme block that the PDF
@@ -723,8 +797,8 @@ export async function mountPdf(
       layer.className = 'zoteroAnnotations'
       layer.setAttribute('aria-hidden', 'true')
       const { viewport } = view
-      for (const annotation of annotations) {
-        if (annotation.position?.pageIndex !== pageNumber - 1) continue
+      for (const annotation of annotations.get(pageNumber - 1) ?? []) {
+        if (!annotation.position) continue
         const { type } = annotation
         if (type !== 'highlight' && type !== 'underline') continue
         let showComment = Boolean(annotation.comment?.trim())
@@ -818,10 +892,12 @@ export async function mountPdf(
       request: AbortSignal,
     ): Promise<PdfEvidenceLocation> {
       const signal = AbortSignal.any([request, lifetime.signal])
+      const navigationAtStart = navigationRevision
       const match = await locatePdfQuote(pdf, quote, signal)
       signal.throwIfAborted()
       if (match.kind !== 'unique') return match
       const { pageIndex, endPageIndex } = match
+      if (navigationRevision !== navigationAtStart) return { kind: 'page', pageIndex, endPageIndex }
       const pageNumber = pageIndex + 1
       goTo(pageNumber)
       if (endPageIndex !== pageIndex) return { kind: 'page', pageIndex, endPageIndex }
@@ -851,6 +927,7 @@ export async function mountPdf(
         }
       }
       signal.throwIfAborted()
+      if (navigationRevision !== navigationAtStart) return { kind: 'page', pageIndex, endPageIndex }
       const view = viewer.getPageView(pageIndex) as PDFPageView | undefined
       if (!layer || !view) return { kind: 'page', pageIndex }
       const rects = pdfQuoteRects(layer, view.viewport, quote)
@@ -876,10 +953,11 @@ export async function mountPdf(
     }
     eventBus.on(
       'pagerendered',
-      (event: { pageNumber: number }) => {
+      (event: { pageNumber: number; error?: unknown }) => {
         paintOverlays(event.pageNumber)
         measurePage(event.pageNumber - 1)
         if (zoomMode !== 'manual') refit()
+        if (event.error) onPageFailure?.(event.pageNumber, event.error)
       },
       { signal: lifetime.signal },
     )
@@ -902,6 +980,7 @@ export async function mountPdf(
           // the saved page before scrolling so that offset can be reached.
           const page = await pdf.getPage(position.pageIndex + 1).catch(() => undefined)
           lifetime.signal.throwIfAborted()
+          if (userNavigated) return
           if (page && !target.pdfPage) target.setPdfPage(page)
         }
         measurePage(position.pageIndex)
@@ -974,11 +1053,13 @@ export async function mountPdf(
     linkService.setViewer(viewer)
     viewer.setDocument(pdf)
     if (labels) viewer.setPageLabels(labels)
-    await Promise.race([Promise.resolve(viewer.firstPagePromise).then(() => initialized), failed])
+    const viewerReady = Promise.resolve(viewer.firstPagePromise).then(() => initialized)
+    await Promise.race([viewerReady, failed])
     signal.throwIfAborted()
     mounted = true
 
     return {
+      sourceIdentity,
       goTo(page: number) {
         markNavigation()
         goTo(page)
@@ -1025,13 +1106,34 @@ export async function mountPdf(
         )
       },
       setAnnotations: (rows: readonly ZoteroAnnotationRowView[]) => {
-        annotations = rows
-        repaintOverlays()
+        annotations = new Map()
+        annotationPages = new Map()
+        for (const row of rows) {
+          const index = row.position?.pageIndex
+          if (index === undefined) continue
+          const group = annotations.get(index)
+          if (group) group.push(row)
+          else annotations.set(index, [row])
+          annotationPages.set(row.ref, index + 1)
+        }
+        for (const page of pages.querySelectorAll<HTMLElement>('.page[data-loaded]'))
+          paintAnnotations(Number(page.dataset.pageNumber))
       },
       /** Select one persisted annotation in the page overlay. */
       setSelectedAnnotation: (ref?: string) => {
+        if (selectedAnnotation === ref) return
+        for (const target of [selectedAnnotation, ref]) {
+          if (target === undefined) continue
+          const number = annotationPages.get(target)
+          if (number === undefined) continue
+          for (const mark of pageElement(number)?.querySelectorAll<HTMLElement>(
+            '.zoteroAnnotations [data-annotation]:not(.zoteroAnnotationComment)',
+          ) ?? []) {
+            if (mark.dataset.annotation === target)
+              mark.classList.toggle('zoteroAnnotationSelected', target === ref)
+          }
+        }
         selectedAnnotation = ref
-        repaintOverlays()
       },
       setEvidence: (position?: PdfPageRegion) => {
         evidence = position
@@ -1098,16 +1200,24 @@ export async function mountPdf(
         if (box[0] < box[2] && box[1] < box[3]) return { pageIndex, box }
       },
       getOutline: async () => {
+        const items = await outlineReady
+        updatePage()
+        return items
+      },
+      detectOutline: async () => {
         let items = await outlineReady
         if (items.length === 0) {
-          items = await detectedOutline(pdf, lifetime.signal)
+          generatedOutline ??= detectedOutline(pdf, lifetime.signal)
+          items = await generatedOutline
           outline = items
         }
         updatePage()
         return items
       },
-      goToOutline: async (destination: NonNullable<PdfOutline['destination']>) =>
-        await linkService.goToDestination(destination),
+      goToOutline: async (destination: NonNullable<PdfOutline['destination']>) => (
+        markNavigation(),
+        await linkService.goToDestination(destination)
+      ),
       fit: (mode: 'page-width' | 'page-fit') => {
         markNavigation()
         zoomMode = mode === 'page-width' ? 'fit-width' : 'fit-page'
@@ -1119,8 +1229,32 @@ export async function mountPdf(
         markNavigation()
         viewer.pagesRotation = (((viewer.pagesRotation + 90 * step) % 360) + 360) % 360
       },
-      closeFind: () => eventBus.dispatch('findbarclose', { source: viewer }),
+      closeFind: () => {
+        eventBus.dispatch('findbarclose', { source: viewer })
+        const closedSearchDocument = searchDocument
+        queueMicrotask(() => {
+          if (searchDocument !== closedSearchDocument) return
+          findController.setDocument(null)
+          eventBus.dispatch('updatetextlayermatches', {
+            source: findController,
+            pageIndex: -1,
+          })
+          for (const match of pages.querySelectorAll('.textLayer .highlight'))
+            match.replaceWith(document.createTextNode(match.textContent ?? ''))
+          searchDocument = undefined
+        })
+      },
+      retryPage: async (pageNumber: number) => {
+        if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) return
+        const page = viewer.getPageView(pageNumber - 1) as PDFPageView | undefined
+        if (!page) return
+        page.reset()
+        await page.draw()
+        viewer.update()
+      },
       find: (query: string, backwards: boolean) => {
+        markNavigation()
+        startSearch()
         eventBus.dispatch('find', {
           source: viewer,
           type: 'again',

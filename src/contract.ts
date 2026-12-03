@@ -1435,6 +1435,13 @@ export interface ZoteroReaderCreateAnnotationsRequest {
   readonly type: 'highlight' | 'underline'
   readonly color: string
   readonly comment?: string
+  readonly file: {
+    readonly path: string
+    readonly absolutePath: string
+    readonly version: string
+    readonly length: number
+    readonly fingerprint: string
+  }
   readonly pages: readonly PdfAnnotationSelectionPage[]
 }
 

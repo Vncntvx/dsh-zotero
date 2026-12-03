@@ -3,6 +3,23 @@ import { expect, it, vi } from 'vitest'
 import { bytes, host, lifetime, pdf, sawPage } from './support/pdf-runtime.ts'
 import { mountPdf, type PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
 
+it('reports individual page render errors and retries only the requested page', async () => {
+  const onPageFailure = vi.fn()
+  const controls = await mountPdf(host, bytes, lifetime.signal, sawPage, undefined, {
+    onPageFailure,
+  })
+  const error = new Error('canvas unavailable')
+  pdf.bus?.dispatch('pagerendered', { pageNumber: 2, error })
+  expect(onPageFailure).toHaveBeenCalledExactlyOnceWith(2, error)
+
+  await controls.retryPage(2)
+  expect(pdf.pageReset).toHaveBeenCalledTimes(1)
+  expect(pdf.pageDraw).toHaveBeenCalledTimes(1)
+  await controls.retryPage(3)
+  expect(pdf.pageReset).toHaveBeenCalledTimes(1)
+  await controls.dispose()
+})
+
 it('handles page and zoom shortcuts while leaving editable controls and modified keystrokes alone', async () => {
   const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
   const surface = host.shadowRoot!.querySelector('[tabindex="0"]')!
@@ -29,8 +46,11 @@ it('handles page and zoom shortcuts while leaving editable controls and modified
   expect(press('PageDown', surface, { metaKey: true })).toBe(false)
   expect(press('q')).toBe(false)
   expect(sawPage.mock.lastCall?.[0].page).toBe(1)
-  expect(press('PageDown')).toBe(true)
-  expect(sawPage.mock.lastCall?.[0].page).toBe(2)
+  expect(press('PageDown')).toBe(false)
+  expect(press('ArrowDown')).toBe(false)
+  expect(press('PageUp')).toBe(false)
+  expect(press('ArrowUp')).toBe(false)
+  expect(sawPage.mock.lastCall?.[0].page).toBe(1)
   expect(press('Home')).toBe(true)
   expect(sawPage.mock.lastCall?.[0].page).toBe(1)
   expect(press('+')).toBe(true)
@@ -163,6 +183,9 @@ it('keeps cross-page excerpts readable when a line loses its annotation geometry
   Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: rects })
   try {
     surface.dispatchEvent(new Event('pointerup'))
+    document.dispatchEvent(new Event('selectionchange'))
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    expect(onSelection).toHaveBeenCalledOnce()
     const selected = {
       text: 'baseline\nmatched.\nTreatment effect',
       nearBottom: true,
@@ -193,6 +216,7 @@ it('keeps cross-page excerpts readable when a line loses its annotation geometry
 
     nextLineVisible = false
     document.dispatchEvent(new Event('selectionchange'))
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     expect(onSelection).toHaveBeenLastCalledWith({
       ...selected,
       canAnnotate: false,
@@ -203,6 +227,7 @@ it('keeps cross-page excerpts readable when a line loses its annotation geometry
     })
     range.collapse()
     surface.dispatchEvent(new Event('keyup'))
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     expect(onSelection).toHaveBeenLastCalledWith(undefined)
     await controls.dispose()
     onSelection.mockClear()
