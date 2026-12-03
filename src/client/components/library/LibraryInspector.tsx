@@ -13,6 +13,7 @@ import type { LibrarySection } from '../../../library-preferences.ts'
 import { memo, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
+import { attachmentTextFormat } from '../../attachment-format.ts'
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -28,7 +29,6 @@ import {
   IconPlusOutlineRegular,
   Tag,
   Tooltip,
-  type FileTypeKind,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -43,11 +43,14 @@ import { parseRefIdentity, pdfUrlOf, selectUrlOf } from '../../actions/open-zote
 import { webUrlOf } from '../../actions/web-url.ts'
 import type { ParsedDocuments } from '../../parsed-documents.ts'
 import { formatCreatorsList } from '../../../creators.ts'
-import { HTML_CONTENT_TYPE, PDF_CONTENT_TYPE, isPdfContentType } from '../../../media-types.ts'
+import { joinNonEmpty } from '../../../sources/presenters.ts'
+import { isLongNotePreview } from '../inspector/note-preview.ts'
+import { isPdfContentType } from '../../../media-types.ts'
 import { isObjectKey } from '../../../json.ts'
 import { CopyButton } from '../CopyButton.tsx'
 import { CommentIcon } from '../CommentIcon.tsx'
 import { CitationActions, itemInfoTextOf } from '../inspector/CitationActions.tsx'
+import { attachmentKindOf, fileTypeKindFor } from '../inspector/attachment-kind.ts'
 import { ClampedProse } from '../inspector/ClampedProse.tsx'
 import { CopyableMetaRow, MetaRow, type CopyableMetaRowLabels } from '../inspector/MetaRow.tsx'
 import { ListingPager } from './ListingPager.tsx'
@@ -108,22 +111,6 @@ interface LibraryInspectorProps {
   readonly journalMetrics?: ReturnType<typeof useJournalMetrics>
 }
 
-/** The short badge label for an attachment's content type. */
-function attachmentKindOf(contentType: string, t: TranslateNS<'zotero'>): string {
-  if (contentType === PDF_CONTENT_TYPE) return t('badgePdf')
-  if (contentType === HTML_CONTENT_TYPE) return t('badgeHtml')
-  const subtype = contentType.split('/')[1]
-  return (subtype ?? contentType).toUpperCase()
-}
-
-/** Maps attachment content-type and filename to an official FileTypeKind. */
-function fileTypeKindFor(contentType: string, filename: string): FileTypeKind {
-  if (contentType === PDF_CONTENT_TYPE) return 'pdf'
-  if (contentType === HTML_CONTENT_TYPE) return 'html'
-  if (contentType.includes('markdown') || filename.toLowerCase().endsWith('.md')) return 'markdown'
-  return 'other'
-}
-
 const DSH_SUPPORTED_MIMES = [
   'application/pdf',
   'text/',
@@ -134,12 +121,6 @@ const DSH_SUPPORTED_MIMES = [
 
 const DSH_SUPPORTED_EXTS = new Set([
   'pdf',
-  'md',
-  'markdown',
-  'txt',
-  'text',
-  'html',
-  'htm',
   'json',
   'xml',
   'png',
@@ -151,6 +132,7 @@ const DSH_SUPPORTED_EXTS = new Set([
 ])
 
 function isDshSupportedAttachment(contentType: string, title: string): boolean {
+  if (attachmentTextFormat(contentType, title)) return true
   if (DSH_SUPPORTED_MIMES.some((mime) => contentType.startsWith(mime))) return true
   const ext = title.split('.').pop()?.toLowerCase()
   return ext !== undefined && DSH_SUPPORTED_EXTS.has(ext)
@@ -228,13 +210,13 @@ function AttachmentItem({
         className={clsx(inspector.childKind, error !== null && css.childKindError)}
         role={error !== null ? 'status' : undefined}
       >
-        {error ?? attachmentKindOf(attachment.contentType, t)}
+        {error ?? attachmentKindOf(attachment.contentType, attachment.title)}
       </span>
     </>
   )
 
   return (
-    <li className={canOpen ? css.childFrame : undefined}>
+    <li className={canOpen ? inspector.childFrame : undefined}>
       {canOpen ? (
         <Tooltip
           label={error ?? (supported ? t('readPdfInSidebar') : attachment.title)}
@@ -242,7 +224,7 @@ function AttachmentItem({
           delayMs={500}
           portal
         >
-          <span className={css.childRowSeat}>
+          <span className={inspector.childRowSeat}>
             <Button
               variant="ghost"
               size="sm"
@@ -319,7 +301,7 @@ function NoteItem({
   readonly inputActions: InputActions | undefined
 }) {
   const [expanded, setExpanded] = useState(false)
-  const isLong = note.truncated || note.text.length > 180 || note.text.split('\n').length > 4
+  const isLong = isLongNotePreview(note)
 
   const handleInsert = () => {
     if (!inputActions) return
@@ -605,7 +587,7 @@ function LibraryInspectorBody({
         })
       : null
   const creators = formatCreatorsList(detail.creators)
-  const origin = [detail.venue || detail.publicationTitle, detail.date].filter(Boolean).join(' · ')
+  const origin = joinNonEmpty(detail.venue || detail.publicationTitle, detail.date)
   const copyLabels: CopyableMetaRowLabels = {
     copy: t('copy'),
     copied: t('copied'),

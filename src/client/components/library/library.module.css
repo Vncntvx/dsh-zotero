@@ -1156,28 +1156,6 @@
   margin: 0;
 }
 
-/* The frame owns its surface; the host control retains its own dimensions and type. */
-.childFrame {
-  margin-inline: -8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-}
-.childRowSeat {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-}
-
-/* The host Button fills the tooltip seat and spreads its two ends, so the kind
- * label sits on the row's right edge and a long filename truncates first. */
-.childRowSeat > button {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  justify-content: space-between;
-  text-align: left;
-}
-
 .truncatedHint {
   font: var(--dsw-font-xxxs-11);
   font-style: italic;

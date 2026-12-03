@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderDetails } from '../../../src/client/reader/ReaderDetails.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { en } from '../../../src/client/locales.ts'
-import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
+import { attachmentRef, itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
@@ -26,6 +26,30 @@ it('shows the bibliographic details and keeps previously loaded attachments duri
   await panel.findByRole('button', { name: translated.title })
   expect(panel.getByText(current.title).getAttribute('aria-current')).toBe('true')
   expect(read.mock.calls.map(([request]) => request.offset)).toEqual([0, 1])
+})
+
+it('labels sibling text and office attachments with short format badges', async () => {
+  const attachments = [
+    { title: 'Readme.md', contentType: 'text/plain' },
+    { title: 'Snapshot', contentType: 'text/html; charset=utf-8' },
+    { title: 'Raw notes.txt', contentType: 'application/octet-stream' },
+    { title: 'Archive.book', contentType: 'application/epub+zip' },
+    {
+      title: 'Article supplement',
+      contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    },
+    { title: 'Structured file.custom', contentType: 'application/vnd.example.extension' },
+    { title: 'Legacy Word supplement', contentType: 'application/msword' },
+    { title: 'Unclassified.xyz', contentType: '__proto__' },
+  ].map((file, index) => ({ ...file, ref: attachmentRef(`DOC0000${index}`) }))
+  mount({
+    details: vi.fn().mockResolvedValue({
+      ...details,
+      attachments: { offset: 0, limit: 8, total: 8, returned: 8, items: attachments },
+    }),
+  })
+  for (const badge of ['MD', 'HTML', 'TXT', 'EPUB', 'DOCX', 'CUSTOM', 'DOC', 'XYZ'])
+    expect(await screen.findByText(badge, { exact: true })).toBeTruthy()
 })
 
 it('quotes the Zotero item abstract with its ref and reported truncation', async () => {
@@ -180,7 +204,7 @@ it('refreshes the note list from the start after deleting a later-page note', as
 })
 
 it('switches only after the new PDF resolves', async () => {
-  const result = deferred<{ path: string; ref: string }>()
+  const result = deferred<{ path: string; ref: string; contentType: string }>()
   const read = vi.fn<Parameters<typeof ReaderDetails>[0]['details']>().mockResolvedValue({
     ...details,
     attachments: { offset: 0, limit: 2, total: 2, returned: 2, items: [current, translated] },
@@ -192,8 +216,39 @@ it('switches only after the new PDF resolves', async () => {
   expect(resolve).toHaveBeenCalledTimes(1)
   expect(resolve).toHaveBeenCalledWith(translated.ref, expect.any(AbortSignal))
   expect(onSwitch).not.toHaveBeenCalled()
-  await act(async () => result.resolve({ path: 'fixtures/translated.pdf', ref: translated.ref }))
+  await act(async () =>
+    result.resolve({
+      path: 'fixtures/translated.pdf',
+      ref: translated.ref,
+      contentType: 'application/pdf',
+    }),
+  )
   expect(onSwitch).toHaveBeenCalledExactlyOnceWith(translated)
+})
+
+it('opens a readable text attachment from the details list', async () => {
+  const html = {
+    ref: attachmentRef('HTML0001'),
+    title: 'Integration snapshot',
+    contentType: 'text/html',
+  }
+  const read = vi.fn<Parameters<typeof ReaderDetails>[0]['details']>().mockResolvedValue({
+    ...details,
+    attachments: { offset: 0, limit: 2, total: 2, returned: 2, items: [current, html] },
+  })
+  const { onSwitch, resolve } = mount({
+    details: read,
+    resolve: vi
+      .fn()
+      .mockResolvedValue({ path: 'fixtures/paper.html', ref: html.ref, contentType: 'text/html' }),
+  })
+  const section = await screen.findByRole('region', {
+    name: readerEn.detailsAttachments.replace('{count}', '2'),
+  })
+  expect(within(section).getByText('HTML')).toBeTruthy()
+  fireEvent.click(within(section).getByRole('button', { name: html.title }))
+  await waitFor(() => expect(onSwitch).toHaveBeenCalledWith(html))
+  expect(resolve).toHaveBeenCalledWith(html.ref, expect.any(AbortSignal))
 })
 
 it('keeps the attachment row to its title and trailing state', async () => {

@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react'
 import { vi } from 'vitest'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ZoteroItemDetailView } from '../../../../src/contract.ts'
 import { ReaderDetails } from '../../../../src/client/reader/ReaderDetails.tsx'
 import { readerEn } from '../../../../src/client/reader/locales.ts'
@@ -32,7 +33,7 @@ export function mount(overrides: Partial<Parameters<typeof ReaderDetails>[0]> = 
   const tab = new AbortController()
   const props = {
     t: makeTranslate(readerEn),
-    sessionId: 'reader-session',
+    sessionId: 'reader-session' as SessionId,
     documentRef: current.ref,
     tabSignal: tab.signal,
     details: vi.fn<Parameters<typeof ReaderDetails>[0]['details']>().mockResolvedValue(details),

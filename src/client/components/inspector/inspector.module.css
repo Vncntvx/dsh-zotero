@@ -330,6 +330,29 @@
   min-width: 0;
 }
 
+/* The host control fills the openable row; the kind label sits at the trailing edge. */
+.childFrame {
+  margin-inline: -8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.childRowSeat {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Let the host Button fill the row while the kind label stays trailing, so a
+ * long filename truncates first. */
+.childRowSeat > button {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: space-between;
+  text-align: left;
+}
+
 /* The host Button owns section-header spacing; this class arranges the heading
  * and chevron, and the negative inline margin cancels the button's own padding
  * so the label starts on the inspector's shared column. */

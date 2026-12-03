@@ -1,14 +1,13 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button,
   FileTypeIcon,
   IconFolderCloseMedium,
   Tag,
-  classifyFileType,
-  fileExtension,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   ZoteroAttachmentRowView,
@@ -16,11 +15,18 @@ import type {
   ZoteroNoteRowView,
 } from '../../contract.ts'
 import { isPdfContentType } from '../../media-types.ts'
+import { formatCreatorsList } from '../../creators.ts'
+import { joinNonEmpty } from '../../sources/presenters.ts'
+import { isLongNotePreview } from '../components/inspector/note-preview.ts'
+import { mergeReaderPage } from './page-rows.ts'
 import { itemTypeLabelOf } from '../components/inspector/item-type-labels.ts'
+import { attachmentKindOf, fileTypeKindFor } from '../components/inspector/attachment-kind.ts'
+import { attachmentTextFormat } from '../attachment-format.ts'
 import { ClampedProse } from '../components/inspector/ClampedProse.tsx'
 import { CopyableMetaRow, MetaRow } from '../components/inspector/MetaRow.tsx'
 import { messageOf } from '../error-text.ts'
-import type { ReaderTabFace } from './ReaderTab.tsx'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
+import type { ReaderTabFace } from './reader-face.ts'
 import { ReaderCitationCopy, type ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import { ReaderNote, ReaderNoteMutation } from './ReaderNote.tsx'
 import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
@@ -29,7 +35,7 @@ import inspector from '../components/inspector/inspector.module.css'
 import css from './reader.module.css'
 
 interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwitchOptions {
-  readonly sessionId: string
+  readonly sessionId: SessionId
   readonly documentRef: string
   readonly details: ReaderTabFace['details']
   readonly readNote?: ReaderTabFace['readNote']
@@ -41,15 +47,6 @@ interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwit
   readonly canExport?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
-}
-
-function mergePage<T extends { readonly ref: string }>(
-  previous: readonly T[] | undefined,
-  page: readonly T[],
-  offset: number,
-): readonly T[] {
-  if (!previous || offset === 0) return page
-  return [...new Map([...previous, ...page].map((row) => [row.ref, row])).values()]
 }
 
 export function ReaderDetails({
@@ -72,6 +69,7 @@ export function ReaderDetails({
   onSwitch,
 }: ReaderDetailsProps) {
   const notePreviewId = useId()
+  const detailsRoot = useRef<HTMLElement>(null)
   const [result, setResult] = useState<{
     item: ZoteroItemDetailView
     attachments: readonly ZoteroAttachmentRowView[]
@@ -83,6 +81,7 @@ export function ReaderDetails({
   const [failed, setFailed] = useState<string>()
   const [pending, setPending] = useState(true)
   const [selectedNote, setSelectedNote] = useState<string>()
+  const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set())
   const [creatingNote, setCreatingNote] = useState(false)
   const [noteStatus, setNoteStatus] = useState<string>()
   const [abstractStatus, setAbstractStatus] = useState<'abstractQuoteAdded' | 'quoteInsertFailed'>()
@@ -113,12 +112,12 @@ export function ReaderDetails({
           const sameItem = previous?.item.ref === next.ref ? previous : undefined
           return {
             item: next,
-            attachments: mergePage(
+            attachments: mergeReaderPage(
               sameItem?.attachments,
               next.attachments?.items ?? [],
               requestedOffset,
             ),
-            notes: mergePage(sameItem?.notes, next.notes?.items ?? [], notesOffset ?? 0),
+            notes: mergeReaderPage(sameItem?.notes, next.notes?.items ?? [], notesOffset ?? 0),
           }
         })
         setPending(false)
@@ -142,7 +141,7 @@ export function ReaderDetails({
   ])
 
   const item = result?.item
-  const origin = [item?.venue || item?.publicationTitle, item?.date].filter(Boolean).join(' · ')
+  const origin = joinNonEmpty(item?.venue || item?.publicationTitle, item?.date)
   // The inspector's eyebrow uses the item-type vocabulary the citation face
   // already carries; absent that face the head simply starts at the title.
   const typeLabel =
@@ -154,10 +153,7 @@ export function ReaderDetails({
     copied: t('detailsCopied'),
     open: t('detailsOpenLink'),
   }
-  const creators = item?.creators
-    .map(({ name, firstName, lastName }) => name || [firstName, lastName].filter(Boolean).join(' '))
-    .filter(Boolean)
-    .join(', ')
+  const creators = item && formatCreatorsList(item.creators)
   const nextOffset = item?.attachments?.nextOffset
   const nextNotesOffset = item?.notes?.nextOffset
   const noteWriter = item?.noteWriteEnabled ? writeNote : undefined
@@ -165,14 +161,17 @@ export function ReaderDetails({
     if (!item?.abstract || !inputActions || tabSignal.aborted) return
     const notice = item.abstractTruncated ? t('abstractQuoteTruncated') : undefined
     const body = [item.abstract, notice].filter(Boolean).join('\n\n')
-    const draft = [t('abstractQuoteSource', { ref: item.ref }), body].join('\n\n')
+    const draft = composeQuote([t('abstractQuoteSource', { ref: item.ref }), body])
     if (
-      !inputActions.insertQuote(draft, { label: t('detailsAbstract'), title: item.title, body })
+      !insertReaderQuote(inputActions, draft, {
+        label: t('detailsAbstract'),
+        title: item.title,
+        body,
+      })
     ) {
       setAbstractStatus('quoteInsertFailed')
       return
     }
-    inputActions.persistDraft()
     setAbstractStatus('abstractQuoteAdded')
   }
   const refreshNotes = () => {
@@ -185,7 +184,9 @@ export function ReaderDetails({
     setCreatingNote(false)
     if (message !== undefined) refreshNotes()
     requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>('[data-note-create]')?.focus()
+      const root = detailsRoot.current
+      if (root && !tabSignal.aborted && !root.closest('[hidden], [inert]'))
+        root.querySelector<HTMLButtonElement>('[data-note-create]')?.focus()
     })
   }
   const closeNote = (message?: string) => {
@@ -194,18 +195,20 @@ export function ReaderDetails({
     setSelectedNote(undefined)
     if (message !== undefined) refreshNotes()
     requestAnimationFrame(() => {
-      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-note-open]')) {
+      const root = detailsRoot.current
+      if (!root || tabSignal.aborted || root.closest('[hidden], [inert]')) return
+      for (const button of root.querySelectorAll<HTMLButtonElement>('[data-note-open]')) {
         if (button.dataset.noteOpen === closed) {
           button.focus()
           return
         }
       }
-      document.querySelector<HTMLButtonElement>('[data-note-create]')?.focus()
+      root.querySelector<HTMLButtonElement>('[data-note-create]')?.focus()
     })
   }
   if (selectedNote !== undefined && readNote) {
     return (
-      <aside aria-label={t('detailsNotes')}>
+      <aside ref={detailsRoot} aria-label={t('detailsNotes')}>
         <ReaderNote
           key={selectedNote}
           t={t}
@@ -227,7 +230,7 @@ export function ReaderDetails({
   }
   if (creatingNote && item && noteWriter) {
     return (
-      <aside aria-label={t('detailsNotes')}>
+      <aside ref={detailsRoot} aria-label={t('detailsNotes')}>
         <ReaderNoteMutation
           t={t}
           action={{ operation: 'create', ref: item.ref, sessionId }}
@@ -242,7 +245,7 @@ export function ReaderDetails({
     )
   }
   return (
-    <aside aria-label={t('details')}>
+    <aside ref={detailsRoot} aria-label={t('details')}>
       {pending && (
         <p className={css.status} role="status">
           {t('detailsLoading')}
@@ -316,54 +319,51 @@ export function ReaderDetails({
               <ul className={inspector.childList}>
                 {result.attachments.map((attachment) => {
                   const current = attachment.ref === documentRef
-                  const pdf = isPdfContentType(attachment.contentType)
-                  const extension = fileExtension(attachment.title).toUpperCase()
+                  // Only PDFs and supported text formats get a reader switch action.
+                  const readable =
+                    isPdfContentType(attachment.contentType) ||
+                    attachmentTextFormat(attachment.contentType, attachment.title) !== undefined
+                  const row = (
+                    <>
+                      <div className={inspector.childInfo}>
+                        <FileTypeIcon
+                          kind={fileTypeKindFor(attachment.contentType, attachment.title)}
+                          size={18}
+                          className={inspector.childFileIcon}
+                        />
+                        <span className={inspector.childTitle} aria-current={current || undefined}>
+                          {attachment.title}
+                        </span>
+                      </div>
+                      {current ? (
+                        <Tag tone="neutral">{t('detailsCurrent')}</Tag>
+                      ) : (
+                        <span className={inspector.childKind}>
+                          {attachmentKindOf(attachment.contentType, attachment.title)}
+                        </span>
+                      )}
+                    </>
+                  )
                   return (
-                    <li key={attachment.ref}>
-                      <div className={inspector.childRow}>
-                        {pdf && !current ? (
+                    <li
+                      key={attachment.ref}
+                      className={readable && !current ? inspector.childFrame : undefined}
+                    >
+                      {readable && !current ? (
+                        <span className={inspector.childRowSeat}>
                           <Button
                             variant="ghost"
                             size="sm"
-                            className={css.attachmentTitle}
                             disabled={switchingDisabled || switching}
+                            aria-label={attachment.title}
                             onClick={() => void switchTo(attachment)}
                           >
-                            <FileTypeIcon
-                              kind={pdf ? 'pdf' : classifyFileType(attachment.title)}
-                              size={18}
-                              className={inspector.childFileIcon}
-                            />
-                            <span
-                              className={inspector.childTitle}
-                              aria-current={current || undefined}
-                            >
-                              {attachment.title}
-                            </span>
+                            {row}
                           </Button>
-                        ) : (
-                          <div className={inspector.childInfo}>
-                            <FileTypeIcon
-                              kind={pdf ? 'pdf' : classifyFileType(attachment.title)}
-                              size={18}
-                              className={inspector.childFileIcon}
-                            />
-                            <span
-                              className={inspector.childTitle}
-                              aria-current={current || undefined}
-                            >
-                              {attachment.title}
-                            </span>
-                          </div>
-                        )}
-                        <span className={inspector.cardActions}>
-                          {current ? (
-                            <Tag tone="neutral">{t('detailsCurrent')}</Tag>
-                          ) : extension ? (
-                            <span className={inspector.childKind}>{extension}</span>
-                          ) : null}
                         </span>
-                      </div>
+                      ) : (
+                        <div className={inspector.childRow}>{row}</div>
+                      )}
                     </li>
                   )
                 })}
@@ -384,33 +384,31 @@ export function ReaderDetails({
           {(item.venue || item.date || item.doi || item.url || item.extra) && (
             <section className={inspector.section} aria-label={t('detailsInfo')}>
               <h4 className={inspector.sectionTitle}>{t('detailsInfo')}</h4>
-              {(item.venue || item.date || item.doi || item.url || item.extra) && (
-                <dl className={inspector.metaTable}>
-                  {item.venue && <MetaRow label={t('detailsVenue')} value={item.venue} />}
-                  {item.date && <MetaRow label={t('detailsDate')} value={item.date} />}
-                  {item.doi && (
-                    <CopyableMetaRow
-                      label="DOI"
-                      value={item.doi}
-                      openUrl={
-                        item.doi.startsWith('http://') || item.doi.startsWith('https://')
-                          ? item.doi
-                          : `https://doi.org/${encodeURI(item.doi.trim())}`
-                      }
-                      labels={copyLabels}
-                    />
-                  )}
-                  {item.url && (
-                    <CopyableMetaRow
-                      label={t('detailsUrl')}
-                      value={item.url}
-                      openUrl={item.url}
-                      labels={copyLabels}
-                    />
-                  )}
-                  {item.extra && <MetaRow label={t('detailsExtra')} value={item.extra} />}
-                </dl>
-              )}
+              <dl className={inspector.metaTable}>
+                {item.venue && <MetaRow label={t('detailsVenue')} value={item.venue} />}
+                {item.date && <MetaRow label={t('detailsDate')} value={item.date} />}
+                {item.doi && (
+                  <CopyableMetaRow
+                    label="DOI"
+                    value={item.doi}
+                    openUrl={
+                      item.doi.startsWith('http://') || item.doi.startsWith('https://')
+                        ? item.doi
+                        : `https://doi.org/${encodeURI(item.doi.trim())}`
+                    }
+                    labels={copyLabels}
+                  />
+                )}
+                {item.url && (
+                  <CopyableMetaRow
+                    label={t('detailsUrl')}
+                    value={item.url}
+                    openUrl={item.url}
+                    labels={copyLabels}
+                  />
+                )}
+                {item.extra && <MetaRow label={t('detailsExtra')} value={item.extra} />}
+              </dl>
             </section>
           )}
           {item.collections.length > 0 && (
@@ -467,30 +465,54 @@ export function ReaderDetails({
               )}
               <ul className={inspector.childList}>
                 {result.notes.map((note) => {
-                  const clamped = note.truncated || note.text.length > 180
+                  const long = isLongNotePreview(note)
+                  const expanded = expandedNotes.has(note.ref)
                   const previewId = `${notePreviewId}-${note.ref}`
                   return (
                     <li key={note.ref} className={inspector.noteCard}>
                       <p
                         id={previewId}
-                        className={clsx(inspector.noteText, clamped && inspector.cardClamped)}
+                        className={clsx(
+                          inspector.noteText,
+                          long && !expanded && inspector.cardClamped,
+                        )}
                         title={note.text}
                       >
                         {note.text || t('noteEmpty')}
                       </p>
-                      {readNote ? (
+                      {(readNote || long) && (
                         <div className={inspector.cardActions}>
-                          <Button
-                            size="sm"
-                            className={inspector.actionSeat}
-                            aria-describedby={previewId}
-                            data-note-open={note.ref}
-                            onClick={() => setSelectedNote(note.ref)}
-                          >
-                            {t('noteOpen')}
-                          </Button>
+                          {long && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-expanded={expanded}
+                              aria-controls={previewId}
+                              onClick={() =>
+                                setExpandedNotes((current) => {
+                                  const next = new Set(current)
+                                  if (next.has(note.ref)) next.delete(note.ref)
+                                  else next.add(note.ref)
+                                  return next
+                                })
+                              }
+                            >
+                              {t(expanded ? 'noteCollapse' : 'noteExpand')}
+                            </Button>
+                          )}
+                          {readNote && (
+                            <Button
+                              size="sm"
+                              className={inspector.actionSeat}
+                              aria-describedby={previewId}
+                              data-note-open={note.ref}
+                              onClick={() => setSelectedNote(note.ref)}
+                            >
+                              {t('noteOpen')}
+                            </Button>
+                          )}
                         </div>
-                      ) : null}
+                      )}
                     </li>
                   )
                 })}
