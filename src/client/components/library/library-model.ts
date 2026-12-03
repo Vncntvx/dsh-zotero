@@ -83,11 +83,15 @@ export type LibrarySelection =
   | { kind: 'library' }
   | { kind: 'publications' }
   | { kind: 'trash' }
+  | { kind: 'recent' }
   | { kind: 'collection'; ref: string; name: string; path?: readonly string[] }
   | { kind: 'savedSearch'; ref: string; name: string }
 
+/** Selections the wire can list; the recent scope uses the local snapshot. */
+export type LibraryWireSelection = Exclude<LibrarySelection, { kind: 'recent' }>
+
 /** The wire scope a selection lists. */
-export function scopeViewOf(selection: LibrarySelection): ZoteroLibrarySearchScopeView {
+export function scopeViewOf(selection: LibraryWireSelection): ZoteroLibrarySearchScopeView {
   switch (selection.kind) {
     case 'library':
     case 'publications':
@@ -102,7 +106,7 @@ export function scopeViewOf(selection: LibrarySelection): ZoteroLibrarySearchSco
 
 /** One item-list page request for the current toolbar state. */
 export interface LibraryListQuery {
-  readonly selection: LibrarySelection
+  readonly selection: LibraryWireSelection
   readonly library: SupportedLocalLibrary
   readonly q: string
   readonly sort: ZoteroLibrarySortField

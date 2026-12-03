@@ -66,6 +66,7 @@ import type { LibraryViewStore } from './library-view-store.ts'
 import { LIBRARY_SORTS, libraryKeyOf, type LibrarySelectorState } from './library-model.ts'
 import { LibraryTree } from './LibraryTree.tsx'
 import { LibraryItemList } from './LibraryItemList.tsx'
+import { LibraryRecentList } from './LibraryRecentList.tsx'
 import {
   useDocumentParseSurface,
   type DocumentParseSurfacePort,
@@ -233,7 +234,7 @@ const SORT_BY_VALUE = new Map(
 )
 
 function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
-  const { t } = props
+  const { item, t } = props
   const managerLabelRef = useRef<HTMLSpanElement>(null)
   const managerLabelVisible = useLabelVisible(managerLabelRef)
   const [diagMenuOpen, setDiagMenuOpen] = useState(false)
@@ -518,6 +519,15 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     ],
   )
 
+  // Legacy visits carry an attachment but no parent title; read the parent.
+  const readRecentTitle = useCallback(
+    async (ref: string, signal: AbortSignal): Promise<string | undefined> => {
+      const result = await item({ ref, include: [] }, signal)
+      return result.ok ? result.value.title : undefined
+    },
+    [item],
+  )
+
   // Bind the right-sidebar native refresh command to invalidate the panel feed.
   useEffect(() => {
     if (!tab || sessionRemoved) return
@@ -642,14 +652,17 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
             aria-label={t('librarySearchPlaceholder')}
           />
 
-          <div className={css.sortSelectWrap}>
-            <SortSelect
-              t={t}
-              sort={feed.sort}
-              direction={feed.direction}
-              onSelect={(sort, direction) => feed.setSort(sort, direction)}
-            />
-          </div>
+          {/* The recent scope is fixed to newest first. */}
+          {feed.selection.kind !== 'recent' && (
+            <div className={css.sortSelectWrap}>
+              <SortSelect
+                t={t}
+                sort={feed.sort}
+                direction={feed.direction}
+                onSelect={(sort, direction) => feed.setSort(sort, direction)}
+              />
+            </div>
+          )}
 
           <div className={css.statusGroup}>
             <StateDot state={probeState.loading ? 'ongoing' : connected ? 'done' : 'error'} />
@@ -787,53 +800,67 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                   feed.narrowPane !== 'list' && css.columnPaneHidden,
                 )}
               >
-                {/* Pill-based Filter Rail */}
-                <LibraryFilters
-                  key={feed.scopeKey}
-                  t={t}
-                  value={feed.filters}
-                  change={feed.setFilters}
-                  itemTypes={itemTypes}
-                />
+                {feed.selection.kind === 'recent' ? (
+                  <LibraryRecentList
+                    t={t}
+                    visits={props.readingVisits}
+                    library={feed.currentLibrary}
+                    serverId={probeState.data?.serverId}
+                    query={feed.q}
+                    selectedRef={feed.selectedRef}
+                    selectItem={feed.selectItem}
+                    readTitle={readRecentTitle}
+                  />
+                ) : (
+                  <>
+                    {/* Pill-based Filter Rail */}
+                    <LibraryFilters
+                      key={feed.scopeKey}
+                      t={t}
+                      value={feed.filters}
+                      change={feed.setFilters}
+                      itemTypes={itemTypes}
+                    />
 
-                <LibraryItemList
-                  scrollKey={JSON.stringify([
-                    'list',
-                    feed.scopeKey,
-                    feed.listQuery,
-                    feed.sort,
-                    feed.direction,
-                    feed.filters,
-                    feed.offset,
-                  ])}
-                  returnToLibrary={returnToLibrary}
-                  filtered={
-                    feed.q !== '' ||
-                    Object.values(feed.filters).some((value) =>
-                      Array.isArray(value) ? value.length > 0 : value !== undefined,
-                    )
-                  }
-                  locate={'ref' in feed.selection ? feed.locate : undefined}
-                  locateError={feed.locateError}
-                  t={t}
-                  list={feed.list}
-                  selection={feed.selection}
-                  offset={feed.offset}
-                  gotoOffset={feed.gotoOffset}
-                  selectedRef={feed.selectedRef}
-                  selectItem={feed.selectItem}
-                  retry={feed.retryList}
-                  useContextMenu={props.useContextMenu}
-                  chat={
-                    inputActions && !sessionRemoved
-                      ? { inputActions, signal: occurrenceSignal }
-                      : undefined
-                  }
-                  localizedItemTypes={itemTypes.localized}
-                  parsedArtifact={parsedArtifact}
-                  journalMetrics={metricsEnabled ? metrics : undefined}
-                  readingVisits={props.readingVisits}
-                />
+                    <LibraryItemList
+                      scrollKey={JSON.stringify([
+                        'list',
+                        feed.scopeKey,
+                        feed.listQuery,
+                        feed.sort,
+                        feed.direction,
+                        feed.filters,
+                        feed.offset,
+                      ])}
+                      returnToLibrary={returnToLibrary}
+                      filtered={
+                        feed.q !== '' ||
+                        Object.values(feed.filters).some((value) =>
+                          Array.isArray(value) ? value.length > 0 : value !== undefined,
+                        )
+                      }
+                      locate={'ref' in feed.selection ? feed.locate : undefined}
+                      locateError={feed.locateError}
+                      t={t}
+                      list={feed.list}
+                      selection={feed.selection}
+                      offset={feed.offset}
+                      gotoOffset={feed.gotoOffset}
+                      selectedRef={feed.selectedRef}
+                      selectItem={feed.selectItem}
+                      retry={feed.retryList}
+                      useContextMenu={props.useContextMenu}
+                      chat={
+                        inputActions && !sessionRemoved
+                          ? { inputActions, signal: occurrenceSignal }
+                          : undefined
+                      }
+                      localizedItemTypes={itemTypes.localized}
+                      parsedArtifact={parsedArtifact}
+                      journalMetrics={metricsEnabled ? metrics : undefined}
+                    />
+                  </>
+                )}
               </div>
               <div
                 className={clsx(

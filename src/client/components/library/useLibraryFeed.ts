@@ -552,8 +552,13 @@ export function useLibraryFeed(
   // The item list: every toolbar change reloads from the page the offset names.
   useEffect(() => {
     if (!active) return
-    const controller = new AbortController()
     const ticket = ++seq.current.list
+    if (selection.kind === 'recent') {
+      // The recent scope reads the local snapshot; park the wire list lane.
+      setList(LOADING_LIST)
+      return
+    }
+    const controller = new AbortController()
     if (q !== debouncedQ) {
       setList(LOADING_LIST)
       controller.abort()

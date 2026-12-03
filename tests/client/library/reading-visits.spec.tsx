@@ -1,45 +1,144 @@
 // @vitest-environment jsdom
-import { act, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HistoryEntry } from '../../../src/client/reader/reading-history.ts'
-import { mountPanel } from '../helpers/library-panel-harness.tsx'
-import { searchPage } from '../helpers/library-panel-fixtures.ts'
+import { zh } from '../../../src/client/locales.ts'
+import { mountPanel, ITEM_DETAIL, searchPage } from '../helpers/library-panel-harness.tsx'
 
+// Clear the harness session key so each mount starts with the item list.
+beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-it('updates the last read date for the qualified parent and clears it on revocation', async () => {
-  const ref = 'zotero://user/0/item/ITEM0001?server=S1'
-  const page = searchPage()
-  const row = { ...page.items[0]!, ref }
-  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([])
-  const { face } = mountPanel(
-    { search: vi.fn().mockResolvedValue({ ok: true, value: { ...page, items: [row] } }) },
-    undefined,
-    { readingVisits },
-  )
-  const element = (await screen.findByText(row.title)).closest('li')!
-  const visit = {
+const DAY_MS = 86_400_000
+const ITEM_REF = 'zotero://user/0/item/ITEM0001?server=S1'
+
+/** One PDF visit in the personal library of the confirmed instance. */
+function visit(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
+  return {
     attachmentRef: 'zotero://user/0/attachment/ATTAC001?server=S1',
-    itemRef: ref,
+    itemRef: ITEM_REF,
     fingerprint: 'copy-1',
-    pageIndex: 0,
+    pageIndex: 2,
     pageOffset: 0,
     zoom: 1,
     fitMode: 'width',
     rotation: 0,
     panels: { outline: false, info: false },
     readingSeconds: 5,
-    lastVisitedAt: 1000,
-  } satisfies HistoryEntry
+    lastVisitedAt: Date.now() - 3 * DAY_MS,
+    format: 'pdf',
+    itemTitle: 'FlashAttention-2',
+    ...overrides,
+  }
+}
+
+it('keeps the read age out of the item rows', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([])
+  const page = { ...searchPage(), items: [{ ...searchPage().items[0]!, ref: ITEM_REF }] }
+  mountPanel({ search: vi.fn().mockResolvedValue({ ok: true, value: page }) }, undefined, {
+    readingVisits,
+  })
+  const row = (await screen.findByText('FlashAttention-2')).closest('li')!
+  act(() => readingVisits.set([visit()]))
+  expect(row.querySelector('time')).toBeNull()
+})
+
+it('lists a visit under the recent scope with its page and age', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([visit()])
+  const { face } = mountPanel({}, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
   const searchCount = face.search.mock.calls.length
-  act(() =>
-    readingVisits.set([{ ...visit, attachmentRef: visit.attachmentRef.replace('S1', 'S2') }]),
-  )
-  expect(element.querySelector('time')).toBeNull()
-  act(() => readingVisits.set([visit]))
-  expect(element.querySelector('time')?.dateTime).toBe(new Date(visit.lastVisitedAt).toISOString())
-  act(() => readingVisits.set([]))
-  expect(element.querySelector('time')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(within(list).getByText('FlashAttention-2')).toBeTruthy()
+  expect(within(list).getByText('第 3 页')).toBeTruthy()
+  expect(within(list).getByText('3 天前')).toBeTruthy()
+  // The recent scope reads the local snapshot, so no library scan follows.
   expect(face.search).toHaveBeenCalledTimes(searchCount)
+})
+
+it('leaves visits from another instance out of the recent scope', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
+    visit({
+      attachmentRef: 'zotero://user/0/attachment/ATTAC002?server=S2',
+      itemRef: 'zotero://user/0/item/ITEM0002?server=S2',
+      itemTitle: 'Foreign instance',
+    }),
+  ])
+  mountPanel({}, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(within(list).getByText(zh.libraryEmptyList)).toBeTruthy()
+  expect(within(list).queryByText('Foreign instance')).toBeNull()
+})
+
+it('names a text visit by format and leaves the page off', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
+    visit({ format: 'markdown', textPosition: 0.4, pageIndex: 0 }),
+  ])
+  mountPanel({}, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(within(list).getByText('MD')).toBeTruthy()
+  expect(within(list).queryByText('第 1 页')).toBeNull()
+})
+
+it('resolves a legacy visit to its parent item title', async () => {
+  const legacy = visit({ title: 'legacy-scan.pdf' })
+  delete (legacy as { format?: string }).format
+  delete (legacy as { itemTitle?: string }).itemTitle
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([legacy])
+  const item = vi.fn(async () => ({ ok: true, value: ITEM_DETAIL }))
+  mountPanel({ item }, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  // The row resolves the parent title and keeps the document's badge and page.
+  expect(await within(list).findByText('FlashAttention-2')).toBeTruthy()
+  expect(within(list).queryByText('legacy-scan.pdf')).toBeNull()
+  expect(item).toHaveBeenCalledWith({ ref: ITEM_REF, include: [] }, expect.anything())
+  expect(within(list).getByText('PDF')).toBeTruthy()
+  expect(within(list).getByText('第 3 页')).toBeTruthy()
+})
+
+it('selects one recent visit at a time even when visits share a parent item', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
+    visit(),
+    visit({ attachmentRef: 'zotero://user/0/attachment/ATTAC003?server=S1', format: 'html' }),
+  ])
+  mountPanel({}, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  const rows = () => within(list).getAllByRole('button')
+  const selectedRows = () => rows().filter((row) => row.getAttribute('aria-current') === 'true')
+  fireEvent.click(rows()[0]!)
+  expect(selectedRows()).toHaveLength(1)
+  fireEvent.click(rows()[1]!)
+  expect(selectedRows()).toHaveLength(1)
+  expect(selectedRows()[0]!.textContent).toContain('HTML')
+})
+
+it('narrows the recent rows by the toolbar query', async () => {
+  const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
+    visit(),
+    visit({
+      attachmentRef: 'zotero://user/0/attachment/ATTAC003?server=S1',
+      itemRef: 'zotero://user/0/item/ITEM0003?server=S1',
+      itemTitle: 'Tree of Thoughts',
+    }),
+  ])
+  mountPanel({}, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(within(list).getByText('Tree of Thoughts')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(zh.librarySearchPlaceholder), {
+    target: { value: 'flash' },
+  })
+  expect(within(list).getByText('FlashAttention-2')).toBeTruthy()
+  expect(within(list).queryByText('Tree of Thoughts')).toBeNull()
 })

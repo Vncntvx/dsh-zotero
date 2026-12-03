@@ -27,6 +27,7 @@ const selection = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('library') }).strict(),
   z.object({ kind: z.literal('publications') }).strict(),
   z.object({ kind: z.literal('trash') }).strict(),
+  z.object({ kind: z.literal('recent') }).strict(),
   z
     .object({
       kind: z.literal('collection'),

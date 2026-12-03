@@ -18,6 +18,7 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   IconChevronRightOutlineMedium,
+  IconClockOutlineMedium,
   IconDeliverDocMedium,
   IconFolderCloseMedium,
   IconFolderOpenMedium,
@@ -36,12 +37,18 @@ import inspector from '../inspector/inspector.module.css'
 import { LibraryLaneControls } from './LibraryLaneControls.tsx'
 
 /** The fixed scope rows, in display order; the label keys live in locales. */
-type FixedScopeLabelKey = 'libraryAllItems' | 'libraryPublications' | 'libraryTrash'
+type FixedScopeLabelKey =
+  'libraryRecentRead' | 'libraryAllItems' | 'libraryPublications' | 'libraryTrash'
 const FIXED_SCOPES: readonly {
   selection: LibrarySelection
   labelKey: FixedScopeLabelKey
   icon: (props?: unknown) => ReactNode
 }[] = [
+  {
+    selection: { kind: 'recent' },
+    labelKey: 'libraryRecentRead',
+    icon: () => <IconClockOutlineMedium className={css.treeRowIcon} />,
+  },
   {
     selection: { kind: 'library' },
     labelKey: 'libraryAllItems',
