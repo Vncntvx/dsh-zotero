@@ -242,9 +242,22 @@ it('restores attachment scroll and pane state, preserving one drawer on resize',
   stage.scrollTop = 750
   fireEvent.scroll(stage)
   clock.mockReturnValue(3_000)
-  rerender(<ReaderTextDocument {...props} visible={false} />)
+  rerender(
+    <ReaderTextDocument
+      {...props}
+      title="Resolved attachment title"
+      onSwitch={vi.fn()}
+      visible={false}
+    />,
+  )
+  expect(history.restore).toHaveBeenCalledOnce()
   expect(history.save).toHaveBeenLastCalledWith(
-    expect.objectContaining({ fingerprint, readingSeconds: 12, textPosition: 0.75 }),
+    expect.objectContaining({
+      fingerprint,
+      readingSeconds: 12,
+      textPosition: 0.75,
+      title: 'Resolved attachment title',
+    }),
   )
   clock.mockReturnValue(10_000)
   fireEvent(window, new Event('pagehide'))

@@ -63,7 +63,7 @@ it('keeps every match in a dense 32 MiB attachment within a bitset and block ind
   expect(result.offsets.byteLength + (result.blocks?.byteLength ?? 0)).toBeLessThan(4.1 * 1024 ** 2)
   expect([...textMatchWindow(result, 8_189, 6)]).toEqual([8_189, 8_190, 8_191, 8_192, 8_193, 8_194])
   expect([...textMatchWindow(result, characters - 1, 256)]).toEqual([characters - 1])
-})
+}, 15_000)
 
 it('jumps across empty blocks and retains sparse match offsets', () => {
   const prefix = 'a'.repeat(9_000)

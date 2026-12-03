@@ -65,6 +65,47 @@ it('preserves Host read and stat errors for text attachments', async () => {
   reader.dispose()
 })
 
+it('does not read a text attachment if resolution returns a different ref or an unsupported format', async () => {
+  const reader = register()
+  const resolved = {
+    ...ATTACHMENT,
+    ref: REF.replace('ABCD1234', 'TEXT1234'),
+    path: 'tests/paper.txt',
+    contentType: 'text/plain',
+  }
+  reader.zotero.resolveAttachment.mockResolvedValueOnce({ ok: true, value: resolved })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toThrow('unavailable')
+
+  reader.zotero.resolveAttachment.mockResolvedValueOnce({
+    ok: true,
+    value: { ...ATTACHMENT, path: 'tests/supplement.zip', contentType: 'application/zip' },
+  })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toThrow('unavailable')
+  expect(reader.readBytes).not.toHaveBeenCalled()
+  expect(reader.stat).not.toHaveBeenCalled()
+  reader.dispose()
+})
+
+it('accepts a complete text attachment when the Host can verify its version but omits its size', async () => {
+  const reader = register()
+  const parentRef = 'zotero://user/0/item/PARENT01?server=instance-a'
+  reader.zotero.resolveAttachment.mockResolvedValueOnce({
+    ok: true,
+    value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain', parentRef },
+  })
+  reader.stat.mockResolvedValueOnce({
+    ok: true,
+    value: { absolutePath: reader.fileWindow.absolutePath, version: reader.fileWindow.version },
+  })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).resolves.toEqual({
+    parentRef,
+    format: 'text',
+    data: reader.bytes,
+    eof: true,
+  })
+  reader.dispose()
+})
+
 it('refuses unsupported attachments, revoked access, and failed reader reads', async () => {
   const reader = register()
   const textAttachment = {
