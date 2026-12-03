@@ -50,7 +50,7 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
     await act(async () => write.resolve())
-    expect(screen.getByText(zh.copied)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy())
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {

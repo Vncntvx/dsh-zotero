@@ -391,19 +391,21 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
           </div>
           {translationJobs.map((job) => (
             <div className={css.translationJobRow} key={job.id}>
-              <Button
-                size="sm"
-                variant="ghost"
-                className={css.translationJobOpen}
-                onClick={() => openParsed(sessionId, job.artifactId, job.title)}
-              >
-                <span className={css.translationJobTitle}>{job.title}</span>
-                <span className={css.translationJobProgress}>
-                  {job.total > 0
-                    ? props.t('parsedTranslationProgress', { done: job.done, total: job.total })
-                    : props.t('parsedTranslationPreparing')}
-                </span>
-              </Button>
+              <Tooltip label={job.title} side="bottom" delayMs={500} portal onlyWhenClipped>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={css.translationJobOpen}
+                  onClick={() => openParsed(sessionId, job.artifactId, job.title)}
+                >
+                  <span className={css.translationJobTitle}>{job.title}</span>
+                  <span className={css.translationJobProgress}>
+                    {job.total > 0
+                      ? props.t('parsedTranslationProgress', { done: job.done, total: job.total })
+                      : props.t('parsedTranslationPreparing')}
+                  </span>
+                </Button>
+              </Tooltip>
               <Tooltip
                 label={props.t('parsedTranslationCancel')}
                 side="bottom"

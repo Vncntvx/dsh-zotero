@@ -7,6 +7,7 @@ import {
   IconCloseOutlineRegular,
   Menu,
   MenuItemButton,
+  Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   JOURNAL_METRIC_LIST_CANDIDATES,
@@ -17,6 +18,7 @@ import {
   type JournalMetricListRules,
 } from '../journal-metrics.ts'
 import { IconButton } from './components/IconButton.tsx'
+import tipCss from './components/tip.module.css'
 import { ChoiceField } from './fields.tsx'
 import { journalMetricLabel, journalMetricSummaryLabel } from './journal-metric-labels.ts'
 import fieldCss from './fields.module.css'
@@ -84,30 +86,57 @@ function Preset({
             <li key={field} className={css.metricCandidate}>
               <span>{metric}</span>
               <div className={css.metricCandidateActions}>
-                <IconButton
-                  size="sm"
-                  icon={<IconChevronUpOutlineRegular />}
-                  aria-label={t('journalMetricsMoveUp', { metric })}
-                  disabled={disabled || index === 0}
-                  onClick={() => move(index, index - 1)}
-                />
-                <IconButton
-                  size="sm"
-                  icon={<IconChevronDownOutlineRegular />}
-                  aria-label={t('journalMetricsMoveDown', { metric })}
-                  disabled={disabled || index === candidates.length - 1}
-                  onClick={() => move(index, index + 1)}
-                />
-                <IconButton
-                  size="sm"
-                  icon={<IconCloseOutlineRegular />}
-                  aria-label={t('journalMetricsRemoveCandidate', { metric })}
-                  disabled={disabled}
-                  onClick={() => {
-                    saveCandidates(candidates.filter((candidate) => candidate !== field))
-                    addButton.current?.focus()
-                  }}
-                />
+                <Tooltip
+                  label={t('journalMetricsMoveUp', { metric })}
+                  side="bottom"
+                  delayMs={500}
+                  portal
+                >
+                  <span className={tipCss.seat}>
+                    <IconButton
+                      size="sm"
+                      icon={<IconChevronUpOutlineRegular />}
+                      aria-label={t('journalMetricsMoveUp', { metric })}
+                      disabled={disabled || index === 0}
+                      onClick={() => move(index, index - 1)}
+                    />
+                  </span>
+                </Tooltip>
+                <Tooltip
+                  label={t('journalMetricsMoveDown', { metric })}
+                  side="bottom"
+                  delayMs={500}
+                  portal
+                >
+                  <span className={tipCss.seat}>
+                    <IconButton
+                      size="sm"
+                      icon={<IconChevronDownOutlineRegular />}
+                      aria-label={t('journalMetricsMoveDown', { metric })}
+                      disabled={disabled || index === candidates.length - 1}
+                      onClick={() => move(index, index + 1)}
+                    />
+                  </span>
+                </Tooltip>
+                <Tooltip
+                  label={t('journalMetricsRemoveCandidate', { metric })}
+                  side="bottom"
+                  delayMs={500}
+                  portal
+                >
+                  <span className={tipCss.seat}>
+                    <IconButton
+                      size="sm"
+                      icon={<IconCloseOutlineRegular />}
+                      aria-label={t('journalMetricsRemoveCandidate', { metric })}
+                      disabled={disabled}
+                      onClick={() => {
+                        saveCandidates(candidates.filter((candidate) => candidate !== field))
+                        addButton.current?.focus()
+                      }}
+                    />
+                  </span>
+                </Tooltip>
               </div>
             </li>
           )

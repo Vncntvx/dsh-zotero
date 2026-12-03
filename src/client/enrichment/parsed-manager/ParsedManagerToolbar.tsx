@@ -12,6 +12,7 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ResponsiveActionButton } from '../../components/ResponsiveActionButton.tsx'
 import { IconButton } from '../../components/IconButton.tsx'
+import tipCss from '../../components/tip.module.css'
 import { FILTERS, FILTER_LABELS, type StateFilter } from './types.ts'
 import css from '../parsed-manager.module.css'
 
@@ -100,18 +101,26 @@ export function ParsedManagerToolbar(props: ParsedManagerToolbarProps) {
             onClick={onOpenBatch}
           />
         )}
-        <IconButton
-          shape="square"
-          variant="outline"
-          size="sm"
-          aria-label={t('parsedManagerRefresh')}
-          aria-busy={busy}
-          disabled={busy || !listAllowed}
-          icon={
-            busy ? <StateDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={13} />
-          }
-          onClick={onRefresh}
-        />
+        <Tooltip label={t('parsedManagerRefresh')} side="bottom" delayMs={500} portal>
+          <span className={tipCss.seat}>
+            <IconButton
+              shape="square"
+              variant="outline"
+              size="sm"
+              aria-label={t('parsedManagerRefresh')}
+              aria-busy={busy}
+              disabled={busy || !listAllowed}
+              icon={
+                busy ? (
+                  <StateDot state="ongoing" size={13} />
+                ) : (
+                  <IconRefreshOutlineRegular size={13} />
+                )
+              }
+              onClick={onRefresh}
+            />
+          </span>
+        </Tooltip>
       </div>
     </header>
   )

@@ -16,6 +16,7 @@ import {
   IconCloseOutlineRegular,
   MenuSurface,
   Tag,
+  Tooltip,
   formatQuoteText,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -671,18 +672,25 @@ export function ReaderQuote({
                 <span className={css.quoteReviewTitle} title={label}>
                   {label}
                 </span>
-                <IconButton
-                  size="sm"
-                  icon={<IconCloseOutlineRegular size={14} />}
-                  aria-label={t('quoteReviewRemove', { title: label })}
-                  onClick={() =>
-                    setReview((items) =>
-                      items.filter(
-                        (item) => item.provenance.attachmentRef !== provenance.attachmentRef,
-                      ),
-                    )
-                  }
-                />
+                <Tooltip
+                  label={t('quoteReviewRemove', { title: label })}
+                  side="bottom"
+                  delayMs={500}
+                  portal
+                >
+                  <IconButton
+                    size="sm"
+                    icon={<IconCloseOutlineRegular size={14} />}
+                    aria-label={t('quoteReviewRemove', { title: label })}
+                    onClick={() =>
+                      setReview((items) =>
+                        items.filter(
+                          (item) => item.provenance.attachmentRef !== provenance.attachmentRef,
+                        ),
+                      )
+                    }
+                  />
+                </Tooltip>
               </li>
             ))}
           </ul>

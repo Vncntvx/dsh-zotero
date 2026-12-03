@@ -27,6 +27,7 @@ import {
   IconChevronLeftOutlineMedium,
   IconChevronRightOutlineMedium,
   Pill,
+  Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SourceItem, SourceWorkspace } from '../../../sources/model.js'
@@ -194,16 +195,18 @@ export function SourceSidebar({
         aria-label={t('filterBarLabel')}
       >
         {filterEdges.left && (
-          <IconButton
-            shape="round"
-            size="sm"
-            icon={<IconChevronLeftOutlineMedium />}
-            className={clsx(css.filterArrowSeat, css.filterArrowLeft)}
-            aria-label={t('filterScrollLeft')}
-            onClick={() => {
-              pageFilters(-1)
-            }}
-          />
+          <Tooltip label={t('filterScrollLeft')} side="bottom" delayMs={500} portal>
+            <IconButton
+              shape="round"
+              size="sm"
+              icon={<IconChevronLeftOutlineMedium />}
+              className={clsx(css.filterArrowSeat, css.filterArrowLeft)}
+              aria-label={t('filterScrollLeft')}
+              onClick={() => {
+                pageFilters(-1)
+              }}
+            />
+          </Tooltip>
         )}
         {shownFiltersOf(filter, counts).map((entry) => {
           const count = counts[entry.id]
@@ -221,16 +224,18 @@ export function SourceSidebar({
           )
         })}
         {filterEdges.right && (
-          <IconButton
-            shape="round"
-            size="sm"
-            icon={<IconChevronRightOutlineMedium />}
-            className={clsx(css.filterArrowSeat, css.filterArrowRight)}
-            aria-label={t('filterScrollRight')}
-            onClick={() => {
-              pageFilters(1)
-            }}
-          />
+          <Tooltip label={t('filterScrollRight')} side="bottom" delayMs={500} portal>
+            <IconButton
+              shape="round"
+              size="sm"
+              icon={<IconChevronRightOutlineMedium />}
+              className={clsx(css.filterArrowSeat, css.filterArrowRight)}
+              aria-label={t('filterScrollRight')}
+              onClick={() => {
+                pageFilters(1)
+              }}
+            />
+          </Tooltip>
         )}
       </div>
       {/* The aggregate passage board needs at least two evidence-bearing

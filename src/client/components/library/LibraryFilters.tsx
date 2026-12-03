@@ -15,6 +15,7 @@ import {
   Menu,
   Pill,
   Tag,
+  Tooltip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZOTERO_YEAR_MAX, ZOTERO_YEAR_MIN } from '../../../constants.ts'
@@ -180,17 +181,19 @@ export function LibraryFilters({
         return (
           <Tag key={typeVal} tone="neutral" className={css.filterTagWrap}>
             <span>{label}</span>
-            <IconButton
-              size="sm"
-              shape="square"
-              aria-label={t('libraryFilterRemove', { label })}
-              icon={<IconCloseOutlineRegular size={11} />}
-              onClick={() => {
-                const next = new Set(selectedTypes)
-                next.delete(typeVal)
-                change({ ...value, itemTypes: Array.from(next) })
-              }}
-            />
+            <Tooltip label={t('libraryFilterRemove', { label })} side="bottom" delayMs={500} portal>
+              <IconButton
+                size="sm"
+                shape="square"
+                aria-label={t('libraryFilterRemove', { label })}
+                icon={<IconCloseOutlineRegular size={11} />}
+                onClick={() => {
+                  const next = new Set(selectedTypes)
+                  next.delete(typeVal)
+                  change({ ...value, itemTypes: Array.from(next) })
+                }}
+              />
+            </Tooltip>
           </Tag>
         )
       })}

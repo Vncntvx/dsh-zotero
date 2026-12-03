@@ -41,7 +41,7 @@ interface CopyButtonProps {
   readonly identityKey?: unknown
   /** Layout-only placement class; the host Button owns all geometry. */
   readonly className?: string
-  /** Optional hover tooltip for extra guidance. */
+  /** Hover tooltip with guidance beyond the visible label; omitted when absent. */
   readonly title?: string
   /** Whether the copy action is disabled. */
   readonly disabled?: boolean
@@ -89,9 +89,11 @@ export function CopyButton({
       </Button>
     )
 
+  const anchor = disabled === true ? <span className={tipCss.seat}>{control}</span> : control
+  if (title === undefined) return anchor
   return (
-    <Tooltip label={title ?? label} side="bottom" delayMs={500} portal>
-      {disabled === true ? <span className={tipCss.seat}>{control}</span> : control}
+    <Tooltip label={title} side="bottom" delayMs={500} portal>
+      {anchor}
     </Tooltip>
   )
 }

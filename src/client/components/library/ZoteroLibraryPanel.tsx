@@ -16,7 +16,7 @@ import {
  * @module dsh-zotero/client/components/library/ZoteroLibraryPanel
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import clsx from 'clsx'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -39,6 +39,8 @@ import {
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconButton } from '../IconButton.tsx'
+import tipCss from '../tip.module.css'
+import { useLabelVisible } from '../useLabelVisible.ts'
 import type { ParsedDocuments } from '../../parsed-documents.ts'
 import type { AnswerLanguageSource } from '../../answer-language.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -141,6 +143,33 @@ export type ZoteroLibraryPanelProps = PropsRuntime<'sidebar.right.pane.tab'> &
  */
 export const NO_SESSION_SURFACE_REFUSAL = 'no session surface is mounted'
 
+function ParsedManagerButton({
+  t,
+  labelRef,
+  open,
+  disabled = false,
+}: {
+  readonly t: PropsLocale<'zotero'>['t']
+  readonly labelRef: Ref<HTMLSpanElement>
+  readonly open: () => void
+  readonly disabled?: boolean
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={t('libraryParsedManager')}
+      onClick={open}
+      disabled={disabled}
+    >
+      <IconDeliverDocRegular size={14} className={css.parsedManagerIcon} />
+      <span ref={labelRef} className={css.parsedManagerLabel}>
+        {t('libraryParsedManager')}
+      </span>
+    </Button>
+  )
+}
+
 export function ZoteroLibraryPanel(props: ZoteroLibraryPanelProps) {
   const { t } = props
   const client = props.useZoteroClient()
@@ -205,6 +234,8 @@ const SORT_BY_VALUE = new Map(
 
 function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   const { t } = props
+  const managerLabelRef = useRef<HTMLSpanElement>(null)
+  const managerLabelVisible = useLabelVisible(managerLabelRef)
   const [diagMenuOpen, setDiagMenuOpen] = useState(false)
   const accepted = useLibraryPreferences()
   const tabInfo = props.useTabInfo?.()
@@ -575,16 +606,29 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
 
           {enrichmentMounted && props.openParsedManager !== undefined && (
             <div className={css.parsedManagerWrap}>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={t('libraryParsedManager')}
-                onClick={props.openParsedManager}
-                disabled={sessionRemoved}
+              <Tooltip
+                label={t('libraryParsedManager')}
+                side="bottom"
+                delayMs={500}
+                disabled={managerLabelVisible}
               >
-                <IconDeliverDocRegular size={14} className={css.parsedManagerIcon} />
-                <span className={css.parsedManagerLabel}>{t('libraryParsedManager')}</span>
-              </Button>
+                {sessionRemoved ? (
+                  <span className={tipCss.seat}>
+                    <ParsedManagerButton
+                      t={t}
+                      labelRef={managerLabelRef}
+                      open={props.openParsedManager}
+                      disabled
+                    />
+                  </span>
+                ) : (
+                  <ParsedManagerButton
+                    t={t}
+                    labelRef={managerLabelRef}
+                    open={props.openParsedManager}
+                  />
+                )}
+              </Tooltip>
             </div>
           )}
 
@@ -870,7 +914,7 @@ function LibrarySelect({
       className={css.selectorAnchor}
       onClose={() => setOpen(false)}
       anchor={
-        <Tooltip label={`${t('librarySelectLibrary')}: ${currentName}`} side="bottom" delayMs={500}>
+        <Tooltip label={currentName} side="bottom" delayMs={500}>
           <Button
             variant="outline"
             size="sm"
@@ -940,7 +984,7 @@ function SortSelect({
       className={css.selectorAnchor}
       onClose={() => setOpen(false)}
       anchor={
-        <Tooltip label={`${t('librarySortLabel')}: ${currentLabel}`} side="bottom" delayMs={500}>
+        <Tooltip label={currentLabel} side="bottom" delayMs={500}>
           <Button
             variant="outline"
             size="sm"

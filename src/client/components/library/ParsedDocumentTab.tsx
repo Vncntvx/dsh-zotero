@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from 'react'
 import {
   Button,
@@ -101,6 +102,7 @@ import { IconButton } from '../IconButton.tsx'
 import { useCopyFeedback } from '../useCopyFeedback.ts'
 import css from './parsed-document.module.css'
 import tipCss from '../tip.module.css'
+import { useLabelVisible } from '../useLabelVisible.ts'
 
 const LOCATION_LABEL = {
   text: 'parsedLocation_text',
@@ -321,6 +323,42 @@ export function extractSelectionMarkdown(range: Range, figures?: FigureNames): s
     if (error instanceof UnknownSelectionImage) return undefined
   }
   return range.toString().trim()
+}
+
+/** A ghost action that collapses to icon-only in a narrow pane. */
+function ParsedActionButton({
+  label,
+  icon,
+  onClick,
+  disabled = false,
+}: {
+  readonly label: string
+  readonly icon: ReactNode
+  readonly onClick: () => void
+  readonly disabled?: boolean
+}) {
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const labelVisible = useLabelVisible(labelRef)
+  const control = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      icon={icon}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span ref={labelRef} className={css.actionLabel}>
+        {label}
+      </span>
+    </Button>
+  )
+  return (
+    <Tooltip label={label} side="bottom" delayMs={500} portal disabled={labelVisible}>
+      {disabled ? <span className={tipCss.seat}>{control}</span> : control}
+    </Tooltip>
+  )
 }
 
 function ParsedDocumentView(
@@ -1265,14 +1303,11 @@ function ParsedDocumentView(
             </span>
           </Tooltip>
           {documentTranslationAvailable && document && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              icon={<IconGlobeOutlineRegular size={14} />}
-              aria-label={t(
+            <ParsedActionButton
+              label={t(
                 documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument',
               )}
+              icon={<IconGlobeOutlineRegular size={14} />}
               disabled={documentTranslationPending}
               onClick={() => {
                 setDocumentTranslationDialogTarget(
@@ -1280,22 +1315,13 @@ function ParsedDocumentView(
                 )
                 setDocumentTranslationPickerOpen(true)
               }}
-            >
-              <span className={css.actionLabel}>
-                {t(
-                  documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument',
-                )}
-              </span>
-            </Button>
+            />
           )}
           {parseSurface.openAttachment &&
             (target.artifactId === undefined || parseSurface.openArtifact) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
+              <ParsedActionButton
+                label={t('libraryParsedReparse')}
                 icon={<IconSparkleRegular size={14} />}
-                aria-label={t('libraryParsedReparse')}
                 onClick={() => {
                   const label = document?.metadata.targetLabel || displayTitle
                   if (target.artifactId !== undefined)
@@ -1307,9 +1333,7 @@ function ParsedDocumentView(
                       contentType: 'application/pdf',
                     })
                 }}
-              >
-                <span className={css.actionLabel}>{t('libraryParsedReparse')}</span>
-              </Button>
+              />
             )}
           <Tooltip label={t('parsedReload')} side="bottom" delayMs={500} portal>
             <span className={tipCss.seat}>

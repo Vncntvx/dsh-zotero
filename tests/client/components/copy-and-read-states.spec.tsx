@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Two small tooltip-button states introduced by the design pass: a disabled
- * copy button keeps a hover seat, and a resolving PDF read button swaps its
- * icon for a progress dot while the location request is in flight.
+ * Small tooltip-button states introduced by the design pass: a disabled copy
+ * button keeps a hover seat, a copy button without guidance mounts no
+ * tooltip, and a resolving PDF read button swaps its icon for a progress dot.
  * @module tests/client/components/copy-and-read-states
  */
 
@@ -21,6 +21,21 @@ afterEach(() => {
 })
 
 describe('tooltip-button states', () => {
+  it('mounts no tooltip when the copy label already says everything', () => {
+    render(<CopyButton value="x" label="Copy ref" copiedLabel="Copied" />)
+    const button = screen.getByRole('button', { name: 'Copy ref' })
+    expect(button.parentElement?.querySelector('[role="tooltip"]')).toBeNull()
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('keeps a guided copy button hoverable', () => {
+    render(<CopyButton value="x" label="Copy ref" copiedLabel="Copied" title="Why" />)
+    const button = screen.getByRole('button', { name: 'Copy ref' })
+    expect(button.getAttribute('aria-label')).toBe('Copy ref')
+    // Guidance lives in the tooltip lane, not in a native title.
+    expect(button.getAttribute('title')).toBeNull()
+  })
+
   it('keeps a disabled copy button inside its tooltip seat', () => {
     render(<CopyButton value="x" label="Copy ref" copiedLabel="Copied" title="Why" disabled />)
     const button = screen.getByRole('button', { name: 'Copy ref' })

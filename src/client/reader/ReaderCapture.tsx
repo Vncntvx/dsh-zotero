@@ -4,6 +4,7 @@ import {
   IconCloseOutlineRegular,
   IconEllipsisOutlineMedium,
   Menu,
+  Tooltip,
   useModalLayer,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -375,11 +376,13 @@ export function ReaderCapture({
         >
           <header className={css.captureHeader}>
             <h2>{t('capturePreview')}</h2>
-            <IconButton
-              icon={<IconCloseOutlineRegular size={14} />}
-              aria-label={t('closeCapture')}
-              onClick={onClose}
-            />
+            <Tooltip label={t('closeCapture')} side="bottom" delayMs={500} portal>
+              <IconButton
+                icon={<IconCloseOutlineRegular size={14} />}
+                aria-label={t('closeCapture')}
+                onClick={onClose}
+              />
+            </Tooltip>
           </header>
           <div className={css.captureBody} data-has-text={excerptText ? '' : undefined}>
             <figure className={css.captureFigure}>
@@ -463,12 +466,14 @@ export function ReaderCapture({
               autoFocus
               portal
               anchor={
-                <IconButton
-                  icon={<IconEllipsisOutlineMedium size={14} />}
-                  aria-label={t('captureMore')}
-                  aria-expanded={actionsOpen}
-                  onClick={() => setActionsOpen(!actionsOpen)}
-                />
+                <Tooltip label={t('captureMore')} side="bottom" delayMs={500} portal>
+                  <IconButton
+                    icon={<IconEllipsisOutlineMedium size={14} />}
+                    aria-label={t('captureMore')}
+                    aria-expanded={actionsOpen}
+                    onClick={() => setActionsOpen(!actionsOpen)}
+                  />
+                </Tooltip>
               }
               items={actions}
               onClose={() => setActionsOpen(false)}
@@ -518,11 +523,13 @@ export function ReaderCapture({
               >
                 {t('captureRegion')}
               </Button>
-              <IconButton
-                icon={<IconCloseOutlineRegular size={14} />}
-                aria-label={t('closeCapture')}
-                onClick={onClose}
-              />
+              <Tooltip label={t('closeCapture')} side="bottom" delayMs={500} portal>
+                <IconButton
+                  icon={<IconCloseOutlineRegular size={14} />}
+                  aria-label={t('closeCapture')}
+                  onClick={onClose}
+                />
+              </Tooltip>
             </span>
           </div>
           {advanced && (

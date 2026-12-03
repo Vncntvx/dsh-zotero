@@ -227,3 +227,19 @@ FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markd
 文献库默认只读；开启 `writeEnabled` 后仅允许写入个人库（`zotero://user/0/`）。本地请求严格限制在环回地址，拒绝重定向；外部学术检索由 scholarly 授权，用户主动的 URL PDF 阅读由文献面板独立授权；MinerU 请求只由用户针对具体目标主动提交的 enrichment 解析任务发起；本地语义不联系 MinerU，模型下载独立发起。
 
 无常驻轮询守护进程与遥测收集；核心、scholarly 与 enrichment 的长任务都由 `ctx.jobs` 承载。后台解析与下载在卸载时中止并等待清理，已接纳的前台读取作用域排空后释放。文献轨迹只展示本会话读类工具与导出产生的事实，不记录写入，也不含库外文献；回收站是文献面板专有范围，模型工具 schema 不提供。
+
+### 悬停提示约定
+
+`aria-label` 提供无障碍名称；悬停提示按控件形态补充可见文案。
+
+| 控件形态                                              | 提示处理                                                                   | 验证                                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 纯图标按钮                                            | 必须有 tooltip，文案与 `aria-label` 同文                                   | `tests/client/components/MoreActionsMenu.spec.tsx`                                       |
+| 图标+文字，提示与可见文字逐字相同                     | 不挂 tooltip                                                               | `tests/client/components/copy-and-read-states.spec.tsx`                                  |
+| 图标+文字，提示给出全称、目的地或禁用原因             | 保留 tooltip                                                               | `tests/client/open/BlockedReadAction.spec.tsx`                                           |
+| 文字被省略号截断                                      | 用 `Tooltip onlyWhenClipped`；原生 `title` 仅作无原语时的截断兜底          | `tests/client/enrichment/parsed-manager-actions.spec.tsx`                                |
+| 按钮随容器宽度收成纯图标                              | tooltip 常驻，以共享可见性 hook 的 `disabled` 控制显隐，宽度数字只留在 CSS | `tests/client/reader/ReaderToolbar.spec.tsx`、`tests/unit/tooling/reader-layout.spec.ts` |
+| 禁用态按钮                                            | tooltip 说明不可用原因，外层用 `tip.module.css` 的 `.seat` 承接悬停        | `tests/client/components/copy-and-read-states.spec.tsx`                                  |
+| 有完整 ARIA 语义的非按钮控件（如 `role="separator"`） | 不用 tooltip                                                               | `tests/client/reader/ReaderPanel.spec.tsx`                                               |
+
+禁用原因也要进入可见文案或无障碍描述。宿主 `Tooltip` 的 `disabled` 只抑制气泡，不重挂锚点；宽度变化保留焦点与过渡。

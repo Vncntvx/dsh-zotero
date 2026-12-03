@@ -31,6 +31,8 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconButton } from '../components/IconButton.tsx'
+import tipCss from '../components/tip.module.css'
+import { useLabelVisible } from '../components/useLabelVisible.ts'
 import type { PdfFindStatus, PdfView } from './pdf-runtime.ts'
 import css from './reader.module.css'
 
@@ -104,8 +106,12 @@ function ToolbarAction({
   /** The seat a panel returns focus to after closing. */
   buttonRef?: Ref<HTMLButtonElement>
 }) {
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const labelVisible = useLabelVisible(labelRef)
+  // Suppress the tooltip only when the button shows the full label.
+  const tipDisabled = short === label && labelVisible
   return (
-    <Tooltip portal side="bottom" label={label}>
+    <Tooltip portal side="bottom" label={label} disabled={tipDisabled}>
       <Button
         ref={buttonRef}
         size="sm"
@@ -115,7 +121,7 @@ function ToolbarAction({
         aria-expanded={open}
         onClick={toggle}
       >
-        <span>{short}</span>
+        <span ref={labelRef}>{short}</span>
       </Button>
     </Tooltip>
   )
@@ -235,12 +241,16 @@ function PdfPageControls({
   return (
     <>
       <div className={css.group}>
-        <IconButton
-          icon={<IconChevronLeftOutlineRegular size={14} />}
-          aria-label={t('previous')}
-          disabled={view.page <= 1}
-          onClick={() => onGoTo(view.page - 1)}
-        />
+        <Tooltip portal side="bottom" label={t('previous')}>
+          <span className={tipCss.seat}>
+            <IconButton
+              icon={<IconChevronLeftOutlineRegular size={14} />}
+              aria-label={t('previous')}
+              disabled={view.page <= 1}
+              onClick={() => onGoTo(view.page - 1)}
+            />
+          </span>
+        </Tooltip>
         <form
           className={css.pageForm}
           aria-label={position}
@@ -262,12 +272,16 @@ function PdfPageControls({
           </Tooltip>
           <span className={css.meta}>{t('pageCount', { count: view.count })}</span>
         </form>
-        <IconButton
-          icon={<IconChevronRightOutlineRegular size={14} />}
-          aria-label={t('next')}
-          disabled={view.page >= view.count}
-          onClick={() => onGoTo(view.page + 1)}
-        />
+        <Tooltip portal side="bottom" label={t('next')}>
+          <span className={tipCss.seat}>
+            <IconButton
+              icon={<IconChevronRightOutlineRegular size={14} />}
+              aria-label={t('next')}
+              disabled={view.page >= view.count}
+              onClick={() => onGoTo(view.page + 1)}
+            />
+          </span>
+        </Tooltip>
       </div>
       {printedLabel && (
         <span className={css.printedLabel} title={pageHint}>

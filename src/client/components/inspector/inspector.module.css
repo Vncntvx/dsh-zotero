@@ -126,6 +126,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
+  /* Chips need bottom padding before the next section's hairline. */
+  padding-block-end: 8px;
 }
 
 .chipRow > :first-child {

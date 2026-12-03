@@ -12,6 +12,7 @@ import {
   IconEllipsisOutlineMedium,
   Menu,
   SegmentedTabs,
+  Tooltip,
   type SegmentedTab,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -122,11 +123,7 @@ export function WorkspaceToolbar<TLens extends string = string>({
           {connection.kind === 'connected' && t('statusConnectedNote')}
           {failed && t('statusUnavailable')}
         </span>
-        {failed && (
-          <span className={css.diagnosis} title={diagnosis}>
-            {diagnosis}
-          </span>
-        )}
+        {failed && <span className={css.diagnosis}>{diagnosis}</span>}
 
         {!failed && lensTabItems !== undefined && lens !== undefined && setLens !== undefined && (
           <>
@@ -168,15 +165,17 @@ export function WorkspaceToolbar<TLens extends string = string>({
         <Menu
           open={menuOpen}
           anchor={
-            <IconButton
-              shape="square"
-              icon={<IconEllipsisOutlineMedium size={14} />}
-              className={css.menuButton}
-              aria-label={t('detailsLabel')}
-              onClick={() => {
-                setMenuOpen(!menuOpen)
-              }}
-            />
+            <Tooltip label={t('detailsLabel')} side="bottom" delayMs={500} portal>
+              <IconButton
+                shape="square"
+                icon={<IconEllipsisOutlineMedium size={14} />}
+                className={css.menuButton}
+                aria-label={t('detailsLabel')}
+                onClick={() => {
+                  setMenuOpen(!menuOpen)
+                }}
+              />
+            </Tooltip>
           }
           items={menuItems}
           onSelect={() => {
