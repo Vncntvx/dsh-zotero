@@ -55,10 +55,12 @@ interface ReaderToolbarActions {
   readonly details?: {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
+    readonly buttonRef?: Ref<HTMLButtonElement>
   }
   readonly recent?: {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
+    readonly buttonRef?: Ref<HTMLButtonElement>
   }
   readonly capture?: {
     readonly open: boolean

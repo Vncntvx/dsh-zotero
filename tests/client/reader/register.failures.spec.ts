@@ -23,6 +23,48 @@ it('rejects queued and completed PDF ranges after workspace byte access is revok
   reader.dispose()
 })
 
+it.each([
+  { eof: false },
+  { offset: 1 },
+  { absolutePath: '/workspace/replaced.txt' },
+  { version: '2' },
+  { data: new Uint8Array([65]) },
+])(
+  'rejects text bytes that do not describe the complete current attachment (%j)',
+  async (change) => {
+    const reader = register()
+    reader.zotero.resolveAttachment.mockResolvedValue({
+      ok: true,
+      value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain' },
+    })
+    reader.readBytes.mockResolvedValueOnce({ ok: true, value: { ...reader.fileWindow, ...change } })
+    await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toMatchObject({
+      code: 'zotero/text-attachment-changed',
+    })
+    expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, 'tests/paper.txt', {}, SIGNAL)
+    expect(reader.stat).toHaveBeenCalledExactlyOnceWith(SESSION, 'tests/paper.txt', SIGNAL)
+    reader.dispose()
+  },
+)
+
+it('preserves Host read and stat errors for text attachments', async () => {
+  const reader = register()
+  reader.zotero.resolveAttachment.mockResolvedValue({
+    ok: true,
+    value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain' },
+  })
+  const oversized = Object.assign(new Error('Attachment exceeds the Host limit'), {
+    code: 'workspace-file/too-large',
+  })
+  reader.readBytes.mockResolvedValueOnce({ ok: false, error: oversized })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toBe(oversized)
+  expect(reader.stat).not.toHaveBeenCalled()
+  const unavailable = new Error('Attachment was removed')
+  reader.stat.mockResolvedValueOnce({ ok: false, error: unavailable })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toBe(unavailable)
+  reader.dispose()
+})
+
 it('refuses unsupported attachments, revoked access, and failed reader reads', async () => {
   const reader = register()
   const textAttachment = {

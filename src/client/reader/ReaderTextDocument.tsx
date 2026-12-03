@@ -117,7 +117,8 @@ export function ReaderTextDocument({
   const readerNode = useRef<HTMLElement>(null)
   const lastPanel = useRef<'left' | 'right'>('right')
   const outlineTrigger = useRef<HTMLButtonElement>(null)
-  const infoTrigger = useRef<HTMLButtonElement>(null)
+  const detailsTrigger = useRef<HTMLButtonElement>(null)
+  const recentTrigger = useRef<HTMLButtonElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const outlineContent = useRef<HTMLDivElement>(null)
@@ -179,6 +180,8 @@ export function ReaderTextDocument({
   const queueSave = useRef<() => void>(() => undefined)
   const readingVisible = useRef(visible)
   readingVisible.current = visible
+  const readingChrome = useRef({ title, canSwitch: Boolean(resolve && onSwitch), details })
+  readingChrome.current = { title, canSwitch: Boolean(resolve && onSwitch), details }
   const updateReadingVisibility = useRef<() => void>(() => undefined)
 
   useEffect(() => {
@@ -197,8 +200,9 @@ export function ReaderTextDocument({
     if (saved?.textPosition !== undefined) {
       if (!citation) node.scrollTop = saved.textPosition * (node.scrollHeight - node.clientHeight)
       const info = saved.panels.info ? saved.panels.infoTab : undefined
+      const { canSwitch, details } = readingChrome.current
       const restoredPanel =
-        resolve && onSwitch && (info === 'recent' || (info === 'details' && details))
+        canSwitch && (info === 'recent' || (info === 'details' && details))
           ? info
           : undefined
       setOutlineOpen(
@@ -221,7 +225,7 @@ export function ReaderTextDocument({
       history.save({
         attachmentRef: refString,
         itemRef: attachment.parentRef,
-        title: title.slice(0, 500),
+        title: readingChrome.current.title.slice(0, 500),
         itemTitle: history.visits.getSnapshot().find((entry) => entry.attachmentRef === refString)
           ?.itemTitle,
         fingerprint,
@@ -271,18 +275,7 @@ export function ReaderTextDocument({
       queueSave.current = () => undefined
       updateReadingVisibility.current = () => undefined
     }
-  }, [
-    attachment,
-    citation,
-    details,
-    history,
-    html,
-    onSwitch,
-    refString,
-    resolve,
-    snapshotReady,
-    title,
-  ])
+  }, [attachment, citation, history, html, refString, snapshotReady])
 
   useEffect(() => updateReadingVisibility.current(), [visible])
   useEffect(() => queueSave.current(), [infoLayout, outlineLayout, outlineOpen, rightPanel])
@@ -361,16 +354,20 @@ export function ReaderTextDocument({
     )
   }, [attachment, html, markdown, snapshotReady])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const disposeSearch = () => {
       searchSession.current?.worker.dispose()
       searchSession.current = undefined
-    },
-    [attachment, html, markdown, snapshotReady, tabSignal],
-  )
+    }
+    tabSignal.addEventListener('abort', disposeSearch, { once: true })
+    return () => {
+      tabSignal.removeEventListener('abort', disposeSearch)
+      disposeSearch()
+    }
+  }, [attachment, html, markdown, snapshotReady, tabSignal])
 
   useEffect(() => {
-    if (!attachment || !body.current || (html && !snapshotReady)) return
+    if (tabSignal.aborted || !attachment || !body.current || (html && !snapshotReady)) return
     const query = deferredFindQuery.trim()
     setSearchResult(undefined)
     setFindIndex(0)
@@ -471,9 +468,10 @@ export function ReaderTextDocument({
     })
   }
   const closeInfo = () => {
+    const trigger = rightPanel === 'recent' ? recentTrigger : detailsTrigger
     setRightPanel(undefined)
     requestAnimationFrame(() => {
-      if (infoTrigger.current?.isConnected) infoTrigger.current.focus({ preventScroll: true })
+      if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true })
     })
   }
   const switchOptions = resolve &&
@@ -613,8 +611,8 @@ export function ReaderTextDocument({
           switchOptions && details
             ? {
                 open: panel === 'details',
-                toggle: (event) => {
-                  infoTrigger.current = event.currentTarget
+                buttonRef: detailsTrigger,
+                toggle: () => {
                   if (panel === 'details') closeInfo()
                   else {
                     lastPanel.current = 'right'
@@ -629,8 +627,8 @@ export function ReaderTextDocument({
           switchOptions && history
             ? {
                 open: panel === 'recent',
-                toggle: (event) => {
-                  infoTrigger.current = event.currentTarget
+                buttonRef: recentTrigger,
+                toggle: () => {
                   if (panel === 'recent') closeInfo()
                   else {
                     lastPanel.current = 'right'

@@ -11,6 +11,7 @@ const view = { page: 2, count: 3, label: 'iv', sectionTitle: 'Methods', fingerpr
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 it('opens the recent-reading rail from its labelled toolbar control', () => {
@@ -172,6 +173,7 @@ it('releases the idle timer when the floating controls unmount', () => {
 
 it('wakes the floating bar on pointer activity and closes its overflow menu on Escape', async () => {
   vi.useFakeTimers()
+  vi.spyOn(performance, 'now').mockReturnValue(10_000)
   const mounted = render(
     <div>
       <ReaderFloatBar
