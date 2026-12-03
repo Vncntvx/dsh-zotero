@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-zotero/scholarly",
+    "description": "Scholarly search: finds literature outside the local library during chat sessions. It queries seven indexes, including arXiv, PubMed, Crossref, and Semantic Scholar, merges the results, reads open-access full text, follows citation networks, and verifies citations and reference lists. Saving to the personal library requires write access and session approval. Off by default; enabling it authorizes access to the allowlisted indexes and open-access full text."
+  }
+}
