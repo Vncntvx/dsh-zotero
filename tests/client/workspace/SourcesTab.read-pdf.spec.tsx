@@ -123,7 +123,7 @@ describe('SourcesTab readPdf flow', () => {
       expect.objectContaining({ ref: 'zotero://user/0/item/ATT1' }),
       'sidebar',
       expect.any(AbortSignal),
-      position,
+      { evidence: position },
     )
     expect(openResource).not.toHaveBeenCalled()
   })
@@ -160,8 +160,7 @@ describe('SourcesTab readPdf flow', () => {
         'sidebar',
         expect.any(AbortSignal),
         {
-          quote,
-          sourceType,
+          evidence: { quote, sourceType },
         },
       )
       expect(openResource).not.toHaveBeenCalled()

@@ -153,16 +153,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.detailsHeading {
-  margin: 16px 0 8px;
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-  font: var(--dsw-font-xs-strong-13);
-  color: var(--dsw-alias-label-caption);
-}
-
-/* The creator line uses bibliographic metadata styling: the same 13px medium
- * secondary role the library inspector gives it. */
 .noteBody {
   overflow: auto;
   overflow-wrap: anywhere;
@@ -183,24 +173,134 @@
   overflow-wrap: anywhere;
 }
 
+/* Contain the snapshot's own fixed overlays and absolute layers in the
+ * reading surface. */
+.documentHtml {
+  contain: layout paint;
+  isolation: isolate;
+}
+
 .documentText pre {
   white-space: pre-wrap;
 }
 
-/* Citation highlight is the theme's document selection: layer aliases are all
- * the same white in the light theme, so a layer fill would be invisible. */
-.documentText::highlight(zotero-reader-cited-text) {
+/* Use the document-selection token for the selected text's containing elements. */
+*::highlight(zotero-reader-cited-text) {
   background-color: var(--dsw-alias-bg-document-selection);
   text-decoration: underline;
 }
 
-.documentText::highlight(zotero-reader-search) {
-  background-color: var(--dsw-alias-bg-document-selection);
-  text-decoration: underline;
+/* Match the PDF reader's 38px header and host document-preview stage. Markdown
+ * content uses the reading surface's available width. */
+.documentLead {
+  flex: 1 1 auto;
 }
 
-.documentText::highlight(zotero-reader-current-search) {
-  text-decoration: underline 2px var(--dsw-alias-border-selected);
+.documentTitle {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--dsw-font-s-strong-14);
+}
+
+/* Match the host's preview notice: layer-2 fill, hairline border, and 12px
+ * secondary text. */
+.documentNotices {
+  flex: 0 0 auto;
+  background: var(--dsw-alias-bg-layer-2);
+  border-block-end: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.documentNotice,
+.documentAside > p[role='status'] {
+  margin: 0;
+  padding: 6px 16px;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Place selection receipts and excerpt cards above the reading stage. */
+.documentAside {
+  flex: 0 0 auto;
+}
+
+/* Match the PDF stage background; let the document sheet fill the reading area. */
+.documentStage {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px 24px 40px;
+  background: var(--dsw-alias-bg-document-preview);
+}
+
+.documentPaper {
+  display: flow-root;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 40px 48px 56px;
+  /* Keep document pages nearly square-cornered; reserve the raised treatment
+   * for reader chrome. */
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-panel);
+}
+
+/* HTML snapshots keep their source layout, so this variant removes the sheet inset. */
+.documentPaperWide {
+  padding: 0;
+}
+
+/* Use the host's monospace preview style and wrap lines to the available width. */
+.plainText {
+  margin: 0;
+  font-family: var(--ds-font-family-code);
+  font-size: var(--dsh-content-font-size-secondary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Center loading and read-error states on the stage, like the host's preview. */
+.documentState {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 24px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+  text-align: center;
+}
+
+.documentState p {
+  margin: 0;
+}
+
+/* Indent outline rows by 14px per level. */
+.outlineRow[data-level='2'] {
+  padding-inline-start: 14px;
+}
+
+.outlineRow[data-level='3'] {
+  padding-inline-start: 28px;
+}
+
+.outlineRow[data-level='4'] {
+  padding-inline-start: 42px;
+}
+
+.outlineRow[data-level='5'],
+.outlineRow[data-level='6'] {
+  padding-inline-start: 56px;
 }
 
 /* The abstract's add-to-chat receipt sits beside the header actions. */
@@ -214,14 +314,6 @@
  * section controls. */
 .sectionAction {
   align-self: flex-start;
-}
-
-/* The attachment row's title button takes the row's remaining width so a long
- * name truncates before the trailing actions. */
-.attachmentTitle {
-  flex: 1 1 auto;
-  min-width: 0;
-  justify-content: flex-start;
 }
 
 /* A recently-read attachment stacks its title over its page and age. */
@@ -510,17 +602,16 @@
   flex: none;
 }
 
-/* Labeled toolbar actions take the host's outlined control — the button
- * family for an action on a surface — so the two document actions read as
- * buttons beside the icon-only chrome instead of as loose labels; the quiet
- * toggles stay ghost. Fill, hover, focus, and disabled state remain the
- * primitive's. */
+/* Match the host's quiet header controls: transparent at rest, filled on hover
+ * or when expanded. Dividers group controls; hairlines mark standalone secondary
+ * actions. */
 .toolbarAction {
   white-space: nowrap;
   flex: none;
 }
 
-.toolbarEmphasis {
+/* Keep these toggles' labels as the pane narrows. */
+.toolbarKeepLabel {
   flex: none;
 }
 
@@ -1538,12 +1629,20 @@ textarea.field {
 }
 
 @container reader (width < 896px) {
-  .toolbarAction:not(.toolbarEmphasis) {
+  .toolbarAction:not(.toolbarKeepLabel) {
     inline-size: 28px;
   }
 
-  .toolbarAction:not(.toolbarEmphasis) > span:last-child {
+  .toolbarAction:not(.toolbarKeepLabel) > span:last-child {
     display: none;
+  }
+
+  .documentStage {
+    padding: 16px 16px 32px;
+  }
+
+  .documentPaper {
+    padding: 32px 32px 44px;
   }
 }
 
@@ -1584,5 +1683,18 @@ textarea.field {
 
   .pageSeat {
     inline-size: 2rem;
+  }
+
+  .documentStage {
+    padding: 8px 8px 24px;
+  }
+
+  .documentPaper {
+    padding: 24px 18px 36px;
+  }
+
+  .documentNotice,
+  .documentAside > p[role='status'] {
+    padding-inline: 12px;
   }
 }

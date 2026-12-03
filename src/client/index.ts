@@ -827,7 +827,9 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           const location = await ctx.remote.zotero.resolveAttachment(ref)
           signal.throwIfAborted()
           if (!location.ok || location.value.ref !== ref) return false
-          return await surfaces.openReader(sessionId, location.value, 'sidebar', signal, evidence)
+          return await surfaces.openReader(sessionId, location.value, 'sidebar', signal, {
+            evidence,
+          })
         },
         parse: surfaces.parse,
         notify: (text, tone) => client.notifySurface(text, tone),

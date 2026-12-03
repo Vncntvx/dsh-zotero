@@ -77,12 +77,14 @@ it('recreates HTML snapshot headings without active links, scripts, or image req
     'html',
     '<title>Metadata</title><h1>Main heading</h1><p><a href="https://example.org/">Link</a><img src="https://example.org/figure"></p><script>Hidden</script>',
   )
-  expect(await screen.findByRole('heading', { name: 'Main heading' })).toBeTruthy()
-  expect(screen.queryByText('Metadata')).toBeNull()
-  expect(screen.queryByText('Hidden')).toBeNull()
-  expect(screen.queryByRole('link', { name: 'Link' })).toBeNull()
-  expect(screen.queryByRole('img')).toBeNull()
-  expect(screen.getByText(readerZh.noteImage)).toBeTruthy()
+  const snapshot = await waitFor(() => {
+    const root = document.querySelector<HTMLElement>('[class*="documentHtml"]')?.shadowRoot
+    expect(root?.querySelector('h1')?.textContent).toBe('Main heading')
+    return root!
+  })
+  expect(snapshot.querySelector('title,script,a[href],img')).toBeNull()
+  expect(snapshot.textContent).toContain(readerZh.noteImage)
+  expect(snapshot.textContent).not.toContain('Hidden')
 })
 
 it('renders Markdown headings, reference-image alternatives, and a partial-read notice', async () => {
@@ -108,20 +110,25 @@ it('finds text across inline markup and navigates matches in the attachment', as
   vi.stubGlobal('Highlight', TestHighlight)
   vi.stubGlobal('CSS', { highlights })
   open('html', '<p>Same <strong>sentence</strong> appears.</p><p>same sentence appears again.</p>')
+  fireEvent.click(await screen.findByRole('button', { name: readerZh.documentFind }))
   fireEvent.change(await screen.findByRole('searchbox', { name: readerZh.documentFind }), {
     target: { value: 'SAME SENTENCE' },
   })
-  expect(await screen.findByText('1 / 2')).toBeTruthy()
+  expect(await screen.findByText('1/2')).toBeTruthy()
+  const currentRanges = () => {
+    const key = [...highlights.keys()].find((name) =>
+      String(name).startsWith('zotero-reader-current-search'),
+    )
+    return key === undefined ? [] : [...highlights.get(key)!]
+  }
   const currentParagraph = () =>
-    [...highlights.get('zotero-reader-current-search')!][0]?.startContainer.parentElement?.closest(
-      'p',
-    )?.textContent
+    currentRanges()[0]?.startContainer.parentElement?.closest('p')?.textContent
   expect(currentParagraph()).toBe('Same sentence appears.')
   fireEvent.click(screen.getByRole('button', { name: readerZh.findNext }))
-  expect(screen.getByText('2 / 2')).toBeTruthy()
+  expect(screen.getByText('2/2')).toBeTruthy()
   expect(currentParagraph()).toBe('same sentence appears again.')
   fireEvent.click(screen.getByRole('button', { name: readerZh.findPrevious }))
-  expect(screen.getByText('1 / 2')).toBeTruthy()
+  expect(screen.getByText('1/2')).toBeTruthy()
 })
 
 it('quotes selected plain text using a UTF-16 range without a PDF page', async () => {
@@ -152,6 +159,7 @@ it('quotes selected plain text using a UTF-16 range without a PDF page', async (
       documentType: 'text',
       fingerprint: `sha256:${createHash('sha256').update(text).digest('hex')}`,
       textRange: { start: 8, end: 10 },
+      textPrefix: '𝒳',
     },
   ])
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()

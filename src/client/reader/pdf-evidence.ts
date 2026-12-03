@@ -3,7 +3,8 @@ import type { PdfRect } from '../../reader/evidence.ts'
 import { readPdfExcerpt } from './pdf-excerpt.ts'
 
 const MAX_SEARCH_PAGES = 256
-const MAX_QUOTE_LENGTH = 2_000
+export const MAX_PDF_EVIDENCE_QUOTE_CHARS = 2_000
+const SCAN_CONCURRENCY = 4
 const SEARCH_TIMEOUT_MS = 5_000
 const ligatures = ['ff', 'fi', 'fl', 'ffi', 'ffl', 'st', 'st']
 
@@ -36,27 +37,47 @@ export async function locatePdfQuote(
   signal: AbortSignal,
 ): Promise<PdfEvidenceMatch> {
   signal.throwIfAborted()
-  if (quote.length > MAX_QUOTE_LENGTH || pdf.numPages > MAX_SEARCH_PAGES)
+  if (quote.length > MAX_PDF_EVIDENCE_QUOTE_CHARS || pdf.numPages > MAX_SEARCH_PAGES)
     return { kind: 'incomplete' }
   const needle = normalize(quote).trimEnd()
   if (!needle) return { kind: 'missing' }
   const timeout = new AbortController()
+  const finished = new AbortController()
   const timer = setTimeout(() => timeout.abort(), SEARCH_TIMEOUT_MS)
-  const scan = AbortSignal.any([signal, timeout.signal])
+  const scan = AbortSignal.any([signal, timeout.signal, finished.signal])
+  const pending = new Map<
+    number,
+    Promise<PromiseSettledResult<Awaited<ReturnType<typeof readPdfExcerpt>>>>
+  >()
+  const enqueue = (number: number) => {
+    if (number > pdf.numPages) return
+    pending.set(
+      number,
+      readPdfExcerpt(pdf, null, number, number, scan).then(
+        (value) => ({ status: 'fulfilled', value }),
+        (reason: unknown) => ({ status: 'rejected', reason }),
+      ),
+    )
+  }
   const pages = new Set<number>()
   let count = 0
   let first: { pageIndex: number; endPageIndex: number } | undefined
   let tail = ''
   let tailPages: number[] = []
   try {
+    for (let number = 1; number <= SCAN_CONCURRENCY; number++) enqueue(number)
     for (let number = 1; number <= pdf.numPages; number++) {
-      const page = await readPdfExcerpt(pdf, null, number, number, scan)
+      const result = await pending.get(number)!
+      pending.delete(number)
+      if (result.status === 'rejected') throw result.reason
+      const page = result.value
       if (page.truncated) return { kind: 'incomplete' }
       const currentPage = number - 1
       const pageText = normalize(page.text)
       if (!pageText) {
         tail = ''
         tailPages = []
+        enqueue(number + SCAN_CONCURRENCY)
         continue
       }
       const text = tail + pageText
@@ -70,6 +91,7 @@ export async function locatePdfQuote(
         count++
         first ??= { pageIndex, endPageIndex: currentPage }
       }
+      if (count > 1) return { kind: 'ambiguous', pages: [...pages].sort((a, b) => a - b) }
       // Retain only enough text to match a passage crossing a physical page
       // break. This suffix is shorter than the quote so hits cannot repeat.
       const offset = Math.max(0, text.length + 2 - needle.length)
@@ -78,8 +100,8 @@ export async function locatePdfQuote(
         { length: tail.length },
         (_, index) => tailPages[index + offset] ?? currentPage,
       )
+      enqueue(number + SCAN_CONCURRENCY)
     }
-    if (count > 1) return { kind: 'ambiguous', pages: [...pages].sort((a, b) => a - b) }
     if (first) return { kind: 'unique', ...first }
     return { kind: 'missing' }
   } catch (cause) {
@@ -88,6 +110,8 @@ export async function locatePdfQuote(
     throw cause
   } finally {
     clearTimeout(timer)
+    finished.abort()
+    await Promise.all(pending.values())
   }
 }
 

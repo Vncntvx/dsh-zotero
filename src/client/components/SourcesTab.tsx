@@ -413,7 +413,7 @@ function SourcesTabBody({
                 location.value,
                 'sidebar',
                 new AbortController().signal,
-                evidence,
+                { evidence },
               ))
             )
               return

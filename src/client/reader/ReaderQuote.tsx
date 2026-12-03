@@ -38,6 +38,7 @@ import { isCharacterBoundary } from './text-boundary.ts'
 import { useReturnFocus } from './return-focus.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 
 interface Section {
   readonly id: string
@@ -72,7 +73,7 @@ export type ReaderReviews = SnapshotStore<ReadonlyMap<SessionId, readonly Review
 const REVIEW_ENTRIES = 8
 const REVIEW_SESSIONS = 16
 const REVIEW_CHARS = MAX_EXCERPT_TEXT * 2
-const REVIEW_PROVENANCE_CHARS = 16_000
+const REVIEW_PROVENANCE_CHARS = MAX_EXCERPT_TEXT
 const emptyReview: readonly ReviewSource[] = []
 const noSubscription = () => () => undefined
 
@@ -116,6 +117,8 @@ export function ReaderQuote({
     const reader = boundary?.current
     if (!anchor || !reader || !panel) return
     const document = reader.ownerDocument
+    let panelWidth = panel.offsetWidth
+    let frame: number | undefined
     const place = () => {
       if (!anchor.isConnected) {
         close.current()
@@ -129,10 +132,7 @@ export function ReaderQuote({
       const trigger = anchor.getBoundingClientRect()
       const x = Math.max(
         8,
-        Math.min(
-          bounds.width - panel.offsetWidth - 8,
-          trigger.right - bounds.left - panel.offsetWidth,
-        ),
+        Math.min(bounds.width - panelWidth - 8, trigger.right - bounds.left - panelWidth),
       )
       const below = bounds.height - (trigger.bottom - bounds.top) - 4 - 8
       const above = trigger.top - bounds.top - 4 - floor
@@ -168,16 +168,29 @@ export function ReaderQuote({
     }
     place()
     panel.focus({ preventScroll: true })
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : undefined
+    const schedule = () => {
+      frame ??= requestAnimationFrame(() => {
+        frame = undefined
+        place()
+      })
+    }
+    const resize =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            panelWidth = panel.offsetWidth
+            schedule()
+          })
+        : undefined
     resize?.observe(reader)
     resize?.observe(panel)
     resize?.observe(anchor)
-    reader.addEventListener('scroll', place, true)
+    reader.addEventListener('scroll', schedule, true)
     document.addEventListener('pointerdown', outside)
     document.addEventListener('keydown', keydown)
     return () => {
       resize?.disconnect()
-      reader.removeEventListener('scroll', place, true)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      reader.removeEventListener('scroll', schedule, true)
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('keydown', keydown)
     }
@@ -217,24 +230,18 @@ export function ReaderQuote({
     : scope === 'sections' && nextSection && endSection
       ? Math.max(endSection.start, nextSection.start - 1)
       : view.count
-  const valid =
+  const validPages =
     start !== undefined &&
     Number.isInteger(start) &&
     start >= 1 &&
     Number.isInteger(end) &&
     end >= start &&
-    end <= view.count &&
+    end <= view.count
+  const valid =
+    validPages &&
     (scope !== 'sections' ||
       (sections.indexOf(startSection) <= endIndex && endSection.start >= start))
-  const pagesInvalid =
-    pageScope &&
-    !(
-      Number.isInteger(start) &&
-      start >= 1 &&
-      Number.isInteger(end) &&
-      end >= start &&
-      end <= view.count
-    )
+  const pagesInvalid = pageScope && !validPages
 
   const reset = () => {
     setPreview(undefined)
@@ -370,14 +377,12 @@ export function ReaderQuote({
   const emptyNotice = preview?.emptyPages
     ? t('quotePagesWithoutText', { count: preview.emptyPages })
     : undefined
-  const draft = [citation, text, truncatedNotice, emptyNotice, JSON.stringify(provenance)]
-    .filter(Boolean)
-    .join('\n\n')
+  const draft = composeQuote([citation, text, truncatedNotice, emptyNotice], provenance)
   const canInsert = documentOnly || ((pages.length > 0 || !!annotation) && Boolean(text.trim()))
   const insert = () => {
     if (tabSignal.aborted || !canInsert) return
     if (
-      !inputActions.insertQuote(draft, {
+      !insertReaderQuote(inputActions, draft, {
         title: source.title,
         label: t(annotation ? 'quoteAnnotation' : 'quoteDocument'),
         ...(pageList && { detail: t('selectionPages', { pages: pageList }) }),
@@ -387,13 +392,14 @@ export function ReaderQuote({
       setError(t('quoteInsertFailed'))
       return
     }
-    inputActions.persistDraft()
     onClose()
   }
 
   const reviewText = selected.map(({ excerpt }) => excerpt).join('\n\n')
-  const reviewSources = JSON.stringify(selected.map(({ provenance }) => provenance))
-  const reviewDraft = `${t('quoteReviewPrompt')}\n\n${reviewText}\n\n${reviewSources}`
+  const reviewDraft = composeQuote(
+    [t('quoteReviewPrompt'), reviewText],
+    selected.map(({ provenance }) => provenance),
+  )
   const setReview = (change: (entries: readonly ReviewSource[]) => readonly ReviewSource[]) => {
     if (!review || tabSignal.aborted) return
     const { store, sessionId } = review
@@ -409,7 +415,7 @@ export function ReaderQuote({
     store.set(updated)
   }
   const addToReview = () => {
-    if (!canInsert) return
+    if (!canInsert || !review || tabSignal.aborted) return
     const entry = {
       provenance,
       label: pageList
@@ -419,22 +425,23 @@ export function ReaderQuote({
         .filter(Boolean)
         .join('\n\n'),
     }
-    setError(undefined)
-    setReview((entries) => {
-      const retained = entries.filter(
+    const entries = review.store.getSnapshot().get(review.sessionId) ?? emptyReview
+    const next = [
+      ...entries.filter(
         ({ provenance: previous }) => previous.attachmentRef !== source.attachmentRef,
-      )
-      const next = [...retained, entry]
-      if (
-        next.length > REVIEW_ENTRIES ||
-        next.reduce((total, source) => total + source.excerpt.length, 0) > REVIEW_CHARS ||
-        JSON.stringify(next.map(({ provenance }) => provenance)).length > REVIEW_PROVENANCE_CHARS
-      ) {
-        setError(t('quoteReviewLimit', { count: REVIEW_ENTRIES, characters: REVIEW_CHARS }))
-        return entries
-      }
-      return next
-    })
+      ),
+      entry,
+    ]
+    if (
+      next.length > REVIEW_ENTRIES ||
+      next.reduce((total, source) => total + source.excerpt.length, 0) > REVIEW_CHARS ||
+      JSON.stringify(next.map(({ provenance }) => provenance)).length > REVIEW_PROVENANCE_CHARS
+    ) {
+      setError(t('quoteReviewLimit', { count: REVIEW_ENTRIES, characters: REVIEW_CHARS }))
+      return
+    }
+    setError(undefined)
+    setReview(() => next)
   }
 
   return (
@@ -715,7 +722,7 @@ export function ReaderQuote({
             onClick={() => {
               if (tabSignal.aborted) return
               if (
-                !inputActions.insertQuote(reviewDraft, {
+                !insertReaderQuote(inputActions, reviewDraft, {
                   label: t('quoteReviewScope'),
                   title: t('quoteReviewSources', { count: selected.length }),
                   body: selected.map(({ label }) => label).join('\n'),
@@ -724,7 +731,6 @@ export function ReaderQuote({
                 setError(t('quoteInsertFailed'))
                 return
               }
-              inputActions.persistDraft()
               setReview(() => emptyReview)
               onClose()
             }}

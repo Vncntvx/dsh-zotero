@@ -26,6 +26,8 @@ Scripted scholarly hosts used across lanes live in `tests/helpers/scholarly-runt
 
 `npm run smoke:reader-pdf` loads the built Reader runtime and Worker in a real browser rather than through Vitest. It reads `tests/fixtures/reader-locked.pdf`, and runs on Chromium by default; `READER_PDF_BROWSER` selects Firefox or WebKit.
 
+`npm run smoke:reader-document` exercises HTML snapshot styles and shadow selection, Markdown rendering and literal UTF-8 text. It checks that a second query reuses the search session and that the last of 20,000 matches remains reachable. Set `READER_DOCUMENT_BROWSER=firefox` or `READER_DOCUMENT_BROWSER=webkit` to use another Playwright engine. Firefox uses isolated application-data directories under the configured temporary directory.
+
 Cross-cutting behaviour goes in the lane of the module it belongs to, as a
 file named for the behaviour (`presentation.spec.ts`, `validation.spec.ts`),
 never in a file named after a number or a function.

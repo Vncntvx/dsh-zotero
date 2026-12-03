@@ -223,6 +223,13 @@ describe('ReaderTab session identity', () => {
       {
         sessionId: SESSION,
         ref: REF,
+        file: {
+          path: 'papers/paper.pdf',
+          absolutePath: '/library/papers/paper.pdf',
+          version: 'v1',
+          length: 128,
+          fingerprint: 'fingerprint',
+        },
         type: 'underline',
         pages,
         color: '#ffd400',

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ZoteroAttachmentRowView } from '../../contract.ts'
-import type { ReaderTabFace } from './ReaderTab.tsx'
+import type { ReaderTabFace } from './reader-face.ts'
 
 type Attachment = Pick<ZoteroAttachmentRowView, 'ref' | 'title'>
+
+/** The source attachment row and the content type reported when it was resolved. */
+export type SwitchableAttachment = Attachment & { readonly contentType: string }
 
 export interface AttachmentSwitchOptions {
   readonly tabSignal: AbortSignal
   readonly resolve: ReaderTabFace['resolve']
   readonly switchingDisabled: boolean
-  readonly onSwitch: (attachment: Attachment) => void
+  readonly onSwitch: (attachment: SwitchableAttachment) => void
 }
 
 export function useAttachmentSwitch({
@@ -32,7 +35,7 @@ export function useAttachmentSwitch({
     try {
       const file = await resolve(attachment.ref, signal)
       if (file.ref !== attachment.ref) throw new Error('Attachment identity changed')
-      if (!signal.aborted) onSwitch(attachment)
+      if (!signal.aborted) onSwitch({ ...attachment, contentType: file.contentType })
     } catch {
       if (!signal.aborted) setSwitchError(attachment.title)
     } finally {

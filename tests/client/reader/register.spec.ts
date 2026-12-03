@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { readerAddress } from '../../../src/client/reader/address.ts'
-import { TEXT_ATTACHMENT_BYTES } from '../../../src/client/reader/text-document.ts'
 import { readerEn, readerZh } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
@@ -40,7 +39,9 @@ it('only claims a local PDF after the Reader is served and both chunks are avail
     expect.anything(),
   )
   const position = { pageIndex: 1, rects: [{ x: 2, y: 6, width: 9, height: 10 }] }
-  await expect(enabled.open(SESSION, ATTACHMENT, 'sidebar', SIGNAL, position)).resolves.toBe(true)
+  await expect(
+    enabled.open(SESSION, ATTACHMENT, 'sidebar', SIGNAL, { evidence: position }),
+  ).resolves.toBe(true)
   expect(enabled.registerLocale).toHaveBeenLastCalledWith('zoteroReader', {
     en: readerEn,
     zh: readerZh,
@@ -110,7 +111,7 @@ it('reads only a complete, local raster attachment belonging to the selected not
   expect(reader.readBytes).toHaveBeenCalledTimes(2)
 })
 
-it('opens a local snapshot and reads a bounded byte window of its exact attachment', async () => {
+it('opens a local snapshot and reads the whole attachment', async () => {
   const reader = register()
   const snapshot = { ...ATTACHMENT, path: 'tests/snapshot.html', contentType: 'text/html' }
   reader.zotero.resolveAttachment.mockResolvedValue({ ok: true, value: snapshot })
@@ -126,12 +127,7 @@ it('opens a local snapshot and reads a bounded byte window of its exact attachme
     data: reader.bytes,
     eof: true,
   })
-  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
-    SESSION,
-    snapshot.path,
-    { range: { length: TEXT_ATTACHMENT_BYTES } },
-    SIGNAL,
-  )
+  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, snapshot.path, {}, SIGNAL)
   reader.zotero.resolveAttachment.mockResolvedValue({
     ok: true,
     value: { ...snapshot, ref: REF.replace('instance-a', 'instance-b') },

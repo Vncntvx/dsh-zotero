@@ -36,6 +36,25 @@ it('restores the persisted page, scale, rotation and panels only for the same co
   expect(reloaded.restore(REF, '')).toBeUndefined()
 })
 
+it('persists valid fit scales below ten percent and bounds section titles in stored history', () => {
+  const config = () => ({ historyLimit: 10, persistReadingState: true })
+  const history = createReadingHistory(config)
+  const fitted = {
+    ...entry,
+    zoom: 0.025,
+    fitMode: 'width' as const,
+    sectionPath: ['x'.repeat(20_000)],
+  }
+  history.save(fitted)
+
+  expect(createReadingHistory(config).restore(REF, fitted.fingerprint)).toMatchObject({
+    zoom: 0.025,
+    fitMode: 'width',
+    sectionPath: ['x'.repeat(500)],
+  })
+  expect(localStorage.getItem(READING_HISTORY_KEY)!.length).toBeLessThan(1_000_000)
+})
+
 it('backfills a parent item title without reordering the stored visit', () => {
   const config = () => ({ historyLimit: 10, persistReadingState: true })
   const history = createReadingHistory(config)
@@ -49,6 +68,20 @@ it('backfills a parent item title without reordering the stored visit', () => {
   const reloaded = createReadingHistory(config)
   reloaded.refresh()
   expect(reloaded.visits.getSnapshot()[0]?.itemTitle).toBe('A bayesian risk assessment model')
+})
+
+it('publishes a single bounded snapshot to subscribers for saves and title backfills', () => {
+  const history = createReadingHistory(() => ({ historyLimit: 1, persistReadingState: true }))
+  const notify = vi.fn()
+  history.visits.subscribe(notify)
+
+  history.save({ ...entry, sectionPath: ['x'.repeat(20_000)] })
+  expect(notify).toHaveBeenCalledOnce()
+  expect(history.visits.getSnapshot()[0]?.sectionPath).toEqual(['x'.repeat(500)])
+  notify.mockClear()
+  history.rememberTitles(new Map([[REF, 'Title']]))
+  expect(notify).toHaveBeenCalledOnce()
+  expect(history.visits.getSnapshot()[0]?.itemTitle).toBe('Title')
 })
 
 it('keeps the newest attachment in the configured history window', () => {

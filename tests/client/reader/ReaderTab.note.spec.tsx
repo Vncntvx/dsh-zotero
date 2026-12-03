@@ -28,8 +28,8 @@ it('reads a standalone note through the note remote when PDF and write capabilit
   render(
     <ReaderTab
       {...props}
-      useRemoteAccess={(method) => method === 'zotero/readerNote'}
-      useAccess={() => false}
+      useRemoteAccess={() => false}
+      useAccess={(method) => method === 'zotero/readerNote'}
     />,
   )
   const article = await screen.findByRole('article', { name: note.title })
@@ -49,9 +49,7 @@ it('cancels a standalone read when note access is revoked', async () => {
   const props = propsOf({ readNote }, readerAddress(SESSION, ref, 'note'))
   const view = render(<ReaderTab {...props} />)
   const [, signal] = readNote.mock.calls[0]!
-  view.rerender(
-    <ReaderTab {...props} useRemoteAccess={(method) => method !== 'zotero/readerNote'} />,
-  )
+  view.rerender(<ReaderTab {...props} useAccess={(method) => method !== 'zotero/readerNote'} />)
   expect(signal.aborted).toBe(true)
   await act(async () => pending.resolve(note))
   expect(screen.getByText(readerZh.unavailable)).toBeTruthy()

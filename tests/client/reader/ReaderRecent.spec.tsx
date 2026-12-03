@@ -42,9 +42,9 @@ function mount(overrides: Partial<Parameters<typeof ReaderRecent>[0]> = {}) {
     sessionId: 'reader-session',
     documentRef,
     tabSignal: new AbortController().signal,
-    details: vi
-      .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['details']>>()
-      .mockResolvedValue(details),
+    readTitle: vi
+      .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['readTitle']>>()
+      .mockResolvedValue(details.title),
     visits: createSnapshotStore<readonly HistoryEntry[]>([]),
     resolve: vi.fn<Parameters<typeof ReaderRecent>[0]['resolve']>(),
     switchingDisabled: false,
@@ -64,7 +64,11 @@ it('reopens a recent PDF from the same qualified library after resolving it agai
   ])
   const { onSwitch } = mount({
     visits,
-    resolve: vi.fn().mockResolvedValue({ ref, path: 'fixtures/translated.pdf' }),
+    resolve: vi.fn().mockResolvedValue({
+      ref,
+      path: 'fixtures/translated.pdf',
+      contentType: 'application/pdf',
+    }),
   })
   const button = screen.getByRole('button', { name: /Recent paper/ })
   expect(button.style.height).toBe('auto')
@@ -72,22 +76,23 @@ it('reopens a recent PDF from the same qualified library after resolving it agai
   fireEvent.click(button)
   await act(async () => {})
 
-  expect(onSwitch).toHaveBeenCalledExactlyOnceWith({ ref, title: 'Recent paper' })
+  expect(onSwitch).toHaveBeenCalledExactlyOnceWith({
+    ref,
+    title: 'Recent paper',
+    contentType: 'application/pdf',
+  })
 })
 
 it('resolves a recent filename to its parent item title', async () => {
   const visits = createSnapshotStore<readonly HistoryEntry[]>([{ ...visit, itemTitle: undefined }])
   const read = vi
-    .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['details']>>()
-    .mockResolvedValue({ ...details, title: 'A bayesian risk assessment model' })
+    .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['readTitle']>>()
+    .mockResolvedValue('A bayesian risk assessment model')
   const rememberTitles = vi.fn()
-  mount({ visits, details: read, rememberTitles })
+  mount({ visits, readTitle: read, rememberTitles })
 
   await screen.findByRole('button', { name: /A bayesian risk assessment model/ })
-  expect(read).toHaveBeenCalledWith(
-    { sessionId: 'reader-session', ref, offset: 0 },
-    expect.any(AbortSignal),
-  )
+  expect(read).toHaveBeenCalledWith({ sessionId: 'reader-session', ref }, expect.any(AbortSignal))
   expect(rememberTitles).toHaveBeenCalledWith(new Map([[ref, 'A bayesian risk assessment model']]))
 })
 
@@ -99,20 +104,20 @@ it('bounds title requests and stops before the next batch when the reader closes
       itemTitle: undefined,
     })),
   )
-  const batch = deferred<typeof details>()
+  const batch = deferred<string>()
   const read = vi.fn(() => batch.promise)
   const rememberTitles = vi.fn()
-  const { unmount } = mount({ visits, details: read, rememberTitles })
+  const { unmount } = mount({ visits, readTitle: read, rememberTitles })
   expect(read).toHaveBeenCalledTimes(8)
   unmount()
-  await act(async () => batch.resolve(details))
+  await act(async () => batch.resolve(details.title))
   expect(read).toHaveBeenCalledTimes(8)
   expect(rememberTitles).not.toHaveBeenCalled()
 })
 
 it('never falls back to a PDF filename or attachment ref for an unresolved title', () => {
   const visits = createSnapshotStore<readonly HistoryEntry[]>([{ ...visit, itemTitle: undefined }])
-  mount({ visits, details: undefined })
+  mount({ visits, readTitle: undefined })
 
   expect(screen.getByText(readerEn.recentUntitled)).toBeTruthy()
   expect(screen.queryByText('2016_Liu et al.pdf')).toBeNull()

@@ -1207,10 +1207,11 @@ async function verifyReaderNote(page, title) {
     console.log('browser reader ok: Zotero note loads its embedded PNG on demand')
     if (READER_RESULT_NOTE_PREVIEW) {
       const firstParagraph = note.locator('p', { hasText: title }).first()
-      await selectReaderText(firstParagraph)
-      await note.getByRole('button', { name: 'Create excerpt image', exact: true }).click()
+      const selection = await selectReaderText(firstParagraph)
+      await firstParagraph.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).click()
       const capture = note.getByRole('region', { name: 'Create excerpt image', exact: true })
-      await verifyExcerptImage(capture)
+      await verifyExcerptImage(capture, selection)
       await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
       await note.evaluate((element) => {
         element.ownerDocument.getSelection()?.removeAllRanges()
@@ -1341,7 +1342,7 @@ async function verifyReaderNotesPagination(page, reader) {
 
 /** @param {import('playwright').Locator} locator */
 async function selectReaderText(locator) {
-  await locator.evaluate((element) => {
+  return locator.evaluate((element) => {
     const range = element.ownerDocument.createRange()
     range.selectNodeContents(element)
     const selection = element.ownerDocument.getSelection()
@@ -1350,13 +1351,21 @@ async function selectReaderText(locator) {
     element.ownerDocument.dispatchEvent(new Event('selectionchange'))
     selection.addRange(range)
     element.ownerDocument.dispatchEvent(new Event('selectionchange'))
+    const rect = range.getBoundingClientRect()
+    return {
+      width: Math.ceil(rect.right) - Math.floor(rect.left) + 8,
+      height: Math.ceil(rect.bottom) - Math.floor(rect.top) + 8,
+    }
   })
 }
 
-/** @param {import('playwright').Locator} capture */
-async function verifyExcerptImage(capture) {
+/**
+ * @param {import('playwright').Locator} capture
+ * @param {{ width: number; height: number }} selection
+ */
+async function verifyExcerptImage(capture, selection) {
   const preview = capture.getByRole('img', { name: 'Excerpt image preview', exact: true })
-  const result = await preview.evaluate(async (element) => {
+  const result = await preview.evaluate(async (element, { height }) => {
     const image = /** @type {HTMLImageElement} */ (element)
     await image.decode()
     const canvas = element.ownerDocument.createElement('canvas')
@@ -1365,17 +1374,15 @@ async function verifyExcerptImage(capture) {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Canvas is unavailable for validating the excerpt')
     context.drawImage(image, 0, 0)
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
-    for (let index = 4; index < data.length; index += 4) {
-      if (data[index] !== data[0]) return { width: canvas.width, height: canvas.height, ink: true }
-    }
-    return { width: canvas.width, height: canvas.height, ink: false }
-  })
+    const cropTop = canvas.height - 28 - height
+    if (cropTop < 0) throw new Error('Excerpt PNG is shorter than its selected region')
+    const { data } = context.getImageData(0, cropTop, canvas.width, height)
+    const ink = data.some((value, index) => index % 4 !== 3 && value !== data[index % 4])
+    return { width: canvas.width, height: canvas.height, ink }
+  }, selection)
   if (
-    result.width < 16 ||
-    result.width > 400 ||
-    result.height < 12 ||
-    result.height > 100 ||
+    Math.abs(result.width - (Math.max(320, selection.width) + 56)) > 1 ||
+    result.height < selection.height + 66 ||
     !result.ink
   )
     throw new Error(
@@ -1410,18 +1417,32 @@ async function verifyReaderSnapshot(page, title) {
   const document = page.getByRole('region', { name: 'Synthetic saved snapshot', exact: true })
   await document.getByRole('heading', { name: 'Captured methods', exact: true }).waitFor()
   if (await document.locator('img').count()) throw new Error('Snapshot mounted an active image')
+  await document.getByRole('button', { name: 'Find in document', exact: true }).click()
+  const find = document.getByRole('search', { name: 'Find in document', exact: true })
+  await find.getByRole('searchbox').fill('Captured methods')
+  await find.getByText('1/1', { exact: true }).waitFor()
+  const matches = await page.evaluate(() =>
+    Array.from(CSS.highlights.entries())
+      .filter(([name]) => name.startsWith('zotero-reader-current-search-'))
+      .flatMap(([, ranges]) => Array.from(ranges, String)),
+  )
+  if (matches.join() !== 'Captured methods') throw new Error('Snapshot find did not mark the text')
+  await find.getByRole('searchbox').press('Escape')
   if (READER_NON_PDF_HISTORY) {
-    await selectReaderText(document.getByRole('heading', { name: 'Captured methods', exact: true }))
-    await document.getByRole('button', { name: 'Create excerpt image', exact: true }).click()
+    const heading = document.getByRole('heading', { name: 'Captured methods', exact: true })
+    const firstSelection = await selectReaderText(heading)
+    await heading.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).click()
     const capture = document.getByRole('region', { name: 'Create excerpt image', exact: true })
     await capture.and(page.locator(':focus')).waitFor()
-    await verifyExcerptImage(capture)
+    await verifyExcerptImage(capture, firstSelection)
     await page.keyboard.press('Escape')
     await capture.waitFor({ state: 'hidden' })
-    await selectReaderText(document.getByRole('heading', { name: 'Captured methods', exact: true }))
-    await document.getByRole('button', { name: 'Create excerpt image', exact: true }).click()
-    await verifyExcerptImage(capture)
-    await capture.getByRole('button', { name: 'Add to chat', exact: true }).click()
+    const secondSelection = await selectReaderText(heading)
+    await heading.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).click()
+    await verifyExcerptImage(capture, secondSelection)
+    await capture.getByRole('button', { name: 'Add to draft', exact: true }).click()
     await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
     console.log(
       'browser reader ok: snapshot excerpt supports Escape and quotes its original text range',
@@ -1454,7 +1475,9 @@ async function verifyReaderSnapshot(page, title) {
     if (!(await paragraph.textContent())?.includes('literally **written**.'))
       throw new Error('Plain text lost literal Markdown punctuation')
     await selectReaderText(paragraph)
-    await text.getByRole('button', { name: 'Create excerpt image', exact: true }).waitFor()
+    await paragraph.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
     await closeActive()
     await text.waitFor({ state: 'hidden' })
     console.log('browser reader ok: local Markdown and UTF-8 plain text open from Library')
@@ -1466,11 +1489,11 @@ async function verifyReaderSnapshot(page, title) {
 /** @param {import('playwright').Page} page @param {string} noteTitle */
 async function verifyNonPdfHistory(page, noteTitle) {
   await page.getByRole('button', { name: 'Send message', exact: true }).click()
-  const citations = page.getByText('Reader citations (2)', { exact: true })
+  const citations = page.getByRole('button', { name: 'Reader citations (2)', exact: true })
   await citations.waitFor()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await citations.click()
-  const historical = page.locator('details').filter({ has: citations })
+  const historical = citations.locator('xpath=../..')
   const closeActive = () =>
     page
       .locator('[data-sidebar-right-session] [role="tab"][aria-selected="true"]')
@@ -2135,9 +2158,12 @@ async function verifyReaderFlow(page, fixtureTitle) {
       selection.setBaseAndExtent(node, 0, node, node.length)
       document.dispatchEvent(new Event('selectionchange'))
     })
-    await reader.getByRole('button', { name: 'Locate in parsed document', exact: true }).click()
-    const parsedBlock = page.locator('p[data-parsed-passage], h2[data-parsed-passage]')
-    await parsedBlock.filter({ hasText: pageExcerpt }).waitFor()
+    await secondText.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Locate in parsed document', exact: true }).click()
+    const parsedBlock = page
+      .locator('p[data-parsed-passage], h2[data-parsed-passage]')
+      .filter({ hasText: pageExcerpt })
+    await parsedBlock.waitFor()
     const parsedTabId = await parsedBlock.evaluate((block) =>
       block.closest('[data-sidebar-right-tab]')?.getAttribute('data-sidebar-right-tab'),
     )
@@ -2146,20 +2172,23 @@ async function verifyReaderFlow(page, fixtureTitle) {
       has: page.locator(`[data-sidebar-right-tab=${JSON.stringify(parsedTabId)}]`),
     })
     await selectReaderText(parsedBlock)
+    await parsedBlock.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Locate in PDF', exact: true }).click()
     await reader.locator('.page[data-page-number="2"] .zoteroEvidenceRegion').first().waitFor()
     await closeReader()
     await parsedTab.click()
     console.log('browser reader ok: PDF text and cached MinerU block navigate both ways')
-    await selectReaderText(parsedBlock)
+    const selection = await selectReaderText(parsedBlock)
+    await parsedBlock.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Create excerpt image', exact: true }).click()
     const excerpt = page.getByRole('region', { name: 'Create excerpt image', exact: true })
-    await verifyExcerptImage(excerpt)
-    await excerpt.getByRole('button', { name: 'Add to chat', exact: true }).click()
+    await verifyExcerptImage(excerpt, selection)
+    await excerpt.getByRole('button', { name: 'Add to draft', exact: true }).click()
     await page.locator('[data-composer-quote]').getByText(pageExcerpt, { exact: true }).waitFor()
     await excerpt.getByRole('button', { name: 'Cancel', exact: true }).click()
     await excerpt.waitFor({ state: 'hidden' })
     await selectReaderText(parsedBlock)
+    await parsedBlock.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Translate excerpt', exact: true }).click()
     const translation = page.getByRole('region', { name: 'Selection translation', exact: true })
     await translation.getByRole('combobox', { name: 'Target language' }).selectOption('zh')
@@ -2175,14 +2204,16 @@ async function verifyReaderFlow(page, fixtureTitle) {
       (block) => block.closest('section')?.querySelector('header h2')?.textContent,
     )
     if (!parsedTitle) throw new Error('Reader could not identify the parsed source title')
-    const citationSections = page.locator('details').filter({
-      has: page.locator('summary').filter({ hasText: /^Reader citations \(\d+\)$/ }),
-    })
+    const citationSections = page.getByRole('button', { name: /^Reader citations \(\d+\)$/ })
     const citationIndex = await citationSections.count()
     await page.getByRole('button', { name: 'Send message', exact: true }).click()
     const parsedCitations = citationSections.nth(citationIndex)
-    await parsedCitations.locator('summary').click()
-    await parsedCitations.getByRole('button', { name: parsedTitle, exact: true }).last().click()
+    await parsedCitations.click()
+    await parsedCitations
+      .locator('xpath=../..')
+      .getByRole('button', { name: parsedTitle, exact: true })
+      .last()
+      .click()
     await page.waitForFunction((text) => {
       const highlights = CSS.highlights.get('zotero-parsed-cited-text')
       return highlights && [...highlights].some((range) => range.toString() === text)
@@ -2230,13 +2261,15 @@ async function verifyReaderFlow(page, fixtureTitle) {
       )
       await figure.getByRole('button', { name: 'Quote parsed entry', exact: true }).click()
       await page.locator('[data-composer-quote]').getByText('Synthetic figure region').waitFor()
+      const pdfCitationSections = page.getByRole('button', { name: /^PDF citations \(\d+\)$/ })
+      const figureCitationIndex = await pdfCitationSections.count()
       await page.getByRole('button', { name: 'Send message', exact: true }).click()
-      const figureLink = page
-        .locator('button')
-        .filter({ hasText: /Synthetic figure region · page 2$/ })
-      const figureCitations = page.locator('details').filter({ has: figureLink })
-      await figureCitations.locator('summary').click()
-      await figureCitations.locator(figureLink).click()
+      const figureCitations = pdfCitationSections.nth(figureCitationIndex)
+      await figureCitations.click()
+      await figureCitations
+        .locator('xpath=../..')
+        .getByRole('button', { name: /Synthetic figure region · page 2$/ })
+        .click()
       await reader.getByText('Highlighted the region reported by the parser.').waitFor()
       console.log('browser reader ok: completed parsed figure quote reopens its PDF region')
       if (READER_CACHED_REGION_TEXT) {

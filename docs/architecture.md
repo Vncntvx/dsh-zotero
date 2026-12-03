@@ -188,7 +188,7 @@ URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重
 
 ## 端侧契约与界面表面
 
-宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`write`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerSuggestAnnotation`、`readerDetails`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
+宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerSuggestAnnotation`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
 
 Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `#` 私有成员时，brand check 会在方法体执行前失败。`tests/host/reader-translation.spec.ts` 验证阅读器模型路由。
 

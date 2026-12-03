@@ -92,7 +92,7 @@ it('cancels a capture jump when cache access is withdrawn and allows a new jump 
   expect(firstSignal.aborted).toBe(false)
 
   view.rerender(
-    <ReaderTab {...props} useRemoteAccess={(method) => method !== 'zotero/documentArtifact'} />,
+    <ReaderTab {...props} useAccess={(method) => method !== 'zotero/documentArtifact'} />,
   )
   expect(firstSignal.aborted).toBe(true)
   openActions()

@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
+  type Ref,
 } from 'react'
 import {
   IconDragHandleOutlineRegular,
@@ -17,6 +18,11 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReaderPanelLayout } from '../../reader/reading-state.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
+import {
+  READER_PANEL_DEFAULT_WIDTH,
+  READER_PANEL_MAX_WIDTH,
+  READER_PANEL_MIN_WIDTH,
+} from './layout.ts'
 
 interface Props extends PropsLocale<'zoteroReader'> {
   readonly side: 'left' | 'right'
@@ -30,6 +36,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly children: ReactNode
   readonly drawer?: boolean
   readonly onClose?: () => void
+  /** The scrolling content element, for panels that virtualize their children. */
+  readonly contentRef?: Ref<HTMLDivElement>
 }
 
 function fraction(distance: number, available: number) {
@@ -53,6 +61,7 @@ export function ReaderPanel({
   inert = false,
   drawer = false,
   onClose,
+  contentRef,
   children,
 }: Props) {
   const panel = useRef<HTMLDivElement>(null)
@@ -96,7 +105,10 @@ export function ReaderPanel({
       const edge = side === 'left' || floating ? 1 : -1
       return {
         ...base.layout,
-        width: Math.max(160, Math.min(560, Math.round(box.width + dx * edge))),
+        width: Math.max(
+          READER_PANEL_MIN_WIDTH,
+          Math.min(READER_PANEL_MAX_WIDTH, Math.round(box.width + dx * edge)),
+        ),
       }
     }
     return {
@@ -156,7 +168,7 @@ export function ReaderPanel({
       style={style}
       {...(inert ? { inert: true } : {})}
     >
-      <div className={css.readerPanelContent}>
+      <div ref={contentRef} className={css.readerPanelContent}>
         <div className={css.panelHeader}>
           <span className={css.panelTitle}>{label}</span>
           <div className={css.panelActions}>
@@ -207,9 +219,9 @@ export function ReaderPanel({
           role="separator"
           aria-label={t('panelResize', { panel: label })}
           aria-orientation="vertical"
-          aria-valuemin={160}
-          aria-valuemax={560}
-          aria-valuenow={current.width ?? 288}
+          aria-valuemin={READER_PANEL_MIN_WIDTH}
+          aria-valuemax={READER_PANEL_MAX_WIDTH}
+          aria-valuenow={current.width ?? READER_PANEL_DEFAULT_WIDTH}
           className={css.panelResize}
           tabIndex={0}
           {...handle('size')}

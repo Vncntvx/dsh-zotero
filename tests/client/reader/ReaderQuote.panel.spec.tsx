@@ -152,7 +152,7 @@ it('positions the quote popover from its anchor and closes when the anchor leave
 
   anchor.remove()
   fireEvent.scroll(boundary)
-  expect(mounted.onClose).toHaveBeenCalledOnce()
+  await waitFor(() => expect(mounted.onClose).toHaveBeenCalledOnce())
 })
 
 it('keeps the quote popover inside the band below the reader header', () => {

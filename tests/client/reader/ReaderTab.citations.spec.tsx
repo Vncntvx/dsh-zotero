@@ -69,7 +69,7 @@ it('combines preselected PDF scopes across tabs in one review draft', async () =
       {
         reviews,
         load: async () => runtime,
-        resolve: async () => ({ path: 'papers/paper.pdf', ref }),
+        resolve: async () => ({ path: 'papers/paper.pdf', ref, contentType: 'application/pdf' }),
       },
       readerAddress(SESSION, ref),
     )

@@ -21,26 +21,13 @@ import {
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   ZoteroAnnotationRowView,
-  ZoteroArtifactRegionTextView,
-  ZoteroArtifactTextRegion,
-  ZoteroItemDetailView,
   ZoteroLibraryWriteResultView,
-  ZoteroReaderAnnotationsRequest,
-  ZoteroReaderAnnotationsView,
   ZoteroReaderCreateAnnotationsRequest,
   ZoteroReaderCreateAnnotationsView,
-  ZoteroReaderDeleteAnnotationRequest,
-  ZoteroReaderDetailsRequest,
-  ZoteroReaderNoteRequest,
-  ZoteroReaderNoteView,
-  ZoteroReaderSuggestAnnotationRequest,
-  ZoteroReaderTranslateRequest,
-  ZoteroReaderWriteNoteRequest,
   ZoteroReaderUpdateAnnotationRequest,
 } from '../../contract.ts'
 import {
@@ -52,32 +39,31 @@ import { refFieldsOf } from '../../ref-grammar.ts'
 import { asRecord } from '../../json.ts'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { messageOf } from '../error-text.ts'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
+import { mergeReaderPage } from './page-rows.ts'
 import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
 import { IconButton } from '../components/IconButton.tsx'
-import { readerAddress, readerTarget } from './address.ts'
+import { readerAttachmentAddress, readerTarget } from './address.ts'
 import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
 import { AnnotationEditor } from './AnnotationEditor.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import { ReaderRecent } from './ReaderRecent.tsx'
-import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import { ReaderCapture } from './ReaderCapture.tsx'
-import { ReaderQuote, type ReaderReviews } from './ReaderQuote.tsx'
+import { ReaderQuote } from './ReaderQuote.tsx'
 import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
 import { ReaderNote } from './ReaderNote.tsx'
 import { ReaderPanel } from './ReaderPanel.tsx'
 import { ReaderTextDocument } from './ReaderTextDocument.tsx'
 import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
-import {
-  DEFAULT_READER_TRANSLATION_PREFERENCES,
-  type ReaderTranslationPreferences,
-} from '../../contract.ts'
+import { DEFAULT_READER_TRANSLATION_PREFERENCES } from '../../contract.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
-import { DRAWER_BELOW_PX } from './layout.ts'
+import { usesPanelDrawers } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
 import { MAX_EXCERPT_PAGES, MAX_EXCERPT_RECTS } from './pdf-excerpt.ts'
+import { MAX_PDF_EVIDENCE_QUOTE_CHARS } from './pdf-evidence.ts'
 import type {
   mountPdf,
   PdfEvidenceLocation,
@@ -87,12 +73,14 @@ import type {
   PdfSelection,
   PdfView,
 } from './pdf-runtime.ts'
-import type { createReadingHistory } from './reading-history.ts'
+import { READING_POSITION_SAVE_MS } from './reading-history.ts'
 import type { ReadingState } from '../../reader/reading-state.ts'
-import type { PdfPageRegion, PdfQuoteSource } from '../../reader/evidence.ts'
-import type { ParsedPassage } from '../parsed-tab.ts'
+import type { PdfPageRegion } from '../../reader/evidence.ts'
 import type {} from './locales.ts'
 import css from './reader.module.css'
+import type { ReaderTabFace } from './reader-face.ts'
+
+export type { ReaderTabFace } from './reader-face.ts'
 
 export { readerEn, readerZh } from './locales.ts'
 export { ReaderNoteMutation } from './ReaderNote.tsx'
@@ -127,96 +115,6 @@ function annotationLabel(type: string) {
   }
 }
 
-function usesPanelDrawers(node: HTMLElement | null) {
-  const width = node?.clientWidth
-  if (!width) return false
-  return width < DRAWER_BELOW_PX
-}
-
-export interface ReaderTabFace {
-  defaultCaptureWatermark?: () => boolean
-  /** Shared menu service: the reader owns a `zoteroSelection` target per tab. */
-  contextMenus?: ContextMenus
-  /** Raise one transient notice in the shell overlay, outside this tab. */
-  notify?: (text: string, tone?: 'success') => void
-  translationPreferences?: {
-    readonly getSnapshot: () => ReaderTranslationPreferences
-    readonly subscribe: (listener: () => void) => () => void
-  }
-  resolve: (
-    ref: string,
-    signal: AbortSignal,
-  ) => Promise<{ path: string; ref: string; parentRef?: string }>
-  read: (
-    sessionId: SessionId,
-    path: string,
-    signal: AbortSignal,
-  ) => Promise<Parameters<typeof mountPdf>[1]>
-  readTextAttachment: (
-    sessionId: SessionId,
-    ref: string,
-    signal: AbortSignal,
-  ) => Promise<{
-    readonly format: 'html' | 'markdown' | 'text'
-    readonly data: Uint8Array<ArrayBuffer>
-    readonly eof: boolean
-    readonly parentRef?: string
-  }>
-  load: () => Promise<{ mountPdf: typeof mountPdf }> | undefined
-  openProtocol: (url: string) => Promise<boolean>
-  history: ReturnType<typeof createReadingHistory>
-  reviews?: ReaderReviews
-  openParsedPassage?: (
-    sessionId: SessionId,
-    source: PdfQuoteSource,
-    selection: Pick<ParsedPassage, 'quote' | 'region'>,
-    signal: AbortSignal,
-  ) => Promise<boolean>
-  readParsedText?: (
-    sessionId: SessionId,
-    source: PdfQuoteSource,
-    regions: readonly ZoteroArtifactTextRegion[],
-    signal: AbortSignal,
-  ) => Promise<ZoteroArtifactRegionTextView | undefined>
-  details: (
-    request: ZoteroReaderDetailsRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroItemDetailView>
-  readNote: (request: ZoteroReaderNoteRequest, signal: AbortSignal) => Promise<ZoteroReaderNoteView>
-  readNoteImage?: (
-    sessionId: SessionId,
-    noteRef: string,
-    imageRef: string,
-    signal: AbortSignal,
-  ) => Promise<Blob>
-  translate: (request: ZoteroReaderTranslateRequest, signal: AbortSignal) => Promise<string>
-  suggestAnnotation?: (
-    request: ZoteroReaderSuggestAnnotationRequest,
-    signal: AbortSignal,
-  ) => Promise<string>
-  writeNote: (
-    request: ZoteroReaderWriteNoteRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroLibraryWriteResultView>
-  citationCopy?: ReaderCitationOptions
-  annotations: (
-    request: ZoteroReaderAnnotationsRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroReaderAnnotationsView>
-  updateAnnotation: (
-    request: ZoteroReaderUpdateAnnotationRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroLibraryWriteResultView>
-  createAnnotations: (
-    request: ZoteroReaderCreateAnnotationsRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroReaderCreateAnnotationsView>
-  deleteAnnotation: (
-    request: ZoteroReaderDeleteAnnotationRequest,
-    signal: AbortSignal,
-  ) => Promise<ZoteroLibraryWriteResultView>
-}
-
 type ReaderTabProps = PropsRuntime<'sidebar.right.pane.tab'> &
   PropsLocale<'zoteroReader'> &
   InjectFace<ReaderTabFace>
@@ -234,9 +132,12 @@ export function ReaderTab(props: ReaderTabProps) {
   )
   const canResolve = props.useRemoteAccess('zotero/resolveAttachment')
   const canRead = props.useAccess('workspaceFiles/readBytes')
-  const canReadNote = props.useRemoteAccess('zotero/readerNote')
+  const canReadNote = props.useAccess('zotero/readerNote')
   const canWriteNote = props.useAccess('zotero/readerWriteNote')
   const canTranslate = props.useRemoteAccess('zotero/readerTranslate')
+  const canReadDetails = props.useAccess('zotero/readerDetails')
+  const canReadTitle = props.useAccess('zotero/readerTitle')
+  const canExport = props.useRemoteAccess('zotero/export')
   const session = props.useSession((snapshot) =>
     snapshot.removed ? 'removed' : canUseSessionActions(snapshot) ? 'open' : 'closed',
   )
@@ -289,6 +190,21 @@ export function ReaderTab(props: ReaderTabProps) {
           tabSignal={tab.signal}
           citation={tab.navigation.params?.textCitation}
           read={props.readTextAttachment}
+          history={props.history}
+          visible={tab.visible}
+          details={canReadDetails ? props.details : undefined}
+          readTitle={canReadTitle ? props.readTitle : undefined}
+          readNote={canReadNote ? props.readNote : undefined}
+          readNoteImage={props.readNoteImage}
+          writeNote={canWriteNote && session === 'open' ? props.writeNote : undefined}
+          citationCopy={props.citationCopy}
+          canExport={canExport}
+          resolve={props.resolve}
+          onSwitch={({ ref, title, contentType }) =>
+            tab.actions.openResource(readerAttachmentAddress(props.sessionId, ref, contentType), {
+              params: { title },
+            })
+          }
           translate={
             canTranslate && (session === 'open' || translationPreferences.route !== undefined)
               ? props.translate
@@ -324,6 +240,7 @@ function ReaderDocument({
   openParsedPassage,
   readParsedText,
   details,
+  readTitle,
   readNote,
   readNoteImage,
   translate,
@@ -354,6 +271,8 @@ function ReaderDocument({
     targetArtifact?.contentFingerprint ??
     targetQuote?.contentFingerprint
   const documentTitle = useRef(tab.navigation.params?.title)
+  const fallbackTitle = useRef(t('title'))
+  fallbackTitle.current = t('title')
   useEffect(() => {
     documentTitle.current = tab.navigation.params?.title
   }, [tab.navigation.params?.title])
@@ -364,6 +283,7 @@ function ReaderDocument({
   const [view, setView] = useState<PdfView>()
   const [pageInput, setPageInput] = useState('')
   const [query, setQuery] = useState('')
+  const queryRef = useRef('')
   const [findStatus, setFindStatus] = useState<PdfFindStatus>()
   const [zoomFactor, setZoomFactor] = useState(1)
   const [fitMode, setFitMode] = useState<'width' | 'page' | 'free'>('width')
@@ -392,7 +312,10 @@ function ReaderDocument({
   const [evidenceLocation, setEvidenceLocation] = useState<
     PdfEvidenceLocation | { kind: 'locating'; cancel: () => void } | { kind: 'failed' }
   >()
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<
+    { key: 'unavailable' | 'passwordCanceled' } | { message: string }
+  >()
+  const [pageFailures, setPageFailures] = useState<ReadonlyMap<number, string>>(() => new Map())
   const [passwordRequest, setPasswordRequest] = useState<
     PdfPasswordRequest & { cancel: () => void }
   >()
@@ -458,14 +381,17 @@ function ReaderDocument({
   const [attempt, setAttempt] = useState(0)
   const canOpenZotero = useRemoteAccess('zotero/openProtocol')
   const canReadAnnotations = useRemoteAccess('zotero/readerAnnotations')
-  const canReadParsed = useRemoteAccess('zotero/documentArtifact')
+  const canReadParsed = useAccess('zotero/documentArtifact')
   // PDF.js can report the same range on selectionchange, pointerup, and keyup.
-  const selectionRange =
-    selection &&
-    JSON.stringify([
-      selection.text,
-      selection.pages.map(({ pageIndex, textOffset }) => [pageIndex, textOffset]),
-    ])
+  const selectionRange = useMemo(
+    () =>
+      selection &&
+      JSON.stringify([
+        selection.text,
+        selection.pages.map(({ pageIndex, textOffset }) => [pageIndex, textOffset]),
+      ]),
+    [selection],
+  )
   useEffect(() => {
     setLocatingSelection(false)
     return () => {
@@ -473,8 +399,9 @@ function ReaderDocument({
       parsedSelectionRequest.current = null
     }
   }, [canReadParsed, openParsedPassage, selectionRange, tabSignal])
-  const canReadDetails = useRemoteAccess('zotero/readerDetails')
-  const canReadNotes = useRemoteAccess('zotero/readerNote')
+  const canReadDetails = useAccess('zotero/readerDetails')
+  const canReadTitle = useAccess('zotero/readerTitle')
+  const canReadNotes = useAccess('zotero/readerNote')
   const canTranslate = useRemoteAccess('zotero/readerTranslate')
   const canSuggestAnnotation = useRemoteAccess('zotero/readerSuggestAnnotation')
   const canWriteNotes = useAccess('zotero/readerWriteNote')
@@ -503,7 +430,7 @@ function ReaderDocument({
           itemRef: location?.parentRef,
           instanceId: attachment.serverId,
           libraryRef: `zotero://${attachment.libraryType}/${attachment.libraryId}/`,
-          title: tab.navigation.params?.title ?? t('title'),
+          title: tab.navigation.params?.title ?? fallbackTitle.current,
           fingerprint: view.fingerprint,
         }
       : undefined
@@ -548,6 +475,7 @@ function ReaderDocument({
     let lastVisitedAt: number | undefined
     const flush = () => {
       clearTimeout(saveTimer)
+      saveTimer = undefined
       if (!position) return
       if (startedAt !== undefined) lastVisitedAt = Date.now()
       if (lastVisitedAt === undefined) return
@@ -584,12 +512,16 @@ function ReaderDocument({
     void (async () => {
       const file = await resolve(documentRef, signal)
       signal.throwIfAborted()
+      setPageFailures(new Map())
       setLocation(file)
       attachmentRef = file.ref
       itemRef = file.parentRef
       const runtime = await load()
-      if (!runtime) throw new Error(t('unavailable'))
       signal.throwIfAborted()
+      if (!runtime) {
+        setError({ key: 'unavailable' })
+        return
+      }
       const bytes = await read(sessionId, file.path, signal)
       signal.throwIfAborted()
       let pendingView: PdfView | undefined
@@ -621,8 +553,7 @@ function ReaderDocument({
             updateVisibility()
             setZoomFactor((current) => (current === next.zoom ? current : next.zoom))
             setFitMode((current) => (current === next.fitMode ? current : next.fitMode))
-            clearTimeout(saveTimer)
-            saveTimer = setTimeout(flush, 400)
+            if (startedAt !== undefined) saveTimer ??= setTimeout(flush, READING_POSITION_SAVE_MS)
           },
         },
         {
@@ -633,7 +564,7 @@ function ReaderDocument({
               cancel() {
                 controller.abort()
                 setPasswordRequest(undefined)
-                setError(t('passwordCanceled'))
+                setError({ key: 'passwordCanceled' })
               },
             })
           },
@@ -648,7 +579,12 @@ function ReaderDocument({
             setSelectedAnnotation(refs.length === 1 ? refs[0] : undefined)
           },
           onFindStatus(status) {
-            if (!signal.aborted) setFindStatus((current) => ({ ...current, ...status }))
+            if (!signal.aborted && queryRef.current.trim())
+              setFindStatus((current) => ({ ...current, ...status }))
+          },
+          onPageFailure(pageNumber, cause) {
+            if (!signal.aborted)
+              setPageFailures((current) => new Map(current).set(pageNumber, messageOf(cause)))
           },
           onFailure(cause) {
             if (signal.aborted) return
@@ -657,7 +593,7 @@ function ReaderDocument({
             setView(undefined)
             setSelection(undefined)
             setPasswordRequest(undefined)
-            setError(messageOf(cause))
+            setError({ message: messageOf(cause) })
           },
         },
       )
@@ -665,24 +601,24 @@ function ReaderDocument({
       else {
         controls.current = mounted
         if (pendingView) reportPage(pendingView)
-        try {
-          const items = await mounted.getOutline()
-          if (!signal.aborted) {
-            setOutline(items)
-            setOutlineReady(true)
-          }
-        } catch {
-          if (!signal.aborted) {
-            setOutlineError(true)
-            setOutlineReady(true)
-          }
-        }
+        void mounted
+          .getOutline()
+          .then((items) => {
+            if (!signal.aborted) {
+              setOutline(items)
+              setOutlineReady(items.length > 0)
+            }
+          })
+          .catch(() => {
+            if (!signal.aborted) setOutlineError(true)
+          })
       }
     })().catch((cause: unknown) => {
       if (signal.aborted) return
       setPasswordRequest(undefined)
-      setError(messageOf(cause))
+      setError({ message: messageOf(cause) })
     })
+    window.addEventListener('pagehide', flush, { signal })
     return () => {
       flush()
       saveReadingState.current = () => undefined
@@ -690,7 +626,7 @@ function ReaderDocument({
       controller.abort()
       controls.current = null
     }
-  }, [attempt, documentRef, history, load, read, resolve, sessionId, t, tabSignal, updatePanels])
+  }, [attempt, documentRef, history, load, read, resolve, sessionId, tabSignal, updatePanels])
 
   useEffect(() => {
     const update = () => {
@@ -768,7 +704,7 @@ function ReaderDocument({
     signal = tabSignal,
   ) => {
     if (!pdfSource || !openParsedPassage || signal.aborted) return false
-    const text = quote && quote.length <= 2_000 ? quote : undefined
+    const text = quote && quote.length <= MAX_PDF_EVIDENCE_QUOTE_CHARS ? quote : undefined
     const region =
       pages.length === 1 ? await controls.current?.artifactSelection(pages[0], signal) : undefined
     if (signal.aborted || (!text && !region)) return false
@@ -828,9 +764,7 @@ function ReaderDocument({
       (page) => {
         if (signal.aborted) return
         setAnnotationRows((rows) =>
-          requestedOffset === 0
-            ? page.items
-            : [...new Map([...rows, ...page.items].map((row) => [row.ref, row])).values()],
+          requestedOffset === 0 ? page.items : mergeReaderPage(rows, page.items, requestedOffset),
         )
         setAnnotationOffset(page.nextOffset)
         setAnnotationWriteEnabled(page.writeEnabled)
@@ -983,12 +917,24 @@ function ReaderDocument({
     await runAnnotationWrite(
       async (signal) => {
         setCreationResult(undefined)
+        const sourceIdentity = controls.current?.sourceIdentity
+        if (
+          !sourceIdentity ||
+          !location?.path ||
+          !view?.fingerprint ||
+          annotationDraft.selection.sourceIdentity?.absolutePath !== sourceIdentity.absolutePath ||
+          annotationDraft.selection.sourceIdentity?.version !== sourceIdentity.version ||
+          annotationDraft.selection.sourceIdentity?.length !== sourceIdentity.length
+        ) {
+          throw new Error(t('quoteAttachmentChanged'))
+        }
         const result = await createAnnotations(
           {
             type: annotationDraft.type,
             pages: annotationDraft.selection.pages,
             sessionId,
             ref: documentRef,
+            file: { ...sourceIdentity, path: location.path, fingerprint: view.fingerprint },
             color: String(form.get('color') ?? DEFAULT_ANNOTATION_COLOR),
             comment: String(form.get('comment') ?? ''),
           },
@@ -1054,17 +1000,12 @@ function ReaderDocument({
       translation === undefined
         ? excerpt.text
         : `${excerpt.text}\n\n${t('translationResult')}\n${translation.text}`
-    const draft = [
-      intent,
-      source,
-      body,
-      excerpt.textTruncated && t('selectionTextTruncated'),
-      provenance && JSON.stringify(provenance),
-    ]
-      .filter(Boolean)
-      .join('\n\n')
+    const draft = composeQuote(
+      [intent, source, body, excerpt.textTruncated && t('selectionTextTruncated')],
+      provenance,
+    )
     if (
-      !inputActions.insertQuote(draft, {
+      !insertReaderQuote(inputActions, draft, {
         label: t(action),
         title: pdfSource?.title ?? tab.navigation.params?.title ?? t('title'),
         ...(pageList ? { detail: t('selectionPages', { pages: pageList }) } : {}),
@@ -1074,10 +1015,32 @@ function ReaderDocument({
       notify?.(t('quoteFailed'))
       return false
     }
-    inputActions.persistDraft()
     notify?.(t('quoteBatchAdded'), 'success')
     return true
   }
+
+  const outlineRequested = outlineOpen || Boolean(quoteTarget && !quoteTarget.annotationRef)
+  const pdfReady = Boolean(view)
+  useEffect(() => {
+    const current = controls.current
+    if (!outlineRequested || !pdfReady || outlineReady || outlineError || !current) return
+    let active = true
+    void current.detectOutline().then(
+      (items) => {
+        if (!active || controls.current !== current) return
+        setOutline(items)
+        setOutlineReady(true)
+      },
+      () => {
+        if (!active || controls.current !== current) return
+        setOutlineError(true)
+        setOutlineReady(true)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [outlineRequested, pdfReady, outlineReady, outlineError])
 
   const restorePanelTrigger = () => {
     if (panelTrigger.current?.isConnected && !isBehindModal(panelTrigger.current)) {
@@ -1116,7 +1079,7 @@ function ReaderDocument({
     pdfSource &&
     selection &&
     !selection.textTruncated &&
-    selection.text.length <= 2_000,
+    selection.text.length <= MAX_PDF_EVIDENCE_QUOTE_CHARS,
   )
   const showTranslate = Boolean(inputActions || canModelTranslate || browserTranslationProvider())
   const copySelection = (excerpt: PdfSelection) => {
@@ -1519,7 +1482,7 @@ function ReaderDocument({
         <div className={`${css.status} ${css.failure}`}>
           <p role="alert" className={css.failureMessage}>
             <StateDot state="error" />
-            {t('failed', { message: error })}
+            {t('failed', { message: 'key' in error ? t(error.key) : error.message })}
           </p>
           <div className={css.controls}>
             <Button
@@ -1543,6 +1506,38 @@ function ReaderDocument({
               </Button>
             )}
           </div>
+        </div>
+      )}
+      {pageFailures.size > 0 && (
+        <div className={`${css.status} ${css.failure}`} role="status">
+          <ul>
+            {[...pageFailures].map(([pageNumber, message]) => (
+              <li key={pageNumber}>
+                <span className={css.failureMessage}>
+                  <StateDot state="error" />
+                  {t('pageRenderFailed', { page: pageNumber, message })}
+                </span>{' '}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setPageFailures((current) => {
+                      const next = new Map(current)
+                      next.delete(pageNumber)
+                      return next
+                    })
+                    void controls.current?.retryPage(pageNumber).catch((cause: unknown) => {
+                      setPageFailures((current) =>
+                        new Map(current).set(pageNumber, messageOf(cause)),
+                      )
+                    })
+                  }}
+                >
+                  {t('retry')}
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {!passwordRequest && !error && !view && (
@@ -1638,11 +1633,13 @@ function ReaderDocument({
               query={query}
               findStatus={findStatus}
               onQuery={(value) => {
+                queryRef.current = value
                 setQuery(value)
                 setFindStatus(undefined)
               }}
               onFind={(backwards) => {
                 if (!query.trim()) {
+                  queryRef.current = ''
                   setFindStatus(undefined)
                   return
                 }
@@ -1767,15 +1764,14 @@ function ReaderDocument({
               sessionId={sessionId}
               documentRef={documentRef}
               tabSignal={tabSignal}
-              details={canReadDetails ? details : undefined}
+              readTitle={canReadTitle ? readTitle : undefined}
               visits={history.visits}
               rememberTitles={history.rememberTitles}
               resolve={resolve}
               switchingDisabled={annotationBusy}
-              onSwitch={({ ref, title }) =>
-                tab.actions.openResource(readerAddress(sessionId, ref), {
+              onSwitch={({ ref, title, contentType }) =>
+                tab.actions.openResource(readerAttachmentAddress(sessionId, ref, contentType), {
                   params: { title },
-                  revealIfOpened: false,
                 })
               }
             />
@@ -1831,9 +1827,8 @@ function ReaderDocument({
                   contextMenus={contextMenus}
                   resolve={resolve}
                   switchingDisabled={annotationBusy}
-                  onSwitch={({ ref, title }) =>
-                    tab.actions.openResource(readerAddress(sessionId, ref), {
-                      replaceTab: true,
+                  onSwitch={({ ref, title, contentType }) =>
+                    tab.actions.openResource(readerAttachmentAddress(sessionId, ref, contentType), {
                       params: { title },
                     })
                   }

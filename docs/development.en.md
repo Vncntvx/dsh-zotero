@@ -116,6 +116,7 @@ npm run smoke -- --profile-dir <profile-dir> # Installed profile + dsh runtime; 
 npm run smoke:scholarly      # Manual online scholarly_get acceptance through production DNS/undici/TLS
 npm run smoke:discovery      # Packed artifact → temporary profile (no build approval needed) → dsh web boot probe
 npm run smoke:web-composition # Add the browser composition acceptance on top of smoke:discovery
+npm run smoke:reader-document # Verify the HTML, Markdown and TXT reader runtime in a real browser
 npm run release:branch       # Cut the publishable release branch (manifest-driven)
 npm run release:check        # Release gate: format, version pin, tests, types, coverage, build, pack
 npm run link:local-harness   # Link the @deepseek-ai/dsh-* dependencies to the sibling checkout
@@ -459,3 +460,5 @@ With `--reader-result-note-preview`, pass `--reader-write-probe-attachment` with
 After building, run `npm run smoke:reader-pdf` against Chromium by default. Set `READER_PDF_BROWSER=firefox` or `READER_PDF_BROWSER=webkit` to use another installed Playwright browser. Firefox receives isolated application-data and local-application-data directories under the configured temporary directory, which allows the bundled browser to launch on macOS 27 without accessing the user's Firefox data. The smoke removes these directories when it closes. The release workflow exercises the installed PDF runtime in all three engines on Linux and in Chromium on macOS and Windows. Fixtures include a formatted table excerpt and a two-column paper with an equation, table, and chart. [Playwright browser installation](https://playwright.dev/docs/browsers)
 
 Set `READER_PDF_BENCHMARK=1` and run `npm run smoke:reader-pdf` to measure a concurrent text PDF and a 320-page synthetic raster PDF. The smoke includes a damaged PDF and reports first and last page canvas timings, retained canvases, the longest main-thread task, and Worker teardown.
+
+Run `npm run smoke:reader-document` to verify isolated HTML snapshot styles and selection, Markdown rendering, and navigation to the final match in a long TXT document. Chromium is the default. Set `READER_DOCUMENT_BROWSER=firefox` or `READER_DOCUMENT_BROWSER=webkit` to select another engine.

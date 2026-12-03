@@ -83,11 +83,11 @@ export async function readPdfExcerpt(
     }
     pageText = pageText.trimEnd()
     if (complete || pageText) {
-      const start = text.length + (text ? 2 : 0)
+      const textStart = text.length + (text ? 2 : 0)
       pages.push({
         pageIndex: number - 1,
         pageLabel: labels?.[number - 1] || String(number),
-        ...(pageText && { textRange: { start, end: start + pageText.length } }),
+        ...(pageText && { textRange: { start: textStart, end: textStart + pageText.length } }),
       })
       if (pageText) text += `${text ? '\n\n' : ''}${pageText}`
       else emptyPages++

@@ -26,8 +26,6 @@ const BLOCK_TAGS = new Set([
   'UL',
 ])
 
-const MAX_MATCHES = 1000
-
 interface TextNodeRange {
   readonly node: Text
   readonly start: number
@@ -45,7 +43,8 @@ function blockOf(node: Text, root: HTMLElement): Element {
   return root
 }
 
-function textIndex(root: HTMLElement) {
+/** Indexes text nodes so matches can be resolved into browser ranges. */
+export function indexTextNodes(root: HTMLElement) {
   const nodes: TextNodeRange[] = []
   const chunks: string[] = []
   let length = 0
@@ -73,41 +72,28 @@ function textIndex(root: HTMLElement) {
   return { nodes, text: chunks.join('') }
 }
 
-/** Find case-insensitive text occurrences across inline markup without crossing document blocks. */
-export function searchTextNodes(root: HTMLElement, query: string) {
-  const needle = query.trim()
-  if (!needle) return { ranges: [] as Range[], truncated: false }
-  const indexed = textIndex(root)
-  const matcher = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
-  const ranges: Range[] = []
-  let truncated = false
-  let nodeIndex = 0
-  const startNodeAt = (offset: number) => {
-    while (nodeIndex < indexed.nodes.length && indexed.nodes[nodeIndex]!.end <= offset)
-      nodeIndex += 1
-    const entry = indexed.nodes[nodeIndex]
-    return entry && offset >= entry.start && offset < entry.end ? entry : undefined
-  }
-  const endNodeAt = (offset: number) => {
-    let index = nodeIndex
-    while (index < indexed.nodes.length && indexed.nodes[index]!.end < offset) index += 1
-    const entry = indexed.nodes[index]
-    return entry && offset > entry.start && offset <= entry.end ? entry : undefined
-  }
-  for (const match of indexed.text.matchAll(matcher)) {
-    if (ranges.length === MAX_MATCHES) {
-      truncated = true
-      break
+/** Resolve only the matches being displayed or navigated to into browser ranges. */
+export function textMatchRange(
+  index: ReturnType<typeof indexTextNodes>,
+  start: number,
+  length: number,
+) {
+  const nodeAt = (offset: number) => {
+    let first = 0
+    let last = index.nodes.length
+    while (first < last) {
+      const middle = Math.floor((first + last) / 2)
+      if (index.nodes[middle]!.end <= offset) first = middle + 1
+      else last = middle
     }
-    const start = match.index
-    const end = start + match[0].length
-    const startNode = startNodeAt(start)
-    const endNode = endNodeAt(end)
-    if (!startNode || !endNode) continue
-    const range = root.ownerDocument.createRange()
-    range.setStart(startNode.node, start - startNode.start)
-    range.setEnd(endNode.node, end - endNode.start)
-    ranges.push(range)
+    const entry = index.nodes[first]
+    return entry && entry.start <= offset ? entry : undefined
   }
-  return { ranges, truncated }
+  const startNode = nodeAt(start)
+  const endNode = nodeAt(start + length - 1)
+  if (!startNode || !endNode) return
+  const range = startNode.node.ownerDocument.createRange()
+  range.setStart(startNode.node, start - startNode.start)
+  range.setEnd(endNode.node, start + length - endNode.start)
+  return range
 }

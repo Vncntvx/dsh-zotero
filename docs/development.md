@@ -116,6 +116,7 @@ npm run smoke -- --profile-dir <profile目录> # 已安装 profile + dsh 运行�
 npm run smoke:scholarly      # 需联网的手动 scholarly_get 冒烟，使用生产 DNS/undici/TLS 栈
 npm run smoke:discovery      # 打包产物 → 临时 profile（无需构建批准）→ dsh web 启动探针
 npm run smoke:web-composition # 在 smoke:discovery 之上追加浏览器组合验收
+npm run smoke:reader-document # 在真实浏览器验证 HTML、Markdown 和 TXT 阅读运行时
 npm run release:branch       # 切出可发布的 release 分支（清单驱动）
 npm run release:check        # 发布门禁：格式、版本钉、测试、类型、覆盖率、构建、打包
 npm run link:local-harness   # 将 @deepseek-ai/dsh-* 依赖链接到 sibling 检出
@@ -459,3 +460,5 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 完成构建后，运行 `npm run smoke:reader-pdf` 默认测试 Chromium。设置 `READER_PDF_BROWSER=firefox` 或 `READER_PDF_BROWSER=webkit` 可改用另一种已安装的 Playwright 浏览器。Firefox 使用配置的临时目录下独立的应用数据和本地应用数据目录，使打包浏览器在 macOS 27 上无需访问用户的 Firefox 数据即可启动。退出时脚本会删除这些目录。发布流程在 Linux 上用三种引擎验证已安装包的 PDF 运行时，在 macOS 和 Windows 上用 Chromium 验证。样本包括带有表格的富文本摘录，以及包含公式、表格和图表的双栏论文。[Playwright 浏览器安装](https://playwright.dev/docs/browsers)
 
 设置 `READER_PDF_BENCHMARK=1` 并运行 `npm run smoke:reader-pdf`，测量同时打开文本 PDF 和 320 页合成扫描 PDF 的表现。脚本包含损坏文档，并输出首尾页画布耗时、保留的画布数、主线程最长任务和 Worker 释放结果。
+
+运行 `npm run smoke:reader-document` 验证 HTML 快照的样式隔离与选区、Markdown 渲染，以及长 TXT 的查找和末尾命中跳转。默认使用 Chromium，可设置 `READER_DOCUMENT_BROWSER=firefox` 或 `READER_DOCUMENT_BROWSER=webkit`。

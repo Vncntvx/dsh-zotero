@@ -13,6 +13,7 @@ import type { ZoteroAnnotationRowView, ZoteroNoteRowView } from '../../contract.
 import type { PdfQuoteSource } from '../../reader/evidence.ts'
 import { excerptPrefix, MAX_EXCERPT_TEXT } from './pdf-excerpt.ts'
 import css from './reader.module.css'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 
 const MAX_BATCH = 8
 const MAX_ENTRY = 1_500
@@ -96,17 +97,16 @@ export function ReaderBatchQuote(props: Props) {
           }
     return { ...provenance, ...(excerptTruncated && { excerptTruncated }) }
   })
-  const draft = picked.length ? [body, JSON.stringify(sources)].join('\n\n') : ''
+  const draft = picked.length ? composeQuote([body], sources) : ''
   const formattedLength = formatQuoteText(draft).length
   const tooLong = formattedLength > MAX_EXCERPT_TEXT
   const insert = () => {
     if (!picked.length || tooLong || tabSignal.aborted) return
     const title = kind === 'annotation' ? props.source.title : props.title
-    if (!inputActions.insertQuote(draft, { title, label, body })) {
+    if (!insertReaderQuote(inputActions, draft, { title, label, body })) {
       setNotice('quoteInsertFailed')
       return
     }
-    inputActions.persistDraft()
     setSelected([])
     setNotice('quoteBatchAdded')
   }

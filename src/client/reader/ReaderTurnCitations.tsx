@@ -57,10 +57,10 @@ export function ReaderTurnCitations({
 }: Props) {
   const canResolve = useRemoteAccess('zotero/resolveAttachment')
   const canRead = useAccess('workspaceFiles/readBytes')
-  const canReadNote = useRemoteAccess('zotero/readerNote')
+  const canReadNote = useAccess('zotero/readerNote')
   const canReadParsed = useAccess('zotero/documentArtifact')
-  const canReadDetails = useRemoteAccess('zotero/readerDetails')
-  const canWriteNote = useRemoteAccess('zotero/readerWriteNote')
+  const canReadDetails = useAccess('zotero/readerDetails')
+  const canWriteNote = useAccess('zotero/readerWriteNote')
   const answer = useChat((snapshot) => turnAnswer(snapshot, turn.turn, seq))
   const sources = useChat(
     (snapshot) => turnCitations(snapshot, turn.turn),

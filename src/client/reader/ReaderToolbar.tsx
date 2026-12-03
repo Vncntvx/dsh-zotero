@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import clsx from 'clsx'
 import {
   Button,
@@ -35,14 +43,11 @@ const MINUS = (
 
 type Translate = PropsLocale<'zoteroReader'>['t']
 
-export interface ReaderToolbarProps {
+interface ReaderToolbarActions {
   readonly t: Translate
-  readonly view: PdfView
-  readonly pageInput: string
-  readonly onPageInput: (value: string) => void
-  readonly onGoTo: (page: number) => void
   readonly outlineOpen: boolean
-  readonly onToggleOutline: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly onToggleOutline?: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly outlineRef?: Ref<HTMLButtonElement>
   readonly annotations?: {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
@@ -67,28 +72,43 @@ export interface ReaderToolbarProps {
   readonly inert?: boolean
 }
 
+export type ReaderToolbarProps = ReaderToolbarActions &
+  (
+    | {
+        readonly view: PdfView
+        readonly pageInput: string
+        readonly onPageInput: (value: string) => void
+        readonly onGoTo: (page: number) => void
+      }
+    | { readonly view?: undefined; readonly title: string }
+  )
+
 function ToolbarAction({
   label,
   short = label,
   icon,
   open,
   toggle,
-  emphasis = false,
+  keepLabel = false,
+  buttonRef,
 }: {
   label: string
   short?: string
   icon: ReactNode
   open: boolean
   toggle: (event: MouseEvent<HTMLButtonElement>) => void
-  emphasis?: boolean
+  /** Keep this action's label at intermediate panel widths. */
+  keepLabel?: boolean
+  /** The seat a panel returns focus to after closing. */
+  buttonRef?: Ref<HTMLButtonElement>
 }) {
   return (
     <Tooltip portal side="bottom" label={label}>
       <Button
+        ref={buttonRef}
         size="sm"
-        variant={emphasis ? 'outline' : 'ghost'}
         icon={icon}
-        className={clsx(css.toolbarAction, emphasis && css.toolbarEmphasis)}
+        className={clsx(css.toolbarAction, keepLabel && css.toolbarKeepLabel)}
         aria-label={label}
         aria-expanded={open}
         onClick={toggle}
@@ -99,83 +119,43 @@ function ToolbarAction({
   )
 }
 
-export function ReaderToolbar({
-  t,
-  view,
-  pageInput,
-  onPageInput,
-  onGoTo,
-  outlineOpen,
-  onToggleOutline,
-  annotations,
-  details,
-  recent,
-  capture,
-  quote,
-  inert = false,
-}: ReaderToolbarProps): ReactNode {
-  const printedLabel = view.label !== String(view.page) ? view.label : undefined
-  const position = t('pagePosition', { page: view.page, count: view.count })
-  const pageHint = [
-    position,
-    printedLabel && t('pageLabel', { label: printedLabel }),
-    view.sectionTitle && t('currentSection', { title: view.sectionTitle }),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const submitPage = () => {
-    const page = Number(pageInput)
-    if (Number.isInteger(page) && page >= 1 && page <= view.count) onGoTo(page)
-    else onPageInput(String(view.page))
-  }
+export function ReaderToolbar(props: ReaderToolbarProps): ReactNode {
+  const {
+    t,
+    outlineOpen,
+    onToggleOutline,
+    outlineRef,
+    annotations,
+    details,
+    recent,
+    capture,
+    quote,
+    inert = false,
+  } = props
   return (
     <div className={css.toolbar} role="toolbar" aria-label={t('documentNavigation')} inert={inert}>
-      <div className={css.toolbarStart}>
-        <ToolbarAction
-          label={t('outline')}
-          icon={<IconPanelLeftOutlineRegular size={14} />}
-          open={outlineOpen}
-          toggle={onToggleOutline}
-        />
-        <div className={css.group}>
-          <IconButton
-            icon={<IconChevronLeftOutlineRegular size={14} />}
-            aria-label={t('previous')}
-            disabled={view.page <= 1}
-            onClick={() => onGoTo(view.page - 1)}
+      <div className={clsx(css.toolbarStart, !props.view && css.documentLead)}>
+        {onToggleOutline && (
+          <ToolbarAction
+            label={t('outline')}
+            icon={<IconPanelLeftOutlineRegular size={14} />}
+            open={outlineOpen}
+            buttonRef={outlineRef}
+            toggle={onToggleOutline}
           />
-          <form
-            className={css.pageForm}
-            aria-label={position}
-            onSubmit={(event) => {
-              event.preventDefault()
-              submitPage()
-            }}
-          >
-            <Tooltip portal side="bottom" label={pageHint}>
-              <input
-                className={css.pageSeat}
-                type="text"
-                inputMode="numeric"
-                aria-label={t('page')}
-                value={pageInput}
-                onChange={(event) => onPageInput(event.target.value)}
-                onBlur={submitPage}
-              />
-            </Tooltip>
-            <span className={css.meta}>{t('pageCount', { count: view.count })}</span>
-          </form>
-          <IconButton
-            icon={<IconChevronRightOutlineRegular size={14} />}
-            aria-label={t('next')}
-            disabled={view.page >= view.count}
-            onClick={() => onGoTo(view.page + 1)}
+        )}
+        {props.view ? (
+          <PdfPageControls
+            t={t}
+            view={props.view}
+            pageInput={props.pageInput}
+            onPageInput={props.onPageInput}
+            onGoTo={props.onGoTo}
           />
-        </div>
-        {printedLabel && (
-          <span className={css.printedLabel} title={pageHint}>
-            p.{printedLabel}
-          </span>
+        ) : (
+          <h2 className={css.documentTitle} title={props.title}>
+            {props.title}
+          </h2>
         )}
       </div>
       <div className={css.toolbarEnd}>
@@ -184,7 +164,7 @@ export function ReaderToolbar({
             label={t('capture')}
             short={t('captureShort')}
             icon={<IconFullscreenOutlineRegular size={14} />}
-            emphasis
+            keepLabel
             {...capture}
           />
         )}
@@ -192,11 +172,13 @@ export function ReaderToolbar({
           <ToolbarAction
             label={t('quoteDocument')}
             icon={<IconPaperPlaneOutlineRegular size={14} />}
-            emphasis
+            keepLabel
             {...quote}
           />
         )}
-        {(annotations || details || recent) && <span className={css.divider} aria-hidden="true" />}
+        {(capture || quote) && (annotations || details || recent) && (
+          <span className={css.divider} aria-hidden="true" />
+        )}
         {annotations && (
           <ToolbarAction
             label={t('annotations')}
@@ -223,19 +205,96 @@ export function ReaderToolbar({
   )
 }
 
+function PdfPageControls({
+  t,
+  view,
+  pageInput,
+  onPageInput,
+  onGoTo,
+}: Pick<ReaderToolbarActions, 't'> &
+  Pick<
+    Extract<ReaderToolbarProps, { view: PdfView }>,
+    'view' | 'pageInput' | 'onPageInput' | 'onGoTo'
+  >) {
+  const printedLabel = view.label !== String(view.page) ? view.label : undefined
+  const position = t('pagePosition', { page: view.page, count: view.count })
+  const pageHint = [
+    position,
+    printedLabel && t('pageLabel', { label: printedLabel }),
+    view.sectionTitle && t('currentSection', { title: view.sectionTitle }),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const submitPage = () => {
+    const page = Number(pageInput)
+    if (Number.isInteger(page) && page >= 1 && page <= view.count) onGoTo(page)
+    else onPageInput(String(view.page))
+  }
+  return (
+    <>
+      <div className={css.group}>
+        <IconButton
+          icon={<IconChevronLeftOutlineRegular size={14} />}
+          aria-label={t('previous')}
+          disabled={view.page <= 1}
+          onClick={() => onGoTo(view.page - 1)}
+        />
+        <form
+          className={css.pageForm}
+          aria-label={position}
+          onSubmit={(event) => {
+            event.preventDefault()
+            submitPage()
+          }}
+        >
+          <Tooltip portal side="bottom" label={pageHint}>
+            <input
+              className={css.pageSeat}
+              type="text"
+              inputMode="numeric"
+              aria-label={t('page')}
+              value={pageInput}
+              onChange={(event) => onPageInput(event.target.value)}
+              onBlur={submitPage}
+            />
+          </Tooltip>
+          <span className={css.meta}>{t('pageCount', { count: view.count })}</span>
+        </form>
+        <IconButton
+          icon={<IconChevronRightOutlineRegular size={14} />}
+          aria-label={t('next')}
+          disabled={view.page >= view.count}
+          onClick={() => onGoTo(view.page + 1)}
+        />
+      </div>
+      {printedLabel && (
+        <span className={css.printedLabel} title={pageHint}>
+          p.{printedLabel}
+        </span>
+      )}
+    </>
+  )
+}
+
 export interface ReaderFloatBarProps {
   readonly t: Translate
-  readonly zoom: number
-  readonly fitMode: 'width' | 'page' | 'free'
+  /** Present when this reader has a scale model. */
+  readonly zoom?: number
+  readonly fitMode?: 'width' | 'page' | 'free'
   readonly query: string
   readonly findStatus?: PdfFindStatus
   readonly onQuery: (value: string) => void
   readonly onFind: (backwards: boolean) => void
   readonly onCloseSearch?: () => void
+  /** Accessible name for the find control, which searches the full text document. */
+  readonly findLabel?: string
+  /** Whether the find form is open; controlled when its toggle lives outside the toolbar. */
+  readonly searchOpen?: boolean
+  readonly onSearchOpenChange?: (open: boolean) => void
   readonly obscured?: boolean
-  readonly onZoom: (factor: number) => void
-  readonly onFit: (mode: 'page-width' | 'page-fit') => void
-  readonly onRotate: (step: 1 | -1) => void
+  readonly onZoom?: (factor: number) => void
+  readonly onFit?: (mode: 'page-width' | 'page-fit') => void
+  readonly onRotate?: (step: 1 | -1) => void
   readonly onOpenZotero?: () => void
   readonly inert?: boolean
 }
@@ -258,6 +317,9 @@ export function ReaderFloatBar({
   onQuery,
   onFind,
   onCloseSearch,
+  findLabel = t('find'),
+  searchOpen: controlledSearchOpen,
+  onSearchOpenChange,
   obscured = false,
   onZoom,
   onFit,
@@ -266,7 +328,15 @@ export function ReaderFloatBar({
   inert = false,
 }: ReaderFloatBarProps): ReactNode {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(Boolean(query))
+  const [localSearchOpen, setLocalSearchOpen] = useState(Boolean(query))
+  const searchOpen = controlledSearchOpen ?? localSearchOpen
+  const setSearchOpen = useCallback(
+    (open: boolean) => {
+      if (controlledSearchOpen === undefined) setLocalSearchOpen(open)
+      onSearchOpenChange?.(open)
+    },
+    [controlledSearchOpen, onSearchOpenChange],
+  )
   const searchInput = useRef<HTMLInputElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const restoringSearchFocus = useRef(false)
@@ -290,6 +360,7 @@ export function ReaderFloatBar({
     const area = bar.current?.parentElement
     if (!area) return
     let timer: ReturnType<typeof setTimeout> | undefined
+    let lastPointerWake = 0
     const wake = () => {
       setIdle(false)
       clearTimeout(timer)
@@ -299,13 +370,19 @@ export function ReaderFloatBar({
       clearTimeout(timer)
       timer = setTimeout(() => setIdle(true), IDLE_MS)
     }
+    const move = () => {
+      const now = performance.now()
+      if (now - lastPointerWake < IDLE_MS / 4) return
+      lastPointerWake = now
+      wake()
+    }
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || area.closest('[inert]')) return
       wake()
     }
     area.addEventListener('pointerenter', wake)
     area.addEventListener('keydown', keydown)
-    area.addEventListener('pointermove', wake)
+    area.addEventListener('pointermove', move)
     area.addEventListener('pointerdown', wake)
     area.addEventListener('pointerleave', leave)
     leave()
@@ -313,7 +390,7 @@ export function ReaderFloatBar({
       clearTimeout(timer)
       area.removeEventListener('pointerenter', wake)
       area.removeEventListener('keydown', keydown)
-      area.removeEventListener('pointermove', wake)
+      area.removeEventListener('pointermove', move)
       area.removeEventListener('pointerdown', wake)
       area.removeEventListener('pointerleave', leave)
     }
@@ -340,23 +417,26 @@ export function ReaderFloatBar({
     }
     area.addEventListener('keydown', onShortcut)
     return () => area.removeEventListener('keydown', onShortcut)
-  }, [inert])
+  }, [inert, setSearchOpen])
 
-  const items: readonly MenuEntry[] = [
-    { id: 'fit-width', label: t('fitWidth') },
-    { id: 'fit-page', label: t('fitPage') },
-    { type: 'separator', id: 'fit-separator' },
-    { id: 'rotate-cw', label: t('rotate') },
-    { id: 'rotate-ccw', label: t('rotateCounterclockwise') },
-    ...(onOpenZotero
-      ? ([
-          { type: 'separator', id: 'zotero-separator' },
-          { id: 'zotero', label: t('zotero') },
-        ] as const)
-      : []),
-  ]
+  const items: MenuEntry[] = []
+  if (onFit) {
+    items.push({ id: 'fit-width', label: t('fitWidth') }, { id: 'fit-page', label: t('fitPage') })
+  }
+  if (onRotate) {
+    if (items.length > 0) items.push({ type: 'separator', id: 'rotation-separator' })
+    items.push(
+      { id: 'rotate-cw', label: t('rotate') },
+      { id: 'rotate-ccw', label: t('rotateCounterclockwise') },
+    )
+  }
+  if (onOpenZotero) {
+    if (items.length > 0) items.push({ type: 'separator', id: 'zotero-separator' })
+    items.push({ id: 'zotero', label: t('zotero') })
+  }
   const selectedFit =
     fitMode === 'width' ? 'fit-width' : fitMode === 'page' ? 'fit-page' : undefined
+  const scoped = zoom !== undefined && onZoom !== undefined
   return (
     <div
       ref={bar}
@@ -387,63 +467,69 @@ export function ReaderFloatBar({
       }}
     >
       <div className={css.viewportControls}>
-        <div className={css.group}>
-          <Tooltip portal label={t('zoomOut')}>
-            <IconButton icon={MINUS} aria-label={t('zoomOut')} onClick={() => onZoom(1 / 1.2)} />
-          </Tooltip>
-          <span className={css.percent}>{Math.round(zoom * 100)}%</span>
-          <Tooltip portal label={t('zoomIn')}>
-            <IconButton
-              icon={<IconPlusOutlineRegular size={14} />}
-              aria-label={t('zoomIn')}
-              onClick={() => onZoom(1.2)}
-            />
-          </Tooltip>
-        </div>
-        <span className={css.divider} aria-hidden="true" />
+        {scoped && (
+          <div className={css.group}>
+            <Tooltip portal label={t('zoomOut')}>
+              <IconButton icon={MINUS} aria-label={t('zoomOut')} onClick={() => onZoom(1 / 1.2)} />
+            </Tooltip>
+            <span className={css.percent}>{Math.round(zoom * 100)}%</span>
+            <Tooltip portal label={t('zoomIn')}>
+              <IconButton
+                icon={<IconPlusOutlineRegular size={14} />}
+                aria-label={t('zoomIn')}
+                onClick={() => onZoom(1.2)}
+              />
+            </Tooltip>
+          </div>
+        )}
+        {scoped && <span className={css.divider} aria-hidden="true" />}
         {!searchOpen && (
-          <Tooltip portal label={t('find')}>
+          <Tooltip portal label={findLabel}>
             <IconButton
               ref={searchButton}
               icon={<IconSearchOutlineRegular size={14} />}
-              aria-label={t('find')}
+              aria-label={findLabel}
               aria-expanded={searchOpen}
               onClick={() => setSearchOpen(true)}
             />
           </Tooltip>
         )}
-        <Menu
-          open={menuOpen}
-          anchor={
-            <Tooltip portal label={t('toolbarMore')}>
-              <IconButton
-                icon={<IconEllipsisOutlineMedium size={14} />}
-                aria-label={t('toolbarMore')}
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen(!menuOpen)}
-              />
-            </Tooltip>
-          }
-          items={items}
-          selectedId={selectedFit}
-          align="end"
-          side="top"
-          portal
-          autoFocus
-          onSelect={(id) => {
-            setMenuOpen(false)
-            if (id === 'fit-width') onFit('page-width')
-            else if (id === 'fit-page') onFit('page-fit')
-            else if (id === 'rotate-cw') onRotate(1)
-            else if (id === 'rotate-ccw') onRotate(-1)
-            else if (id === 'zotero') onOpenZotero?.()
-          }}
-          onClose={() => setMenuOpen(false)}
-        />
+        {items.length > 0 && (
+          <Menu
+            open={menuOpen}
+            anchor={
+              <Tooltip portal label={t('toolbarMore')}>
+                <IconButton
+                  icon={<IconEllipsisOutlineMedium size={14} />}
+                  aria-label={t('toolbarMore')}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen(!menuOpen)}
+                />
+              </Tooltip>
+            }
+            items={items}
+            selectedId={selectedFit}
+            align="end"
+            side="top"
+            portal
+            autoFocus
+            onSelect={(id) => {
+              setMenuOpen(false)
+              if (id === 'fit-width') onFit?.('page-width')
+              else if (id === 'fit-page') onFit?.('page-fit')
+              else if (id === 'rotate-cw') onRotate?.(1)
+              else if (id === 'rotate-ccw') onRotate?.(-1)
+              else if (id === 'zotero') onOpenZotero?.()
+            }}
+            onClose={() => setMenuOpen(false)}
+          />
+        )}
       </div>
       {searchOpen && (
         <form
           className={css.findForm}
+          role="search"
+          aria-label={findLabel}
           onSubmit={(event) => {
             event.preventDefault()
             if (query.trim()) onFind(false)
@@ -453,8 +539,8 @@ export function ReaderFloatBar({
             ref={searchInput}
             className={css.findSeat}
             type="search"
-            aria-label={t('find')}
-            placeholder={t('find')}
+            aria-label={findLabel}
+            placeholder={findLabel}
             value={query}
             onChange={(event) => onQuery(event.target.value)}
             onKeyDown={(event) => {

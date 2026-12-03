@@ -36,14 +36,12 @@ it('refuses unsupported attachments, revoked access, and failed reader reads', a
   ).resolves.toBe(false)
   await expect(
     reader.open(SESSION, textAttachment, 'sidebar', SIGNAL, {
-      quote: 'not a PDF',
-      sourceType: 'selection',
+      evidence: { quote: 'not a PDF', sourceType: 'selection' },
     }),
   ).resolves.toBe(false)
   await expect(
-    reader.open(SESSION, textAttachment, 'sidebar', SIGNAL, undefined, undefined, {
-      documentType: 'html',
-      textRange: { start: 0, end: 1 },
+    reader.open(SESSION, textAttachment, 'sidebar', SIGNAL, {
+      textCitation: { documentType: 'html', textRange: { start: 0, end: 1 } },
     }),
   ).resolves.toBe(false)
   reader.readAccess.mockReturnValue(false)

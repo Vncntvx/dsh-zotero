@@ -1,6 +1,8 @@
 import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist'
 import type { PdfPageRegion, PdfRect } from '../../reader/evidence.ts'
 import { clipUtf16Prefix } from '../../utf16.ts'
+import { canvasPng } from './canvas-png.ts'
+import { MAX_EXCERPT_TEXT } from './pdf-excerpt.ts'
 
 export interface PdfCapture {
   readonly png: Blob
@@ -28,7 +30,6 @@ const MAX_PIXELS = 4_000_000
 const MAX_EDGE = 4096
 const CAPTION_HEIGHT = 36
 const MAX_TEXT_MEASUREMENTS = 12_000
-const MAX_TEXT_LENGTH = 16_000
 
 function intersection(left: PdfRect, right: PdfRect): PdfRect | undefined {
   const x = Math.max(left.x, right.x)
@@ -36,15 +37,6 @@ function intersection(left: PdfRect, right: PdfRect): PdfRect | undefined {
   const width = Math.min(left.x + left.width, right.x + right.width) - x
   const height = Math.min(left.y + left.height, right.y + right.height) - y
   return width > 0 && height > 0 ? { x, y, width, height } : undefined
-}
-
-function pngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob)
-      else reject(new Error('Could not encode the PDF capture.'))
-    }, 'image/png')
-  })
 }
 
 /** Read the visible text layer in PDF order. For edge runs, keep glyphs whose centers are inside. */
@@ -56,7 +48,7 @@ function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   let incomplete = false
   let textLength = 0
   const append = (parts: string[], text: string) => {
-    const available = MAX_TEXT_LENGTH - textLength
+    const available = MAX_EXCERPT_TEXT - textLength
     if (text.length > available) incomplete = true
     const bounded = clipUtf16Prefix(text, available)
     parts.push(bounded)
@@ -107,8 +99,8 @@ function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   }
   const text = parts.join('\n\n')
   return {
-    text: clipUtf16Prefix(text, MAX_TEXT_LENGTH),
-    textIncomplete: incomplete || text.length > MAX_TEXT_LENGTH,
+    text: clipUtf16Prefix(text, MAX_EXCERPT_TEXT),
+    textIncomplete: incomplete || text.length > MAX_EXCERPT_TEXT,
   }
 }
 
@@ -214,7 +206,7 @@ export async function capturePdfRegion(
         canvas.width - 16,
       )
     }
-    const png = await pngBlob(canvas)
+    const png = await canvasPng(canvas, 'Could not encode the PDF capture.')
     signal.throwIfAborted()
     return { png, width: canvas.width, height: canvas.height, regions, ...excerpt }
   } finally {

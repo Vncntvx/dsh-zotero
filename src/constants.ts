@@ -354,3 +354,5 @@ export const ZOTERO_READER_TRANSLATION_RESULT_CHARS = 32_000
 /** Reference context sent beside a Markdown chunk; it is never translated. */
 export const ZOTERO_READER_TRANSLATION_CONTEXT_CHARS = 2_000
 export const ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS = 1_000
+export const ZOTERO_READER_HISTORY_DEFAULT_LIMIT = 50
+export const ZOTERO_READER_HISTORY_PERSIST_DEFAULT = true

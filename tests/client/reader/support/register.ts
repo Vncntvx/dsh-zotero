@@ -58,11 +58,13 @@ export function register(served = true) {
     data: bytes,
   }
   const readBytes = vi.fn().mockResolvedValue({ ok: true, value: fileWindow })
+  const stat = vi.fn().mockResolvedValue({ ok: true, value: fileWindow })
   const zotero = {
     resolveAttachment: vi.fn().mockResolvedValue({ ok: true, value: ATTACHMENT }),
     documentArtifact: vi.fn(),
     readerAnnotations: vi.fn(),
     readerDetails: vi.fn(),
+    readerTitle: vi.fn(),
     readerPdfDigest: vi.fn(),
     readerNote: vi.fn(),
     readerTranslate: vi.fn(),
@@ -86,7 +88,7 @@ export function register(served = true) {
       get: () => config,
     },
     locale: { register: registerLocale, bind: () => (key: string) => key },
-    remote: { zotero, workspaceFiles: { readBytes } },
+    remote: { zotero, workspaceFiles: { readBytes, stat } },
     remoteAccess: { source: () => ({ getSnapshot: readAccess }) },
     sidebarRightTabs: { register: () => closeTab },
     sidebarRight: { openResourceIn },
@@ -119,6 +121,7 @@ export function register(served = true) {
     closeSlot,
     bytes,
     readBytes,
+    stat,
     fileWindow,
     zotero,
     registerSlot,

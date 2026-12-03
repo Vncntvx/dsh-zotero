@@ -206,7 +206,10 @@ it('reopens text and note citations with independent note access', async () => {
     turn: { turn: 1 },
     seq: 2,
     useChat: ((select) => select(state)) as Props['useChat'],
-    useAccess: () => false,
+    useAccess: (method) =>
+      method === 'zotero/readerNote' ||
+      method === 'zotero/resolveAttachment' ||
+      method === 'workspaceFiles/readBytes',
     useRemoteAccess: () => true,
     t: makeTranslate(readerShellEn),
   } as Props

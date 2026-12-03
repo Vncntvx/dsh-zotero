@@ -460,10 +460,28 @@ function chunkOptions(chunk, entry) {
     entryPoints: [join(root, entry)],
     outfile: join(root, 'lib', chunk),
     plugins: clientBuildPlugins({ chunk }),
-    define:
-      chunk === READER_MATH_CHUNK
-        ? { ...options.define, __DSH_ZOTERO_EXCERPT_MATH_FONTS__: excerptMathFonts() }
-        : options.define,
+    define: {
+      ...options.define,
+      ...(chunk === READER_MATH_CHUNK && { __DSH_ZOTERO_EXCERPT_MATH_FONTS__: excerptMathFonts() }),
+      ...(chunk === READER_UI_CHUNK && {
+        __DSH_ZOTERO_TEXT_WORKER__: JSON.stringify(
+          esbuild.buildSync({
+            stdin: {
+              contents:
+                'import { textDocumentWorker } from "./text-document-bytes.ts"; addEventListener("message", textDocumentWorker)',
+              resolveDir: join(root, 'src/client/reader'),
+            },
+            bundle: true,
+            write: false,
+            platform: 'browser',
+            conditions: ['worker'],
+            target: 'es2022',
+            format: 'esm',
+            minify: true,
+          }).outputFiles[0].text,
+        ),
+      }),
+    },
     banner: {
       js: options.banner?.js.replace('factory:', `chunk: ${JSON.stringify(chunk)}, factory:`) ?? '',
     },

@@ -45,6 +45,7 @@ describe('the zotero typert manifest', () => {
       'childPage',
       'readerAnnotations',
       'readerDetails',
+      'readerTitle',
       'readerPdfDigest',
       'readerNote',
       'readerTranslate',

@@ -8,25 +8,29 @@ import type { Nodes } from 'mdast'
 import { webUrlOf } from './actions/web-url.ts'
 
 export function remoteImageLinks(markdown: string, imagePlaceholder?: string): string {
+  if (!markdown.includes('![')) return markdown
   const root = fromMarkdown(markdown, {
     extensions: [gfm({ singleTilde: false }), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })
   const definitions = new Map<string, string>()
-  const walk = (node: Nodes, action: (node: Nodes) => void): void => {
-    action(node)
-    if ('children' in node) for (const child of node.children) walk(child, action)
+  const images: Extract<Nodes, { type: 'image' | 'imageReference' }>[] = []
+  const pending: Nodes[] = [root]
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if ('children' in node) {
+      for (let index = node.children.length - 1; index >= 0; index--)
+        pending.push(node.children[index]!)
+    } else if (node.type === 'definition') {
+      const label = node.identifier.toUpperCase()
+      if (!definitions.has(label)) definitions.set(label, node.url)
+    } else if (node.type === 'image' || node.type === 'imageReference') images.push(node)
   }
-  walk(root, (node) => {
-    if (node.type === 'definition' && !definitions.has(node.identifier.toUpperCase()))
-      definitions.set(node.identifier.toUpperCase(), node.url)
-  })
-  const edits: { start: number; end: number; text: string }[] = []
-  walk(root, (node) => {
-    if (node.type !== 'image' && node.type !== 'imageReference') return
+  const parts: string[] = []
+  let cursor = 0
+  for (const node of images) {
     const destination =
       node.type === 'image' ? node.url : definitions.get(node.identifier.toUpperCase())
-    if (imagePlaceholder === undefined && (!destination || !/^https?:/i.test(destination))) return
+    if (imagePlaceholder === undefined && (!destination || !/^https?:/i.test(destination))) continue
     // fromMarkdown always attaches source offsets; the tree is never transformed.
     const start = node.position!.start.offset!
     const end = node.position!.end.offset!
@@ -35,14 +39,13 @@ export function remoteImageLinks(markdown: string, imagePlaceholder?: string): s
       '\\$&',
     )
     const url = imagePlaceholder === undefined ? webUrlOf(destination!) : undefined
-    edits.push({
-      start,
-      end,
-      text: url === undefined ? label : `[${label}](<${url.replaceAll('>', '%3E')}>)`,
-    })
-  })
-  let result = markdown
-  for (const edit of edits.sort((a, b) => b.start - a.start))
-    result = result.slice(0, edit.start) + edit.text + result.slice(edit.end)
-  return result
+    parts.push(
+      markdown.slice(cursor, start),
+      url === undefined ? label : `[${label}](<${url.replaceAll('>', '%3E')}>)`,
+    )
+    cursor = end
+  }
+  if (parts.length === 0) return markdown
+  parts.push(markdown.slice(cursor))
+  return parts.join('')
 }

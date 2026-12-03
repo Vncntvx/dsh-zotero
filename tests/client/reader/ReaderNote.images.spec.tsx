@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ReaderNote } from '../../../src/client/reader/ReaderNote.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
@@ -13,6 +14,7 @@ afterEach(() => {
 
 const noteRef = 'zotero://group/42/item/NOTE0001?server=reader-instance'
 const imageRef = 'zotero://group/42/attachment/PNG00001?server=reader-instance'
+const sessionId = 'reader-session' as SessionId
 
 function noteWithImages(readImage: NonNullable<Parameters<typeof ReaderNote>[0]['readImage']>) {
   const createObjectURL = vi.fn().mockReturnValue('blob:reader-fixture')
@@ -32,7 +34,7 @@ function noteWithImages(readImage: NonNullable<Parameters<typeof ReaderNote>[0][
     <ReaderNote
       t={makeTranslate(readerEn)}
       refString={noteRef}
-      sessionId="reader-session"
+      sessionId={sessionId}
       tabSignal={controller.signal}
       read={read}
       readImage={readImage}
@@ -119,7 +121,7 @@ it('closes an edit or delete mutation and restores focus to the initiating butto
     <ReaderNote
       t={makeTranslate(readerEn)}
       refString={noteRef}
-      sessionId="reader-session"
+      sessionId={sessionId}
       tabSignal={controller.signal}
       read={read}
       write={write}

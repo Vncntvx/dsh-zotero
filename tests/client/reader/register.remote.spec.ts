@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import type { ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
-import { TEXT_ATTACHMENT_BYTES } from '../../../src/client/reader/text-document.ts'
 import { ANNOTATION_KEY, itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { ATTACHMENT, REF, SESSION, SIGNAL, register } from './support/register.ts'
@@ -168,6 +167,13 @@ it('retains per-page receipts and forwards versioned annotation writes without r
   const creation = {
     sessionId: SESSION,
     ref: REF,
+    file: {
+      path: 'papers/paper.pdf',
+      absolutePath: '/library/papers/paper.pdf',
+      version: 'v1',
+      length: 128,
+      fingerprint: `sha256:${'a'.repeat(64)}`,
+    },
     type: 'highlight',
     color: '#ffd400',
     pages: [page],
@@ -211,31 +217,32 @@ it('stops an inline note image read when the workspace grant expires during atta
   reader.dispose()
 })
 
-it('preserves workspace errors and rejects shifted or oversized text preview windows', async () => {
+it('preserves workspace errors while reading the whole text attachment', async () => {
   const reader = register()
   const location = { ...ATTACHMENT, path: 'papers/fixture.md', contentType: 'text/markdown' }
   reader.zotero.resolveAttachment.mockResolvedValue({ ok: true, value: location })
   const error = { code: 'workspace/unauthorized', message: 'File access revoked' }
-  reader.readBytes
-    .mockResolvedValueOnce({ ok: false, error })
-    .mockResolvedValueOnce({ ok: true, value: { data: reader.bytes, offset: 1, eof: true } })
-    .mockResolvedValueOnce({
-      ok: true,
-      value: { offset: 0, eof: false, data: new Uint8Array(TEXT_ATTACHMENT_BYTES + 1) },
-    })
+  reader.readBytes.mockResolvedValueOnce({ ok: false, error })
   const read = () => reader.face!.readTextAttachment(SESSION, REF, SIGNAL)
   await expect(read()).rejects.toBe(error)
-  await expect(read()).rejects.toThrow('unavailable')
-  await expect(read()).rejects.toThrow('unavailable')
   await expect(read()).resolves.toMatchObject({ format: 'markdown', data: reader.bytes })
   expect(reader.readBytes.mock.calls).toEqual(
-    Array.from({ length: 4 }, () => [
-      SESSION,
-      location.path,
-      { range: { length: TEXT_ATTACHMENT_BYTES } },
-      SIGNAL,
-    ]),
+    Array.from({ length: 2 }, () => [SESSION, location.path, {}, SIGNAL]),
   )
+  reader.dispose()
+})
+
+it('rejects a full text read whose workspace version changed before verification', async () => {
+  const reader = register()
+  reader.zotero.resolveAttachment.mockResolvedValue({
+    ok: true,
+    value: { ...ATTACHMENT, path: 'papers/paper.md', contentType: 'application/octet-stream' },
+  })
+  reader.stat.mockResolvedValueOnce({ ok: true, value: { ...reader.fileWindow, version: '2' } })
+  await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toMatchObject({
+    code: 'zotero/text-attachment-changed',
+  })
+  expect(reader.stat).toHaveBeenCalledExactlyOnceWith(SESSION, 'papers/paper.md', SIGNAL)
   reader.dispose()
 })
 
@@ -256,12 +263,7 @@ it.each([
     format,
     data: reader.bytes,
   })
-  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
-    SESSION,
-    'papers/source',
-    { range: { length: TEXT_ATTACHMENT_BYTES } },
-    SIGNAL,
-  )
+  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, 'papers/source', {}, SIGNAL)
   reader.dispose()
 })
 

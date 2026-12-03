@@ -11,7 +11,8 @@ import { ZOTERO_READER_NOTE_FORMATS, ZOTERO_READER_NOTE_TEXT_CHARS } from '../..
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
 import { messageOf } from '../error-text.ts'
-import type { ReaderTabFace } from './ReaderTab.tsx'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
+import type { ReaderTabFace } from './reader-face.ts'
 import {
   noteDraftFormats,
   noteDraftKey,
@@ -61,7 +62,7 @@ function noteFormattingPreview(text: string, formatting: readonly ZoteroNoteText
 
 interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly refString: string
-  readonly sessionId: string
+  readonly sessionId: SessionId
   readonly tabSignal: AbortSignal
   readonly read: ReaderTabFace['readNote']
   readonly readImage?: ReaderTabFace['readNoteImage']
@@ -97,6 +98,7 @@ export function ReaderNote({
   const [notice, setNotice] = useState<'noteQuoteAdded' | 'noteQuoteFailed'>()
   const [saved, setSaved] = useState<string>()
   const [mutation, setMutation] = useState<'edit' | 'delete'>()
+  const noteRoot = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const imageLabel = t('noteImage')
   const content = useMemo(() => {
@@ -114,7 +116,7 @@ export function ReaderNote({
           t={t}
           alt={alt}
           tabSignal={tabSignal}
-          read={(signal) => readImage(sessionId as SessionId, note.ref, ref, signal)}
+          read={(signal) => readImage(sessionId, note.ref, ref, signal)}
         />
       )
     })
@@ -167,7 +169,9 @@ export function ReaderNote({
     const operation = mutation
     setMutation(undefined)
     requestAnimationFrame(() => {
-      document
+      const root = noteRoot.current
+      if (!root || tabSignal.aborted || root.closest('[hidden], [inert]')) return
+      root
         .querySelector<HTMLButtonElement>(
           operation === 'delete' ? '[data-note-delete]' : '[data-note-edit]',
         )
@@ -210,30 +214,24 @@ export function ReaderNote({
     ]
       .filter(Boolean)
       .join('\n\n')
-    const draft = [
-      t('noteSource', { ref: note.ref }),
-      body,
-      JSON.stringify({
-        noteRef: note.ref,
-        sourceType: 'note',
-        title: note.title,
-        noteVersion: note.version,
-        ...(screenshot && { excerptKind: 'screenshot' }),
-        ...(translation && {
-          translation: { target: translation.target, engine: translation.engine },
-        }),
+    const draft = composeQuote([t('noteSource', { ref: note.ref }), body], {
+      noteRef: note.ref,
+      sourceType: 'note',
+      title: note.title,
+      noteVersion: note.version,
+      ...(screenshot && { excerptKind: 'screenshot' }),
+      ...(translation && {
+        translation: { target: translation.target, engine: translation.engine },
       }),
-    ].join('\n\n')
+    })
     const label = t(
       translation ? 'translationQuote' : screenshot ? 'documentCapture' : 'detailsNotes',
     )
-    if (!inputActions.insertQuote(draft, { label, title: note.title, body })) return false
-    inputActions.persistDraft()
-    return true
+    return insertReaderQuote(inputActions, draft, { label, title: note.title, body })
   }
 
   return (
-    <article aria-label={note.title} className={css.noteBody}>
+    <article ref={noteRoot} aria-label={note.title} className={css.noteBody}>
       {!onBack && <h2 className={css.detailsTitle}>{note.title}</h2>}
       {expectedVersion !== undefined && note.version !== expectedVersion && (
         <p role="status">{t('noteCitationChanged')}</p>
@@ -264,7 +262,7 @@ export function ReaderNote({
           translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
         }
       />
-      <div ref={bodyRef} className={css.documentText}>
+      <div ref={bodyRef} tabIndex={0} className={css.documentText}>
         {content === undefined ? (
           <p>
             {note.text}
@@ -401,9 +399,10 @@ export function ReaderNoteMutation({
   const { operation } = action
   const version = action.operation === 'create' ? undefined : action.expectedVersion
   const key = noteDraftKey(action.sessionId, action.ref, operation, origin)
+  const checkpoint = useRef<{ timer: ReturnType<typeof setTimeout>; draft?: NoteDraft }>(null)
   const [{ draft, retention }, setLocalDraft] = useState<{
     draft?: NoteDraft
-    retention: NoteDraftRetention
+    retention?: NoteDraftRetention
   }>(
     () =>
       readNoteDraft(key) ?? {
@@ -419,13 +418,40 @@ export function ReaderNoteMutation({
     const retention = writeNoteDraft(key, { fields: { markdown: initialMarkdown } })
     setLocalDraft((state) => ({ ...state, retention }))
   }, [initialMarkdown, key])
+  useEffect(() => {
+    const flush = () => {
+      const next = checkpoint.current
+      if (!next) return
+      checkpoint.current = null
+      clearTimeout(next.timer)
+      writeNoteDraft(key, next.draft)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [key])
   const blocked = draft?.submitted
     ? 'noteDraftUnverified'
     : draft && draft.version !== version
       ? 'noteDraftStale'
       : undefined
   const updateDraft = (next: NoteDraft | undefined) => {
-    setLocalDraft({ draft: next, retention: writeNoteDraft(key, next) })
+    if (checkpoint.current) clearTimeout(checkpoint.current.timer)
+    if (next === undefined) {
+      checkpoint.current = null
+      setLocalDraft({ draft: undefined, retention: writeNoteDraft(key) })
+      return
+    }
+    setLocalDraft({ draft: next })
+    checkpoint.current = {
+      draft: next,
+      timer: setTimeout(() => {
+        checkpoint.current = null
+        setLocalDraft({ draft: next, retention: writeNoteDraft(key, next) })
+      }, 300),
+    }
   }
   const changeField = (field: string, value: string, baseline: string, clear?: string) => {
     const fields = { ...draft?.fields }
@@ -476,6 +502,8 @@ export function ReaderNoteMutation({
     active.current = controller
     setPending(true)
     setError(undefined)
+    if (checkpoint.current) clearTimeout(checkpoint.current.timer)
+    checkpoint.current = null
     if (draft) writeNoteDraft(key, { ...draft, submitted: true })
     const finishDraft = (next?: NoteDraft) => {
       const latest = readNoteDraft(key)?.draft
@@ -649,7 +677,7 @@ export function ReaderNoteMutation({
             )
           })}
         {operation === 'delete' && <p>{t('noteDelete')}</p>}
-        {!blocked && !pending && !locked && draft && (
+        {!blocked && !pending && !locked && draft && retention && (
           <p role="status">
             {t(
               retention === 'stored'

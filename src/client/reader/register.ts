@@ -12,19 +12,29 @@ import {
 } from '../../contract.ts'
 import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
 import { isPdfContentType } from '../../media-types.ts'
+import {
+  ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
+  ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
+} from '../../constants.ts'
 import type { ResolvedReaderConfig } from '../../reader/config.ts'
 import { READER_SETTINGS_NAMESPACE } from '../../settings-namespace.ts'
-import { readerAddress, readerTarget, READER_TAB_KIND, READER_TAB_PATTERN } from './address.ts'
+import {
+  readerAddress,
+  readerAttachmentAddress,
+  readerTarget,
+  READER_TAB_KIND,
+  READER_TAB_PATTERN,
+} from './address.ts'
 import { loadReaderPdf, loadReaderTab } from './load-chunks.ts'
 import { ReaderTabLoader, ReaderTurnCitationLoader } from './load-tab.tsx'
 import { readerShellEn, readerShellZh } from './shell-locales.ts'
-import type { ReaderTabFace } from './ReaderTab.tsx'
+import type { ReaderTabFace } from './reader-face.ts'
 import type { ReaderReviews } from './ReaderQuote.tsx'
 import { createReadingHistory, READING_HISTORY_KEY, type HistoryEntry } from './reading-history.ts'
 import type { LibraryPreferenceSource } from '../library-preferences.tsx'
 import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'
 import type { HistoricalCitation, HistoricalTextCitation } from './historical-citations.ts'
-import { readerTextFormat, TEXT_ATTACHMENT_BYTES } from './text-document.ts'
+import { attachmentTextFormat } from '../attachment-format.ts'
 import { parsedArtifactTabAddress } from '../parsed-tab.ts'
 import { openPdfFile } from './pdf-file.ts'
 
@@ -62,12 +72,8 @@ export function registerReader(
         const history = createReadingHistory(
           () =>
             (active ? config.getSnapshot().value : undefined) ?? {
-              historyLimit: 50,
-              persistReadingState: false,
-              defaultTranslationTarget: 'auto',
-              translationEngine: 'browser',
-              translationConcurrency: 4,
-              captureWatermark: false,
+              historyLimit: ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
+              persistReadingState: ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
             },
           visits,
         )
@@ -183,6 +189,8 @@ export function registerReader(
             readerValue(scope.remote.zotero.readerAnnotations(request, signal)),
           details: (request, signal) =>
             readerValue(scope.remote.zotero.readerDetails(request, signal)),
+          readTitle: (request, signal) =>
+            readerValue(scope.remote.zotero.readerTitle(request, signal)),
           readNote: (request, signal) =>
             readerValue(scope.remote.zotero.readerNote(request, signal)),
           async readNoteImage(sessionId, noteRef, imageRef, signal) {
@@ -240,9 +248,19 @@ export function registerReader(
             signal.throwIfAborted()
             if (!resolved.ok) throw resolved.error
             const { kind, path, contentType, ref: resolvedRef, parentRef } = resolved.value
-            if (kind !== 'file' || !path || !isPdfContentType(contentType) || resolvedRef !== ref)
+            if (
+              kind !== 'file' ||
+              !path ||
+              resolvedRef !== ref ||
+              (!isPdfContentType(contentType) && !attachmentTextFormat(contentType, path))
+            )
               throw new Error(t('unavailable'))
-            return { path, ref: resolvedRef, ...(parentRef === undefined ? {} : { parentRef }) }
+            return {
+              path,
+              ref: resolvedRef,
+              contentType,
+              ...(parentRef === undefined ? {} : { parentRef }),
+            }
           },
           async read(sessionId, path, signal) {
             const access = scope.remoteAccess.source(
@@ -287,20 +305,28 @@ export function registerReader(
             signal.throwIfAborted()
             if (!attachment.ok) throw attachment.error
             const { kind, path, ref: resolvedRef, contentType, parentRef } = attachment.value
-            const format = readerTextFormat(contentType)
+            const format = attachmentTextFormat(contentType, path)
             if (kind !== 'file' || !path || resolvedRef !== ref || !format)
               throw new Error(t('unavailable'))
-            const result = await scope.remote.workspaceFiles.readBytes(
-              sessionId,
-              path,
-              { range: { length: TEXT_ATTACHMENT_BYTES } },
-              signal,
-            )
+            // Read the whole attachment; the Host enforces `maxFileBytes`.
+            const result = await scope.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)
             signal.throwIfAborted()
             if (!result.ok) throw result.error
-            if (result.value.offset !== 0 || result.value.data.length > TEXT_ATTACHMENT_BYTES)
-              throw new Error(t('unavailable'))
-            return { format, parentRef, data: result.value.data, eof: result.value.eof }
+            const file = result.value
+            const current = await scope.remote.workspaceFiles.stat(sessionId, path, signal)
+            signal.throwIfAborted()
+            if (!current.ok) throw current.error
+            if (
+              !file.eof ||
+              file.offset !== 0 ||
+              file.absolutePath !== current.value.absolutePath ||
+              file.version !== current.value.version ||
+              (current.value.bytes !== undefined && file.data.length !== current.value.bytes)
+            )
+              throw Object.assign(new Error('Text attachment changed during the read'), {
+                code: 'zotero/text-attachment-changed',
+              })
+            return { format, parentRef, data: file.data, eof: file.eof }
           },
         }
         const disposeLocale = scope.locale.register('zoteroReaderShell', {
@@ -342,16 +368,13 @@ export function registerReader(
           location,
           destination,
           signal,
-          evidence,
-          expectedFingerprint,
-          textCitation,
+          { evidence, expectedFingerprint, textCitation } = {},
         ) => {
           if (location.kind !== 'file' || !location.path) return false
           const pdf = isPdfContentType(location.contentType)
-          if (!pdf && (!readerTextFormat(location.contentType) || evidence || expectedFingerprint))
-            return false
-          if (textCitation && readerTextFormat(location.contentType) !== textCitation.documentType)
-            return false
+          const format = attachmentTextFormat(location.contentType, location.path)
+          if (!pdf && (!format || evidence || expectedFingerprint)) return false
+          if (textCitation && format !== textCitation.documentType) return false
           const readAccess = scope.remoteAccess.source(
             'session',
             sessionId,
@@ -363,7 +386,7 @@ export function registerReader(
             'zotero/resolveAttachment',
           )
           if (!readAccess.getSnapshot() || !resolveAccess.getSnapshot()) return false
-          const address = readerAddress(sessionId, location.ref, pdf ? 'attachment' : 'text')
+          const address = readerAttachmentAddress(sessionId, location.ref, location.contentType)
           if (!readerTarget(address)) return false
           try {
             const [runtime, ui] = await Promise.all([pdf ? loadReaderPdf() : undefined, loadUi()])
@@ -431,8 +454,15 @@ export function registerReader(
               'zotero/documentArtifact',
             )
             if (!active || signal.aborted || !access.getSnapshot()) return false
-            const { artifactId, attachmentRef, fingerprint, textRange, textPrefix, title } =
-              citation
+            const {
+              artifactId,
+              attachmentRef,
+              fingerprint,
+              textRange,
+              textPrefix,
+              textLane,
+              title,
+            } = citation
             scope.sidebarRight.openResourceIn(
               sessionId,
               parsedArtifactTabAddress({ sessionId, artifactId }),
@@ -440,7 +470,13 @@ export function registerReader(
                 destination: 'sidebar',
                 params: {
                   title,
-                  parsedPassage: { attachmentRef, fingerprint, textRange, textPrefix },
+                  parsedPassage: {
+                    attachmentRef,
+                    fingerprint,
+                    textRange,
+                    textPrefix,
+                    ...(textLane && { textLane }),
+                  },
                 },
               },
             )
@@ -472,29 +508,23 @@ export function registerReader(
           )
             return false
           if ('textRange' in citation) {
-            const { documentType, textRange, fingerprint } = citation
+            const { documentType, textRange, fingerprint, textPrefix } = citation
             return (
-              (await open?.(sessionId, resolved.value, 'sidebar', signal, undefined, undefined, {
-                documentType,
-                textRange,
-                fingerprint,
+              (await open?.(sessionId, resolved.value, 'sidebar', signal, {
+                textCitation: { documentType, textRange, fingerprint, textPrefix },
               })) ?? false
             )
           }
           return (
-            (await open?.(
-              sessionId,
-              resolved.value,
-              'sidebar',
-              signal,
-              citation.artifactRegion
+            (await open?.(sessionId, resolved.value, 'sidebar', signal, {
+              evidence: citation.artifactRegion
                 ? {
                     artifactRegion: citation.artifactRegion,
                     contentFingerprint: citation.fingerprint,
                   }
                 : citation.position,
-              citation.fingerprint,
-            )) ?? false
+              expectedFingerprint: citation.fingerprint,
+            })) ?? false
           )
         }
         const prepareNote: NonNullable<
@@ -557,14 +587,21 @@ export function registerReader(
   return { open: opener, openNote: noteOpener, visits }
 }
 
+interface ReaderOpenOptions {
+  readonly evidence?: PdfEvidenceTarget
+  readonly expectedFingerprint?: string
+  readonly textCitation?: Pick<
+    HistoricalTextCitation,
+    'documentType' | 'textRange' | 'fingerprint' | 'textPrefix'
+  >
+}
+
 export type ReaderOpener = (
   sessionId: SessionId,
   location: ZoteroAttachmentLocationView,
   destination: NonNullable<SidebarRightOpenResourceOptions['destination']>,
   signal: AbortSignal,
-  evidence?: PdfEvidenceTarget,
-  expectedFingerprint?: string,
-  textCitation?: Pick<HistoricalTextCitation, 'documentType' | 'textRange' | 'fingerprint'>,
+  options?: ReaderOpenOptions,
 ) => Promise<boolean>
 
 export type ReaderNoteOpener = (

@@ -30,8 +30,12 @@ export function pdfRuntime(
 ) {
   const controls = {
     dispose: vi.fn(),
+    sourceIdentity: { absolutePath: '/library/papers/paper.pdf', version: 'v1', length: 128 },
     getOutline: vi
       .fn<Awaited<ReturnType<typeof mountPdfRuntime>>['getOutline']>()
+      .mockResolvedValue([]),
+    detectOutline: vi
+      .fn<Awaited<ReturnType<typeof mountPdfRuntime>>['detectOutline']>()
       .mockResolvedValue([]),
     setEvidence: vi.fn(),
     locateEvidence: vi.fn<Awaited<ReturnType<typeof mountPdfRuntime>>['locateEvidence']>(),
@@ -46,6 +50,7 @@ export function pdfRuntime(
     rotate: vi.fn(),
     find: vi.fn(),
     closeFind: vi.fn(),
+    retryPage: vi.fn(async () => {}),
     capture: vi.fn(),
     readExcerpt: vi.fn<Awaited<ReturnType<typeof mountPdfRuntime>>['readExcerpt']>(),
     pageLabel: vi.fn((pageIndex: number) => String(pageIndex + 1)),
@@ -55,7 +60,11 @@ export function pdfRuntime(
     surface = args[0]
     args[3]({ page: 1, count: 1, fingerprint: 'fingerprint', ...view })
     args[4]?.restore('fingerprint', false)
-    if (selection) args[5]?.onSelection?.(selection)
+    if (selection)
+      args[5]?.onSelection?.({
+        ...selection,
+        sourceIdentity: selection.sourceIdentity ?? controls.sourceIdentity,
+      })
     return controls
   })
   /** The element the PDF viewer mounted into: the page surface of the reader. */
@@ -73,7 +82,11 @@ export function propsOf(
   address = readerAddress(SESSION, REF),
 ) {
   const face: ReaderTabFace = {
-    resolve: vi.fn(async () => ({ path: 'papers/paper.pdf', ref: REF })),
+    resolve: vi.fn<ReaderTabFace['resolve']>(async () => ({
+      path: 'papers/paper.pdf',
+      ref: REF,
+      contentType: 'application/pdf',
+    })),
     read: vi.fn(async () => new Uint8Array()),
     readTextAttachment: vi.fn(),
     load: () => Promise.resolve(pdfRuntime()),

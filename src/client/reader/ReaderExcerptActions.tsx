@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ZOTERO_READER_TRANSLATION_SOURCE_CHARS } from '../../constants.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { excerptPrefix } from './pdf-excerpt.ts'
 import { excerptRegion } from './excerpt-region.ts'
+import { renderedOffset } from './rendered-range.ts'
+import { documentSelectionRange } from './selection-range.ts'
+import { useCopyFeedback } from '../components/useCopyFeedback.ts'
 import { ReaderExcerptCapture } from './ReaderExcerptCapture.tsx'
 import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTranslation.tsx'
 
@@ -17,6 +19,7 @@ export interface ReaderTextSelection {
 
 interface Props extends PropsLocale<'zoteroReader'> {
   readonly body: RefObject<HTMLDivElement | null>
+  readonly shadowRoot?: ShadowRoot
   readonly title: string
   readonly tabSignal: AbortSignal
   readonly translate?: Parameters<typeof ReaderTranslation>[0]['modelTranslation']
@@ -31,6 +34,7 @@ interface Props extends PropsLocale<'zoteroReader'> {
 export function ReaderExcerptActions({
   t,
   body,
+  shadowRoot,
   title,
   tabSignal,
   translate,
@@ -45,6 +49,7 @@ export function ReaderExcerptActions({
   const [notice, setNotice] = useState<
     'copied' | 'copyFailed' | 'quoteInsertFailed' | 'quoteBatchAdded'
   >()
+  const copyFeedback = useCopyFeedback()
   const cache = useRef(new Map<string, string>())
   const selectionMenuOwner = useId()
   const selections = useRef(new WeakMap<object, { selected: ReaderTextSelection; range: Range }>())
@@ -58,14 +63,11 @@ export function ReaderExcerptActions({
       return added
     })
 
-  const copy = async (selection: ReaderTextSelection) => {
-    try {
-      const copied = await writeClipboard(selection.text)
-      if (!tabSignal.aborted) setNotice(copied ? 'copied' : 'copyFailed')
-    } catch {
-      if (!tabSignal.aborted) setNotice('copyFailed')
-    }
-  }
+  useEffect(() => {
+    if (tabSignal.aborted) return
+    if (copyFeedback.phase === 'done') setNotice('copied')
+    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error') setNotice('copyFailed')
+  }, [copyFeedback.phase, tabSignal])
   const captureExcerpt = (selection: ReaderTextSelection, range: Range) => {
     const region =
       body.current && !selection.truncated ? excerptRegion(body.current, range) : undefined
@@ -84,7 +86,7 @@ export function ReaderExcerptActions({
         id: 'copy',
         label: t('copy'),
         icon: { key: 'zotero.selection.copy' },
-        run: () => void copy(selected),
+        run: () => copyFeedback.copyText(selected.text),
       },
       ...(quote
         ? [
@@ -126,32 +128,40 @@ export function ReaderExcerptActions({
     })
   }, [contextMenus, selectionMenuOwner])
   useEffect(() => {
-    const root = body.current
-    if (!contextMenus || !root) return
-    const owner = root.ownerDocument
+    if (!contextMenus) return
+    const owner = body.current?.ownerDocument ?? document
     const open = (event: MouseEvent | KeyboardEvent) => {
-      if (event.defaultPrevented || tabSignal.aborted || root.closest('[hidden]')) return
-      const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
-      if (pointer && !event.composedPath().includes(root)) return
+      const root = body.current
       if (
-        event instanceof KeyboardEvent &&
-        event.key !== 'ContextMenu' &&
-        !(event.shiftKey && event.key === 'F10')
+        !root ||
+        event.defaultPrevented ||
+        tabSignal.aborted ||
+        root.closest('[hidden]') ||
+        shadowRoot?.host.closest('[hidden]')
       )
         return
-      const selection = owner.getSelection()
-      if (!selection?.rangeCount || selection.isCollapsed) return
-      const range = selection.getRangeAt(0)
-      if (!root.contains(range.commonAncestorContainer)) return
+      const pointer = event instanceof MouseEvent && (event.clientX !== 0 || event.clientY !== 0)
+      if (
+        pointer &&
+        !(event.target instanceof Node && root.contains(event.target)) &&
+        !event.composedPath().includes(root)
+      )
+        return
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+        const focused = shadowRoot?.activeElement ?? owner.activeElement
+        if (!focused || (!root.contains(focused) && focused !== shadowRoot?.host)) return
+      }
+      const range = documentSelectionRange(root, shadowRoot)
+      if (!range) return
       const raw = range.toString()
       if (!raw.trim()) return
       const text = excerptPrefix(raw, ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
-      const prefix = range.cloneRange()
-      prefix.selectNodeContents(root)
-      prefix.setEnd(range.startContainer, range.startOffset)
+      const start = renderedOffset(root, range.startContainer, range.startOffset)
+      if (start === undefined) return
       const value = { owner: selectionMenuOwner, text }
       selections.current.set(value, {
-        selected: { text, start: prefix.toString().length, truncated: raw.length > text.length },
+        selected: { text, start, truncated: raw.length > text.length },
         range: range.cloneRange(),
       })
       const anchor = range.getBoundingClientRect?.() ?? root.getBoundingClientRect()
@@ -168,7 +178,7 @@ export function ReaderExcerptActions({
       owner.removeEventListener('contextmenu', open)
       owner.removeEventListener('keydown', open)
     }
-  }, [body, contextMenus, selectionMenuOwner, tabSignal])
+  }, [body, contextMenus, selectionMenuOwner, shadowRoot, tabSignal])
 
   return (
     <>

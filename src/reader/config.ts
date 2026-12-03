@@ -1,7 +1,11 @@
 /** Configuration for the optional Reader component. */
 import type { Volatile } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
-import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../constants.js'
+import {
+  ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
+  ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
+  ZOTERO_READER_TRANSLATION_LANGUAGES,
+} from '../constants.js'
 import { currentVolatile, schemaChoices } from '../schema-helpers.js'
 
 const TRANSLATION_TARGETS = ['auto', ...ZOTERO_READER_TRANSLATION_LANGUAGES] as const
@@ -16,14 +20,14 @@ export type ReaderConfig = {
 
 export const ReaderConfigSchema = Schema.object({
   historyLimit: Schema.number()
-    .default(50)
+    .default(ZOTERO_READER_HISTORY_DEFAULT_LIMIT)
     .min(1)
     .max(500)
     .step(1)
     .description('Maximum Reader history entries retained in the browser.')
     .volatile(),
   persistReadingState: Schema.boolean()
-    .default(true)
+    .default(ZOTERO_READER_HISTORY_PERSIST_DEFAULT)
     .description('Persist attachment-scoped Reader position and viewing preferences.')
     .volatile(),
   defaultTranslationTarget: schemaChoices(TRANSLATION_TARGETS)
@@ -79,8 +83,9 @@ export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig 
   const translationProvider = currentVolatile(config.translationProvider)
   const translationModel = currentVolatile(config.translationModel)
   return {
-    historyLimit: currentVolatile(config.historyLimit) ?? 50,
-    persistReadingState: currentVolatile(config.persistReadingState) ?? true,
+    historyLimit: currentVolatile(config.historyLimit) ?? ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
+    persistReadingState:
+      currentVolatile(config.persistReadingState) ?? ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
     defaultTranslationTarget: currentVolatile(config.defaultTranslationTarget) ?? 'auto',
     translationEngine: currentVolatile(config.translationEngine) ?? 'browser',
     ...(translationProvider === undefined ? {} : { translationProvider }),

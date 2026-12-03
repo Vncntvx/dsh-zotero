@@ -1,4 +1,5 @@
 import { refFieldsOf } from '../../ref-grammar.ts'
+import { isPdfContentType } from '../../media-types.ts'
 import type { PdfArtifactEvidence, PdfEvidenceQuote, PdfPageRegion } from '../../reader/evidence.ts'
 import type { HistoricalTextCitation } from './historical-citations.ts'
 
@@ -18,7 +19,7 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
       readonly noteVersion?: number
       readonly textCitation?: Pick<
         HistoricalTextCitation,
-        'documentType' | 'textRange' | 'fingerprint'
+        'documentType' | 'textRange' | 'fingerprint' | 'textPrefix'
       >
     }
   }
@@ -30,6 +31,18 @@ export function readerAddress(
   kind: ReaderTargetKind = 'attachment',
 ): string {
   return `${PREFIX}${encodeURIComponent(sessionId)}/${kind === 'attachment' ? '' : `${kind}/`}${encodeURIComponent(ref)}`
+}
+
+/**
+ * Returns the reader tab address for an attachment. PDFs use the bare
+ * attachment kind; HTML, Markdown, and plain text use the `text` kind.
+ */
+export function readerAttachmentAddress(
+  sessionId: string,
+  ref: string,
+  contentType: string,
+): string {
+  return readerAddress(sessionId, ref, isPdfContentType(contentType) ? 'attachment' : 'text')
 }
 
 export function readerTarget(

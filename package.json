@@ -107,7 +107,8 @@
     "link:local-harness": "node scripts/link-local-harness.mjs",
     "test:calibration": "node scripts/semantic-calibration/self-check.mjs",
     "smoke:scholarly": "node scripts/smoke-scholarly.mjs",
-    "lint:hooks": "eslint src/client tests/client --max-warnings=0"
+    "lint:hooks": "eslint src/client tests/client --max-warnings=0",
+    "smoke:reader-document": "node scripts/smoke-reader-document.mjs"
   },
   "dsh": {
     "manifestVersion": 1,

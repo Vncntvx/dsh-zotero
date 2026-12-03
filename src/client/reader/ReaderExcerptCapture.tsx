@@ -5,6 +5,8 @@ import { downloadBlob } from '../download.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import type { excerptRegion } from './excerpt-region.ts'
 import css from './reader.module.css'
+import { canvasPng } from './canvas-png.ts'
+import { canCopyPng, copyPngToClipboard } from './png-clipboard.ts'
 
 const WIDTH = 960
 const MARGIN = 28
@@ -108,7 +110,17 @@ function drawHeader(
   return top
 }
 
-function makeExcerptPng(text: string, title: string, omitted: string, authors: string | undefined) {
+function makeExcerptPng({
+  text,
+  title,
+  omitted,
+  authors,
+}: {
+  readonly text: string
+  readonly title: string
+  readonly omitted: string
+  readonly authors?: string
+}) {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas is unavailable.')
@@ -134,16 +146,7 @@ function makeExcerptPng(text: string, title: string, omitted: string, authors: s
     context.fillText(line, MARGIN, top, fit)
     top += LINE_HEIGHT
   }
-  return canvasPng(canvas)
-}
-
-function canvasPng(canvas: HTMLCanvasElement) {
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob)
-      else reject(new Error('Could not encode the excerpt.'))
-    }, 'image/png')
-  }).finally(() => {
+  return canvasPng(canvas, 'Could not encode the excerpt.').finally(() => {
     canvas.width = canvas.height = 0
   })
 }
@@ -180,7 +183,11 @@ async function makeRegionPng(
     MARGIN + Math.max(0, (contentWidth - region.width) / 2),
     MARGIN + header.height + HEADER_GAP,
   )
-  return await canvasPng(canvas)
+  try {
+    return await canvasPng(canvas)
+  } finally {
+    canvas.width = canvas.height = 0
+  }
 }
 
 interface Props extends PropsLocale<'zoteroReader'> {
@@ -225,7 +232,7 @@ export function ReaderExcerptCapture({
           region && (await makeRegionPng(region, signal, heading, authors).catch(() => undefined))
         signal.throwIfAborted()
         return {
-          png: visual ?? (await makeExcerptPng(text, heading, omitted, authors)),
+          png: visual ?? (await makeExcerptPng({ text, title: heading, omitted, authors })),
           layout: Boolean(visual),
         }
       })
@@ -242,10 +249,6 @@ export function ReaderExcerptCapture({
       if (url) URL.revokeObjectURL(url)
     }
   }, [readCitation, tabSignal, text, title, omitted, region])
-  const clipboard =
-    typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function'
-      ? navigator.clipboard
-      : undefined
   return (
     <section
       ref={surface}
@@ -307,17 +310,14 @@ export function ReaderExcerptCapture({
             {t('captureSave')}
           </Button>
         )}
-        {preview && clipboard && (
+        {preview && canCopyPng() && (
           <Button
             size="sm"
             variant="outline"
             onClick={async () => {
-              try {
-                await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
-                if (!tabSignal.aborted) setNotice('captureImageCopied')
-              } catch {
-                if (!tabSignal.aborted) setNotice('copyFailed')
-              }
+              const copied = await copyPngToClipboard(preview.png)
+              if (tabSignal.aborted) return
+              setNotice(copied ? 'captureImageCopied' : 'copyFailed')
             }}
           >
             {t('captureCopyImage')}

@@ -91,8 +91,8 @@ it('cancels an active text stream when the navigation leaves', async () => {
   const reason = new Error('Navigation changed')
   controller.abort(reason)
   await expect(match).rejects.toBe(reason)
-  expect(cancel).toHaveBeenCalledOnce()
-  expect(pdf.getPage).toHaveBeenCalledExactlyOnceWith(1)
+  expect(cancel).toHaveBeenCalledTimes(2)
+  expect(pdf.getPage.mock.calls).toEqual([[1], [2]])
 })
 
 it('reports an incomplete scan when the deadline elapses', async () => {

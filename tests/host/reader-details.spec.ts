@@ -71,6 +71,21 @@ it('loads the group parent and sibling attachments through core with Library abs
   ).toHaveLength(2)
 })
 
+it('reads only the parent title for a recent attachment', async () => {
+  serveJson(
+    host.mock,
+    `${items}/${ATTACHMENT_KEY}`,
+    attachment({ data: { parentItem: ITEM_KEY } }),
+    versionHeaders(),
+  )
+  serveJson(host.mock, `${items}/${ITEM_KEY}`, paperItem(), versionHeaders())
+
+  await expect(
+    host.ctx.reader.readerTitle({ sessionId: request.sessionId, ref }, AbortSignal.any([])),
+  ).resolves.toBe('FlashAttention-2')
+  expect(host.mock.requests.some(({ pathname }) => pathname.endsWith('/children'))).toBe(false)
+})
+
 it('serves the attachment itself when Zotero reports no item parent', async () => {
   const pdf = attachment()
   serveJson(host.mock, `${items}/${ATTACHMENT_KEY}`, pdf, versionHeaders())

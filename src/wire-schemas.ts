@@ -2113,6 +2113,22 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     strictCodec('dsh-zotero#ZoteroReaderDetailsRequest', zoteroReaderDetailsRequestSchema),
     strictCodec(ZOTERO_LIBRARY_ITEM_RESULT_TYPE_SYMBOL, zoteroItemDetailSchema),
   ),
+  readerTitle: zoteroReaderInvocation(
+    'readerTitle',
+    strictCodec(
+      'dsh-zotero#ZoteroReaderTitleRequest',
+      lazySchema(() =>
+        z.strictObject({
+          sessionId: z.string().min(1),
+          ref: z.string().refine((ref) => refFieldsOf(ref)?.kind === 'attachment'),
+        }),
+      ),
+    ),
+    strictCodec(
+      'dsh-zotero#ZoteroReaderTitle',
+      lazySchema(() => z.string().max(500)),
+    ),
+  ),
   readerPdfDigest: zoteroReaderInvocation(
     'readerPdfDigest',
     strictCodec(

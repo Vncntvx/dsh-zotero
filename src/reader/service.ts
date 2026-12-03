@@ -64,6 +64,7 @@ function requireReaderAccess(
   method:
     | 'readerAnnotations'
     | 'readerDetails'
+    | 'readerTitle'
     | 'readerNote'
     | 'readerTranslate'
     | 'readerSuggestAnnotation',
@@ -221,6 +222,28 @@ export class ReaderService extends TypertRemoteService {
       )
         this.parentRefs.set(cacheKey, { ref: attachment.parentRef, offset, fetchedAt: Date.now() })
       return view(item)
+    })
+  }
+
+  async readerTitle(
+    { sessionId, ref }: import('../contract.js').ZoteroReaderTitleRequest,
+    signal: AbortSignal,
+  ): Promise<string> {
+    return await domainCall(async () => {
+      signal.throwIfAborted()
+      requireReaderAccess(this.ctx, sessionId, 'readerTitle')
+      const core = requireZoteroService(this.ctx, signal)
+      const attachment = await core.get(
+        { ref: parseSupportedRef(ref, ['attachment']), include: new Set(), includeParentRef: true },
+        signal,
+      )
+      signal.throwIfAborted()
+      const item = attachment.parentRef
+        ? await core.get(itemRequestOf({ ref: attachment.parentRef, include: [] }), signal)
+        : attachment
+      signal.throwIfAborted()
+      requireReaderAccess(this.ctx, sessionId, 'readerTitle')
+      return item.title.slice(0, 500)
     })
   }
 

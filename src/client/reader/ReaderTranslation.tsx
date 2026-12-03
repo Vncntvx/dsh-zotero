@@ -1,5 +1,5 @@
-import { useContext, useEffect, useRef, useState } from 'react'
-import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ZOTERO_READER_TRANSLATION_LANGUAGES as LANGUAGE_CODES,
@@ -10,6 +10,7 @@ import { browserTranslationProvider } from './browser-translation.ts'
 import { useReturnFocus } from './return-focus.ts'
 import css from './reader.module.css'
 import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
+import { useCopyFeedback } from '../components/useCopyFeedback.ts'
 
 type TargetLanguage = (typeof LANGUAGE_CODES)[number]
 
@@ -61,9 +62,19 @@ export function ReaderTranslation({
   const [notice, setNotice] = useState<
     'translationFailed' | 'translationCopied' | 'translationCopyFailed' | 'quoteFailed'
   >()
+  const copyFeedback = useCopyFeedback(result?.text)
+  useEffect(() => {
+    if (copyFeedback.phase === 'done') setNotice('translationCopied')
+    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error')
+      setNotice('translationCopyFailed')
+  }, [copyFeedback.phase])
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
-  const languages = new Intl.DisplayNames([navigator.language], { type: 'language' })
+  const language = navigator.language
+  const languages = useMemo(
+    () => new Intl.DisplayNames([language], { type: 'language' }),
+    [language],
+  )
   const provider = browserTranslationProvider()
   // The configured engine leads when it is available; the other one stays
   // reachable as a secondary action.
@@ -277,16 +288,7 @@ export function ReaderTranslation({
             </div>
           </div>
           <div className={css.translationResultActions}>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                void writeClipboard(result.text).then(
-                  (copied) => setNotice(copied ? 'translationCopied' : 'translationCopyFailed'),
-                  () => setNotice('translationCopyFailed'),
-                )
-              }}
-            >
+            <Button size="sm" variant="outline" onClick={() => copyFeedback.copyText(result.text)}>
               {t('translationCopy')}
             </Button>
             {onQuote && (

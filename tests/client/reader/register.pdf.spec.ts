@@ -8,7 +8,11 @@ import { ATTACHMENT, REF, SESSION, SIGNAL, register } from './support/register.t
 it('binds workspace bytes to the exact attachment instance and rejects a partial file', async () => {
   const reader = register()
   const face = reader.face!
-  await expect(face.resolve(REF, SIGNAL)).resolves.toEqual({ ref: REF, path: ATTACHMENT.path })
+  await expect(face.resolve(REF, SIGNAL)).resolves.toEqual({
+    ref: REF,
+    path: ATTACHMENT.path,
+    contentType: 'application/pdf',
+  })
   await expect(face.read(SESSION, ATTACHMENT.path, SIGNAL)).resolves.toMatchObject({
     length: reader.bytes.length,
     initialData: reader.bytes,

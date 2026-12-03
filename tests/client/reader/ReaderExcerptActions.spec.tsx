@@ -35,7 +35,9 @@ function open(text: string, onQuote = vi.fn(() => true)) {
   const menu = menuService()
   const view = render(
     <>
-      <div ref={body}>{text}</div>
+      <div ref={body} tabIndex={0}>
+        {text}
+      </div>
       <ReaderExcerptActions
         t={t}
         body={body}
@@ -236,9 +238,10 @@ it('reports a refused clipboard write and ignores blank or aborted selections', 
 it('opens the selection menu on Shift+F10, keeping the captured range for its actions', () => {
   const { menu, onQuote } = open('Keep this selection')
   const source = screen.getByText('Keep this selection')
+  source.focus()
   select(source, 0, 4)
   expect(menu.open).not.toHaveBeenCalled()
-  fireEvent.keyDown(document, { key: 'F10', shiftKey: true })
+  fireEvent.keyDown(source, { key: 'F10', shiftKey: true })
   select(source, 5, 9)
   menu
     .actions()

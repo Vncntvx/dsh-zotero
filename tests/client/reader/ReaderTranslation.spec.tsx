@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTranslation } from '../../../src/client/reader/ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from '../../../src/client/reader/translation-preferences.ts'
@@ -281,11 +281,17 @@ it('bounds local translations and evicts only the oldest cached excerpt when the
 })
 
 it('reports a failed copy and omits quote/model actions when the reader provides none', async () => {
-  const writeText = vi.fn().mockRejectedValue(new DOMException('blocked', 'NotAllowedError'))
+  const write = deferred<void>()
+  const writeText = vi.fn().mockReturnValue(write.promise)
   vi.stubGlobal(
     'navigator',
     Object.create(navigator, { language: { value: 'en-US' }, clipboard: { value: { writeText } } }),
   )
+  const execCommand = Object.getOwnPropertyDescriptor(document, 'execCommand')
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: vi.fn(() => false),
+  })
   vi.stubGlobal('Translator', {
     create: vi.fn().mockResolvedValue({
       translate: vi.fn().mockResolvedValue('An experiment'),
@@ -306,9 +312,13 @@ it('reports a failed copy and omits quote/model actions when the reader provides
   fireEvent.click(screen.getByRole('button', { name: readerEn.translate }))
   expect(await screen.findByText('An experiment')).toBeTruthy()
   expect(screen.queryByRole('button', { name: readerEn.translationQuote })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: readerEn.translationCopy }))
-  expect(await screen.findByRole('alert')).toHaveProperty(
-    'textContent',
-    readerEn.translationCopyFailed,
-  )
+  try {
+    fireEvent.click(screen.getByRole('button', { name: readerEn.translationCopy }))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('An experiment')
+    await act(async () => write.reject(new DOMException('blocked', 'NotAllowedError')))
+    expect(screen.getByRole('alert').textContent).toBe(readerEn.translationCopyFailed)
+  } finally {
+    if (execCommand) Object.defineProperty(document, 'execCommand', execCommand)
+    else Reflect.deleteProperty(document, 'execCommand')
+  }
 })

@@ -5,7 +5,6 @@ import {
   IconEllipsisOutlineMedium,
   Menu,
   useModalLayer,
-  writeClipboard,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -16,8 +15,11 @@ import { downloadBlob } from '../download.ts'
 import type { PdfCapture } from './pdf-capture.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
+import { composeQuote, insertReaderQuote } from './compose-quote.ts'
+import { canCopyPng, copyPngToClipboard } from './png-clipboard.ts'
+import { useCopyFeedback } from '../components/useCopyFeedback.ts'
 
-const FAILURE_NOTICES = new Set([
+const FAILURE_NOTICES = [
   'captureFailed',
   'captureInvalidRegion',
   'copyFailed',
@@ -26,7 +28,14 @@ const FAILURE_NOTICES = new Set([
   'parsedOpenFailed',
   'captureParsedEmpty',
   'captureParsedFailed',
-])
+] as const
+const FAILURE_NOTICE_SET: ReadonlySet<string> = new Set(FAILURE_NOTICES)
+type ReaderCaptureNotice =
+  | (typeof FAILURE_NOTICES)[number]
+  | 'captureSourceCopied'
+  | 'captureTextCopied'
+  | 'captureImageCopied'
+  | 'captureQuoteAdded'
 
 interface ReaderCaptureProps extends PropsLocale<'zoteroReader'> {
   readonly defaultIncludeSource?: boolean
@@ -59,9 +68,11 @@ function regionOf(start: { x: number; y: number }, end: { x: number; y: number }
   }
 }
 
-function inside(node: HTMLElement, x: number, y: number) {
-  const { left, right, top, bottom } = node.getBoundingClientRect()
-  return { x: Math.min(right, Math.max(left, x)), y: Math.min(bottom, Math.max(top, y)) }
+function inside(box: DOMRect, x: number, y: number) {
+  return {
+    x: Math.min(box.width, Math.max(0, x - box.left)),
+    y: Math.min(box.height, Math.max(0, y - box.top)),
+  }
 }
 
 export function ReaderCapture({
@@ -78,7 +89,7 @@ export function ReaderCapture({
   const hintId = useId()
   const surface = useRef<HTMLDivElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointer: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ pointer: number; x: number; y: number; box: DOMRect } | null>(null)
   const request = useRef<AbortController | null>(null)
   const parsedRequest = useRef<AbortController | null>(null)
   const locateRequest = useRef<AbortController | null>(null)
@@ -87,6 +98,7 @@ export function ReaderCapture({
   useModalLayer(surface, true, onClose)
   const [region, setRegion] = useState<PdfRect>()
   const [preview, setPreview] = useState<PdfCapture>()
+  const [previewWidth, setPreviewWidth] = useState(0)
   const [url, setUrl] = useState<string>()
   const [pending, setPending] = useState(false)
   const [parsedPending, setParsedPending] = useState(false)
@@ -94,20 +106,15 @@ export function ReaderCapture({
   const [parsedText, setParsedText] = useState<ZoteroArtifactRegionTextView>()
   const [includeSource, setIncludeSource] = useState(defaultIncludeSource)
   const [percent, setPercent] = useState({ left: '10', top: '10', width: '80', height: '80' })
-  const [notice, setNotice] = useState<
-    | 'captureFailed'
-    | 'captureInvalidRegion'
-    | 'captureSourceCopied'
-    | 'captureTextCopied'
-    | 'captureImageCopied'
-    | 'copyFailed'
-    | 'captureQuoteAdded'
-    | 'captureQuoteFailed'
-    | 'parsedMissing'
-    | 'parsedOpenFailed'
-    | 'captureParsedEmpty'
-    | 'captureParsedFailed'
-  >()
+  const [notice, setNotice] = useState<ReaderCaptureNotice>()
+  const copyFeedback = useCopyFeedback()
+  const copySuccessNotice = useRef<'captureSourceCopied' | 'captureTextCopied'>('captureTextCopied')
+
+  useEffect(() => {
+    if (tabSignal.aborted) return
+    if (copyFeedback.phase === 'done') setNotice(copySuccessNotice.current)
+    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error') setNotice('copyFailed')
+  }, [copyFeedback.phase, tabSignal])
 
   useEffect(() => {
     return () => request.current?.abort()
@@ -172,7 +179,10 @@ export function ReaderCapture({
         AbortSignal.any([scope, AbortSignal.timeout(20_000)]),
         includeSource ? source.title : undefined,
       )
-      if (!scope.aborted) setPreview(image)
+      if (!scope.aborted) {
+        setPreviewWidth(selection.width)
+        setPreview(image)
+      }
     } catch {
       if (!scope.aborted) setNotice('captureFailed')
     } finally {
@@ -196,8 +206,8 @@ export function ReaderCapture({
       return
     }
     const selection = {
-      x: box.left + (box.width * left) / 100,
-      y: box.top + (box.height * top) / 100,
+      x: (box.width * left) / 100,
+      y: (box.height * top) / 100,
       width: (box.width * width) / 100,
       height: (box.height * height) / 100,
     }
@@ -206,14 +216,12 @@ export function ReaderCapture({
       return
     }
     setRegion(selection)
-    void renderCapture(selection)
+    void renderCapture({ ...selection, x: box.left + selection.x, y: box.top + selection.y })
   }
 
   const copy = (text: string, done: 'captureSourceCopied' | 'captureTextCopied') => {
-    void writeClipboard(text).then(
-      (copied) => setNotice(copied ? done : 'copyFailed'),
-      () => setNotice('copyFailed'),
-    )
+    copySuccessNotice.current = done
+    copyFeedback.copyText(text)
   }
   const pageNumbers = preview?.regions.map(({ pageIndex }) => pageIndex + 1) ?? []
   const pages = pageNumbers.join(', ')
@@ -226,10 +234,6 @@ export function ReaderCapture({
   }
   const excerptText = extracted?.text ?? preview?.text
   const incomplete = extracted?.incomplete ?? preview?.textIncomplete
-  const clipboard =
-    typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function'
-      ? navigator.clipboard
-      : undefined
   const quoteCapture = () => {
     if (!preview || !inputActions || tabSignal.aborted) return
     const detail = t('selectionPages', { pages })
@@ -241,9 +245,9 @@ export function ReaderCapture({
     ]
       .filter(Boolean)
       .join('\n\n')
-    const draft = [citation, excerpt, JSON.stringify(sourceRecord)].filter(Boolean).join('\n\n')
+    const draft = composeQuote([citation, excerpt], sourceRecord)
     if (
-      !inputActions.insertQuote(draft, {
+      !insertReaderQuote(inputActions, draft, {
         label: t('capture'),
         title: source.title,
         detail,
@@ -253,7 +257,6 @@ export function ReaderCapture({
       setNotice('captureQuoteFailed')
       return
     }
-    inputActions.persistDraft()
     setNotice('captureQuoteAdded')
   }
 
@@ -318,24 +321,28 @@ export function ReaderCapture({
             if (event.button !== 0 || !event.isPrimary || request.current) return
             const { pointerId, clientX: x, clientY: y } = event
             event.currentTarget.setPointerCapture(pointerId)
-            drag.current = { pointer: pointerId, x, y }
+            const box = event.currentTarget.getBoundingClientRect()
+            drag.current = { pointer: pointerId, box, ...inside(box, x, y) }
             setRegion(undefined)
           }}
           onPointerMove={(event) => {
             const start = drag.current
             if (start?.pointer !== event.pointerId) return
-            setRegion(regionOf(start, inside(event.currentTarget, event.clientX, event.clientY)))
+            setRegion(regionOf(start, inside(start.box, event.clientX, event.clientY)))
           }}
           onPointerUp={(event) => {
             const start = drag.current
             if (start?.pointer !== event.pointerId) return
             drag.current = null
+            const box = event.currentTarget.getBoundingClientRect()
             const selected = regionOf(
-              start,
-              inside(event.currentTarget, event.clientX, event.clientY),
+              { x: Math.min(start.x, box.width), y: Math.min(start.y, box.height) },
+              inside(box, event.clientX, event.clientY),
             )
-            if (selected.width >= 4 && selected.height >= 4) void renderCapture(selected)
-            else setRegion(undefined)
+            if (selected.width >= 4 && selected.height >= 4) {
+              setRegion(selected)
+              void renderCapture({ ...selected, x: box.left + selected.x, y: box.top + selected.y })
+            } else setRegion(undefined)
           }}
           onLostPointerCapture={() => {
             if (!drag.current) return
@@ -348,8 +355,8 @@ export function ReaderCapture({
               aria-hidden="true"
               className={css.captureRegion}
               style={{
-                left: region.x - (surface.current?.getBoundingClientRect().left ?? 0),
-                top: region.y - (surface.current?.getBoundingClientRect().top ?? 0),
+                left: region.x,
+                top: region.y,
                 width: region.width,
                 height: region.height,
               }}
@@ -360,12 +367,9 @@ export function ReaderCapture({
       {preview && url ? (
         <div
           className={css.capturePanel}
-          /* The capture is rendered at up to 2× its CSS size, so the dialog is
-           * sized to the region it came from (plus the 24px content axis on
-           * each side), not to the bitmap. */
           style={
             {
-              '--capture-panel-width': `${Math.round(preview.width / (window.devicePixelRatio || 1)) + 48}px`,
+              '--capture-panel-width': `${Math.round(previewWidth) + 48}px`,
             } as CSSProperties
           }
         >
@@ -428,8 +432,8 @@ export function ReaderCapture({
             )}
             {notice && (
               <p
-                className={FAILURE_NOTICES.has(notice) ? css.captureError : css.captureHint}
-                role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}
+                className={FAILURE_NOTICE_SET.has(notice) ? css.captureError : css.captureHint}
+                role={FAILURE_NOTICE_SET.has(notice) ? 'alert' : 'status'}
               >
                 {t(notice)}
               </p>
@@ -439,17 +443,14 @@ export function ReaderCapture({
             <Button size="sm" variant="outline" onClick={onClose}>
               {t('cancel')}
             </Button>
-            {clipboard && (
+            {canCopyPng() && (
               <Button
                 size="sm"
                 variant="outline"
                 onClick={async () => {
-                  try {
-                    await clipboard.write([new ClipboardItem({ 'image/png': preview.png })])
-                    if (!tabSignal.aborted) setNotice('captureImageCopied')
-                  } catch {
-                    if (!tabSignal.aborted) setNotice('copyFailed')
-                  }
+                  const copied = await copyPngToClipboard(preview.png)
+                  if (tabSignal.aborted) return
+                  setNotice(copied ? 'captureImageCopied' : 'copyFailed')
                 }}
               >
                 {t('captureCopyImage')}
@@ -568,8 +569,8 @@ export function ReaderCapture({
           )}
           {notice && (
             <p
-              className={FAILURE_NOTICES.has(notice) ? css.captureError : css.captureHint}
-              role={FAILURE_NOTICES.has(notice) ? 'alert' : 'status'}
+              className={FAILURE_NOTICE_SET.has(notice) ? css.captureError : css.captureHint}
+              role={FAILURE_NOTICE_SET.has(notice) ? 'alert' : 'status'}
             >
               {t(notice)}
             </p>

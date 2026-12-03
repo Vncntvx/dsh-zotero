@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { noteDraftFormats } from '../../../src/client/reader/note-draft.ts'
@@ -48,7 +48,7 @@ it('recovers same-version text after closing and clears the draft after a verifi
   fireEvent.change(screen.getByRole('combobox', { name: 'Formatting for text 1' }), {
     target: { value: 'em' },
   })
-  expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftKept)
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftKept))
   first.unmount()
   expect(editor.write).not.toHaveBeenCalled()
 
@@ -236,7 +236,9 @@ it('recovers the latest edit and clears it after storage quota returns', async (
     fireEvent.change(screen.getByRole('textbox', { name: 'Text 1' }), {
       target: { value: 'Latest edit kept in memory' },
     })
-    expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftMemory)
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftMemory),
+    )
     first.unmount()
 
     const reopened = render(<ReaderNoteMutation {...editor} />)

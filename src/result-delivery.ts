@@ -20,6 +20,7 @@ import { snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import type { ResolvedConfig } from './config.js'
 import { RESULT_RECEIPT_PREFIX } from './constants.js'
+import { bytesToHex } from './sha256-hex.js'
 import { ZOTERO_OUTPUT_TOO_LARGE, errorMessageOf, ZoteroError } from './errors.js'
 import { asRecord } from './json.js'
 import { isJobArm } from './job-runner.js'
@@ -34,7 +35,7 @@ const MAX_TOTAL_DELIVERIES = 1024
 export async function resultReceiptKey(...coordinates: string[]): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(coordinates))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return bytesToHex(new Uint8Array(digest))
 }
 
 const resultDomain = defineDomain({
