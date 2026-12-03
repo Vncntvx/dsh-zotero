@@ -447,6 +447,7 @@ export function ReaderDetails({
                   size="sm"
                   variant="outline"
                   className={css.sectionAction}
+                  icon={<IconPlusOutlineRegular size={12} />}
                   data-note-create
                   disabled={pending}
                   onClick={() => setCreatingNote(true)}
@@ -466,12 +467,13 @@ export function ReaderDetails({
                 />
               )}
               <ul className={inspector.childList}>
-                {result.notes.map((note) => {
+                {result.notes.map((note, position) => {
                   const long = isLongNotePreview(note)
                   const expanded = expandedNotes.has(note.ref)
                   const previewId = `${notePreviewId}-${note.ref}`
                   return (
                     <li key={note.ref} className={inspector.noteCard}>
+                      <span className={inspector.noteIndex}>#{position + 1}</span>
                       <p
                         id={previewId}
                         className={clsx(

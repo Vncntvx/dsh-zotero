@@ -877,6 +877,11 @@ const zoteroReaderWriteNoteRequestSchema = lazySchema(() => {
         .max(ZOTERO_READER_NOTE_EDIT_RUNS)
         .readonly(),
     }),
+    base.extend({
+      operation: z.literal('replace'),
+      expectedVersion,
+      markdown: z.string().min(1),
+    }),
     base.extend({ operation: z.literal('delete'), expectedVersion }),
   ])
 }) satisfies z.ZodType<Contract.ZoteroReaderWriteNoteRequest>

@@ -1413,6 +1413,11 @@ export type ZoteroReaderWriteNoteRequest = ZoteroReaderNoteRequest &
         readonly expectedVersion: number
         readonly edits: readonly ZoteroNoteTextEdit[]
       }
+    | {
+        readonly operation: 'replace'
+        readonly expectedVersion: number
+        readonly markdown: string
+      }
     | { readonly operation: 'delete'; readonly expectedVersion: number }
   )
 

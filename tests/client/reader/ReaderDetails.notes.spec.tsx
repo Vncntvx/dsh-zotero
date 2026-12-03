@@ -123,7 +123,7 @@ it('submits only changed text against the displayed note version and preserves t
     await screen.findByRole('button', { name: readerEn.noteOpen, description: 'Open note' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: readerEn.noteEdit }))
-  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text 1' })
+  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
   fireEvent.change(input, { target: { value: 'My draft' } })
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
 
@@ -132,10 +132,10 @@ it('submits only changed text against the displayed note version and preserves t
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     {
       sessionId: 'reader-session',
-      operation: 'edit',
+      operation: 'replace',
       ref,
       expectedVersion: 4,
-      edits: [{ offset: 3, text: 'My draft' }],
+      markdown: 'My draft',
     },
     expect.any(AbortSignal),
   )

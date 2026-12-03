@@ -1,20 +1,17 @@
-import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroReaderNoteView, ZoteroReaderWriteNoteRequest } from '../../contract.ts'
-import type { ZoteroNoteTextFormatting } from '../../types.ts'
-import { ZOTERO_READER_NOTE_FORMATS, ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
+import { ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
 import { messageOf } from '../error-text.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import {
-  noteDraftFormats,
   noteDraftKey,
   readNoteDraft,
   writeNoteDraft,
@@ -26,39 +23,8 @@ import { ReaderExcerptActions, type ReaderTextSelection } from './ReaderExcerptA
 import type { ReaderTranslationResult } from './ReaderTranslation.tsx'
 import css from './reader.module.css'
 
-const FORMAT_LABELS = {
-  strong: 'noteFormatStrong',
-  em: 'noteFormatEm',
-  u: 'noteFormatUnderline',
-  s: 'noteFormatStrike',
-  mark: 'noteFormatHighlight',
-  sub: 'noteFormatSubscript',
-  sup: 'noteFormatSuperscript',
-  code: 'noteFormatCode',
-} as const
 const IMAGE_KEY = new RegExp(`^${REF_KEY_SOURCE}$`)
 const IMAGE_COUNT = 8
-
-function noteFormattingPreview(text: string, formatting: readonly ZoteroNoteTextFormatting[]) {
-  const boundaries = new Set([0, text.length])
-  for (const { range } of formatting) {
-    if (range) {
-      boundaries.add(range.start)
-      boundaries.add(range.end)
-    }
-  }
-  const points = [...boundaries].sort((left, right) => left - right)
-  return points.slice(0, -1).map((start, index) => {
-    const end = points[index + 1]!
-    let segment: ReactNode = text.slice(start, end)
-    const active = formatting.filter(
-      ({ range }) => range === undefined || (range.start <= start && range.end >= end),
-    )
-    for (const { format } of active)
-      segment = createElement(format, { key: `${start}-${format}` }, segment)
-    return <Fragment key={start}>{segment}</Fragment>
-  })
-}
 
 interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly refString: string
@@ -183,7 +149,7 @@ export function ReaderNote({
       <ReaderNoteMutation
         t={t}
         action={{ operation: mutation, ref: note.ref, sessionId, expectedVersion: note.version }}
-        runs={note.editableRuns}
+        initialMarkdown={mutation === 'edit' ? note.text : undefined}
         signal={tabSignal}
         write={write}
         onCancel={() => closeMutation()}
@@ -232,7 +198,9 @@ export function ReaderNote({
 
   return (
     <article ref={noteRoot} aria-label={note.title} className={css.noteBody}>
-      {!onBack && <h2 className={css.detailsTitle}>{note.title}</h2>}
+      {!onBack && note.title.trim() !== '' && !note.text.trim().startsWith(note.title.trim()) && (
+        <h2 className={css.detailsTitle}>{note.title}</h2>
+      )}
       {expectedVersion !== undefined && note.version !== expectedVersion && (
         <p role="status">{t('noteCitationChanged')}</p>
       )}
@@ -240,15 +208,37 @@ export function ReaderNote({
         {back}
         {write && note.version !== undefined && (
           <>
-            {note.editableRuns?.length && (
-              <Button size="sm" data-note-edit onClick={() => setMutation('edit')}>
+            {!note.truncated && (
+              <Button
+                size="sm"
+                variant="outline"
+                data-note-edit
+                onClick={() => setMutation('edit')}
+              >
                 {t('noteEdit')}
               </Button>
             )}
-            <Button size="sm" data-note-delete onClick={() => setMutation('delete')}>
+            <Button
+              size="sm"
+              variant="outline"
+              data-note-delete
+              onClick={() => setMutation('delete')}
+            >
               {t('annotationDeleteConfirm')}
             </Button>
           </>
+        )}
+        {inputActions && note.text.trim() && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (tabSignal.aborted) return
+              setNotice(quote() ? 'noteQuoteAdded' : 'noteQuoteFailed')
+            }}
+          >
+            {t('quote')}
+          </Button>
         )}
       </div>
       <ReaderExcerptActions
@@ -274,17 +264,6 @@ export function ReaderNote({
       </div>
       {(content?.truncated || content === undefined) && <p role="status">{t('notePartial')}</p>}
       {saved && <p role="status">{saved}</p>}
-      {inputActions && note.text.trim() && (
-        <Button
-          size="sm"
-          onClick={() => {
-            if (tabSignal.aborted) return
-            setNotice(quote() ? 'noteQuoteAdded' : 'noteQuoteFailed')
-          }}
-        >
-          {t('quote')}
-        </Button>
-      )}
       {notice && <p role="status">{t(notice)}</p>}
     </article>
   )
@@ -364,14 +343,16 @@ function ReaderNoteImage({
 
 type NoteAction =
   | Omit<Extract<ZoteroReaderWriteNoteRequest, { operation: 'create' }>, 'markdown'>
-  | (Omit<Extract<ZoteroReaderWriteNoteRequest, { operation: 'edit' }>, 'edits' | 'operation'> & {
+  | (Omit<
+      Extract<ZoteroReaderWriteNoteRequest, { operation: 'replace' }>,
+      'markdown' | 'operation'
+    > & {
       operation: 'edit' | 'delete'
     })
 
 export function ReaderNoteMutation({
   t,
   action,
-  runs,
   signal,
   write,
   onApplied,
@@ -381,12 +362,12 @@ export function ReaderNoteMutation({
   origin,
 }: PropsLocale<'zoteroReader'> & {
   action: NoteAction
-  runs?: ZoteroReaderNoteView['editableRuns']
   signal: AbortSignal
   write: ReaderTabFace['writeNote']
   onApplied: (message: string) => void
   onCancel: () => void
   onReload?: () => void
+  /** Prefills the Markdown field and serves as the baseline for detecting unchanged edits. */
   initialMarkdown?: string
   origin?: string
 }) {
@@ -413,11 +394,12 @@ export function ReaderNoteMutation({
         retention: 'unavailable',
       },
   )
+  // Save the prefilled create text as a draft so a closed tab can restore it.
   useEffect(() => {
-    if (!initialMarkdown || readNoteDraft(key)) return
+    if (operation !== 'create' || !initialMarkdown || readNoteDraft(key)) return
     const retention = writeNoteDraft(key, { fields: { markdown: initialMarkdown } })
     setLocalDraft((state) => ({ ...state, retention }))
-  }, [initialMarkdown, key])
+  }, [initialMarkdown, key, operation])
   useEffect(() => {
     const flush = () => {
       const next = checkpoint.current
@@ -453,12 +435,9 @@ export function ReaderNoteMutation({
       }, 300),
     }
   }
-  const changeField = (field: string, value: string, baseline: string, clear?: string) => {
-    const fields = { ...draft?.fields }
-    if (clear) delete fields[clear]
-    if (value === baseline) delete fields[field]
-    else fields[field] = value
-    updateDraft(Object.keys(fields).length ? { version, fields } : undefined)
+  const changeMarkdown = (value: string) => {
+    if (value === (initialMarkdown ?? '')) updateDraft(undefined)
+    else updateDraft({ version, fields: { markdown: value } })
   }
   const label = t(
     operation === 'create' ? 'noteCreate' : operation === 'edit' ? 'noteEdit' : 'noteDelete',
@@ -471,31 +450,18 @@ export function ReaderNoteMutation({
       if (!markdown) return
       request = { ...action, markdown }
     } else if (action.operation === 'edit') {
-      const edits = (runs ?? []).flatMap(({ offset, text }) => {
-        const next = draft?.fields[String(offset)] ?? text
-        const formatting = noteDraftFormats(draft?.fields[`format-${offset}`], next)
-        return next === text && formatting.length === 0
-          ? []
-          : [
-              {
-                offset,
-                text: next,
-                ...(formatting.length === 1
-                  ? {
-                      format: formatting[0]!.format,
-                      ...(formatting[0]!.range && { formatRange: formatting[0]!.range }),
-                    }
-                  : formatting.length > 1
-                    ? { formatting }
-                    : {}),
-              },
-            ]
-      })
-      if (!edits.length) {
+      const markdown = draft?.fields.markdown ?? initialMarkdown ?? ''
+      if (markdown === (initialMarkdown ?? '')) {
         onCancel()
         return
       }
-      request = { ...action, operation: 'edit', edits }
+      request = {
+        operation: 'replace',
+        sessionId: action.sessionId,
+        ref: action.ref,
+        expectedVersion: action.expectedVersion,
+        markdown,
+      }
     } else request = { ...action, operation: 'delete' }
     const controller = new AbortController()
     const writeSignal = AbortSignal.any([signal, controller.signal])
@@ -551,25 +517,23 @@ export function ReaderNoteMutation({
         {blocked && (
           <>
             <p role="alert">{t(blocked)}</p>
-            {Object.entries(draft?.fields ?? {})
-              .filter(([field]) => !field.startsWith('format-'))
-              .map(([field, text], index) => (
-                <label key={field} className={css.fieldLabel}>
-                  {field === 'markdown' ? 'Markdown' : t('noteText', { number: index + 1 })}
-                  <textarea className={css.field} readOnly value={text} />
-                </label>
-              ))}
+            {draft?.fields.markdown !== undefined && (
+              <label className={css.fieldLabel}>
+                Markdown
+                <textarea className={css.field} readOnly value={draft.fields.markdown} />
+              </label>
+            )}
           </>
         )}
-        {!blocked && operation === 'create' && (
+        {!blocked && operation !== 'delete' && (
           <label className={css.fieldLabel}>
             Markdown
             <textarea
               className={css.field}
               name="markdown"
               required
-              rows={6}
-              value={draft?.fields.markdown ?? ''}
+              rows={operation === 'create' ? 6 : 12}
+              value={draft?.fields.markdown ?? initialMarkdown ?? ''}
               readOnly={locked}
               maxLength={ZOTERO_READER_NOTE_TEXT_CHARS}
               aria-invalid={markdownInvalid || undefined}
@@ -577,7 +541,7 @@ export function ReaderNoteMutation({
               onInvalid={() => setMarkdownInvalid(true)}
               onChange={(event) => {
                 setMarkdownInvalid(false)
-                changeField('markdown', event.target.value, '')
+                changeMarkdown(event.target.value)
               }}
             />
             {markdownInvalid && (
@@ -587,95 +551,6 @@ export function ReaderNoteMutation({
             )}
           </label>
         )}
-        {!blocked &&
-          operation === 'edit' &&
-          runs?.map(({ offset, text }, index) => {
-            const name = String(offset)
-            const inputName = `note-text-${offset}`
-            const formatName = `format-${offset}`
-            const value = draft?.fields[name] ?? text
-            const formatting = noteDraftFormats(draft?.fields[formatName], value)
-            return (
-              <Fragment key={offset}>
-                <label className={css.fieldLabel}>
-                  {t('noteText', { number: index + 1 })}
-                  <textarea
-                    className={css.field}
-                    name={inputName}
-                    value={value}
-                    readOnly={locked}
-                    maxLength={ZOTERO_READER_NOTE_TEXT_CHARS}
-                    onChange={(event) => {
-                      const fields = { ...draft?.fields }
-                      const nextText = event.target.value
-                      if (nextText === text) delete fields[name]
-                      else fields[name] = nextText
-                      const wholeRun = formatting.filter(({ range }) => range === undefined)
-                      if (wholeRun.length > 0) fields[formatName] = JSON.stringify(wholeRun)
-                      else delete fields[formatName]
-                      updateDraft(Object.keys(fields).length ? { version, fields } : undefined)
-                    }}
-                  />
-                </label>
-                <label className={css.fieldLabel}>
-                  {t('noteFormat', { number: index + 1 })}
-                  <select
-                    className={css.field}
-                    disabled={locked}
-                    value=""
-                    onChange={({ currentTarget }) => {
-                      const field = currentTarget.form?.elements.namedItem(inputName)
-                      const format = ZOTERO_READER_NOTE_FORMATS.find(
-                        (option) => option === currentTarget.value,
-                      )
-                      if (!format) return
-                      const range =
-                        field instanceof HTMLTextAreaElement &&
-                        field.selectionStart < field.selectionEnd
-                          ? { start: field.selectionStart, end: field.selectionEnd }
-                          : undefined
-                      const same = formatting.findIndex(
-                        (item) =>
-                          item.format === format &&
-                          item.range?.start === range?.start &&
-                          item.range?.end === range?.end,
-                      )
-                      const next = [...formatting]
-                      if (same >= 0) next.splice(same, 1)
-                      else next.push({ format, ...(range && { range }) })
-                      changeField(formatName, next.length > 0 ? JSON.stringify(next) : '', '')
-                    }}
-                  >
-                    <option value="">{t('noteFormatAdd')}</option>
-                    {ZOTERO_READER_NOTE_FORMATS.map((format) => (
-                      <option key={format} value={format}>
-                        {t(FORMAT_LABELS[format])}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {formatting.length > 0 && (
-                  <div role="group" aria-label={t('noteFormatPreview', { number: index + 1 })}>
-                    {noteFormattingPreview(value, formatting)}
-                    {formatting.map(({ format, range }, formatIndex) => (
-                      <Button
-                        key={`${format}-${range?.start ?? 'all'}-${formatIndex}`}
-                        size="sm"
-                        type="button"
-                        aria-label={`${t('noteFormatRemove')} ${t(FORMAT_LABELS[format])}`}
-                        onClick={() => {
-                          const next = formatting.filter((_, current) => current !== formatIndex)
-                          changeField(formatName, next.length > 0 ? JSON.stringify(next) : '', '')
-                        }}
-                      >
-                        {t(FORMAT_LABELS[format])}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </Fragment>
-            )
-          })}
         {operation === 'delete' && <p>{t('noteDelete')}</p>}
         {!blocked && !pending && !locked && draft && retention && (
           <p role="status">

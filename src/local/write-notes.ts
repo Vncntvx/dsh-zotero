@@ -220,7 +220,10 @@ export async function modifyNote(
         }
       } else {
         if (snapshot.html === undefined) invalid('The note has no editable HTML.')
-        const note = applyNoteTextEdits(snapshot.html, request.edits)
+        const note =
+          request.operation === 'replace'
+            ? markdownToNoteHtml(requireNonBlank('markdown', request.markdown))
+            : applyNoteTextEdits(snapshot.html, request.edits)
         if (note === snapshot.html)
           return {
             kind: 'applied',

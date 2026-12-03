@@ -1212,6 +1212,8 @@ export type ZoteroModifyNoteRequest = {
   readonly expectedVersion: number
 } & (
   | { readonly operation: 'edit'; readonly edits: readonly ZoteroNoteTextEdit[] }
+  /** Replaces the note body with the HTML rendered from `markdown`. */
+  | { readonly operation: 'replace'; readonly markdown: string }
   | { readonly operation: 'delete' }
 )
 

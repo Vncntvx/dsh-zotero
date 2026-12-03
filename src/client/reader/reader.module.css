@@ -163,9 +163,31 @@
   block-size: auto;
 }
 
+/* Match the document-preview stage and centred sheet used by text and HTML documents. */
 .standaloneNote {
-  padding: 12px;
+  padding: 24px;
   overflow: auto;
+  background: var(--dsw-alias-bg-document-preview);
+}
+
+.standaloneNote > .noteBody {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-inline-size: 760px;
+  margin-inline: auto;
+  padding: 40px 48px 56px;
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-panel);
+  overflow: visible;
+}
+
+/* Keep the toolbar visually distinct from the note body with a hairline divider. */
+.standaloneNote > .noteBody > .controls {
+  margin-block: 0 16px;
+  padding-block-end: 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .documentText {
@@ -952,9 +974,19 @@
   }
 }
 
+/* Rotate the chevron with the batch-quote disclosure state. */
+.batchChevron {
+  transition: transform 120ms var(--ds-ease-in-out);
+}
+
+.batchChevronOpen {
+  transform: rotate(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .floatBar,
-  .floatVisible {
+  .floatVisible,
+  .batchChevron {
     transition: none;
   }
 }

@@ -369,7 +369,9 @@ export class ReaderService extends TypertRemoteService {
                 {
                   ...(request.operation === 'edit'
                     ? { operation: request.operation, edits: request.edits }
-                    : { operation: request.operation }),
+                    : request.operation === 'replace'
+                      ? { operation: request.operation, markdown: request.markdown }
+                      : { operation: request.operation }),
                   expectedVersion: request.expectedVersion,
                   item,
                 },
@@ -379,10 +381,15 @@ export class ReaderService extends TypertRemoteService {
                   plan: [
                     operation === 'delete'
                       ? '**Permanently delete a Zotero note**'
-                      : '**Edit Zotero note text**',
+                      : operation === 'replace'
+                        ? '**Replace Zotero note text**'
+                        : '**Edit Zotero note text**',
                     WRITE_PLAN_LIBRARY_LINE,
                     `- Note: ${planValue(ref)}`,
                     `- Expected version: ${request.expectedVersion}`,
+                    ...(request.operation === 'replace'
+                      ? [`- Markdown: ${planValue(request.markdown.trim())}`]
+                      : []),
                     ...(request.operation === 'edit'
                       ? request.edits.map(({ offset, text, format, formatRange, formatting }) => {
                           const formats =

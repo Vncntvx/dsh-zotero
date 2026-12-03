@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import clsx from 'clsx'
 import {
   Button,
   Checkbox,
-  DisclosureRow,
+  IconChevronDownOutlineRegular,
   IconFlatListOutlineRegular,
   IconListPenOutlineRegular,
   formatQuoteText,
@@ -112,58 +113,62 @@ export function ReaderBatchQuote(props: Props) {
   }
 
   if (!choices.length) return null
+  const TriggerIcon = kind === 'annotation' ? IconListPenOutlineRegular : IconFlatListOutlineRegular
   return (
-    <DisclosureRow
-      icon={
-        kind === 'annotation' ? (
-          <IconListPenOutlineRegular size={14} />
-        ) : (
-          <IconFlatListOutlineRegular size={14} />
-        )
-      }
-      title={label}
-      open={open}
-      expandable
-      expandOnRowClick
-      onToggle={() => setOpen(!open)}
-    >
-      <div className={css.disclosureBody}>
-        <fieldset className={css.fieldset}>
-          <legend>{t('quoteBatchLimit', { count: MAX_BATCH })}</legend>
-          <ul className={css.annotationList}>
-            {choices.map(({ entry: { ref }, text }) => {
-              const checked = selected.includes(ref)
-              return (
-                <li key={ref}>
-                  <Checkbox
-                    checked={checked}
-                    disabled={!checked && picked.length >= MAX_BATCH}
-                    label={text.length > 150 ? `${excerptPrefix(text, 150)}…` : text}
-                    onChange={() => {
-                      setNotice(undefined)
-                      const refs = picked.map(({ entry }) => entry.ref)
-                      setSelected(checked ? refs.filter((key) => key !== ref) : [...refs, ref])
-                    }}
-                  />
-                </li>
-              )
-            })}
-          </ul>
-        </fieldset>
-        {!!picked.length && (
-          <>
-            <blockquote className={css.quoteText}>{body}</blockquote>
-            <p role="status">
-              {t('quoteEstimatedTokens', { count: 4 + Math.ceil(formattedLength / 4) })}
-            </p>
-          </>
-        )}
-        {tooLong && <p role="status">{t('quoteBatchTooLong')}</p>}
-        <Button size="sm" variant="primary" disabled={!picked.length || tooLong} onClick={insert}>
-          {t('quoteAddDraft')}
-        </Button>
-        {notice && <p role="status">{t(notice)}</p>}
-      </div>
-    </DisclosureRow>
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className={css.sectionAction}
+        icon={<TriggerIcon size={12} />}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>{label}</span>
+        <IconChevronDownOutlineRegular
+          size={12}
+          className={clsx(css.batchChevron, open && css.batchChevronOpen)}
+        />
+      </Button>
+      {open && (
+        <div className={css.disclosureBody}>
+          <fieldset className={css.fieldset}>
+            <legend>{t('quoteBatchLimit', { count: MAX_BATCH })}</legend>
+            <ul className={css.annotationList}>
+              {choices.map(({ entry: { ref }, text }) => {
+                const checked = selected.includes(ref)
+                return (
+                  <li key={ref}>
+                    <Checkbox
+                      checked={checked}
+                      disabled={!checked && picked.length >= MAX_BATCH}
+                      label={text.length > 150 ? `${excerptPrefix(text, 150)}…` : text}
+                      onChange={() => {
+                        setNotice(undefined)
+                        const refs = picked.map(({ entry }) => entry.ref)
+                        setSelected(checked ? refs.filter((key) => key !== ref) : [...refs, ref])
+                      }}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          </fieldset>
+          {!!picked.length && (
+            <>
+              <blockquote className={css.quoteText}>{body}</blockquote>
+              <p role="status">
+                {t('quoteEstimatedTokens', { count: 4 + Math.ceil(formattedLength / 4) })}
+              </p>
+            </>
+          )}
+          {tooLong && <p role="status">{t('quoteBatchTooLong')}</p>}
+          <Button size="sm" variant="primary" disabled={!picked.length || tooLong} onClick={insert}>
+            {t('quoteAddDraft')}
+          </Button>
+          {notice && <p role="status">{t(notice)}</p>}
+        </div>
+      )}
+    </>
   )
 }

@@ -180,8 +180,8 @@ export function ReaderTextDocument({
   const queueSave = useRef<() => void>(() => undefined)
   const readingVisible = useRef(visible)
   readingVisible.current = visible
-  const readingChrome = useRef({ title, canSwitch: Boolean(resolve && onSwitch), details })
-  readingChrome.current = { title, canSwitch: Boolean(resolve && onSwitch), details }
+  const readingMetadata = useRef({ title, canSwitch: Boolean(resolve && onSwitch), details })
+  readingMetadata.current = { title, canSwitch: Boolean(resolve && onSwitch), details }
   const updateReadingVisibility = useRef<() => void>(() => undefined)
 
   useEffect(() => {
@@ -200,11 +200,9 @@ export function ReaderTextDocument({
     if (saved?.textPosition !== undefined) {
       if (!citation) node.scrollTop = saved.textPosition * (node.scrollHeight - node.clientHeight)
       const info = saved.panels.info ? saved.panels.infoTab : undefined
-      const { canSwitch, details } = readingChrome.current
+      const { canSwitch, details } = readingMetadata.current
       const restoredPanel =
-        canSwitch && (info === 'recent' || (info === 'details' && details))
-          ? info
-          : undefined
+        canSwitch && (info === 'recent' || (info === 'details' && details)) ? info : undefined
       setOutlineOpen(
         saved.panels.outline && !(restoredPanel && usesPanelDrawers(readerNode.current)),
       )
@@ -225,7 +223,7 @@ export function ReaderTextDocument({
       history.save({
         attachmentRef: refString,
         itemRef: attachment.parentRef,
-        title: readingChrome.current.title.slice(0, 500),
+        title: readingMetadata.current.title.slice(0, 500),
         itemTitle: history.visits.getSnapshot().find((entry) => entry.attachmentRef === refString)
           ?.itemTitle,
         fingerprint,
