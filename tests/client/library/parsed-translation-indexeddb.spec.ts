@@ -106,7 +106,11 @@ it('reports an open error and a blocked open as unavailable reads', async () => 
   await expect(blocked.load('key')).rejects.toThrow('open was blocked')
 })
 
-it('ignores a malformed segment record instead of returning it', async () => {
+it.each([
+  ['segments', [{ source: 1, translated: 'x' }]],
+  ['revision', '-'.repeat(36)],
+  ['revision', '01234567-89ab-1cde-8abc-0123456789ab'],
+] as const)('ignores malformed %s in a cached translation', async (field, value) => {
   const name = `dsh-zotero-test-${randomUUID()}`
   const persistence = createIndexedDbPersistence({ factory: indexedDB, databaseName: name })
   const record = entry(0)
@@ -116,7 +120,7 @@ it('ignores a malformed segment record instead of returning it', async () => {
     open.onsuccess = () => {
       const db = open.result
       const tx = db.transaction('translations', 'readwrite')
-      tx.objectStore('translations').put({ ...record, segments: [{ source: 1, translated: 'x' }] })
+      tx.objectStore('translations').put({ ...record, [field]: value })
       tx.oncomplete = () => {
         db.close()
         resolve()

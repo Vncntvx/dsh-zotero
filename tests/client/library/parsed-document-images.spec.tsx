@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { parseReceipt } from '../enrichment/support/parse-ports.ts'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 /** One generation owns all its figure bytes and Blob URLs. */
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { documentRead, parsedRuntime, type ArtifactAnswer } from './support/parsed-document.tsx'
 import { deferred } from '../../helpers/sync.ts'
@@ -69,7 +70,7 @@ describe('prepared parsed figures', () => {
       'https://example.org/ref.png',
     )
   })
-  it('waits for the browser image load before publishing the document', async () => {
+  it('publishes the text while the browser is still decoding a figure', async () => {
     const BrowserImage = globalThis.Image
     let figure: { src: string; onload: (() => void) | null }
     vi.stubGlobal(
@@ -97,7 +98,7 @@ describe('prepared parsed figures', () => {
       await tick()
       expect(figure!.src).toBe('blob:decoded')
       expect(screen.queryByRole('img')).toBeNull()
-      expect(screen.queryByRole('heading', { name: 'Decoded' })).toBeNull()
+      expect(screen.getByRole('heading', { name: 'Decoded', level: 1 })).toBeDefined()
       await act(async () => {
         figure!.onload!()
       })
@@ -108,7 +109,7 @@ describe('prepared parsed figures', () => {
     }
   })
 
-  it('waits for every figure, then replaces same-name images on refresh', async () => {
+  it('replaces same-name images when a new document generation arrives', async () => {
     const red = image('images/figure.png', 1)
     const blue = image('images/figure.png', 2)
     const first = documentRead('# Generation1\n\n![figure](images/figure.png)', { images: [red] })
@@ -136,7 +137,7 @@ describe('prepared parsed figures', () => {
     runtime.mount()
     await tick()
     expect(screen.queryByRole('img')).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Generation1' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Generation1', level: 1 })).toBeDefined()
     pending.resolve(answer)
     await tick()
     expect(screen.getByRole('img').getAttribute('src')).toBe('blob:red')
@@ -146,7 +147,11 @@ describe('prepared parsed figures', () => {
         artifactId: 'd'.repeat(64),
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: mockT('parsedReload') }))
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Paper' })).getByRole('button', {
+        name: mockT('parsedReload'),
+      }),
+    )
     await tick()
     expect(screen.getByRole('heading', { name: 'Generation2', level: 1 })).toBeDefined()
     expect(screen.getByRole('img').getAttribute('src')).toBe('blob:blue')
@@ -170,28 +175,41 @@ describe('prepared parsed figures', () => {
     expect(screen.getAllByRole('img')).toHaveLength(70)
   })
 
-  it('releases failed candidates and retries figures on the next explicit refresh', async () => {
+  it('keeps text and sibling figures after a declared figure fails and retries on refresh', async () => {
     const images = [image('images/one.png', 1), image('images/two.png', 2)]
-    const base = documentRead('![one](images/one.png)\n\n![two](images/two.png)', { images })
+    const base = documentRead(
+      '# Verified text\n\n![one](images/one.png)\n\n![two](images/two.png)',
+      { images },
+    )
     const read = vi.fn<import('../../../src/client/parsed-documents.ts').ParsedArtifactRead>(
       async (request, signal) => {
         if (request.op === 'image' && request.name === 'images/two.png')
-          throw new Error('Figure unavailable')
+          return {
+            ok: false,
+            error: new RemoteError('zotero/enrichment', 'Figure unavailable', {
+              code: 'ZOTERO_ENRICHMENT_TASK_FAILED',
+            }),
+          }
         return await base(request, signal)
       },
     )
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:one')
+    let next = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:figure-${++next}`)
     const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const runtime = await parsedRuntime(read)
     owned.push(runtime)
     runtime.mount()
     await tick()
-    expect(screen.queryByRole('img')).toBeNull()
-    expect(screen.getByRole('alert').textContent).toContain('Figure unavailable')
-    expect(revoked).toHaveBeenCalledWith('blob:one')
+    expect(screen.getByRole('heading', { name: 'Verified text' })).toBeTruthy()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getByRole('alert').textContent).toContain('images/two.png')
+    expect(revoked).not.toHaveBeenCalled()
     read.mockImplementation(base)
-    fireEvent.click(screen.getByRole('button', { name: mockT('parsedReload') }))
+    fireEvent.click(
+      within(screen.getByRole('alert')).getByRole('button', { name: mockT('parsedReload') }),
+    )
     await tick()
     expect(screen.getAllByRole('img')).toHaveLength(2)
+    expect(revoked).toHaveBeenCalledWith('blob:figure-1')
   })
 })

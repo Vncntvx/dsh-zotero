@@ -27,6 +27,7 @@ export interface PreparedParsedDocument {
   readonly metadata: ZoteroArtifactMetadataView
   readonly text: string
   readonly images: Readonly<Record<string, string>>
+  readonly figureErrors?: Readonly<Record<string, string>>
   readonly locations?: readonly ZoteroArtifactLocationView[]
   readonly bytes: number
 }
@@ -98,7 +99,7 @@ interface PreparationOptions {
   readonly translate?: (key: MessageKey) => string
 }
 
-/** Decode before publishing, so a corrupt image fails preparation beside the retained document. */
+/** Resolves after the browser decodes `url`, proving that the figure can display. */
 export async function decodeParsedFigure(url: string, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()
   const image = new Image()
@@ -275,12 +276,15 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
           ...(entry.document !== undefined ? { document: entry.document } : {}),
         },
       })
+      let provisional: PreparedParsedDocument | undefined
+      let stats = progress()
       try {
         const document = await this.prepare(
           target.sessionId,
           documentTargetOf(target),
           abort.signal,
           (next) => {
+            stats = next
             if (generation === entry.generation)
               this.publish(entry, {
                 ok: true,
@@ -290,6 +294,19 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
                   ...(entry.document !== undefined ? { document: entry.document } : {}),
                 },
               })
+          },
+          (document, next) => {
+            if (entry.closed || generation !== entry.generation || abort.signal.aborted) return
+            const previous = entry.document
+            provisional = entry.document = document
+            entry.artifactId = document.metadata.artifactId
+            entry.sourceId = document.metadata.sourceId
+            stats = next
+            this.publish(entry, {
+              ok: true,
+              value: { phase: 'preparing', progress: next, document },
+            })
+            if (previous !== undefined) this.revoke(previous)
           },
         )
         if (entry.closed || generation !== entry.generation || abort.signal.aborted) {
@@ -305,16 +322,12 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
           value: {
             phase: 'ready',
             document,
-            progress: {
-              pages: 1,
-              totalPages: 1,
-              images: document.metadata.images.length,
-              totalImages: document.metadata.images.length,
-            },
+            progress: stats,
           },
         })
         if (previous !== undefined) this.revoke(previous)
       } catch (error) {
+        if (provisional !== undefined && entry.document === provisional) delete entry.document
         if (!entry.closed && generation === entry.generation && !abort.signal.aborted)
           this.publish(entry, {
             ok: false,
@@ -526,6 +539,7 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
     target: ZoteroParseTargetView,
     signal: AbortSignal,
     report: (value: ParsedDocumentProgress) => void,
+    publishText: (value: PreparedParsedDocument, progress: ParsedDocumentProgress) => void,
   ): Promise<PreparedParsedDocument> {
     const requestId = randomUUID()
     const abort = new AbortController()
@@ -584,12 +598,60 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
           acceptPage(result.page, offset)
         })
       }
-      for (const image of opened.images)
-        tasks.push(async () => {
-          const result = await this.call(
-            { sessionId, op: 'image', lease: opened.lease, name: image.name },
-            combined,
-          )
+      const run = async (tasks: readonly (() => Promise<void>)[]) => {
+        let next = 0
+        let rejection: { error: unknown } | undefined
+        await Promise.allSettled(
+          Array.from({ length: Math.min(tasks.length, opened.policy.concurrency) }, async () => {
+            while (!combined.aborted) {
+              const task = tasks[next++]
+              if (!task) return
+              try {
+                await task()
+              } catch (error) {
+                rejection ??= { error }
+                abort.abort(error)
+              }
+            }
+          }),
+        )
+        if (rejection) throw rejection.error
+        combined.throwIfAborted()
+      }
+      await run(tasks)
+      const text = [...pages.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, value]) => value)
+        .join('')
+      if (text.length !== opened.characterCount) throw this.failure('parsedErrorIncomplete')
+      const document = {
+        metadata: opened,
+        text,
+        ...(opened.locations && { locations: opened.locations }),
+      }
+      if (opened.images.length > 0) publishText({ ...document, images: {}, bytes: 0 }, { ...stats })
+      const figureErrors: Record<string, string> = {}
+      await run(
+        opened.images.map((image) => async () => {
+          let result: ZoteroDocumentArtifactResultView
+          try {
+            result = await this.call(
+              { sessionId, op: 'image', lease: opened.lease, name: image.name },
+              combined,
+            )
+          } catch (error) {
+            combined.throwIfAborted()
+            const remote = remoteErrorOf(error)
+            if (
+              remote?.code !== 'zotero/enrichment' ||
+              remote.details?.code !== 'ZOTERO_ENRICHMENT_TASK_FAILED'
+            )
+              throw error
+            figureErrors[image.name] = this.message('parsedErrorFigureRead')
+            stats.images++
+            report({ ...stats })
+            return
+          }
           if (
             result.kind !== 'image' ||
             result.lease !== opened.lease ||
@@ -600,47 +662,25 @@ export class ParsedDocuments implements ResourceProvider<'zotero-parsed'> {
             throw this.failure('parsedErrorFigureIdentity')
           const bytes = Uint8Array.from(atob(result.base64), (character) => character.charCodeAt(0))
           if (bytes.byteLength !== image.bytes) throw this.failure('parsedErrorFigureSize')
-          images[image.name] = URL.createObjectURL(new Blob([bytes], { type: image.mediaType }))
+          const url = URL.createObjectURL(new Blob([bytes], { type: image.mediaType }))
           try {
-            await (this.options.decode ?? decodeParsedFigure)(images[image.name]!, combined)
-          } catch {
+            await (this.options.decode ?? decodeParsedFigure)(url, combined)
             combined.throwIfAborted()
-            throw this.failure('parsedErrorFigureDecode')
+            images[image.name] = url
+          } catch {
+            URL.revokeObjectURL(url)
+            combined.throwIfAborted()
+            figureErrors[image.name] = this.message('parsedErrorFigureDecode')
           }
           stats.images++
           report({ ...stats })
-        })
-      let next = 0
-      const workers = Array.from(
-        { length: Math.min(tasks.length, opened.policy.concurrency) },
-        async () => {
-          while (!combined.aborted) {
-            const task = tasks[next++]
-            if (task === undefined) return
-            try {
-              await task()
-            } catch (error) {
-              abort.abort(error)
-              throw error
-            }
-          }
-        },
+        }),
       )
-      const settled = await Promise.allSettled(workers)
-      const rejected = settled.find((result) => result.status === 'rejected')
-      if (rejected?.status === 'rejected') throw rejected.reason
-      combined.throwIfAborted()
-      const text = [...pages.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([, value]) => value)
-        .join('')
-      if (text.length !== opened.characterCount) throw this.failure('parsedErrorIncomplete')
       published = true
       return {
-        metadata: opened,
-        text,
+        ...document,
         images: Object.freeze(images),
-        ...(opened.locations && { locations: opened.locations }),
+        ...(Object.keys(figureErrors).length > 0 && { figureErrors: Object.freeze(figureErrors) }),
         bytes: reserved,
       }
     } finally {

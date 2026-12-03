@@ -5,6 +5,7 @@
  * @module dsh-zotero/client/components/library/parsed-translation-storage
  */
 
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import {
   createIndexedDbPersistence,
   type ParsedTranslationEngine,
@@ -54,8 +55,13 @@ function clearLegacyTranslations(): void {
   }
 }
 
-function storageKey(artifactId: string, fingerprint: string | undefined, target: string): string {
-  return `${encodeURIComponent(artifactId)}:${encodeURIComponent(fingerprint ?? '')}:${encodeURIComponent(target)}`
+function storageKey(
+  artifactId: string,
+  fingerprint: string | undefined,
+  target: string,
+  revision: string,
+): string {
+  return [artifactId, fingerprint ?? '', target, revision].map(encodeURIComponent).join(':')
 }
 
 function entryOf(translation: {
@@ -63,15 +69,18 @@ function entryOf(translation: {
   readonly fingerprint?: string
   readonly target: string
   readonly engine: ParsedTranslationEngine
+  readonly revision?: string
   readonly text: string
   readonly segments?: readonly SavedParsedTranslationSegment[]
 }): ParsedTranslationEntry {
+  const revision = translation.revision ?? randomUUID()
   return {
-    key: storageKey(translation.artifactId, translation.fingerprint, translation.target),
+    key: storageKey(translation.artifactId, translation.fingerprint, translation.target, revision),
     artifactId: translation.artifactId,
     fingerprint: translation.fingerprint ?? '',
     target: translation.target,
     engine: translation.engine,
+    revision,
     text: translation.text,
     ...(translation.segments === undefined ? {} : { segments: translation.segments }),
     savedAt: Date.now(),
@@ -103,18 +112,26 @@ export async function loadParsedTranslation(
     readonly artifactId: string
     readonly fingerprint?: string
     readonly target: string
+    readonly revision?: string
   },
   persistence?: ParsedTranslationPersistence,
 ): Promise<SavedParsedTranslation | undefined> {
   clearLegacyTranslations()
   const store = persistenceOf(persistence)
   try {
-    const entry = await store.load(storageKey(input.artifactId, input.fingerprint, input.target))
+    const entry = input.revision
+      ? await store.load(
+          storageKey(input.artifactId, input.fingerprint, input.target, input.revision),
+        )
+      : (await store.list(input.artifactId, input.fingerprint ?? ''))
+          .filter((entry) => entry.target === input.target)
+          .sort((left, right) => right.savedAt - left.savedAt)[0]
     if (
       entry === undefined ||
       entry.artifactId !== input.artifactId ||
       entry.fingerprint !== (input.fingerprint ?? '') ||
-      entry.target !== input.target
+      entry.target !== input.target ||
+      (input.revision !== undefined && entry.revision !== input.revision)
     )
       return undefined
     return savedOf(entry)
@@ -163,6 +180,7 @@ export async function saveParsedTranslation(
     readonly fingerprint?: string
     readonly target: string
     readonly engine: ParsedTranslationEngine
+    readonly revision?: string
     readonly text: string
     readonly segments?: readonly SavedParsedTranslationSegment[]
   },

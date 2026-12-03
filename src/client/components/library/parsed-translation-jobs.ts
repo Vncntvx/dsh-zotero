@@ -3,6 +3,7 @@ import type { ParsedTranslationPersistenceResult } from './parsed-translation-st
 import type { MarkdownTranslationSegment } from '../../parsed-translation.ts'
 import type { ReaderTranslationEngine } from '../../../reader/config.ts'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../../../constants.ts'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 
 type ParsedTranslationTarget = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
 
@@ -21,6 +22,7 @@ export interface ParsedTranslationJobResult {
 
 export interface ParsedTranslationJobView {
   readonly id: string
+  readonly revision: string
   readonly sessionId: string
   readonly artifactId: string
   readonly fingerprint?: string
@@ -126,10 +128,12 @@ export function parsedTranslationJobSnapshot(): readonly ParsedTranslationJobVie
 export function findParsedTranslationJob(
   artifactId: string,
   fingerprint?: string,
+  revision?: string,
 ): ParsedTranslationJobView | undefined {
   let newest: JobRecord | undefined
   for (const job of registry.jobs.values()) {
     if (job.artifactId !== artifactId || (fingerprint ?? '') !== (job.fingerprint ?? '')) continue
+    if (revision && job.revision !== revision) continue
     if (job.status === 'running') return copy(job)
     if (newest === undefined || job.startedAt > newest.startedAt) newest = job
   }
@@ -146,6 +150,7 @@ export function startParsedTranslationJob(
   const abort = new AbortController()
   const record: JobRecord = {
     id: `translation-${Date.now()}-${(registry.sequence += 1)}`,
+    revision: randomUUID(),
     sessionId: request.sessionId,
     artifactId: request.artifactId,
     ...(request.fingerprint === undefined ? {} : { fingerprint: request.fingerprint }),
@@ -194,6 +199,7 @@ export function startParsedTranslationJob(
         ...(record.fingerprint === undefined ? {} : { fingerprint: record.fingerprint }),
         target: record.target,
         engine: record.engine,
+        revision: record.revision,
         text: result.text,
         segments: result.segments,
       })

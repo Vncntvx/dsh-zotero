@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
 import {
@@ -136,38 +136,21 @@ it('translates the whole Markdown document and switches between source and trans
   expect(within(originalPanel).queryByText('Translated paragraph 0.')).toBeNull()
 })
 
-it('pre-mounts translation and stacked views one idle slice at a time', async () => {
-  const idle: Array<() => void> = []
-  const requestIdle = vi.fn((callback: IdleRequestCallback) => {
-    idle.push(() => callback({ didTimeout: false, timeRemaining: () => 50 } as IdleDeadline))
-    return idle.length
-  })
-  vi.stubGlobal('requestIdleCallback', requestIdle)
-  vi.stubGlobal('cancelIdleCallback', vi.fn())
+it('keeps the original and translation DOM in the selected panel', async () => {
   const translate = await mount()
   fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
   fireEvent.click(
     await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
   )
   await screen.findByRole('tablist', { name: mockT('parsedTranslationView') })
-  await waitFor(() => expect(idle.length).toBe(1))
   const panels = screen.getAllByRole('tabpanel', { hidden: true })
-  expect(panels[1]?.textContent).not.toContain('Translated paragraph 0.')
-
-  await act(async () => idle.shift()!())
-  await waitFor(() => expect(idle.length).toBe(1))
-  expect(screen.getAllByRole('tabpanel', { hidden: true })[1]?.textContent).toContain(
-    'Translated paragraph 0.',
-  )
-  expect(screen.getAllByRole('tabpanel', { hidden: true })[3]?.textContent).not.toContain(
-    'Selected paragraph 0.',
-  )
-
-  await act(async () => idle.shift()!())
-  expect(screen.getAllByRole('tabpanel', { hidden: true })[3]?.textContent).toContain(
-    'Selected paragraph 0.',
-  )
-  expect(requestIdle).toHaveBeenCalledTimes(2)
+  expect(panels.filter((panel) => panel.children.length > 0)).toEqual([
+    screen.getByRole('tabpanel', { name: mockT('parsedViewSplit') }),
+  ])
+  fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewTranslation') }))
+  expect(panels.filter((panel) => panel.children.length > 0)).toEqual([
+    screen.getByRole('tabpanel', { name: mockT('parsedViewTranslation') }),
+  ])
   expect(translate).toHaveBeenCalled()
 })
 
@@ -249,6 +232,38 @@ it('restores the last local translation and offers retranslation', async () => {
   expect(screen.getByRole('button', { name: mockT('parsedTranslateDocumentAgain') })).toBeTruthy()
 })
 
+it('opens the exact cited revision even when a newer translation has the same language', async () => {
+  const artifact = { artifactId: METADATA.artifactId, fingerprint: METADATA.fingerprint }
+  const revision = '647c80f9-9edd-4edc-a428-087a931a0612'
+  await saveParsedTranslation({
+    ...artifact,
+    target: 'en',
+    engine: 'model',
+    revision,
+    text: 'Cited words.',
+  })
+  await saveParsedTranslation({
+    ...artifact,
+    target: 'en',
+    engine: 'model',
+    text: 'Replacement words.',
+  })
+  const runtime = await parsedRuntime(documentRead('Source text.'))
+  owned.push(runtime)
+  runtime.mount({
+    passage: {
+      attachmentRef: METADATA.sourceRef,
+      fingerprint: METADATA.fingerprint,
+      textRange: { start: 0, end: 11 },
+      textPrefix: 'Cited words',
+      textLane: { kind: 'translation', target: 'en', engine: 'model', revision },
+    },
+  })
+  expect(await screen.findByText('Cited words.')).toBeTruthy()
+  expect(await screen.findByText(mockT('parsedPassageFound'))).toBeTruthy()
+  expect(screen.queryByText('Replacement words.')).toBeNull()
+})
+
 it('uses the target language chosen in the mode dialog', async () => {
   const translate = await mount()
   fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
@@ -307,7 +322,7 @@ it('reports progress and cancels the request', async () => {
   expect(translate.mock.calls.length).toBeGreaterThan(0)
 })
 
-it('keeps a visited view mounted so returning to it does not rebuild its Markdown', async () => {
+it('restores the original scroll position after unmounting its Markdown', async () => {
   await mount()
   fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
   fireEvent.click(
@@ -316,12 +331,17 @@ it('keeps a visited view mounted so returning to it does not rebuild its Markdow
   await screen.findByRole('tablist', { name: mockT('parsedTranslationView') })
   const originalPanel = () =>
     document.querySelector('[id$="-original-panel"]') as HTMLElement | null
+  fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewOriginal') }))
   const paragraph = within(originalPanel()!).getByText('Selected paragraph 0.')
+  const scroller = originalPanel()!.parentElement!
+  scroller.scrollTop = 137
 
   fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewStacked') }))
+  expect(paragraph.isConnected).toBe(false)
   fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewOriginal') }))
 
-  expect(within(originalPanel()!).getByText('Selected paragraph 0.')).toBe(paragraph)
+  expect(within(originalPanel()!).getByText('Selected paragraph 0.')).toBeDefined()
+  expect(scroller.scrollTop).toBe(137)
 })
 
 it('raises a failed translation as a shell notice instead of a panel banner', async () => {

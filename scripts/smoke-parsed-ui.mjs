@@ -8,12 +8,13 @@ import { chromium } from 'playwright'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { pinThemeSheets, pinnedHarness } from './style-tokens.mjs'
 import { clientTestAliasesOf } from './client-test-platform.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const output = process.argv[2] ?? '/tmp/dsh-zotero-parsed-ui'
+const output = process.argv[2] ?? join(tmpdir(), 'dsh-zotero-parsed-ui')
 mkdirSync(output, { recursive: true })
 const aliases = clientTestAliasesOf(root)
 /** @type {import('esbuild').Plugin} */
@@ -22,13 +23,16 @@ const css = {
   setup(build) {
     for (const { find, replacement } of aliases)
       build.onResolve({ filter: find }, () => ({ path: replacement }))
-    build.onLoad({ filter: /dsh-client-ui-primitives[\/]lib[\/]index\.js$/ }, (args) => ({
-      contents: readFileSync(args.path, 'utf8').replace(
-        'function parseGfmWithMath(text) {',
-        'function parseGfmWithMath(text) { globalThis.__parsedFullParses=(globalThis.__parsedFullParses??0)+1;',
-      ),
-      loader: 'js',
-    }))
+    build.onLoad(
+      { filter: /dsh-client-ui-primitives[\/]src[\/]client[\/]markdown[\/]parse\.ts$/ },
+      (args) => ({
+        contents: readFileSync(args.path, 'utf8').replace(
+          'function parseGfmWithMath(text: string): Root {',
+          'function parseGfmWithMath(text: string): Root { globalThis.__parsedFullParses=(globalThis.__parsedFullParses??0)+1;',
+        ),
+        loader: 'ts',
+      }),
+    )
     build.onLoad({ filter: /\.css$/ }, (args) => {
       const result = transform({
         filename: args.path,
@@ -53,15 +57,7 @@ const bundle = await build({
     contents: `
 import {createElement, useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ICON_SYMBOLS, __$dsh_client_module_manifest as primitivesModule} from '@deepseek-ai/dsh-client-ui-primitives/client';
-// The fixture imports the primitive library directly, outside the host renderer.
-for (const [path, stylesheet] of Object.entries(primitivesModule.meta().stylesheets)) {
-  const tag = document.createElement('style');
-  tag.dataset.plugin = primitivesModule.id;
-  tag.dataset.path = path;
-  tag.textContent = stylesheet.text({asset: (reference) => reference});
-  document.head.append(tag);
-}
+import {ICON_SYMBOLS} from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/artwork.ts';
 const sprite=document.createElementNS('http://www.w3.org/2000/svg','svg');sprite.style.cssText='position:absolute;width:0;height:0;overflow:hidden';for(const [id,svg] of Object.entries(ICON_SYMBOLS)){const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;const symbol=document.createElementNS('http://www.w3.org/2000/svg','symbol');symbol.id=id;for(const {name,value} of root.attributes)if(!['width','height','xmlns','class','aria-hidden'].includes(name))symbol.setAttribute(name,value);symbol.append(...[...root.childNodes].map(n=>document.importNode(n,true)));sprite.append(symbol)}document.body.append(sprite);
 import {PdfPickerDialog} from './src/client/components/PdfPickerDialog.tsx';
 import {ParseDocumentDialog} from './src/client/enrichment/ParseDocumentDialog.tsx';
@@ -96,12 +92,12 @@ const access=source(true), snapshot=source({status:'loading'});
 const sessionId='fixture',ref='zotero://user/0/attachment/PDF00001';
 const address='dsh-resource://zotero-parsed/fixture/'+encodeURIComponent(ref);
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
-let generation=1, fail=false; window.fixtureCalls=[]; window.inserted=[];
+let generation=1, fail=false, figuresReady; window.fixtureCalls=[]; window.inserted=[];
 const read=async request=>{window.fixtureCalls.push(request.op);if(request.op==='release')return {ok:true,value:{kind:'released'}};
 if(fail)throw Error('Fixture refresh failure');
 const text='# Generation '+generation+'\\n\\nSelected passage\\n\\nEquation $x^2$\\n\\n![figure](images/figure.png)';
 const artifactId=String(generation).repeat(64), lease='11111111-1111-4111-8111-111111111111';
-if(request.op==='image')return {ok:true,value:{kind:'image',lease,artifactId,name:'images/figure.png',mediaType:'image/png',base64:png}};
+if(request.op==='image'){await figuresReady;return {ok:true,value:{kind:'image',lease,artifactId,name:'images/figure.png',mediaType:'image/png',base64:png}};}
 return {ok:true,value:{kind:'opened',lease,artifactId,sourceId:'a'.repeat(64),fingerprint:'b'.repeat(64),targetLabel:'Attachment.pdf',mode:'free',characterCount:text.length,images:[{name:'images/figure.png',mediaType:'image/png',bytes:atob(png).length}],policy:ARTIFACT_READER_DEFAULTS,expiresAt:Date.now()+120000,page:{offset:0,text,totalChars:text.length}}}};
 const documents=new ParsedDocuments(read,()=>access,console.error); const stop=new AbortController();
 (async()=>{for await(const frame of documents.open(address,{signal:stop.signal})){snapshot.publish(frame.ok?{status:'live',value:frame.value}:{status:'failed',failure:frame.error,value:snapshot.getSnapshot().value})}})();
@@ -118,7 +114,7 @@ else if(mode==='picker')component=<PdfPickerDialog open onClose={()=>{}} title="
 else if(mode==='parse')component=<ParseDocumentDialog open selection={{sessionId,target:{kind:'attachment',ref},label:'A long selected attachment.pdf'}} remote={{documentArtifact:async()=>({ok:true,value:{kind:'missing'}}),startDocumentParse:async()=>{throw Error('No upload from UI fixture')},documentParseReceipt:async()=>({ok:true,value:{kind:'missing'}})}} capabilities={source({mounted:true,connected:true,mode:'free',revision:'1',maxFileBytes:10485760,maxPages:20,startAllowed:true,readAllowed:true,cancelAllowed:true,sessionAllowed:true})} onClose={()=>{}} t={t}/>;
 else component=<ParsedDocumentTab contextMenus={ctx.contextMenus} t={t} sessionId={sessionId} refresh={value=>documents.refresh(value)} useResource={()=>useSyncExternalStore(snapshot.subscribe,snapshot.getSnapshot)} useAccess={()=>true} useSession={select=>select({removed:false})} useTabInfo={()=>({tab:{navigation:{address,params:{title:'Paper with a sufficiently long title to exercise the narrow toolbar'}},actions:{bindCommands:()=>()=>{}}}})} inputActions={{insertQuote:text=>{window.inserted.push(text);return true},persistDraft:()=>{}}}/>;
 root.render(<>{component}{ctx.slots.renderSlot('root',{})}</>)};
-window.changeGeneration=()=>{generation++;documents.refresh(address)};window.failRefresh=()=>{fail=true;documents.refresh(address)};
+window.changeGeneration=()=>{generation++;figuresReady=new Promise(resolve=>{window.releaseFigures=resolve});documents.refresh(address)};window.failRefresh=()=>{fail=true;documents.refresh(address)};
 window.showFixture('picker');
 })();
 `,
@@ -306,6 +302,8 @@ try {
   }
   await page.evaluate(() => window.showFixture('document', 'zh'))
   await page.getByRole('heading', { name: 'Generation 1', exact: true, level: 1 }).waitFor()
+  const figure = page.getByRole('img', { name: 'figure', exact: true })
+  await figure.waitFor()
   await page.evaluate(() => {
     const passage = [...document.querySelectorAll('p')].find(
       (node) => node.textContent === 'Selected passage',
@@ -318,6 +316,7 @@ try {
     selection.addRange(range)
     document.dispatchEvent(new Event('selectionchange'))
   })
+  await page.getByText('Selected passage', { exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '让模型解释' }).waitFor()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Escape')
@@ -326,9 +325,14 @@ try {
   await page.evaluate(() => window.changeGeneration())
   const currentHeading = page.getByRole('heading', { name: 'Generation 2', exact: true, level: 1 })
   await currentHeading.waitFor()
+  if (await figure.isVisible()) throw new Error('Stale figure remains visible in the new document')
+  const textParses = (await page.evaluate(() => window.__parsedFullParses)) - parsesBefore
+  if (textParses !== 1) throw new Error(`Text-first generation parsed ${textParses} times`)
+  await page.evaluate(() => window.releaseFigures())
+  await figure.waitFor()
   const parsesAfter = await page.evaluate(() => window.__parsedFullParses)
-  if (parsesAfter - parsesBefore !== 1)
-    throw new Error('A complete generation did not parse exactly once')
+  if (parsesAfter - parsesBefore !== 2)
+    throw new Error(`Generation parsed ${parsesAfter - parsesBefore} times after figures loaded`)
   await page.evaluate(() => window.failRefresh())
   await page.getByRole('alert').waitFor()
   if (!(await currentHeading.isVisible()))
@@ -347,7 +351,7 @@ try {
         actions: [
           'last PDF reachable',
           'selection keyboard dismiss',
-          'complete generation replacement',
+          'new document text published before its figures',
           'failed refresh retains previous document',
         ],
       },

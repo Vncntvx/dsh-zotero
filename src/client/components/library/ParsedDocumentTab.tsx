@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,7 +44,11 @@ import { downloadBlob } from '../../download.ts'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
 import { artifactImageName } from '../../../artifact-images.ts'
 import { extractMarkdownTitleOf, isGenericParsedTitle } from '../../../parsed-title.ts'
-import { parseParsedTabAddress, type ParsedTabTarget } from '../../parsed-tab.ts'
+import {
+  parseParsedTabAddress,
+  type ParsedTabTarget,
+  type ParsedTextLane,
+} from '../../parsed-tab.ts'
 import { findParsedPassage, findParsedRegion } from '../../reader/parsed-passage.ts'
 import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'
@@ -71,8 +76,13 @@ import {
 } from '../../reader/browser-translation.ts'
 import { excerptRegion } from '../../reader/excerpt-region.ts'
 import { excerptPrefix } from '../../reader/pdf-excerpt.ts'
-import { renderedRange } from '../../reader/rendered-range.ts'
-import { loadLatestParsedTranslation } from './parsed-translation-storage.ts'
+import {
+  canonicalTextRange,
+  renderedOffset,
+  renderedRange,
+  scrollToRenderedRange,
+} from '../../reader/rendered-range.ts'
+import { loadLatestParsedTranslation, loadParsedTranslation } from './parsed-translation-storage.ts'
 import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
 import {
   cancelParsedTranslationForDocument,
@@ -111,6 +121,7 @@ interface DocumentTranslation {
   readonly text: string
   readonly target: TargetLanguage
   readonly engine: 'browser' | 'model'
+  readonly revision?: string
   readonly segments?: readonly { readonly source: string; readonly translated: string }[]
 }
 
@@ -399,10 +410,7 @@ function ParsedDocumentView(
     useState<TargetLanguage>()
   const documentTranslationRunTarget =
     documentTranslationDialogTarget ?? documentTranslation?.target ?? documentTranslationTarget
-  // Keep visited views mounted so returning to one only toggles visibility.
-  const [mountedViews, setMountedViews] = useState<ReadonlySet<ParsedViewMode>>(
-    () => new Set<ParsedViewMode>(['original']),
-  )
+  const viewScroll = useRef(new Map<ParsedViewMode, readonly [number, number, number]>())
   const appliedTranslationJob = useRef<string | undefined>(undefined)
   const documentTranslationCache = useRef(new Map<string, Map<string, string>>())
   const stackedSourceScroll = useRef<HTMLDivElement>(null)
@@ -429,6 +437,42 @@ function ParsedDocumentView(
   const selections = useRef(new WeakMap<object, Range>())
   const documentRef = useRef<HTMLDivElement>(null)
   const markdownRef = useRef<HTMLDivElement>(null)
+  const canonicalSource = useRef<{ artifactId: string; text: string }>(undefined)
+  const translationRef = useRef<HTMLDivElement>(null)
+  const documentTranslationRef = useRef(documentTranslation)
+  documentTranslationRef.current = documentTranslation
+  const rangeLane = useCallback((range: Range) => {
+    const selected = range.commonAncestorContainer
+    const element = selected instanceof Element ? selected : selected.parentElement
+    const pane = element?.closest<HTMLElement>('[data-parsed-text-lane]')
+    if (pane && documentRef.current?.contains(pane)) {
+      const segment =
+        pane.dataset.parsedSegment === undefined ? undefined : Number(pane.dataset.parsedSegment)
+      const translation = documentTranslationRef.current
+      let textLane: ParsedTextLane | undefined
+      if (pane.dataset.parsedTextLane === 'translation' && translation)
+        textLane = {
+          kind: 'translation',
+          segment,
+          target: translation.target,
+          engine: translation.engine,
+          revision: translation.revision,
+        }
+      return { body: pane, textLane, sourceSegment: pane.dataset.parsedTextLane === 'source' }
+    }
+    const source = markdownRef.current
+    if (source?.contains(selected))
+      return { body: source, textLane: undefined, sourceSegment: false }
+  }, [])
+  const changeDocumentView = (mode: ParsedViewMode) => {
+    if (mode === documentView) return
+    viewScroll.current.set(documentView, [
+      documentRef.current?.scrollTop ?? 0,
+      stackedSourceScroll.current?.scrollTop ?? 0,
+      stackedTranslationScroll.current?.scrollTop ?? 0,
+    ])
+    setDocumentView(mode)
+  }
   const escape = useRef(new AbortController())
   const pdfJump = useRef<AbortController | null>(null)
   const pdfAccessAllowed = resolveAllowed && bytesAllowed
@@ -458,6 +502,13 @@ function ParsedDocumentView(
   )
   const reload = useCallback(() => refresh(address), [refresh, address])
   const tabInfo = props.useTabInfo()
+  const navigation = tabInfo.tab.navigation.params
+  const passage = navigation && 'parsedPassage' in navigation ? navigation.parsedPassage : undefined
+  const hasPassage = passage !== undefined
+  const requestedLane = passage?.textLane
+  const citedTarget = requestedLane?.kind === 'translation' ? requestedLane.target : undefined
+  const citedEngine = requestedLane?.kind === 'translation' ? requestedLane.engine : undefined
+  const citedRevision = requestedLane?.revision
   useEffect(
     () => tabInfo?.tab.actions?.bindCommands({ refresh: reload }),
     [tabInfo?.tab.actions, reload],
@@ -469,6 +520,7 @@ function ParsedDocumentView(
   }, [address, documentArtifactId])
   useEffect(() => {
     documentTranslationCache.current.clear()
+    viewScroll.current.clear()
     appliedTranslationJob.current = undefined
     setDocumentTranslationPickerOpen(false)
     setDocumentTranslationDialogTarget(undefined)
@@ -478,58 +530,48 @@ function ParsedDocumentView(
     setDocumentTranslationDownload(undefined)
     setDocumentTranslationPersisted(undefined)
   }, [documentArtifactId, documentFingerprint])
-  useEffect(() => {
-    setMountedViews((current) =>
-      current.has(documentView) ? current : new Set(current).add(documentView),
-    )
+  useLayoutEffect(() => {
+    const [page, source, translation] = viewScroll.current.get(documentView) ?? [0, 0, 0]
+    if (documentRef.current) documentRef.current.scrollTop = page
+    if (stackedSourceScroll.current) stackedSourceScroll.current.scrollTop = source
+    if (stackedTranslationScroll.current) stackedTranslationScroll.current.scrollTop = translation
   }, [documentView])
-  // Pre-mount the two heaviest comparison views in separate idle slices.
-  useEffect(() => {
-    if (documentTranslation === undefined) return
-    if (typeof requestIdleCallback !== 'function') return
-    let cancelled = false
-    let handle = 0
-    let index = 0
-    const targets: readonly ParsedViewMode[] = ['translation', 'stacked']
-    const idle = (callback: () => void) => requestIdleCallback(callback, { timeout: 2000 })
-    const schedule = () => {
-      if (cancelled || index >= targets.length) return
-      const mode = targets[index++]
-      handle = idle(() => {
-        if (cancelled) return
-        setMountedViews((current) => (current.has(mode) ? current : new Set(current).add(mode)))
-        schedule()
-      })
-    }
-    schedule()
-    return () => {
-      cancelled = true
-      cancelIdleCallback(handle)
-    }
-  }, [documentTranslation])
+  useLayoutEffect(() => {
+    if (documentArtifactId && markdownRef.current)
+      canonicalSource.current = {
+        artifactId: documentArtifactId,
+        text: markdownRef.current.textContent ?? '',
+      }
+  }, [documentArtifactId, document, documentView])
   useEffect(() => {
     if (documentArtifactId === undefined) return
     let cancelled = false
-    void loadLatestParsedTranslation({
+    const identity = {
       artifactId: documentArtifactId,
       ...(documentFingerprint === undefined ? {} : { fingerprint: documentFingerprint }),
-    }).then((saved) => {
+    }
+    const load = citedTarget
+      ? loadParsedTranslation({ ...identity, target: citedTarget, revision: citedRevision })
+      : loadLatestParsedTranslation(identity)
+    void load.then((saved) => {
       if (cancelled || saved === undefined) return
+      if (citedEngine && saved.engine !== citedEngine) return
       const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
       if (target === undefined) return
       setDocumentTranslation({
         text: saved.text,
         target,
         engine: saved.engine,
+        revision: saved.revision,
         ...(saved.segments === undefined ? {} : { segments: saved.segments }),
       })
       setDocumentTranslationPersisted('saved')
-      setDocumentView('split')
+      if (!hasPassage) setDocumentView('split')
     })
     return () => {
       cancelled = true
     }
-  }, [documentArtifactId, documentFingerprint])
+  }, [documentArtifactId, documentFingerprint, citedTarget, citedEngine, citedRevision, hasPassage])
   useEffect(() => {
     if (documentArtifactId === undefined) return
     const apply = (job: ParsedTranslationJobView | undefined) => {
@@ -548,24 +590,32 @@ function ParsedDocumentView(
         job.result !== undefined &&
         appliedTranslationJob.current !== job.id
       ) {
-        appliedTranslationJob.current = job.id
         const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === job.target)
         if (target !== undefined) {
+          if (
+            citedTarget &&
+            (citedTarget !== target ||
+              citedEngine !== job.engine ||
+              (citedRevision && citedRevision !== job.revision))
+          )
+            return
+          appliedTranslationJob.current = job.id
           setDocumentTranslation({
             text: job.result.text,
             target,
             engine: job.engine,
+            revision: job.revision,
             segments: job.result.segments,
           })
-          setDocumentView('split')
+          if (!hasPassage) setDocumentView('split')
         }
       }
     }
-    apply(findParsedTranslationJob(documentArtifactId, documentFingerprint))
+    apply(findParsedTranslationJob(documentArtifactId, documentFingerprint, citedRevision))
     return subscribeParsedTranslationJobs(() =>
-      apply(findParsedTranslationJob(documentArtifactId, documentFingerprint)),
+      apply(findParsedTranslationJob(documentArtifactId, documentFingerprint, citedRevision)),
     )
-  }, [documentArtifactId, documentFingerprint])
+  }, [documentArtifactId, documentFingerprint, citedTarget, citedEngine, citedRevision, hasPassage])
   useEffect(() => {
     setLocateError(false)
     return () => pdfJump.current?.abort()
@@ -573,20 +623,27 @@ function ParsedDocumentView(
   const excerptForRange = useCallback(
     (range: Range, kind: ParsedExcerpt['kind']): ParsedExcerpt | undefined => {
       if (!document) return undefined
-      const body = markdownRef.current
-      if (!body || !body.contains(range.commonAncestorContainer)) return undefined
+      const lane = rangeLane(range)
+      if (!lane) return undefined
+      const { body, textLane, sourceSegment } = lane
       const raw = range.toString()
       const text = excerptPrefix(raw, ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
       if (!text.trim()) return undefined
-      const prefix = range.cloneRange()
-      prefix.selectNodeContents(body)
-      prefix.setEnd(range.startContainer, range.startOffset)
-      const start = prefix.toString().length
+      const start = renderedOffset(body, range.startContainer, range.startOffset)
+      if (start === undefined) return undefined
+      const localRange = { start, end: start + text.length }
+      const canonical = canonicalSource.current
+      const textRange = sourceSegment
+        ? canonical?.artifactId === document.metadata.artifactId
+          ? canonicalTextRange(canonical.text, body.textContent ?? '', localRange)
+          : undefined
+        : localRange
       return {
         kind,
         signal: escape.current.signal,
         text,
-        textRange: { start, end: start + text.length },
+        textRange,
+        textLane,
         artifactId: document.metadata.artifactId,
         truncated: text.length < raw.length,
         readCitation:
@@ -606,7 +663,7 @@ function ParsedDocumentView(
           kind === 'capture' && text.length === raw.length ? excerptRegion(body, range) : undefined,
       }
     },
-    [document, target.item, item],
+    [document, target.item, item, rangeLane],
   )
   useEffect(() => {
     if (!document || excerpt?.kind !== 'translate') return
@@ -614,15 +671,17 @@ function ParsedDocumentView(
       const selection = window.getSelection()
       if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
       const range = selection.getRangeAt(0)
-      if (!markdownRef.current?.contains(range.commonAncestorContainer)) return
+      if (!rangeLane(range)) return
       const raw = range.toString().trim()
       if (raw === '') return
       const next = excerptForRange(range, 'translate')
       if (
         next &&
         (next.text !== excerpt.text ||
-          next.textRange.start !== excerpt.textRange.start ||
-          next.textRange.end !== excerpt.textRange.end)
+          next.textRange?.start !== excerpt.textRange?.start ||
+          next.textRange?.end !== excerpt.textRange?.end ||
+          next.textLane?.revision !== excerpt.textLane?.revision ||
+          next.textLane?.segment !== excerpt.textLane?.segment)
       )
         setExcerpt(next)
     }
@@ -636,7 +695,7 @@ function ParsedDocumentView(
       window.document.removeEventListener('pointerup', pointerUp, true)
       window.document.removeEventListener('keyup', keyUp, true)
     }
-  }, [document, excerpt, excerptForRange])
+  }, [document, excerpt, excerptForRange, rangeLane])
   // Registration effects run after render has installed the current actions below.
   const selectionActions = useRef<{
     explain(text: string): void
@@ -737,9 +796,16 @@ function ParsedDocumentView(
         selection?.focusOffset === range.startOffset
       const rect = (backwards ? rects[0] : rects.at(-1)) ?? range.getBoundingClientRect()
       const raw = range.toString().trim()
-      const value = { owner: selectionOwner, text, ...(raw.length <= 2_000 ? { quote: raw } : {}) }
-      if (raw && markdownRef.current?.contains(range.commonAncestorContainer))
-        selections.current.set(value, range.cloneRange())
+      const lane = rangeLane(range)
+      const value = {
+        owner: selectionOwner,
+        text,
+        ...(lane &&
+          lane.textLane?.kind !== 'translation' &&
+          raw &&
+          raw.length <= 2_000 && { quote: raw }),
+      }
+      if (raw && lane) selections.current.set(value, range.cloneRange())
       contextMenus.open(
         { kind: 'zoteroSelection', value },
         point ?? { x: backwards ? rect.left : rect.right, y: rect.bottom },
@@ -777,10 +843,31 @@ function ParsedDocumentView(
       window.document.removeEventListener('pointerdown', pointerDown, true)
       closeOwned()
     }
-  }, [contextMenus, selectionOwner, figures, notify, t])
+  }, [contextMenus, selectionOwner, figures, notify, t, rangeLane])
 
-  const navigation = tabInfo.tab.navigation.params
-  const passage = navigation && 'parsedPassage' in navigation ? navigation.parsedPassage : undefined
+  const passageRoute = useMemo(
+    () => ({ passage, documentArtifactId, revision: tabInfo.tab.navigation.revision }),
+    [passage, documentArtifactId, tabInfo.tab.navigation.revision],
+  )
+  const routedPassage = useRef<typeof passageRoute>(undefined)
+  useEffect(() => {
+    if (!passageRoute.documentArtifactId || !passageRoute.passage) {
+      routedPassage.current = undefined
+      return
+    }
+    if (routedPassage.current === passageRoute) return
+    const lane = passageRoute.passage.textLane
+    if (
+      lane &&
+      (!documentTranslation ||
+        lane.target !== documentTranslation.target ||
+        lane.engine !== documentTranslation.engine ||
+        (lane.revision !== undefined && lane.revision !== documentTranslation.revision))
+    )
+      return
+    routedPassage.current = passageRoute
+    setDocumentView(lane ? (lane.segment === undefined ? 'translation' : 'split') : 'original')
+  }, [passageRoute, documentTranslation])
   const locationList = useRef<HTMLDetailsElement>(null)
   const locationMatch =
     passage?.region &&
@@ -793,8 +880,7 @@ function ParsedDocumentView(
     ReturnType<typeof findParsedPassage>['status'] | 'parsedRegionFound' | 'parsedRegionMissing'
   >()
   useEffect(() => {
-    const body = markdownRef.current
-    if (!passage || !document || !body) {
+    if (!passage || !document) {
       setPassageStatus(undefined)
       return
     }
@@ -806,13 +892,29 @@ function ParsedDocumentView(
         setPassageStatus('parsedPassageChanged')
         return
       }
+      const lane = passage.textLane
+      const body = !lane
+        ? markdownRef.current
+        : lane.target !== documentTranslation?.target ||
+            lane.engine !== documentTranslation?.engine ||
+            (lane.revision !== undefined && lane.revision !== documentTranslation?.revision)
+          ? null
+          : lane.segment === undefined
+            ? translationRef.current
+            : documentRef.current?.querySelector<HTMLElement>(
+                `[data-parsed-text-lane="translation"][data-parsed-segment="${lane.segment}"]`,
+              )
+      if (!body) {
+        setPassageStatus('parsedPassageMissing')
+        return
+      }
       const range = renderedRange(body, passage.textRange)
       if (!range || (passage.textPrefix && !range.toString().startsWith(passage.textPrefix))) {
         setPassageStatus('parsedPassageMissing')
         return
       }
       setPassageStatus('parsedPassageFound')
-      range.startContainer.parentElement?.scrollIntoView?.({ block: 'center' })
+      scrollToRenderedRange(range, documentRef.current)
       if (!globalThis.CSS?.highlights || typeof Highlight !== 'function') return
       const name = 'zotero-parsed-cited-text'
       const marks = CSS.highlights.get(name) ?? new Highlight()
@@ -823,12 +925,13 @@ function ParsedDocumentView(
         if (!marks.size && CSS.highlights.get(name) === marks) CSS.highlights.delete(name)
       }
     }
+    const body = markdownRef.current
     if (locationMatch !== undefined && locationList.current) {
       setPassageStatus('parsedRegionFound')
       locationList.current.open = true
       const label = document.locations?.[locationMatch]?.label
       const match =
-        label && findParsedPassage(body, document.metadata, { ...passage, quote: label })
+        label && body && findParsedPassage(body, document.metadata, { ...passage, quote: label })
       const block = match ? match.block : undefined
       if (!block) {
         locationList.current
@@ -839,6 +942,10 @@ function ParsedDocumentView(
       block.setAttribute('data-parsed-passage', '')
       block.scrollIntoView?.({ block: 'center' })
       return () => block.removeAttribute('data-parsed-passage')
+    }
+    if (!body) {
+      setPassageStatus(passage.region ? 'parsedRegionMissing' : 'parsedPassageMissing')
+      return
     }
     const match = findParsedPassage(body, document.metadata, passage)
     setPassageStatus(
@@ -851,7 +958,14 @@ function ParsedDocumentView(
     block.setAttribute('data-parsed-passage', '')
     block.scrollIntoView?.({ block: 'center' })
     return () => block.removeAttribute('data-parsed-passage')
-  }, [document, locationMatch, passage, tabInfo.tab.navigation.revision])
+  }, [
+    document,
+    documentTranslation,
+    documentView,
+    locationMatch,
+    passage,
+    tabInfo.tab.navigation.revision,
+  ])
 
   const extractedTitle = useMemo(
     () =>
@@ -1214,6 +1328,20 @@ function ParsedDocumentView(
           {failure}
         </p>
       )}
+      {document?.figureErrors && (
+        <div role="alert" className={css.banner}>
+          <ul>
+            {Object.entries(document.figureErrors).map(([name, error]) => (
+              <li key={name}>
+                {name} · {error}
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" onClick={reload}>
+            {t('parsedReload')}
+          </Button>
+        </div>
+      )}
       {insertError && (
         <p role="alert" className={css.banner}>
           {insertError}
@@ -1271,7 +1399,7 @@ function ParsedDocumentView(
         excerpt.artifactId === document.metadata.artifactId && (
           <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
             <ParsedDocumentExcerpt
-              key={`${excerpt.kind}:${translate ? 'model' : 'browser'}:${excerpt.textRange.start}:${excerpt.textRange.end}:${excerpt.text.length}`}
+              key={`${excerpt.kind}:${translate ? 'model' : 'browser'}:${excerpt.textRange?.start}:${excerpt.textRange?.end}:${excerpt.text.length}`}
               excerpt={excerpt}
               title={excerpt.kind === 'capture' ? excerptTitle : displayTitle}
               sessionId={props.sessionId}
@@ -1316,7 +1444,7 @@ function ParsedDocumentView(
                       : 'parsedViewStacked',
               ),
             }))}
-            onChange={setDocumentView}
+            onChange={changeDocumentView}
             className={css.viewModes}
           />
         </div>
@@ -1373,7 +1501,7 @@ function ParsedDocumentView(
               aria-labelledby={`${viewModeId}-${mode}`}
               hidden={mode !== documentView}
             >
-              {(mode === documentView || mountedViews.has(mode)) &&
+              {mode === documentView &&
                 (mode === 'original' ? (
                   <div
                     className={css.documentPane}
@@ -1382,7 +1510,11 @@ function ParsedDocumentView(
                     <ParsedMarkdown document={document} labels={labels} />
                   </div>
                 ) : mode === 'translation' ? (
-                  <div className={css.documentPane}>
+                  <div
+                    className={css.documentPane}
+                    ref={translationRef}
+                    data-parsed-text-lane="translation"
+                  >
                     <ParsedMarkdown
                       document={document}
                       text={documentTranslation.text}
@@ -1419,7 +1551,7 @@ function ParsedDocumentView(
                           syncStackedScroll(event.currentTarget, stackedSourceScroll.current)
                         }
                       >
-                        <div className={css.documentPane}>
+                        <div className={css.documentPane} data-parsed-text-lane="translation">
                           <ParsedMarkdown
                             document={document}
                             text={documentTranslation.text}
@@ -1431,11 +1563,7 @@ function ParsedDocumentView(
                   </div>
                 ) : documentTranslation.segments !== undefined &&
                   documentTranslation.segments.length > 0 ? (
-                  <div
-                    className={css.compareRows}
-                    data-layout={mode}
-                    ref={documentView === 'split' ? markdownRef : undefined}
-                  >
+                  <div className={css.compareRows} data-layout={mode}>
                     {mode === 'split' && (
                       <div className={css.compareHeader}>
                         <span>{t('parsedViewOriginal')}</span>
@@ -1450,7 +1578,11 @@ function ParsedDocumentView(
                         key={index}
                       >
                         <div className={css.comparePane}>
-                          <div className={css.documentPane}>
+                          <div
+                            className={css.documentPane}
+                            data-parsed-text-lane="source"
+                            data-parsed-segment={index}
+                          >
                             <ParsedMarkdown
                               document={document}
                               text={segment.source}
@@ -1459,7 +1591,11 @@ function ParsedDocumentView(
                           </div>
                         </div>
                         <div className={css.comparePane}>
-                          <div className={css.documentPane}>
+                          <div
+                            className={css.documentPane}
+                            data-parsed-text-lane="translation"
+                            data-parsed-segment={index}
+                          >
                             <ParsedMarkdown
                               document={document}
                               text={segment.translated}
@@ -1483,7 +1619,7 @@ function ParsedDocumentView(
                     </div>
                     <div className={css.comparePane}>
                       <p className={css.compareLabel}>{t('parsedViewTranslation')}</p>
-                      <div className={css.documentPane}>
+                      <div className={css.documentPane} data-parsed-text-lane="translation">
                         <ParsedMarkdown
                           document={document}
                           text={documentTranslation.text}

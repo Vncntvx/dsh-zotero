@@ -18,6 +18,9 @@ export const PARSED_TAB_PATTERN = 'dsh-resource://zotero-parsed/**'
 
 export const MAX_PARSED_CITATION_PREFIX = 96
 
+export const PARSED_TRANSLATION_REVISION =
+  /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/iu
+
 const PREFIX = 'dsh-resource://zotero-parsed/'
 
 export interface ParsedPassage {
@@ -27,6 +30,15 @@ export interface ParsedPassage {
   readonly attachmentRef?: string
   readonly textRange?: TextRange
   readonly textPrefix?: string
+  readonly textLane?: ParsedTextLane
+}
+
+export interface ParsedTextLane {
+  readonly kind: 'translation'
+  readonly target: string
+  readonly engine: 'browser' | 'model'
+  readonly revision?: string
+  readonly segment?: number
 }
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {

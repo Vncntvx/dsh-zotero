@@ -6,5 +6,6 @@ interface Window {
   selected?: string
   __parsedFullParses: number
   changeGeneration(): void
+  releaseFigures(): void
   failRefresh(): void
 }

@@ -173,8 +173,8 @@ it('reports a browser decode failure in the active locale and retains the comple
   )
   fireEvent.click(screen.getByRole('button', { name: mockT('parsedReload') }))
   await tick()
-  expect(screen.getByRole('alert').textContent).toBe(zh.parsedErrorFigureDecode)
-  expect(screen.getByRole('heading', { name: 'Complete', level: 1 })).toBeDefined()
+  expect(screen.getByRole('alert').textContent).toContain(zh.parsedErrorFigureDecode)
+  expect(screen.getByRole('heading', { name: 'Broken', level: 1 })).toBeDefined()
   expect(screen.queryByRole('img')).toBeNull()
   expect(revoke).toHaveBeenCalledWith('blob:broken')
 })
@@ -237,13 +237,14 @@ it('reclaims a prepared candidate closed while the Host release is pending', asy
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:candidate')
   const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   const runtime = await mount(read)
-  await entered.promise
+  await act(async () => entered.promise)
+  expect(screen.getByRole('heading', { name: 'Candidate', level: 1 })).toBeDefined()
   cleanup()
   const disposed = runtime.dispose()
   release.resolve({ ok: true, value: { kind: 'released' } })
   await disposed
   expect(revoke).toHaveBeenCalledWith('blob:candidate')
-  expect(runtime.source.getSnapshot().value?.document).toBeUndefined()
+  expect(runtime.source.getSnapshot().value?.document?.images).toEqual({})
 })
 
 it('discards an open artifact by id and refreshes only its tab', async () => {

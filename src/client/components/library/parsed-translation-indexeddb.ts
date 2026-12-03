@@ -5,6 +5,8 @@
  * @module dsh-zotero/client/components/library/parsed-translation-indexeddb
  */
 
+import { PARSED_TRANSLATION_REVISION } from '../../parsed-tab.ts'
+
 /** The engine that produced one saved translation. */
 export type ParsedTranslationEngine = 'browser' | 'model'
 
@@ -16,13 +18,14 @@ export interface ParsedTranslationSegment {
 
 /** A stored translation; `fingerprint` is indexed with `artifactId`. */
 export interface ParsedTranslationEntry {
-  /** Encoded artifact, fingerprint, and target components separated by `:`. */
+  /** Encoded artifact, fingerprint, target and revision separated by `:`. */
   readonly key: string
   readonly artifactId: string
   /** Empty string when the parsed artifact has no fingerprint. */
   readonly fingerprint: string
   readonly target: string
   readonly engine: ParsedTranslationEngine
+  readonly revision?: string
   readonly text: string
   readonly segments?: readonly ParsedTranslationSegment[]
   readonly savedAt: number
@@ -109,6 +112,9 @@ function entryOf(value: unknown): ParsedTranslationEntry | undefined {
     typeof record.fingerprint !== 'string' ||
     typeof record.target !== 'string' ||
     (record.engine !== 'browser' && record.engine !== 'model') ||
+    (record.revision !== undefined &&
+      (typeof record.revision !== 'string' ||
+        !PARSED_TRANSLATION_REVISION.test(record.revision))) ||
     typeof record.text !== 'string' ||
     record.text === '' ||
     typeof record.savedAt !== 'number'

@@ -74,8 +74,8 @@ describe('source-bound document snapshots', () => {
     expect(host.reads).not.toHaveBeenCalled()
   })
 
-  it('keeps the lease after request validation but retires it when a declared figure is missing', async () => {
-    const host = await fixture('body', 1)
+  it('keeps the lease and serves other figures after a declared figure fails to read', async () => {
+    const host = await fixture('body', 2)
     const opened = await host.open()
     const image = (name: string) =>
       host.call({ sessionId: 'parse-owner', op: 'image', lease: opened.lease, name })
@@ -90,7 +90,11 @@ describe('source-bound document snapshots', () => {
     await expect(image(name)).resolves.toMatchObject({ kind: 'image', name })
     host.image.mockImplementationOnce(async () => undefined)
     await expect(image(name)).rejects.toMatchObject({ code: 'ZOTERO_ENRICHMENT_TASK_FAILED' })
-    await expect(host.page(opened.lease)).rejects.toMatchObject({ code: 'ZOTERO_NOT_FOUND' })
+    host.image.mockRejectedValueOnce(new Error('Synthetic figure I/O error'))
+    await expect(image(name)).rejects.toMatchObject({ code: 'ZOTERO_ENRICHMENT_TASK_FAILED' })
+    const sibling = opened.images[1]!.name
+    await expect(image(sibling)).resolves.toMatchObject({ kind: 'image', name: sibling })
+    expect(requirePage(await host.page(opened.lease))).toBe('body')
   })
 
   it('reads the source and Markdown once for all pages and images', async () => {

@@ -7,8 +7,12 @@ import { asRecord, isNonNegativeSafeInteger, numberField, stringField } from '..
 import { ZOTERO_READER_TRANSLATION_SOURCE_CHARS } from '../../constants.ts'
 import type { PdfArtifactRegion, PdfPageRegion, PdfRect, TextRange } from '../../reader/evidence.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
-import { MAX_PARSED_CITATION_PREFIX } from '../parsed-tab.ts'
-import { MAX_EXCERPT_RECTS } from './pdf-excerpt.ts'
+import {
+  MAX_PARSED_CITATION_PREFIX,
+  PARSED_TRANSLATION_REVISION,
+  type ParsedTextLane,
+} from '../parsed-tab.ts'
+import { MAX_EXCERPT_RECTS, MAX_EXCERPT_TEXT } from './pdf-excerpt.ts'
 
 export interface HistoricalPdfCitation {
   readonly attachmentRef: string
@@ -24,6 +28,7 @@ export type HistoricalTextCitation = {
   readonly title: string
   readonly documentType: 'html' | 'markdown' | 'text'
   readonly textRange: TextRange
+  readonly textPrefix?: string
 }
 
 export type HistoricalCitation =
@@ -36,11 +41,33 @@ export type HistoricalCitation =
       readonly title: string
       readonly textRange: TextRange
       readonly textPrefix?: string
+      readonly textLane?: ParsedTextLane
     }
   | { readonly noteRef: string; readonly title: string; readonly noteVersion?: number }
 
 const MAX_CITATIONS = 32
 const cache = new WeakMap<UserMessageNode | SteeringMessageNode, readonly HistoricalCitation[]>()
+
+function parsedTextLaneOf(value: unknown): ParsedTextLane | undefined {
+  const record = asRecord(value)
+  const segment = record?.segment
+  if (
+    record?.kind === 'translation' &&
+    typeof record.target === 'string' &&
+    /^[a-z-]{2,20}$/iu.test(record.target) &&
+    (record.engine === 'browser' || record.engine === 'model') &&
+    (record.revision === undefined ||
+      (typeof record.revision === 'string' && PARSED_TRANSLATION_REVISION.test(record.revision))) &&
+    (segment === undefined || isNonNegativeSafeInteger(segment))
+  )
+    return {
+      kind: 'translation',
+      target: record.target,
+      engine: record.engine,
+      revision: record.revision,
+      segment,
+    }
+}
 
 function rectOf(value: unknown): PdfRect | undefined {
   const record = asRecord(value)
@@ -81,6 +108,7 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
     const artifactId = stringField(record, 'artifactId')
     const textPrefix = stringField(record, 'textPrefix')
     const range = asRecord(record.textRange)
+    const textLane = parsedTextLaneOf(record.textLane)
     const start = range?.start
     const end = range?.end
     if (
@@ -94,6 +122,7 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
       !isNonNegativeSafeInteger(end) ||
       start >= end ||
       end - start > ZOTERO_READER_TRANSLATION_SOURCE_CHARS ||
+      (record.textLane !== undefined && textLane === undefined) ||
       (record.textPrefix !== undefined &&
         (!textPrefix || textPrefix.length > Math.min(MAX_PARSED_CITATION_PREFIX, end - start)))
     )
@@ -105,9 +134,11 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
       title: title?.slice(0, 500) || artifactId,
       textRange: { start, end },
       ...(textPrefix !== undefined && { textPrefix }),
+      ...(textLane && { textLane }),
     }
   }
   if (documentType === 'html' || documentType === 'markdown' || documentType === 'text') {
+    const textPrefix = stringField(record, 'textPrefix')
     const range = asRecord(record.textRange)
     const start = range?.start
     const end = range?.end
@@ -117,7 +148,9 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
       !isNonNegativeSafeInteger(start) ||
       !isNonNegativeSafeInteger(end) ||
       start >= end ||
-      end - start > 16_000
+      end - start > MAX_EXCERPT_TEXT ||
+      (record.textPrefix !== undefined &&
+        (!textPrefix || textPrefix.length > Math.min(MAX_PARSED_CITATION_PREFIX, end - start)))
     )
       return undefined
     return {
@@ -125,6 +158,7 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
       title: title?.slice(0, 500) || attachmentRef,
       documentType,
       textRange: { start, end },
+      ...(textPrefix !== undefined && { textPrefix }),
       ...(fingerprint && /^sha256:[0-9a-f]{64}$/u.test(fingerprint) && { fingerprint }),
     }
   }
@@ -178,9 +212,7 @@ function messageCitations(message: UserMessageNode | SteeringMessageNode) {
   for (const block of message.content) {
     if (block.type !== 'text') continue
     // Composer emits quote nodes as Markdown and separates them with an unquoted blank line.
-    for (const [, json] of block.text.matchAll(
-      /^> (\[?\{"(?:attachmentRef|noteRef|sourceType)":[^\r\n]{1,16384}\}\]?)\r?$(?!\r?\n>)/gm,
-    )) {
+    for (const [, json] of block.text.matchAll(/^> (\[?\{[^\r\n]{1,16384}\}\]?)\r?$(?!\r?\n>)/gm)) {
       let parsed: unknown
       try {
         parsed = JSON.parse(json!)

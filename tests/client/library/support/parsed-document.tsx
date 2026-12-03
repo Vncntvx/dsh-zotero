@@ -31,6 +31,7 @@ export const REF = attachmentRef('PDF00001')
 export const ADDRESS = parsedTabAddress({ sessionId: SESSION, ref: REF, title: '' })
 export const LEASE = '11111111-1111-4111-8111-111111111111'
 export const METADATA = {
+  sourceRef: REF,
   sourceId: 'a'.repeat(64),
   targetLabel: 'Paper',
   mode: 'free' as const,

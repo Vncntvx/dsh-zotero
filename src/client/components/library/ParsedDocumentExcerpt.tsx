@@ -7,7 +7,7 @@ import { ReaderExcerptCapture } from '../../reader/ReaderExcerptCapture.tsx'
 import { ReaderTranslation, type ReaderTranslationResult } from '../../reader/ReaderTranslation.tsx'
 import type { ReaderTabFace } from '../../reader/ReaderTab.tsx'
 import { excerptPrefix } from '../../reader/pdf-excerpt.ts'
-import { MAX_PARSED_CITATION_PREFIX } from '../../parsed-tab.ts'
+import { MAX_PARSED_CITATION_PREFIX, type ParsedTextLane } from '../../parsed-tab.ts'
 import { readerEn, readerZh } from '../../reader/locales.ts'
 
 export interface ParsedExcerpt {
@@ -15,7 +15,8 @@ export interface ParsedExcerpt {
   readonly signal: AbortSignal
   readonly artifactId: string
   readonly text: string
-  readonly textRange: TextRange
+  readonly textRange?: TextRange
+  readonly textLane?: ParsedTextLane
   readonly truncated: boolean
   readonly region?: Parameters<typeof ReaderExcerptCapture>[0]['region']
   readonly readCitation?: Parameters<typeof ReaderExcerptCapture>[0]['readCitation']
@@ -55,7 +56,7 @@ export function ParsedDocumentExcerpt({
     ).replace(/\{(\w+)\}/gu, (whole, name: string) => String(params?.[name] ?? whole))
   const text = excerpt.truncated ? `${excerpt.text}\n\n${t('quoteBatchTruncated')}` : excerpt.text
   const quote = (result?: ReaderTranslationResult) => {
-    if (!inputActions || excerpt.signal.aborted) return false
+    if (!inputActions || !excerpt.textRange || excerpt.signal.aborted) return false
     const body = result ? `${text}\n\n${t('translationResult')}\n${result.text}` : text
     const source = {
       sourceType: result ? 'translation' : 'screenshot',
@@ -66,6 +67,7 @@ export function ParsedDocumentExcerpt({
       title: title.slice(0, 500),
       documentType: 'parsed',
       textRange: excerpt.textRange,
+      ...(excerpt.textLane && { textLane: excerpt.textLane }),
       textPrefix: excerptPrefix(excerpt.text, MAX_PARSED_CITATION_PREFIX),
       truncated: excerpt.truncated,
       translation: result && { target: result.target, engine: result.engine },
@@ -89,7 +91,7 @@ export function ParsedDocumentExcerpt({
           text={text}
           region={excerpt.region}
           tabSignal={excerpt.signal}
-          onQuote={inputActions && (() => quote())}
+          onQuote={inputActions && excerpt.textRange && (() => quote())}
           onClose={onClose}
         />
       ) : (
@@ -101,10 +103,11 @@ export function ParsedDocumentExcerpt({
           modelTranslation={
             translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
           }
-          onQuote={inputActions && quote}
+          onQuote={inputActions && excerpt.textRange && quote}
           onClose={onClose}
         />
       )}
+      {!excerpt.textRange && <p role="status">{t('documentCitationMissing')}</p>}
       {notice && <p role="status">{t(notice)}</p>}
     </>
   )

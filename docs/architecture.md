@@ -134,7 +134,7 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 
 ### 解析译文缓存
 
-解析文档的完整译文与对齐分块存放在浏览器 IndexedDB（数据库 `dsh-zotero-parsed-translation`，对象仓库 `translations`）。主键由解析产物 ID、内容指纹和目标语言组成；`[artifactId, fingerprint]` 复合索引用于重开标签页时恢复该文档版本的最近结果。最多保留最新 6 份，每份文本上限为 3,000,000 个 UTF-16 代码单元；每次写入与淘汰在同一事务中完成。配额不足时删除最旧记录并重试一次。重试仍失败、文档超出上限或 IndexedDB 不可用时，译文仅保留在内存，任务视图记录 `too-large`、`quota` 或 `unavailable`，译文区提示刷新后会丢失。首次使用时清除旧的 `dsh-zotero:parsed-translation:v1:` localStorage 键。插件卸载时先将进行中的任务标记为取消，再中止任务，避免清理注册表后补发失败通知。`tests/client/library/parsed-translation-indexeddb.spec.ts`、`parsed-translation-storage.spec.ts` 与 `parsed-document-translation.spec.tsx` 验证容量、配额、恢复和提示。
+解析文档的完整译文与对齐分块存放在浏览器 IndexedDB（数据库 `dsh-zotero-parsed-translation`，对象仓库 `translations`）。主键由解析产物 ID、内容指纹、目标语言和翻译任务版本组成。`[artifactId, fingerprint]` 复合索引用于重开标签页时恢复该文档版本的最近结果。历史引用核对译文的目标语言、引擎、任务版本和原始选区。最多保留最新 6 份，每份文本上限为 3,000,000 个 UTF-16 代码单元；每次写入与淘汰在同一事务中完成。配额不足时删除最旧记录并重试一次。重试仍失败、文档超出上限或 IndexedDB 不可用时，译文仅保留在内存，任务视图记录 `too-large`、`quota` 或 `unavailable`，译文区提示刷新后会丢失。首次使用时清除旧的 `dsh-zotero:parsed-translation:v1:` localStorage 键。插件卸载时先将进行中的任务标记为取消，再中止任务，避免清理注册表后补发失败通知。`tests/client/library/parsed-translation-indexeddb.spec.ts`、`parsed-translation-storage.spec.ts` 与 `parsed-document-translation.spec.tsx` 验证容量、配额、恢复和提示。
 
 ### 结果交付与收据
 
@@ -210,7 +210,7 @@ PDF、文本附件和 Zotero 笔记的选区操作由 `zoteroSelection` 菜单�
 
 披露：组件被 serve 且本浏览器尚未确认该披露时显示；确认按浏览器保存，客户端观察到组件关闭即撤销，之后重新 serve 再披露；存储失败时由会话状态承载接受与撤销。scholarly 与 enrichment 各一条披露，由共享仲裁器按注册顺序显示，不叠加模态框。
 
-已解析文档管理页按 `listParsedDocuments` 窗口加载；行按 artifactId 打开、重新解析或删除，删除先确认并刷新已打开解析页。解析结果页的地址只包含会话与附件 ref（URL 来源用 artifactId），宿主 `useResource` 准备完整正文与图片后一次发布；刷新期间保留旧文档，成功后整体换代。解析回执触发当前会话已打开页面的更新：客户端用免租约 `meta` 确认来源的当前索引，附件页保留地址并刷新，产物页通过 `replaceTab` 保留原位置，切换清理旧选区和 blob URL。
+已解析文档管理页按 `listParsedDocuments` 窗口加载；行按 artifactId 打开、重新解析或删除，删除先确认并刷新已打开解析页。解析结果页的地址只包含会话与附件 ref（URL 来源用 artifactId），宿主 `useResource` 完成正文校验后先发布正文，再读取和解码插图。刷新期间保留旧正文，直到新正文通过校验。单张图读取或解码失败时保留正文和其他插图，并显示失败的文件名。解析回执触发当前会话已打开页面的更新：客户端用免租约 `meta` 确认来源的当前索引，附件页保留地址并刷新，产物页通过 `replaceTab` 保留原位置，切换清理旧选区和 blob URL。
 
 FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markdown 摘要核对当前分区。重建作业将重新分词的段落逐篇写入私有暂存数据库。发布前在产物锁内重新核对代次和摘要，再用一个 SQLite 事务替换分区数据与 FTS5 表。取消、产物版本漂移或重建失败保留上一个已提交分区。索引通过子进程拥有 SQLite Worker。取消后，Worker 在查询和分批写入之间检查共享取消状态。同步 SQLite 语句持续阻塞超过 250 ms 时，宿主终止子进程，等待 SQLite 事务和文件锁释放，再恢复调度。空闲索引关闭时由 Worker 关闭 SQLite 连接，子进程须在一秒内退出。界面只在可见且有活动作业时持续读取进度。
 

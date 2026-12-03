@@ -107,6 +107,7 @@ export const en = {
   parsedErrorFigureIdentity: 'A figure does not belong to the prepared document.',
   parsedErrorFigureSize: 'A figure does not match its stored size.',
   parsedErrorFigureDecode: 'A stored figure could not be decoded. Parse the document again.',
+  parsedErrorFigureRead: 'The stored figure could not be read. Reload or parse the document again.',
   parsedErrorIncomplete: 'The parsed document is incomplete.',
   parsedPreparing:
     'Preparing document: {pages}/{totalPages} text blocks · {images}/{totalImages} figures',
@@ -1076,6 +1077,7 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedErrorFigureIdentity: '图片不属于当前准备的文档，请重新读取',
   parsedErrorFigureSize: '图片大小与已保存的记录不一致，请重新解析',
   parsedErrorFigureDecode: '已保存的图片无法解码，请重新解析文档',
+  parsedErrorFigureRead: '无法读取这张已保存的图片，请重新读取或解析文档',
   parsedErrorIncomplete: '解析文档不完整，请重新读取',
   parsedPreparing: '正在准备文档：正文 {pages}/{totalPages} 块 · 图片 {images}/{totalImages} 张',
   parsedExplain: '让模型解释',

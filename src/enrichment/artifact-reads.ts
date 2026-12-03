@@ -288,14 +288,14 @@ export class ArtifactReads {
     this.arm(entry)
     const combined = AbortSignal.any([signal, peer.signal, entry.abort.signal])
     let transferBytes = 0
-    let invalidParameter = false
+    let keepLeaseOnError = false
     try {
       combined.throwIfAborted()
       this.current(entry, owner)
       let result: ZoteroDocumentArtifactResultView
       if (request.op === 'page') {
         if (request.offset > entry.text!.length) {
-          invalidParameter = true
+          keepLeaseOnError = true
           throw new ZoteroError('The document offset exceeds its length.', ZOTERO_INVALID_ARGUMENT)
         }
         result = {
@@ -308,7 +308,7 @@ export class ArtifactReads {
         const candidate = entry.candidate!
         const declared = candidate.metadata.images.find((image) => image.name === request.name)
         if (declared === undefined) {
-          invalidParameter = true
+          keepLeaseOnError = true
           throw new ZoteroError(
             'The figure does not belong to this document.',
             ZOTERO_INVALID_ARGUMENT,
@@ -323,12 +323,30 @@ export class ArtifactReads {
           )
         this.bytes += reserved
         transferBytes = reserved
-        const image = await candidate.image(request.name)
-        if (image === undefined)
+        let image: Awaited<ReturnType<DisplayArtifactCandidate['image']>>
+        try {
+          image = await candidate.image(request.name)
+        } catch (error) {
+          combined.throwIfAborted()
+          this.current(entry, await this.deps.owner(request.sessionId, combined, ctx))
+          keepLeaseOnError = true
+          throw new ZoteroError(
+            'A stored figure could not be read.',
+            ZOTERO_ENRICHMENT_TASK_FAILED,
+            {
+              cause: error,
+            },
+          )
+        }
+        if (image === undefined) {
+          combined.throwIfAborted()
+          this.current(entry, await this.deps.owner(request.sessionId, combined, ctx))
+          keepLeaseOnError = true
           throw new ZoteroError(
             'A stored figure is missing. Reload or parse the document again.',
             ZOTERO_ENRICHMENT_TASK_FAILED,
           )
+        }
         result = {
           kind: 'image',
           lease: entry.token,
@@ -342,7 +360,7 @@ export class ArtifactReads {
       this.current(entry, await this.deps.owner(request.sessionId, combined, ctx))
       return result
     } catch (error) {
-      if (!invalidParameter) this.retire(entry)
+      if (!keepLeaseOnError) this.retire(entry)
       throw error
     } finally {
       this.bytes -= transferBytes
