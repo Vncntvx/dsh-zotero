@@ -49,12 +49,12 @@ it('keeps styles available for HTML attachments while omitting them from notes',
   const { nodes } = inertDocumentHtml(html, 'image')
   const { container } = render(<>{nodes}</>)
   expect(container.textContent).toBe('Text')
-  const { content, stylesheet } = await buildAttachmentHtml(
+  const { content, stylesheets } = await buildAttachmentHtml(
     html,
     'image',
     new AbortController().signal,
   )
-  expect(stylesheet).toBe('p{color:red}')
+  expect(stylesheets).toEqual(['p{color:red}'])
   expect(content.textContent).toBe('Text')
 })
 

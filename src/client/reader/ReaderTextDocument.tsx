@@ -152,9 +152,9 @@ export function ReaderTextDocument({
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, tabSignal])
     void buildAttachmentHtml(attachment.text, imageLabel, signal)
-      .then(({ content, stylesheet }) => {
+      .then(({ content, stylesheets }) => {
         signal.throwIfAborted()
-        styles.textContent = snapshotDocumentCss(stylesheet)
+        styles.textContent = snapshotDocumentCss(stylesheets)
         mount.replaceChildren(content)
         setSnapshotReady(true)
       })

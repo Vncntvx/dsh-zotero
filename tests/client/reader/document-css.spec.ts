@@ -12,17 +12,43 @@ it('replaces network references with an inert URL and keeps inline data', () => 
   expect(snapshotDocumentCss("a{background:url('data:image/png;base64,AA')}")).toBe(
     'a{background:url(data:image/png;base64,AA)}',
   )
+  // Saved pages use varied font mime types.
+  expect(snapshotDocumentCss("a{src:url('data:application/x-font-woff2;base64,AA')}")).toContain(
+    'data:application/x-font-woff2;base64,AA',
+  )
   expect(snapshotDocumentCss('a{fill:url(#mask)}')).toBe('a{fill:url(#mask)}')
   expect(snapshotDocumentCss('@import url(https://example.org/a.css);p{color:red}')).toBe(
     'p{color:red}',
   )
 })
 
-it('fails closed on deeply nested and oversized untrusted stylesheets and inline declarations', () => {
+it('fails closed on deeply nested stylesheets and inline declarations', () => {
   expect(snapshotDocumentCss('@media{'.repeat(2_000) + 'a{}' + '}'.repeat(2_000))).toBe('')
   expect(snapshotInlineStyle('--x:' + 'fn('.repeat(2_000) + '0' + ')'.repeat(2_000))).toEqual({})
   expect(neutralizeInlineStyle('color:red;'.repeat(2_000))).toBe('')
-  expect(snapshotDocumentCss('a{color:red}'.repeat(50_000))).toBe('')
+})
+
+it('rewrites a stylesheet without a size ceiling', () => {
+  const large = `p{color:blue}${'/* filler */'.repeat(450_000)}`
+  expect(large.length).toBeGreaterThan(5 * 1024 * 1024)
+  expect(snapshotDocumentCss(large)).toContain('p{color:blue}')
+})
+
+it('drops only the block it cannot parse', () => {
+  const broken = '@media{'.repeat(2_000) + 'a{}' + '}'.repeat(2_000)
+  expect(snapshotDocumentCss([broken, 'p{color:red}'])).toBe('p{color:red}')
+})
+
+it('keeps a saved page theme above the old 512 KiB limit', () => {
+  const theme =
+    ':root{--page:1}@font-face{font-family:Serif;src:url(data:application/x-font-woff2;base64,' +
+    'A'.repeat(600_000) +
+    ')}body{font-family:Serif}'
+  expect(theme.length).toBeGreaterThan(512 * 1024)
+  const css = snapshotDocumentCss(theme)
+  expect(css).toContain('[data-zotero-document]{--page:1}')
+  expect(css).toContain('[data-zotero-document-body]{font-family:Serif}')
+  expect(css.length).toBeGreaterThan(600_000)
 })
 
 it('preserves independent root declarations and targets the snapshot page', () => {

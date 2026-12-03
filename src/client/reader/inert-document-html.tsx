@@ -140,10 +140,10 @@ export async function buildAttachmentHtml(html: string, imageLabel: string, sign
   signal.throwIfAborted()
   const template = document.createElement('template')
   template.innerHTML = html
-  const stylesheet = Array.from(
+  const stylesheets = Array.from(
     template.content.querySelectorAll('style'),
     (style) => style.textContent ?? '',
-  ).join('\n')
+  )
   const content = document.createDocumentFragment()
   const parents: Array<{ source: Node | null; target: Node }> = [
     { source: template.content.firstChild, target: content },
@@ -201,7 +201,7 @@ export async function buildAttachmentHtml(html: string, imageLabel: string, sign
       parents.push({ source: node.firstChild, target })
   }
   signal.throwIfAborted()
-  return { content, stylesheet }
+  return { content, stylesheets }
 }
 
 /** Preserve inert attributes and sanitize inline styles before applying them. */

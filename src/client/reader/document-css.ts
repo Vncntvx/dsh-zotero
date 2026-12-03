@@ -2,10 +2,11 @@ import { generate, ident, parse, walk, type WalkOptions } from 'css-tree'
 
 const GROUP_RULES = new Set(['layer', 'media', 'supports', 'container', 'font-face'])
 const IMAGE_FUNCTIONS = new Set(['image', 'image-set', '-webkit-image-set', 'src'])
-const MAX_STYLESHEET_BYTES = 512 * 1024
 const MAX_INLINE_STYLE_BYTES = 16 * 1024
-const LOCAL_RESOURCE =
-  /^(?:#|data:(?:image\/(?:png|jpeg|gif|webp|avif)|font\/(?:woff2?|ttf|otf));base64,)/iu
+// Saved pages inline fonts and icons as `data:` URIs with varied mime types
+// (`font/woff2`, `application/x-font-woff2`, `image/svg+xml;base64`, …);
+// a data URI never reaches the network.
+const LOCAL_RESOURCE = /^(?:#|data:)/iu
 
 function withoutExternalResources(css: string, context: 'stylesheet' | 'declarationList') {
   const tree = parse(css, { context, parseCustomProperty: true })
@@ -73,9 +74,22 @@ export function neutralizeInlineStyle(css: string) {
   )
 }
 
-/** Rewrites snapshot-level selectors to the page inside the shadow root. */
-export function snapshotDocumentCss(css: string) {
-  return boundedCss(css, MAX_STYLESHEET_BYTES, '', () => rewriteSnapshotSelectors(css))
+/**
+ * Rewrites snapshot-level selectors to the page inside the shadow root.
+ * Each `<style>` block is rewritten on its own, so a block css-tree cannot
+ * parse drops only its own rules.
+ */
+export function snapshotDocumentCss(css: string | readonly string[]) {
+  const rewritten: string[] = []
+  for (const block of typeof css === 'string' ? [css] : css) {
+    if (!block.trim()) continue
+    try {
+      rewritten.push(rewriteSnapshotSelectors(block))
+    } catch {
+      // Deeply nested input can exceed css-tree's limits at any stage.
+    }
+  }
+  return rewritten.filter(Boolean).join('\n')
 }
 
 function rewriteSnapshotSelectors(css: string) {
