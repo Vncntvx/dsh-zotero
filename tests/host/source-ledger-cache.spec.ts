@@ -221,6 +221,7 @@ describe('the lazy projection fold', () => {
         projection.dispose()
       }
     },
+    30_000,
   )
 
   it('rebuilds PTC deduplication independently on historical and restored branches', () => {

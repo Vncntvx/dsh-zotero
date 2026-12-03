@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  cancelParsedTranslationForDocument,
   cancelParsedTranslationJob,
   clearParsedTranslationJobs,
   findParsedTranslationJob,
@@ -72,4 +73,190 @@ it('marks a cancelled job instead of leaving it running', () => {
   expect(seen?.aborted).toBe(true)
   expect(findParsedTranslationJob('paper', 'version')?.status).toBe('cancelled')
   expect(parsedTranslationJobSnapshot()).toHaveLength(1)
+})
+
+it('replaces a running job for the same document version and leaves other versions alone', () => {
+  let firstSignal: AbortSignal | undefined
+  const first = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: (signal) => {
+      firstSignal = signal
+      return new Promise(() => {})
+    },
+  })
+  const other = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'other',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+  const second = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'zh',
+    engine: 'browser',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+
+  expect(firstSignal?.aborted).toBe(true)
+  expect(findParsedTranslationJob('paper', 'version')).toMatchObject({
+    id: second.id,
+    target: 'zh',
+  })
+  expect(findParsedTranslationJob('paper', 'other')?.id).toBe(other.id)
+  expect(findParsedTranslationJob('paper', 'version')?.id).not.toBe(first.id)
+})
+
+it('selects a job by artifact version and revision', () => {
+  const first = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+  const second = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'zh',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+
+  expect(findParsedTranslationJob('paper', 'version', first.revision)?.id).toBe(first.id)
+  expect(findParsedTranslationJob('paper', 'version', second.revision)?.id).toBe(second.id)
+  expect(findParsedTranslationJob('paper', 'missing', first.revision)).toBeUndefined()
+})
+
+it('ignores progress, downloads and results that arrive after cancellation', async () => {
+  let resolve!: (result: { text: string; segments: [] }) => void
+  let update!: {
+    progress(done: number, total: number): void
+    download(percent: number | undefined): void
+  }
+  const settled = vi.fn()
+  const job = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    onSettled: settled,
+    run: (_signal, next) => {
+      update = next
+      return new Promise((done) => {
+        resolve = done
+      })
+    },
+  })
+  cancelParsedTranslationJob(job.id)
+  update.progress(2, 4)
+  update.download(80)
+  resolve({ text: 'Late', segments: [] })
+  await Promise.resolve()
+  await new Promise((done) => setTimeout(done, 0))
+
+  expect(findParsedTranslationJob('paper', 'version')).toMatchObject({
+    status: 'cancelled',
+    done: 0,
+    total: 0,
+  })
+  expect(findParsedTranslationJob('paper', 'version')?.download).toBeUndefined()
+  expect(settled).not.toHaveBeenCalled()
+})
+
+it('records a runner that throws before returning a promise as failed', async () => {
+  const settled = vi.fn()
+  startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    onSettled: settled,
+    run: () => {
+      throw new Error('The browser translator could not start.')
+    },
+  })
+  await expect.poll(() => findParsedTranslationJob('paper', 'version')?.status).toBe('failed')
+  expect(settled).toHaveBeenCalledExactlyOnceWith('failed')
+  expect(findParsedTranslationJob('paper', 'version')?.persisted).toBeUndefined()
+})
+
+it('cancels only the running job that matches the document version', () => {
+  const first = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+  const second = startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: 'other',
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+
+  cancelParsedTranslationForDocument('paper', 'version')
+  expect(findParsedTranslationJob('paper', 'version')?.status).toBe('cancelled')
+  expect(findParsedTranslationJob('paper', 'other')?.status).toBe('running')
+  cancelParsedTranslationForDocument('paper', 'missing')
+  cancelParsedTranslationJob('translation-unknown')
+  cancelParsedTranslationJob(first.id)
+  cancelParsedTranslationJob(second.id)
+  expect(findParsedTranslationJob('paper', 'other')?.status).toBe('cancelled')
+})
+
+it('keeps at most twelve settled jobs and orders the snapshot newest first', async () => {
+  for (let index = 0; index < 13; index += 1)
+    startParsedTranslationJob({
+      sessionId: 'session',
+      artifactId: `paper-${index}`,
+      fingerprint: 'version',
+      target: 'en',
+      engine: 'model',
+      title: 'Paper',
+      run: async () => ({ text: `Translated ${index}`, segments: [] }),
+    })
+  await expect.poll(() => parsedTranslationJobSnapshot().length).toBe(12)
+  const snapshot = parsedTranslationJobSnapshot()
+  expect(snapshot).toHaveLength(12)
+  expect(snapshot[0]!.startedAt).toBeGreaterThanOrEqual(snapshot.at(-1)!.startedAt)
+})
+
+it('finds no job for an unknown artifact or version', () => {
+  startParsedTranslationJob({
+    sessionId: 'session',
+    artifactId: 'paper',
+    fingerprint: undefined,
+    target: 'en',
+    engine: 'model',
+    title: 'Paper',
+    run: () => new Promise(() => {}),
+  })
+  expect(findParsedTranslationJob('other')).toBeUndefined()
+  expect(findParsedTranslationJob('paper', 'version')).toBeUndefined()
+  expect(findParsedTranslationJob('paper')).toBeDefined()
 })

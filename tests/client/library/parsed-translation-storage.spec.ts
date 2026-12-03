@@ -243,3 +243,100 @@ it('clears one document version when its artifact changes', async () => {
     await loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store),
   ).toBeUndefined()
 })
+
+it('round-trips a translation without a fingerprint and loads it by its generated revision', async () => {
+  const store = memoryStore()
+  expect(
+    await saveParsedTranslation(
+      { artifactId: 'paper', target: 'en', engine: 'browser', text: 'No version' },
+      store,
+    ),
+  ).toBe('saved')
+  const entry = [...store.entries.values()][0]!
+  expect(entry.fingerprint).toBe('')
+  const saved = await loadParsedTranslation(
+    { artifactId: 'paper', target: 'en', revision: entry.revision },
+    store,
+  )
+  expect(saved).toMatchObject({ artifactId: 'paper', text: 'No version' })
+  expect(saved).not.toHaveProperty('fingerprint')
+  expect((await loadLatestParsedTranslation({ artifactId: 'paper' }, store))?.text).toBe(
+    'No version',
+  )
+})
+
+it('rejects a stored record whose identity does not match the request', async () => {
+  const record: ParsedTranslationEntry = {
+    key: 'paper:version:en:rev',
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'model',
+    text: 'Text',
+    savedAt: 1,
+  }
+  const store: ParsedTranslationPersistence = {
+    load: async () => record,
+    list: async () => [record],
+    save: async () => {},
+    remove: async () => {},
+    removeOldest: async () => {},
+  }
+  expect(
+    await loadParsedTranslation(
+      { artifactId: 'other', fingerprint: 'version', target: 'en' },
+      store,
+    ),
+  ).toBeUndefined()
+  expect(
+    await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'other', target: 'en' }, store),
+  ).toBeUndefined()
+  expect(
+    await loadParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
+      store,
+    ),
+  ).toBeUndefined()
+  expect(
+    await loadParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'en', revision: 'missing' },
+      store,
+    ),
+  ).toBeUndefined()
+})
+
+it('reports unavailable when the quota retry fails for a non-quota reason', async () => {
+  let attempts = 0
+  const store: ParsedTranslationPersistence = {
+    load: async () => undefined,
+    list: async () => [],
+    save: async () => {
+      attempts += 1
+      if (attempts === 1) throw quota()
+      throw new Error('storage offline')
+    },
+    remove: async () => {},
+    removeOldest: async () => {},
+  }
+  expect(
+    await saveParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'en', engine: 'model', text: 'Text' },
+      store,
+    ),
+  ).toBe('unavailable')
+})
+
+it('treats a clear failure as best effort', async () => {
+  const store: ParsedTranslationPersistence = {
+    load: async () => undefined,
+    list: async () => [],
+    save: async () => {},
+    remove: async () => {
+      throw new Error('storage offline')
+    },
+    removeOldest: async () => {},
+  }
+  await expect(
+    clearParsedTranslation({ artifactId: 'paper', fingerprint: 'version' }, store),
+  ).resolves.toBeUndefined()
+})

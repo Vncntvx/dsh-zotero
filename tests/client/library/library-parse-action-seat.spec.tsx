@@ -111,4 +111,45 @@ describe('the parse action seat', () => {
       (actions as unknown as { persistDraft: ReturnType<typeof vi.fn> }).persistDraft,
     ).toHaveBeenCalled()
   })
+
+  it('names a missing abstract when the preference asks for one', () => {
+    const actions = inputActions()
+    mount(
+      { ...ITEM_DETAIL, abstract: undefined },
+      {
+        inputActions: actions,
+        preferences: { chatInsertContent: 'referenceAndAbstract' },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryAskInChat }))
+    expect(actions.insertQuote).toHaveBeenCalledWith(
+      expect.stringContaining(zh.libraryAbstractMissing),
+    )
+  })
+
+  it('marks a shortened abstract when the preference asks for one', () => {
+    const actions = inputActions()
+    mount(
+      { ...ITEM_DETAIL, abstract: 'Short abstract', abstractTruncated: true },
+      {
+        inputActions: actions,
+        preferences: { chatInsertContent: 'referenceAndAbstract' },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryAskInChat }))
+    expect(actions.insertQuote).toHaveBeenCalledWith(
+      expect.stringContaining(zh.libraryInsertedAbstractTruncated),
+    )
+  })
+
+  it('keeps the ask open and reports a refused insertion', () => {
+    const actions = inputActions()
+    actions.insertQuote.mockReturnValue(false)
+    mount(ITEM_DETAIL, { inputActions: actions })
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryAskInChat }))
+    expect(screen.getByText(zh.libraryInsertFailed)).toBeTruthy()
+    expect(
+      (actions as unknown as { persistDraft: ReturnType<typeof vi.fn> }).persistDraft,
+    ).not.toHaveBeenCalled()
+  })
 })

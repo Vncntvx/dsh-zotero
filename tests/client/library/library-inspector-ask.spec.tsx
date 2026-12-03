@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LibraryInspector } from '../../../src/client/components/library/LibraryInspector.tsx'
 import type { ZoteroItemDetailView } from '../../../src/contract.ts'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { ITEM_DETAIL } from '../helpers/library-panel-harness.tsx'
 import { mockT } from '../helpers/mock-translate.ts'
 import { zh } from '../../../src/client/locales.ts'
@@ -188,5 +189,47 @@ describe('library inspector ask source', () => {
     expect(insertQuote).toHaveBeenCalledWith(
       expect.stringContaining('"kind":"ref","ref":"zotero://user/0/item/ATTAC001"'),
     )
+  })
+
+  it('keeps the chooser open with the read failure when the PDF cannot be addressed', async () => {
+    const insertQuote = vi.fn(() => {
+      throw new Error('metadata offline')
+    })
+    const read = vi.fn(async () => ({
+      ok: false as const,
+      error: new RemoteError('gateway/internal', 'Metadata unavailable', {}),
+    }))
+    mountInspector(
+      {
+        ...ITEM_DETAIL,
+        attachments: {
+          ...ITEM_DETAIL.attachments!,
+          total: 2,
+          returned: 2,
+          items: [
+            {
+              ref: 'zotero://user/0/item/ATTAC001',
+              title: 'first.pdf',
+              contentType: 'application/pdf',
+            },
+            {
+              ref: 'zotero://user/0/item/ATTAC002',
+              title: 'second.pdf',
+              contentType: 'application/pdf',
+            },
+          ],
+        },
+      },
+      inputActionsWith(insertQuote),
+      {
+        parsePdf: vi.fn(),
+        parsedArtifact: { sessionId: 's1', read, open: vi.fn() },
+      },
+    )
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryAskInChat }))
+    fireEvent.click(screen.getByRole('button', { name: `second.pdf ${zh.libraryAskInChat}` }))
+    expect((await screen.findByRole('alert')).textContent).toContain('metadata offline')
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(insertQuote).toHaveBeenCalledOnce()
   })
 })

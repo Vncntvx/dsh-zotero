@@ -1,11 +1,16 @@
 import 'fake-indexeddb/auto'
 import { randomUUID } from 'node:crypto'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   createIndexedDbPersistence,
   MAX_PARSED_TRANSLATION_ENTRIES,
   type ParsedTranslationEntry,
 } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 function entry(index: number, savedAt = index): ParsedTranslationEntry {
   return {
@@ -130,4 +135,57 @@ it.each([
     open.onerror = () => reject(open.error ?? new Error('open failed'))
   })
   expect(await persistence.load(record.key)).toBeUndefined()
+})
+
+it('reports an unavailable store when the browser exposes no factory', async () => {
+  vi.stubGlobal('indexedDB', undefined)
+  const persistence = createIndexedDbPersistence()
+  await expect(persistence.load('key')).rejects.toThrow('IndexedDB is unavailable')
+})
+
+it('rejects an open whose factory throws synchronously', async () => {
+  const persistence = createIndexedDbPersistence({
+    factory: {
+      open() {
+        throw new Error('factory exploded')
+      },
+    } as unknown as IDBFactory,
+    databaseName: 'unused',
+  })
+  await expect(persistence.load('key')).rejects.toThrow('factory exploded')
+})
+
+it('filters every malformed record out of a listed document version', async () => {
+  const name = `dsh-zotero-test-${randomUUID()}`
+  const persistence = createIndexedDbPersistence({ factory: indexedDB, databaseName: name })
+  const valid = entry(0)
+  await persistence.save(valid)
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('translations', 'readwrite')
+      const store = tx.objectStore('translations')
+      store.put({ ...valid, key: 'bad-key', text: '' })
+      store.put({ ...valid, key: 'bad-engine', engine: 'other' })
+      store.put({ ...valid, key: 'bad-saved-at', savedAt: 'now' })
+      store.put({ ...valid, key: 'bad-segments', segments: 'text' })
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => reject(tx.error ?? new Error('write failed'))
+    }
+    open.onerror = () => reject(open.error ?? new Error('open failed'))
+  })
+  expect(await persistence.list('paper', 'version')).toEqual([valid])
+})
+
+it('leaves the store untouched when no oldest records are requested', async () => {
+  const persistence = store()
+  const record = entry(0)
+  await persistence.save(record)
+  await persistence.removeOldest(0)
+  await persistence.removeOldest(-1)
+  expect(await persistence.load(record.key)).toEqual(record)
 })
