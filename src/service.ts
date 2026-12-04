@@ -40,7 +40,18 @@ import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import type { Session } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, type Session } from '@deepseek-ai/dsh-session'
+import {
+  emptyLedgerState,
+  factsOf,
+  foldLedgerEvent,
+  appendedFactOf,
+  settledBlockOf,
+} from './sources/event-ledger.js'
+import { ResearchIndex } from './sources/research-index.js'
+import { ResearchStore } from './research-store.js'
+import { resolveResearchLocation } from './research-store.js'
+import { pageResearchArtifacts } from './sources/ledger.js'
 import type { SourceLedgerProjectionState } from './sources/event-ledger.js'
 import { readSourcePage } from './source-page.js'
 import type { ZoteroSourcePageRequestView, ZoteroSourcePageResultView } from './contract.js'
@@ -117,6 +128,8 @@ import { installToolDiagnostics } from './tool-diagnostics.js'
 import { createSubagentGuard } from './subagent-guard.js'
 import { CORE_SOPS } from './skills/core.js'
 import { registerResearchSkills } from './skills/register.js'
+import { RESEARCH_COORDINATOR_SKILL, RESEARCH_WORKFLOWS } from './skills/research-workflows.js'
+import { registerResearchTool } from './tools/research.js'
 import type {
   ZoteroAttachmentLocation,
   ZoteroBrowseRequest,
@@ -278,6 +291,12 @@ export class ZoteroService extends Service {
   private readonly authorizationPromptBudget = new WriteAuthorizationBudget()
   /** Core-owned durable result delivery shared by every heavy read tool. */
   private readonly resultDelivery: ResultDelivery
+  readonly researchStore: ResearchStore
+
+  /** Hands Core's delivery services to the Scholarly component's job runner. */
+  researchResultDelivery(): ResultDelivery {
+    return this.resultDelivery
+  }
   /** Core-owned runner; its registry source follows late jobs composition. */
   readonly jobRunner: ZoteroJobRunner
   /** Disposer of the currently registered `local` provider, released after a rebuild's new registration lands. */
@@ -347,6 +366,8 @@ export class ZoteroService extends Service {
     this.diagnostics.setThreshold(resolved.debug ? 'debug' : 'info')
     this.entry = toLiveEntry(config)
     this.resultDelivery = new ResultDelivery(ctx, () => this.config, this.diagnostics.sink)
+    this.researchStore = new ResearchStore(ctx)
+    ctx.effect(() => () => this.researchStore.close(), 'zotero: research store teardown')
     this.jobRunner = new ZoteroJobRunner(
       () => ctx.get('jobs'),
       this.diagnostics.sink,
@@ -456,7 +477,8 @@ export class ZoteroService extends Service {
       },
       'zotero: source projection teardown',
     )
-    registerResearchSkills(ctx, CORE_SOPS)
+    registerResearchSkills(ctx, CORE_SOPS, [...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL])
+    registerResearchTool(ctx, this)
     // The status channel: the Remote service binds the wire namespace, and
     // the strict manifest claims its endpoints. See typert.ts for why the
     // manifest self-registers through ctx.inject(['typert']).
@@ -548,6 +570,70 @@ export class ZoteroService extends Service {
     return this.sourceProjectionState
   }
 
+  /** Per-session fold state for hosts that compose no session projection. */
+  private readonly headlessResearch = new WeakMap<
+    Session,
+    {
+      offset: number
+      ledger: ReturnType<typeof emptyLedgerState>
+      index?: ResearchIndex
+    }
+  >()
+
+  async researchState(
+    session: Session,
+    signal: AbortSignal,
+  ): Promise<{
+    index: ResearchIndex
+    budget: ReturnType<typeof emptyLedgerState>['researchBudget']
+  }>
+  async researchState(
+    session: Session,
+    signal: AbortSignal,
+    requireIndex: false,
+  ): Promise<{
+    index?: ResearchIndex
+    budget: ReturnType<typeof emptyLedgerState>['researchBudget']
+  }>
+  async researchState(session: Session, signal: AbortSignal, requireIndex = true) {
+    const status = await this.sourceProjectionStatus(signal)
+    if (status.state === 'ready' && this.sourceProjectionHandle !== undefined) {
+      const state = this.sourceProjectionHandle.stateOf(session)
+      const index = requireIndex ? this.sourceLedgerProjection.researchOf(state) : undefined
+      index?.bindSession(String(session.header.id))
+      return {
+        ...(index && { index }),
+        budget: state.ledger.researchBudget,
+      }
+    }
+    if (status.state !== 'not-composed' && requireIndex)
+      throw new ZoteroError(
+        'The literature-trail projection is unavailable.',
+        ZOTERO_CAPABILITY_UNAVAILABLE,
+      )
+    const current = this.headlessResearch.get(session) ?? {
+      offset: 0,
+      ledger: emptyLedgerState(),
+    }
+    // Headless hosts omit SessionQuery, so the fold replays the new suffix
+    // of the session snapshot directly.
+    for (const event of session.snapshotEvents(SessionLogOffset(current.offset))) {
+      const next = foldLedgerEvent(current.ledger, event)
+      const fact = appendedFactOf(current.ledger, next)
+      if (fact !== undefined) current.index?.apply(settledBlockOf(fact))
+      current.ledger = next
+      current.offset++
+    }
+    if (requireIndex && current.index === undefined) {
+      const index = new ResearchIndex()
+      for (const fact of factsOf(current.ledger)) index.apply(settledBlockOf(fact))
+      current.index = index
+    }
+    current.index?.bindSession(String(session.header.id))
+    this.headlessResearch.set(session, current)
+    return { index: current.index, budget: current.ledger.researchBudget }
+  }
+
   /** Read a page from one synchronous session snapshot. */
   async sourceWorkspacePage(
     session: Session,
@@ -569,17 +655,42 @@ export class ZoteroService extends Service {
     }
     signal.throwIfAborted()
     const state = handle.stateOf(session)
-    const revision = session.seq - 1
-    const page =
-      request.revision !== undefined && request.revision !== revision
-        ? undefined
-        : this.sourceLedgerProjection.pageOf(
-            state,
-            request.target,
-            offset,
-            limit,
-            request.currentServerId,
-          )
+    const durableScope =
+      request.target.kind.startsWith('research') &&
+      request.researchScope !== undefined &&
+      request.researchScope !== 'session'
+        ? request.researchScope
+        : undefined
+    let revision = session.seq - 1
+    let page: ReturnType<SourceLedgerProjection['pageOf']>
+    if (durableScope && request.target.kind.startsWith('research')) {
+      const location = await resolveResearchLocation(this.ctx, session, durableScope)
+      const index = await this.researchStore.load(durableScope, location.id)
+      revision = index.revision
+      page =
+        request.revision !== undefined && request.revision !== revision
+          ? undefined
+          : pageResearchArtifacts(
+              index,
+              request.target as Extract<
+                ZoteroSourcePageRequestView['target'],
+                { kind: 'research' | 'research-list' | 'research-history' }
+              >,
+              offset,
+              limit,
+            )
+    } else {
+      page =
+        request.revision !== undefined && request.revision !== revision
+          ? undefined
+          : this.sourceLedgerProjection.pageOf(
+              state,
+              request.target,
+              offset,
+              limit,
+              request.currentServerId,
+            )
+    }
     return { revision, page }
   }
 

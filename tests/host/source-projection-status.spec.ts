@@ -13,6 +13,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { deferred } from '../helpers/sync.js'
 import { projectionHandle, stubProjections } from './support/session-projections.ts'
 import ZoteroService from '../../src/index.js'
@@ -78,6 +79,9 @@ describe('the projection registration', () => {
       state: 'failed',
       code: ZOTERO_SOURCE_PROJECTION_FAILED,
     })
+    await expect(
+      service.researchState(Session.create(SessionId('projection-failed')), signal),
+    ).rejects.toThrow('literature-trail projection is unavailable')
     await ctx.fiber.dispose()
   })
 

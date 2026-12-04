@@ -131,7 +131,11 @@ export class ScholarlyService extends Service {
     // Lazy like the core service (`src/service.ts`): a plugin-loaded jobs
     // registry may mount after this row, and an eagerly captured `undefined`
     // would permanently disable scholarly background runs and promotion.
-    this.jobRunner = new ZoteroJobRunner(() => ctx.get('jobs'), scholarlyJobSink(ctx))
+    this.jobRunner = new ZoteroJobRunner(
+      () => ctx.get('jobs'),
+      scholarlyJobSink(ctx),
+      ctx.get('zotero')?.researchResultDelivery?.(),
+    )
     ctx.effect(
       () => () => {
         this.jobRunner.killAll('scholarly service disposed')

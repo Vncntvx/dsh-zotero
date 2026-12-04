@@ -1,12 +1,17 @@
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CORE_SOPS } from '../../src/skills/core.js'
+import {
+  RESEARCH_COORDINATOR_SKILL,
+  RESEARCH_WORKFLOWS,
+} from '../../src/skills/research-workflows.js'
 import { EXTERNAL_AUTHORIZATION_RULE } from '../../src/skills/definition.js'
 import { SCHOLARLY_SOPS } from '../../src/skills/scholarly.js'
 import ScholarlyService from '../../src/scholarly/service.js'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 
 let lane: HostLane | undefined
+const coreResearchSkills = [...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL]
 afterEach(async () => {
   await lane?.ctx.fiber.dispose()
   await lane?.teardown()
@@ -25,7 +30,9 @@ describe('core research skills', () => {
     )
     const scholarly = lane.ctx.plugin(ScholarlyService, {})
     await scholarly
-    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length + SCHOLARLY_SOPS.length)
+    expect(await lane.ctx.skills.list()).toHaveLength(
+      CORE_SOPS.length + SCHOLARLY_SOPS.length + coreResearchSkills.length,
+    )
     await lane.zoteroFiber.dispose()
     expect(await lane.ctx.skills.list()).toHaveLength(SCHOLARLY_SOPS.length)
     await scholarly.dispose()
@@ -41,14 +48,18 @@ describe('core research skills', () => {
       },
     )
     const catalog = await lane.ctx.skills.list()
-    expect(catalog.map(({ name }) => name).sort()).toEqual(CORE_SOPS.map(({ name }) => name).sort())
+    expect(catalog.map(({ name }) => name).sort()).toEqual(
+      [...CORE_SOPS, ...coreResearchSkills].map(({ name }) => name).sort(),
+    )
     for (const summary of catalog) {
       expect(summary.description.length).toBeLessThan(300)
-      expect(summary.invocation).toEqual({ modelInvocable: true, userInvocable: false })
+      expect(summary.invocation).toEqual({ modelInvocable: true, userInvocable: true })
       expect(summary).not.toHaveProperty('content')
       const loaded = await lane.ctx.skills.get(summary.name)
-      expect(loaded?.content).toContain('## Phase 1:')
-      expect(loaded?.content).toContain('## Failure modes and termination')
+      if (loaded?.metadata?.workflow !== true) {
+        expect(loaded?.content).toContain('## Phase 1:')
+        expect(loaded?.content).toContain('## Failure modes and termination')
+      }
       expect(loaded?.metadata?.component).toBe('core')
     }
     expect(lane.mock.requests).toEqual([])
@@ -89,17 +100,17 @@ describe('core research skills', () => {
     expect(lane.ctx.get('zotero')).toBeDefined()
     expect(lane.ctx.get('skills')).toBeUndefined()
     await lane.ctx.plugin(SkillRegistry, {})
-    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length)
+    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length + coreResearchSkills.length)
   })
 
   it('rebinds cleanly when the registry is replaced', async () => {
     lane = await setupHostLane()
     const first = lane.ctx.plugin(SkillRegistry, {})
     await first
-    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length)
+    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length + coreResearchSkills.length)
     await first.dispose()
     await lane.ctx.plugin(SkillRegistry, {})
-    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length)
+    expect(await lane.ctx.skills.list()).toHaveLength(CORE_SOPS.length + coreResearchSkills.length)
   })
 
   it('exposes only core SOPs and pins conditional external recipes without Scholarly', async () => {
@@ -112,7 +123,7 @@ describe('core research skills', () => {
       },
     )
     const names = (await lane.ctx.skills.list()).map(({ name }) => name).sort()
-    expect(names).toEqual(CORE_SOPS.map(({ name }) => name).sort())
+    expect(names).toEqual([...CORE_SOPS, ...coreResearchSkills].map(({ name }) => name).sort())
     for (const { name } of SCHOLARLY_SOPS) expect(await lane.ctx.skills.get(name)).toBeUndefined()
     expect(lane.ctx.tools.get('scholarly_save_to_zotero')).toBeUndefined()
     for (const sop of CORE_SOPS) {

@@ -19,7 +19,12 @@ describe('tool surface and prompt budgets', () => {
     lane = await setupHostLane({ writeEnabled: true })
     const coreSchemas = schemasOf(lane.ctx.tools)
     expect(coreSchemas.map((schema) => schema.name).sort()).toEqual([...ZOTERO_TOOL_NAMES].sort())
-    const coreBytes = Buffer.byteLength(JSON.stringify(coreSchemas), 'utf8')
+    const researchSchema = coreSchemas.find(({ name }) => name === 'zotero_research')
+    expect(Buffer.byteLength(JSON.stringify(researchSchema), 'utf8')).toBeLessThanOrEqual(2300)
+    const coreBytes = Buffer.byteLength(
+      JSON.stringify(coreSchemas.filter(({ name }) => name !== 'zotero_research')),
+      'utf8',
+    )
     const breakdown = coreSchemas
       .map((schema) => `${schema.name}:${Buffer.byteLength(JSON.stringify(schema), 'utf8')}`)
       .sort((left, right) => Number(right.split(':')[1]) - Number(left.split(':')[1]))

@@ -235,7 +235,7 @@ export const ZOTERO_WRITE_TOOL_NAMES = [
 export const PARSED_SEARCH_TOOL = 'zotero_search_parsed'
 
 /**
- * The eight read tools, in ZoteroService registration order (export and
+ * The nine read tools, in ZoteroService registration order (export and
  * zotero_changes register unconditionally; only their run_in_background
  * parameter waits on the jobs service).
  */
@@ -248,6 +248,7 @@ export const ZOTERO_READ_TOOL_NAMES = [
   'zotero_browse',
   'zotero_export',
   'zotero_changes',
+  'zotero_research',
 ] as const
 
 /** Every tool the plugin can register, reads and writes together. */

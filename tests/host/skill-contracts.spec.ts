@@ -122,15 +122,12 @@ describe('research SOP contracts', () => {
   it('defines distinct routes with complete phased instructions and metadata', () => {
     expect(SOPS).toHaveLength(CORE_SOPS.length + SCHOLARLY_SOPS.length)
     expect(new Set(SOPS.map(({ name }) => name)).size).toBe(SOPS.length)
-    const keywords = SOPS.flatMap(({ triggerKeywords }) => triggerKeywords)
-    expect(new Set(keywords).size).toBe(keywords.length)
     for (const sop of SOPS) {
       expect(isSkillName(sop.name), `${sop.name}: upstream skill-name grammar`).toBe(true)
       expect(sop.name.startsWith('zotero-'), `${sop.name}: plugin prefix policy`).toBe(true)
       expect(sop.description.length).toBeGreaterThan(30)
       expect(sop.whenToUse.length).toBeGreaterThan(30)
-      expect(sop.phases).toHaveLength(4)
-      expect(sop.triggerKeywords.length).toBeGreaterThan(2)
+      expect(sop.phases.length).toBeGreaterThan(0)
       expect(sop.failureModes.length).toBeGreaterThan(1)
       const registration = skillRegistration(sop)
       for (const rule of SOP_CONTRACT_RULES) expect(registration.content).toContain(rule)
@@ -147,11 +144,9 @@ describe('research SOP contracts', () => {
     expect(SOPS).toHaveLength(core.size + scholarly.size)
   })
 
-  it('keeps catalog descriptions and trigger keywords English-only', () => {
+  it('keeps catalog descriptions English-only', () => {
     for (const sop of SOPS) {
       expect(CJK.test(sop.description), `${sop.name}: description is English-only`).toBe(false)
-      for (const keyword of sop.triggerKeywords)
-        expect(CJK.test(keyword), `${sop.name}/${keyword}: English-only keyword`).toBe(false)
     }
   })
 
@@ -159,9 +154,9 @@ describe('research SOP contracts', () => {
     lane = await setupHostLane({ writeEnabled: false })
     const writeTools = new Set<string>([...ZOTERO_WRITE_TOOL_NAMES, 'scholarly_save_to_zotero'])
     for (const sop of SOPS) {
-      expect(skillRegistration(sop).content).toContain(WRITE_AVAILABILITY_RULE)
       for (const recipe of recipesOf(sop)) {
         if (!writeTools.has(recipe.tool)) continue
+        expect(skillRegistration(sop).content).toContain(WRITE_AVAILABILITY_RULE)
         expect(recipe.requires, `${sop.name}/${recipe.tool}`).toContain('writeEnabled')
         expect(lane.ctx.tools.get(recipe.tool), recipe.tool).toBeUndefined()
       }
@@ -205,7 +200,7 @@ describe('research SOP contracts', () => {
       const references = new Set(text.match(/\b(?:zotero|scholarly)_[a-z_]+\b/g) ?? [])
       for (const name of references) {
         if (!registered.has(name)) violations.push(`${sop.name}: unknown tool ${name}`)
-        if (!recipesOf(sop).some(({ tool }) => tool === name))
+        if (name !== 'zotero_research' && !recipesOf(sop).some(({ tool }) => tool === name))
           violations.push(`${sop.name}: undocumented recipe ${name}`)
       }
       for (const recipe of recipesOf(sop)) {

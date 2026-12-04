@@ -89,7 +89,7 @@ The agent selects and loads research SOPs during the session for single-paper di
   - **Passage location**: Pull passages from full text, notes, and annotations for a question, or read a whole document; passages carry their source, annotations keep Zotero page numbers, and the result reports full-text coverage and skipped sources.
   - **Citations and export**: Generate in-text citations or a merged bibliography in CSL styles, and export BibTeX, BibLaTeX, RIS, or CSL-JSON; style and locale follow the configured defaults.
   - **Reconciliation and changes**: Reconcile DOIs, BibTeX keys, or bibliographic fields against the library and get refs, citation keys, confidence, and a field diff; report additions, modifications, and deletions from the library version, with the Trash counted separately.
-  - **Research SOPs**: Eight phased workflows that the agent loads according to the task. Each defines stage budgets and exit criteria. The persistent prompt lists only their names and short descriptions. The core component ships four (paper digest, evidence synthesis, manuscript audit, library governance); the scholarly component adds four (research landscape, citation lineage, publication integrity, literature intake).
+  - **Research Workflows**: Load one of 18 professional SOPs or five composite workflows according to the task; save artifacts and their evidence locations in the conversation when a handoff is needed.
 - **Literature trail (session header)**
   - **Search conditions**: Every call lists its query, scope, mode (metadata or full text), filters, and hit count, with the total and note hits counted separately, so you can check the agent's scope and filters against your intent.
   - **Passage review**: Passages and annotations are grouped by item with source, page number, and coverage, so quotations in the answer can be checked against the original; refused or cancelled calls are recorded too.
@@ -157,9 +157,9 @@ After installation, open a new conversation and replace `[research topic]` in th
 
 ## Tools
 
-The plugin registers 23 local tools (8 read + 15 write) and 7 scholarly retrieval tools. Local writes are off by default, target only the personal library, and need approval each time; scholarly tools follow the `dsh-zotero/scholarly` component.
+The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieval tools. Local writes are off by default, target only the personal library, and need approval each time; scholarly tools follow the `dsh-zotero/scholarly` component.
 
-### Local read tools (8)
+### Local read tools (9)
 
 | Tool                      | Purpose                                                                                                   |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -171,6 +171,7 @@ The plugin registers 23 local tools (8 read + 15 write) and 7 scholarly retrieva
 | `zotero_retrieve`         | Find passages relevant to a question in full text, notes, and annotations (annotations keep page numbers) |
 | `zotero_changes`          | Check recent additions, modifications, and deletions in the library                                       |
 | `zotero_export`           | Generate formatted citations or a bibliography, or export BibTeX, RIS, or CSL JSON                        |
+| `zotero_research`         | Record and read research artifacts, sources, and revision history in the session                          |
 
 ### Scholarly retrieval tools (7, optional component `dsh-zotero/scholarly`)
 
@@ -195,7 +196,7 @@ Another 15 write tools cover notes, tags and collection membership, collections,
 | [Getting started](docs/getting-started.en.md) | Installation, connection verification, and the first task                                                                |
 | [Product model](docs/product-model.en.md)     | Two entry points, two UI surfaces, component division, and system boundaries                                             |
 | [Features](docs/features.en.md)               | Conversation capabilities, the literature trail, the literature panel, writes, scholarly retrieval, and document parsing |
-| [Research skills](docs/skills.en.md)          | Eight on-demand research workflows, batching budgets and evidence boundaries                                             |
+| [Research skills](docs/skills.en.md)          | 18 professional SOPs and five composite workflows, batching budgets and evidence boundaries                              |
 | [Troubleshooting](docs/troubleshooting.en.md) | Common issues, diagnostic steps, and remedies                                                                            |
 
 ### Maintenance
@@ -203,7 +204,7 @@ Another 15 write tools cover notes, tags and collection membership, collections,
 | Document                                            | Covers                                                                                  |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [Architecture](docs/architecture.en.md)             | Data flow, layer responsibilities, component boundaries, and design boundaries          |
-| [Tool reference](docs/tools.en.md)                  | Parameters, return values, and error codes for the 23 local tools and 7 scholarly tools |
+| [Tool reference](docs/tools.en.md)                  | Parameters, return values, and error codes for the 24 local tools and 7 scholarly tools |
 | [Configuration reference](docs/configuration.en.md) | Fields, defaults, and hot-reload behavior of each settings namespace                    |
 | [Development guide](docs/development.en.md)         | Build, test, debug, and release workflow                                                |
 

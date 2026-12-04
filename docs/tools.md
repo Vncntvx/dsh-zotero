@@ -2,7 +2,7 @@
 
 # 工具参考
 
-dsh-zotero 注册 23 个本地工具（8 个读工具 + 15 个写工具），通过本地 Zotero HTTP API 与文献库交互。其中 15 个写入工具默认关闭，需在设置中显式启用 `writeEnabled`，且只操作个人库（`zotero://user/0/`）。另有 7 个学术检索工具属于单独的 `dsh-zotero/scholarly` 组件，随包发布但默认关闭；启用该组件即启用这些工具。文档解析组件 `dsh-zotero/enrichment` 提供 `zotero_search_parsed`。所有文献引用（ref）均为 `zotero://user/0/item/<KEY>`（个人库）或 `zotero://group/<ID>/item/<KEY>`（群组库）格式的稳定标识符。
+dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭，需启用 `writeEnabled`，只操作个人库（`zotero://user/0/`）。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
 
 读工具向 Native 和程序化调用提供声明的领域结果。Native 输出超过内联字节或 token 预算时，呈现有界回执和标准 Harness FileBlock。不可变附件保存 `{version:1, tool, request, data}`。后台受理返回独立的结果类型；完成后通过 `job_output` 获取附件。分页完整性由领域结果说明。
 
@@ -17,6 +17,52 @@ dsh-zotero 注册 23 个本地工具（8 个读工具 + 15 个写工具），通
 认证端点 `GET /api/zotero/result?sessionId=<id>&seq=<event>&index=<file>` 仅读取持久事件坐标指向的文件，或该事件后台确认对应的已核实回执，不接收任意路径或附件 ID。复制和下载须等待流完整结束并通过校验。附件遵循宿主生命周期，可能在会话结束后继续占用磁盘；插件不自行删除共享文件。
 
 ---
+
+## zotero_research
+
+输出字段（按结果臂）：`result`、`commit`、`activation`、`provenance`。
+读取、记录或跨范围共享结构化研究交接。单步 SOP 默认记录在当前会话，复合流程默认保存到当前 Workspace。`promote` 把产物及其完整输入祖先提升到 Profile，`import` 把产物及祖先复制到当前 Workspace。
+
+### 参数
+
+| 参数           | 类型    | 用途                                                                                        |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `action`       | string  | 必填。取 `guide`、`list`、`read`、`record`、`promote` 或 `import`。                         |
+| `scope`        | string  | `session`、`workspace` 或 `profile`。列表/读取筛选范围；记录目标仅限 session 或 workspace。 |
+| `sourceScope`  | string  | `promote`/`import` 的来源范围。                                                             |
+| `sop`          | string  | 查询指南的 Skill 名称，包括 `zotero-research-workflow`。                                    |
+| `profile`      | string  | 可选学科。                                                                                  |
+| `protocol`     | string  | 可选的 ResearchQuestion，用于查看流程阶段与状态。                                           |
+| `activate`     | boolean | 在 guide 成功结算后激活当前轮次的协议。                                                     |
+| `ref`          | string  | 来源列表按已观测文献引用筛选。                                                              |
+| `sourceKind`   | string  | 来源列表按证据类型筛选。                                                                    |
+| `callId`       | string  | 来源列表按生产调用 ID 筛选。                                                                |
+| `target`       | string  | list/read 使用 `artifacts` 或 `sources`，read 也支持 `history`。                            |
+| `kind`         | string  | 科研产物类型。                                                                              |
+| `status`       | string  | 列表筛选或记录的阶段状态。                                                                  |
+| `id`           | string  | 读取、提升或导入的产物 ID。                                                                 |
+| `revision`     | string  | 读取或复制的精确修订。                                                                      |
+| `cursor`       | string  | 相同查询的翻页游标。                                                                        |
+| `limit`        | integer | 默认 20，最多 50。                                                                          |
+| `artifactId`   | string  | 记录的稳定 ID。                                                                             |
+| `parents`      | array   | 已有修订。新产物传空数组。                                                                  |
+| `inputs`       | array   | 上游修订和可选行 ID。                                                                       |
+| `stage`        | string  | SOP 或工作流阶段。                                                                          |
+| `workflowPlan` | array   | 自定义 `ResearchQuestion` 阶段图，最多 20 个叶级 SOP 阶段。                                 |
+| `changes`      | array   | 最多 50 项新增、更新或删除操作。                                                            |
+| `gaps`         | array   | 缺失信息或跳过原因。                                                                        |
+
+使用 `list` 的 `target="artifacts"` 可按种类、状态或阶段筛选。使用 `read` 的 `target="history"` 和产物 ID 查看旧修订。游标绑定范围、查询条件与索引修订。单次记录最多 32 KiB 和 50 条变更，内容较长时分页返回条数可能低于请求上限。引用前先按已观测 ID 读取来源。通过 `promote` 或 `import` 跨范围复制时保留原修订关系、完整输入祖先和来源记录。手工整理外部会话交接时，可在 `origin="import"` 的行字段中记录 `originalArtifactId`、`originalRevision` 和 `originalRowId`。缺少 Workspace 或持久化服务时，Workspace 与 Profile 操作返回失败。
+
+### 示例
+
+```text
+zotero_research(action="list", target="sources")
+```
+
+```text
+zotero_research(action="promote", id="protocol-id", sourceScope="workspace")
+```
 
 ## zotero_search
 

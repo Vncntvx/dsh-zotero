@@ -2,7 +2,7 @@
 
 # Tool Reference
 
-dsh-zotero registers 23 local tools (8 read tools and 15 write tools) that work with the Zotero library through the local Zotero HTTP API. The 15 write tools are off by default and need `writeEnabled` turned on in configuration, and they operate only on the personal library (`zotero://user/0/`). Another 7 scholarly retrieval tools belong to the separate `dsh-zotero/scholarly` component, which ships with the package and is off by default; enabling that component enables those tools. The document enrichment component, `dsh-zotero/enrichment`, provides `zotero_search_parsed`. Every item reference (ref) is a stable identifier in `zotero://user/0/item/<KEY>` (personal library) or `zotero://group/<ID>/item/<KEY>` (group library) form.
+dsh-zotero registers 24 local tools (9 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default, require `writeEnabled`, and operate on the personal library (`zotero://user/0/`). The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
 
 Read tools expose their declared domain result to Native and programmatic calling. When Native output exceeds either inline budget, the model sees a bounded receipt and a standard Harness FileBlock. The immutable JSON attachment contains `{version:1, tool, request, data}`. A background acknowledgement is a separate result arm. Use `job_output` to get the completed attachment. The domain result describes page completeness.
 
@@ -17,6 +17,52 @@ Files are saved with `AttachmentStore.saveFileStream`; validated receipts live i
 The authenticated `GET /api/zotero/result?sessionId=<id>&seq=<event>&index=<file>` route reads only a file recorded at those persistent coordinates, or the verified receipt of that event's background acknowledgement. It does not accept a path or arbitrary attachment ID. Copy/download become available after the entire verified stream has completed. Attachments use the host lifecycle and may occupy disk beyond a Session's lifetime; this plugin does not delete shared files.
 
 ---
+
+## zotero_research
+
+Output fields by result arm: `result`, `commit`, `activation`, `provenance`.
+Read, record, or share structured research handoffs across scopes. A standalone SOP defaults to the current session, and composite workflows to the current Workspace. `promote` copies an artifact and its full input ancestry to Profile; `import` copies it to the current Workspace.
+
+### Parameters
+
+| Parameter      | Type    | Use                                                                                                 |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `action`       | string  | Required. `guide`, `list`, `read`, `record`, `promote`, or `import`.                                |
+| `scope`        | string  | `session`, `workspace`, or `profile`. List/read filter; record destination is session or workspace. |
+| `sourceScope`  | string  | Source scope for explicit `promote` or `import`.                                                    |
+| `sop`          | string  | Skill name for guide, including `zotero-research-workflow`.                                         |
+| `profile`      | string  | Optional discipline for guide.                                                                      |
+| `protocol`     | string  | Optional ResearchQuestion for workflow guidance.                                                    |
+| `activate`     | boolean | Activate the saved protocol in the current turn on guide.                                           |
+| `ref`          | string  | Source-list filter for an observed reference.                                                       |
+| `sourceKind`   | string  | Source-list filter for the evidence kind.                                                           |
+| `callId`       | string  | Source-list filter for the producing call ID.                                                       |
+| `target`       | string  | `artifacts` or `sources` for list/read, or `history` for read.                                      |
+| `kind`         | string  | Artifact kind.                                                                                      |
+| `status`       | string  | List filter or stage state for record.                                                              |
+| `id`           | string  | Artifact to read, promote, or import.                                                               |
+| `revision`     | string  | Exact artifact revision to read or copy.                                                            |
+| `cursor`       | string  | Continuation from the same query.                                                                   |
+| `limit`        | integer | 20 by default, up to 50.                                                                            |
+| `artifactId`   | string  | Stable ID to record.                                                                                |
+| `parents`      | array   | Prior revisions. Empty for a new artifact.                                                          |
+| `inputs`       | array   | Exact upstream revisions and optional row IDs.                                                      |
+| `stage`        | string  | SOP or workflow stage.                                                                              |
+| `workflowPlan` | array   | Custom `ResearchQuestion` graph with up to 20 leaf-SOP stages.                                      |
+| `changes`      | array   | Up to 50 row upserts or removals.                                                                   |
+| `gaps`         | array   | Missing requirements or skip reasons.                                                               |
+
+Use `list` with `target="artifacts"` to filter by kind, status or stage. Use `read` with `target="history"` and an artifact ID to page older revisions. Cursors bind scope, query shape and index revision. Records are limited to 32 KiB and 50 changes. Large lists may return fewer rows than the requested maximum. Read a source by observed ID before quoting it. `promote` and `import` preserve revision relationships, full input ancestry and source records. For a manually reconstructed handoff, store `originalArtifactId`, `originalRevision` and `originalRowId` under a row with `origin="import"`. Workspace and Profile operations fail when the current Workspace or persistence service is unavailable.
+
+### Example
+
+```text
+zotero_research(action="list", target="sources")
+```
+
+```text
+zotero_research(action="promote", id="protocol-id", sourceScope="workspace")
+```
 
 ## zotero_search
 
