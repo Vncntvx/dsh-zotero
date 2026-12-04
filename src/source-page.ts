@@ -49,6 +49,8 @@ export async function readSourcePage(
   const parsed = zoteroSourcePageRequestSchema.safeParse(input)
   if (!parsed.success) invalid('Invalid literature-trail page request.')
   const request = parsed.data
+  if (request.researchScope !== undefined && !request.target.kind.startsWith('research'))
+    invalid('Research scope applies only to research artifact pages.')
   const sessionId = SessionId(request.sessionId)
   const authorize = (): void => {
     if (ctx.get('remoteAccess')?.allows({ kind: 'session', id: sessionId }) === true) return
@@ -70,7 +72,7 @@ export async function readSourcePage(
     target.kind === 'sources'
       ? ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES
       : ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS
-  const limit = Math.min(request.limit ?? cap, cap)
+  const limit = Math.min(request.limit ?? (target.kind.startsWith('research') ? 10 : cap), cap)
   const offset = request.offset ?? 0
   const { page, revision } = await requireZoteroService(ctx, signal).sourceWorkspacePage(
     session,

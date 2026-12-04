@@ -1,4 +1,3 @@
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
 /**
  * The `sourcePage` endpoint: the authorized session's trail paged behind the
  * projection's window. One behavior per case — session authorization, the
@@ -9,9 +8,6 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
 import { describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { blockCountOf, emptyLedgerState, foldLedgerEvent } from '../../src/sources/event-ledger.js'
@@ -19,117 +15,18 @@ import { readSourcePage } from '../../src/source-page.js'
 import { normalizeRefKey } from '../../src/sources/evidence-match.js'
 import type { ZoteroRuntime } from '../../src/remote.js'
 import ZoteroService from '../../src/index.js'
-import { createEventFactory } from './support/source-ledger-events.js'
-
-/** One committed event as the fold reads it. */
-const event = createEventFactory()
-
-const REF_A = 'zotero://user/0/item/AAAA1234'
-const SEARCH_META = {
-  returned: 1,
-  total: 1,
-  displayed: 1,
-  omitted: 0,
-  items: [{ ref: REF_A, title: 'A', creatorSummary: 'Vaswani', year: 2017 }],
-}
-
-/** One settled search over one ref. */
-function searchEvent(callId: string, ref: string): readonly SessionEvent[] {
-  return [
-    event('tool/call', {
-      turn: 1,
-      step: 1,
-      callId,
-      name: 'zotero_search',
-      arguments: JSON.stringify({ query: 'attention' }),
-    }),
-    event('tool/result', {
-      turn: 1,
-      step: 1,
-      message: { toolCallId: callId, content: [{ type: 'text', text: 'ok' }] },
-      meta: { ...SEARCH_META, items: [{ ...SEARCH_META.items[0], ref }] },
-    }),
-  ] as never
-}
-
-/** A ledger whose workspace carries `count` distinct sources. */
-function ledgerWithSources(count: number) {
-  let state = emptyLedgerState()
-  for (let index = 0; index < count; index++) {
-    const suffix = String(index + 1).padStart(4, '0')
-    for (const entry of searchEvent(`call-${index}`, `zotero://user/0/item/KEY${suffix}`)) {
-      state = foldLedgerEvent(state, entry)
-    }
-  }
-  return state
-}
-
-/** A live-Session stand-in: the endpoint reads `id` and `seq` only. */
-function sessionStub(id: string, seq: number): Session {
-  return { id, seq, header: { id } } as unknown as Session
-}
-
-/** The services the endpoint reads at call time, stubbed per case. */
-interface LaneOptions {
-  readonly allowed: boolean
-  readonly state: ReturnType<typeof emptyLedgerState>
-  readonly session?: Session
-}
-
-function setup(options: LaneOptions): Context {
-  const ctx = new Context()
-  class StubAccess extends Service {
-    constructor(host: Context) {
-      super(host, 'remoteAccess')
-    }
-    allows(): boolean {
-      return options.allowed
-    }
-  }
-  new StubAccess(ctx)
-  class StubSessions extends Service {
-    constructor(host: Context) {
-      super(host, 'sessions')
-    }
-    get(id: string): Session | undefined {
-      return options.session?.id === id ? options.session : undefined
-    }
-  }
-  new StubSessions(ctx)
-  return ctx
-}
-
-/** Boot the plugin and stub the projection handle to serve the given ledger. */
-async function boot(ctx: Context, state: ReturnType<typeof emptyLedgerState>): Promise<void> {
-  await ctx.plugin(TypertRegistry)
-  await mountSystemPrompt(ctx.isolate('sessionProjections'))
-  await ctx.plugin(ToolRuntime, {})
-  class StubProjections extends Service {
-    constructor(host: Context) {
-      super(host, 'sessionProjections')
-    }
-    async register(): Promise<unknown> {
-      return {
-        stateOf: () => ({ ledger: state }),
-        dispose: async () => {},
-      }
-    }
-  }
-  new StubProjections(ctx)
-  await ctx.plugin(ZoteroService, { baseUrl: 'http://127.0.0.1:23119/api/' })
-}
+import {
+  boot,
+  event,
+  ledgerWithSources,
+  REF_A,
+  SEARCH_META,
+  sessionStub,
+  setup,
+  sourcesRequest,
+} from './support/source-page.js'
 
 const SIGNAL = new AbortController().signal
-
-/** The sources-list request at one offset. */
-function sourcesRequest(offset?: number, revision?: number) {
-  return {
-    sessionId: 'session',
-    target: { kind: 'sources' as const, filter: 'all' as const },
-    ...(offset === undefined ? {} : { offset }),
-    ...(revision === undefined ? {} : { revision }),
-  }
-}
 
 describe('the sourcePage authorization', () => {
   it('refuses a session the caller may not read before reading any state', async () => {

@@ -20,6 +20,7 @@
  */
 
 import { receiptOf } from './receipt.js'
+import { ResearchIndex } from './research-index.js'
 import { exportBodyOf } from './export-body.js'
 import { windowedItem } from './window.js'
 import { SEARCH_DEFAULT_DIRECTION, SEARCH_DEFAULT_SORT } from '../constants.js'
@@ -624,6 +625,7 @@ interface ViewCache {
  * call.
  */
 export class SourceWorkspaceIndex {
+  readonly research = new ResearchIndex()
   private readonly drafts: ItemDraft[] = []
   private readonly indexByKey = new Map<string, number>()
   private readonly artifacts: ExportArtifact[] = []
@@ -664,6 +666,9 @@ export class SourceWorkspaceIndex {
    * @param block - the next block in transcript order.
    */
   apply(block: ToolBlockLike): void {
+    const revision = this.research.revision
+    this.research.apply(block)
+    if (revision !== this.research.revision) this.bumpScalar()
     const seq = this.folded
     this.folded += 1
     this.fold(block, seq)
@@ -704,6 +709,58 @@ export class SourceWorkspaceIndex {
     const { cache, overlay, built } = this.prepareView(pending, currentServerId)
     built.windowed ??= this.freezeWindowed(cache, overlay, currentServerId)
     const summary = built.windowed
+    if (target.kind === 'research-list') {
+      const artifacts = this.research.summaries()
+      return {
+        workspace: {
+          ...summary,
+          sources: [],
+          exports: [],
+          research: artifacts.slice(offset, offset + limit),
+        },
+        total: artifacts.length,
+      }
+    }
+    if (target.kind === 'research-history') {
+      const history = this.research.history(target.id)
+      if (history.length === 0) return undefined
+      return {
+        workspace: {
+          ...summary,
+          sources: [],
+          exports: [],
+          research: [],
+          researchHistory: history.slice(offset, offset + limit),
+        },
+        total: history.length,
+      }
+    }
+    if (target.kind === 'research') {
+      const artifact = this.research.get(target.id, target.revision)
+      if (artifact === undefined) return undefined
+      const { changes: _changes, ...header } = artifact.commit
+      return {
+        workspace: {
+          ...summary,
+          sources: [],
+          exports: [],
+          research: [],
+          researchHeader: header,
+          researchRows: [...artifact.rows].slice(offset, offset + limit).map(([rowId, row]) => ({
+            ...row,
+            rowId,
+            observations: (row.sources ?? []).flatMap(({ sourceId }) => {
+              const source = this.research.source(
+                sourceId,
+                this.research.originSessionId(target.id),
+              )
+              return source === undefined ? [] : [{ ...source, id: sourceId }]
+            }),
+          })),
+        },
+        total: artifact.rows.size,
+      }
+    }
     if (target.kind === 'session') {
       return {
         workspace: {
@@ -973,6 +1030,12 @@ export class SourceWorkspaceIndex {
       } satisfies SourceFilterCounts,
       evidencePassageTotal: this.passages,
       exportedRefCount: this.artifactRefs.size,
+      ...(this.research.revision === 0
+        ? {}
+        : {
+            research: this.research.summaries().slice(0, 50),
+            researchTotal: this.research.size,
+          }),
     }
   }
 
@@ -1437,4 +1500,57 @@ export function buildSourceWorkspace(
   const index = new SourceWorkspaceIndex()
   for (const block of blocks) index.apply(block)
   return index.workspace([], options)
+}
+
+/** Page durable research artifacts through the same wire model as the session trail. */
+export function pageResearchArtifacts(
+  research: ResearchIndex,
+  target: Extract<
+    ZoteroSourcePageTarget,
+    { kind: 'research' | 'research-list' | 'research-history' }
+  >,
+  offset: number,
+  limit: number,
+): { readonly workspace: SourceWorkspace; readonly total: number } | undefined {
+  const empty = new SourceWorkspaceIndex().workspace([], { windowed: false })
+  if (target.kind === 'research-list') {
+    const artifacts = research.summaries()
+    return {
+      workspace: {
+        ...empty,
+        sources: [],
+        exports: [],
+        research: artifacts.slice(offset, offset + limit),
+      },
+      total: artifacts.length,
+    }
+  }
+  if (target.kind === 'research-history') {
+    const history = research.history(target.id)
+    if (history.length === 0) return undefined
+    return {
+      workspace: {
+        ...empty,
+        sources: [],
+        exports: [],
+        researchHistory: history.slice(offset, offset + limit),
+      },
+      total: history.length,
+    }
+  }
+  const artifact = research.get(target.id, target.revision)
+  if (artifact === undefined) return undefined
+  const { changes: _changes, ...header } = artifact.commit
+  const rows = [...artifact.rows].slice(offset, offset + limit).map(([rowId, row]) => ({
+    ...row,
+    rowId,
+    observations: (row.sources ?? []).flatMap(({ sourceId }) => {
+      const source = research.source(sourceId, research.originSessionId(target.id))
+      return source === undefined ? [] : [{ ...source, id: sourceId }]
+    }),
+  }))
+  return {
+    workspace: { ...empty, sources: [], exports: [], researchHeader: header, researchRows: rows },
+    total: artifact.rows.size,
+  }
 }

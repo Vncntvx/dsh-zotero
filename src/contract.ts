@@ -526,10 +526,15 @@ export type ZoteroSourcePageTarget =
       readonly rows: 'searches' | 'evidence' | 'exports' | 'fulltext'
     }
   | { readonly kind: 'session'; readonly rows: 'exports' }
+  | { readonly kind: 'research'; readonly id: string; readonly revision: string }
+  | { readonly kind: 'research-list' }
+  | { readonly kind: 'research-history'; readonly id: string }
 
 export interface ZoteroSourcePageRequestView {
   readonly sessionId: string
   readonly target: ZoteroSourcePageTarget
+  /** Scope holding the research artifacts: this session, its workspace, or the profile store. */
+  readonly researchScope?: 'session' | 'workspace' | 'profile'
   /** Connected instance fact used by the issues filter; never triggers a probe. */
   readonly currentServerId?: string
   /** Page size; the host clamps it to the target's serving cap. */

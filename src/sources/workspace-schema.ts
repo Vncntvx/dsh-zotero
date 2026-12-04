@@ -2,6 +2,12 @@
 
 import { z } from 'zod'
 import type { FulltextRead } from './model.js'
+import {
+  researchDetail,
+  researchHeader,
+  researchHistory,
+  researchSummary,
+} from './research-model.js'
 
 function lazySchema<S extends z.ZodType>(factory: () => S): z.ZodLazy<S> {
   let schema: S | undefined
@@ -335,6 +341,11 @@ const sourceItemSchema = lazySchema(() =>
 export const sourceWorkspaceSchema = lazySchema(() =>
   z
     .object({
+      research: z.array(researchSummary).max(50).optional(),
+      researchTotal: z.number().int().nonnegative().optional(),
+      researchHistory: z.array(researchHistory).max(50).optional(),
+      researchHeader: researchHeader.optional(),
+      researchRows: z.array(researchDetail).max(50).optional(),
       detailsDeferred: z.literal(true).optional(),
       detailsRevision: z.number().int().nonnegative().optional(),
       sources: z.array(sourceItemSchema),

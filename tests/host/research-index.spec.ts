@@ -1,0 +1,230 @@
+import { validateResearchStage } from '../../src/skills/research-stages.js'
+import { describe, expect, it } from 'vitest'
+import { ResearchIndex } from '../../src/sources/research-index.js'
+import type { ResearchCommit } from '../../src/sources/research-model.js'
+import { settledBlock, runningBlock } from './support/source-ledger-arms.js'
+
+const hash = (n: number) => n.toString(16).padStart(64, '0')
+const ref = 'zotero://user/0/item/AAAA1111'
+const base: ResearchCommit = {
+  version: 1,
+  artifactId: 'data',
+  revision: hash(1),
+  kind: 'ExtractionTable',
+  status: 'complete',
+  stage: 'analysis',
+  parents: [],
+  inputs: [],
+  gaps: [],
+  changes: [{ op: 'upsert', rowId: 'value', row: { fields: { value: 42 } } }],
+}
+
+function apply(index: ResearchIndex, commit: ResearchCommit, seq = 1): void {
+  index.apply(settledBlock(commit.revision, 'zotero_research', {}, { researchCommit: commit }, seq))
+}
+
+describe('research index validation', () => {
+  it('keeps equal call-local source IDs separate across sessions', () => {
+    const index = new ResearchIndex()
+    for (const sessionId of ['session-a', 'session-b'])
+      index.addSource({
+        id: 'call:0',
+        callId: 'call',
+        originSessionId: sessionId,
+        ref: 'paper',
+        kind: 'fulltext',
+        text: sessionId,
+      })
+    const first = index.source('call:0', 'session-a')
+    const second = index.source('call:0', 'session-b')
+    expect(index.sources.size).toBe(2)
+    expect(first?.id).not.toBe(second?.id)
+    expect(first?.text).toBe('session-a')
+    expect(second?.text).toBe('session-b')
+  })
+
+  it('merges artifact ancestry in dependency order and keeps observations with their origin', () => {
+    const sourceIndex = new ResearchIndex()
+    const target = new ResearchIndex()
+    const question = { ...base, revision: hash(20), artifactId: 'question' }
+    const evidence = {
+      ...base,
+      revision: hash(21),
+      artifactId: 'evidence',
+      kind: 'EvidenceSet' as const,
+      inputs: [{ artifactId: question.artifactId, revision: question.revision }],
+      changes: [
+        {
+          op: 'upsert' as const,
+          rowId: 'finding',
+          row: { fields: { claim: 'Observed' }, sources: [{ sourceId: 'read:0' }] },
+        },
+      ],
+    }
+    const orphan = {
+      ...evidence,
+      artifactId: 'orphan',
+      revision: hash(22),
+      inputs: [{ artifactId: 'missing', revision: hash(23) }],
+    }
+    sourceIndex.addSource({
+      id: 'read:0',
+      callId: 'read',
+      originSessionId: 'origin-session',
+      ref: 'paper',
+      kind: 'fulltext',
+      text: 'Observed passage',
+    })
+    sourceIndex.restore(question, [], [], 'origin-session', 1, 'session')
+    sourceIndex.restore(evidence, [], [], 'origin-session', 2, 'session')
+    sourceIndex.restore(orphan, [], [], 'origin-session', 3, 'session')
+
+    target.mergeArtifacts(sourceIndex, 'workspace')
+
+    expect(
+      target
+        .summaries()
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(['evidence', 'question'])
+    expect(target.get('evidence')?.rows.get('finding')?.sources).toEqual([{ sourceId: 'read:0' }])
+    expect(target.source('read:0', 'origin-session')?.text).toBe('Observed passage')
+    expect(target.originSessionId('question')).toBe('origin-session')
+    expect(target.summaries().every(({ scope }) => scope === 'workspace')).toBe(true)
+  })
+
+  it('keeps failed retrieval attempts with their query and session attribution', () => {
+    const index = new ResearchIndex()
+    index.bindSession('origin-session')
+    index.apply({
+      ...settledBlock('failed-search', 'scholarly_search', { query: 'missing evidence' }, {}, 1),
+      isError: true,
+    })
+    expect(index.searches.get('failed-search')).toMatchObject({
+      callId: 'failed-search',
+      query: 'missing evidence',
+      sessionId: 'origin-session',
+      failed: true,
+    })
+  })
+
+  it('distinguishes preview text and window bounds, preserving older coordinate-only reads', () => {
+    const index = new ResearchIndex()
+    const read = {
+      sourceKind: 'attachment',
+      sourceLabel: ref,
+      attachmentRef: ref,
+      textFormat: 'text',
+      totalChars: 20,
+      start: 5,
+      end: 15,
+      inputTruncated: false,
+      isTruncated: true,
+    }
+    index.apply(runningBlock('window', 'zotero_retrieve', {}))
+    index.apply(
+      settledBlock(
+        'window',
+        'zotero_retrieve',
+        {},
+        {
+          mode: 'fulltext',
+          fulltextRead: read,
+          researchPreview: 'observed',
+        },
+        1,
+      ),
+    )
+    index.apply(settledBlock('legacy', 'zotero_retrieve', {}, { fulltextRead: read }, 2))
+    expect(index.source('window:0')).toMatchObject({
+      kind: 'fulltext',
+      start: 5,
+      end: 15,
+      text: 'observed',
+      truncated: true,
+    })
+    expect(index.source('legacy:0')?.text).toBeUndefined()
+    const link = (sourceId: string, quote: string) => ({
+      ...base,
+      changes: [
+        {
+          op: 'upsert' as const,
+          rowId: 'value',
+          row: { fields: {}, sources: [{ sourceId, quote }] },
+        },
+      ],
+    })
+    expect(index.validate(link('window:0', 'observed'))).toBeUndefined()
+    expect(index.validate(link('window:0', 'observed plus'))).toContain('outside')
+    expect(index.validate(link('legacy:0', 'observed'))).toContain('outside')
+    expect(index.validate(link('unknown:0', 'observed'))).toContain('Unknown local source')
+  })
+
+  it('keeps records consistent through rebases, explicit merges and row removal', () => {
+    const index = new ResearchIndex()
+    expect(index.validate({ ...base, parents: [hash(90)] })).toContain('Unknown parent')
+    apply(index, base)
+    const edit = { ...base, parents: [base.revision], revision: hash(2) }
+    expect(index.validate({ ...edit, parents: [hash(1), hash(1)] })).toContain('Duplicate')
+    expect(index.validate({ ...edit, parents: [hash(90)] })).toContain('parent revision changed')
+    expect(index.validate({ ...edit, parents: [hash(1), hash(90)] })).toContain(
+      'parent revision changed',
+    )
+    expect(index.validate({ ...edit, kind: 'EvidenceSet' })).toContain('kind cannot change')
+    expect(index.validate({ ...edit, changes: [...base.changes, ...base.changes] })).toContain(
+      'once',
+    )
+    expect(
+      index.validate({ ...edit, inputs: [{ artifactId: 'data', revision: hash(1) }] }),
+    ).toContain('parents')
+    expect(
+      index.validate({ ...edit, inputs: [{ artifactId: 'missing', revision: hash(1) }] }),
+    ).toContain('unavailable')
+    apply(index, edit, 2)
+    apply(
+      index,
+      {
+        ...edit,
+        revision: hash(3),
+        changes: [{ op: 'upsert', rowId: 'added', row: { fields: {} } }],
+      },
+      3,
+    )
+    expect(index.validate(edit)).toContain('every current head')
+    const merge = { ...edit, parents: [hash(2), hash(3)], revision: hash(4), changes: [] }
+    expect(index.validate(merge)).toContain('Resolve conflicting row added')
+    const remove = (rowId: string) => ({ op: 'remove' as const, rowId })
+    expect(index.validate({ ...merge, changes: [remove('added'), remove('value')] })).toContain(
+      'output rows',
+    )
+    const chosen = { ...merge, changes: [remove('added')] }
+    expect(index.validate(chosen)).toBeUndefined()
+    apply(index, chosen, 4)
+    expect([...index.get('data')!.rows.keys()]).toEqual(['value'])
+
+    const next = {
+      ...base,
+      artifactId: 'handoff',
+      kind: 'ClaimEvidenceMap' as const,
+      revision: hash(5),
+      stage: 'protocol/compare',
+    }
+    expect(validateResearchStage(next, index)).toContain('protocol row')
+    expect(
+      index.validate({
+        ...next,
+        inputs: [{ artifactId: 'data', revision: hash(4), rowIds: ['added'] }],
+      }),
+    ).toContain('unavailable')
+    expect(index.validate({ ...next, status: 'partial' })).toContain('require output rows and gaps')
+    expect(
+      index.validate({ ...next, status: 'partial', gaps: ['unclear settings'] }),
+    ).toBeUndefined()
+    expect(index.validate({ ...next, status: 'skipped', changes: [] })).toContain(
+      'substitute or reason',
+    )
+    expect(
+      index.validate({ ...next, status: 'skipped', changes: [], gaps: ['not applicable'] }),
+    ).toBeUndefined()
+  })
+})

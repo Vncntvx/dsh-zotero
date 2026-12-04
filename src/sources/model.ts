@@ -12,6 +12,12 @@
 import type { ZoteroExportItem } from '../types.js'
 import type { SourceFilterCounts } from './filters.js'
 import type { EvidenceItem } from '../evidence-item.js'
+import type {
+  ResearchDetail,
+  ResearchHeader,
+  ResearchHistory,
+  ResearchSummary,
+} from './research-model.js'
 
 /** Provable outcome facts; every field is produced by successful calls only. */
 interface SourceFacts {
@@ -279,6 +285,11 @@ export interface SourceItem {
 
 /** The aggregated session sources plus session-wide facts. */
 export interface SourceWorkspace {
+  readonly research?: readonly ResearchSummary[] | undefined
+  readonly researchTotal?: number | undefined
+  readonly researchHistory?: readonly ResearchHistory[] | undefined
+  readonly researchHeader?: ResearchHeader | undefined
+  readonly researchRows?: readonly ResearchDetail[] | undefined
   /** Broadcasts carry summaries; complete row bodies are read through sourcePage. */
   readonly detailsDeferred?: true
   /** Settled-ledger revision invalidating previously fetched body pages. */

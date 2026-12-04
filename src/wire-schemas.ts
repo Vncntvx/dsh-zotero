@@ -353,6 +353,15 @@ const zoteroSourcePageTargetSchema = lazySchema(() =>
       })
       .strict(),
     z.object({ kind: z.literal('session'), rows: z.literal('exports') }).strict(),
+    z.strictObject({ kind: z.literal('research-list') }),
+    z.strictObject({ kind: z.literal('research-history'), id: z.string().min(1).max(256) }),
+    z
+      .object({
+        kind: z.literal('research'),
+        id: z.string().min(1).max(256),
+        revision: z.hash('sha256'),
+      })
+      .strict(),
   ]),
 ) satisfies z.ZodType<Contract.ZoteroSourcePageTarget>
 
@@ -361,6 +370,7 @@ export const zoteroSourcePageRequestSchema = lazySchema(() =>
     .object({
       sessionId: z.string().min(1),
       target: zoteroSourcePageTargetSchema,
+      researchScope: z.enum(['session', 'workspace', 'profile']).optional(),
       currentServerId: z.string().min(1).max(128).optional(),
       limit: z.number().int().positive().max(ZOTERO_SOURCE_WORKSPACE_MAX_SOURCES).optional(),
       offset: z.number().int().nonnegative().optional(),
