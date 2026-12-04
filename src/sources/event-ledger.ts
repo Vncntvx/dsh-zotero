@@ -21,6 +21,15 @@ import {
 import { asRecord, asString } from '../json.js'
 import { receiptOf } from './receipt.js'
 import type { SettledToolBlock, ToolBlockLike } from './block-types.js'
+import { researchCommit } from './research-model.js'
+import {
+  activateBudget,
+  reserveResearchCall,
+  resetBudget,
+  updateLimits,
+  type ResearchBudget,
+} from './research-budget.js'
+import { SCHOLARLY_RESEARCH_TOOLS } from './research-index.js'
 
 /** One settled Zotero outcome as pure JSON. */
 interface LedgerBlockFact {
@@ -54,6 +63,8 @@ export interface SourceLedgerState {
    * recursive zod schema validates checkpointed shapes (absent = empty).
    */
   readonly blockChunks?: ChunkedList<LedgerBlockFact> | undefined
+  readonly researchBudget?: ResearchBudget
+  readonly researchJobs?: Readonly<Record<string, { callId: string; owner: string; kind: string }>>
   readonly pending: Readonly<Record<string, LedgerPendingCall>>
 }
 
@@ -130,6 +141,8 @@ function dispatchesOf(head: FactChunk | undefined): Set<string> {
  * completed export result through its receipt.
  */
 const TRAIL_TOOL_NAMES: ReadonlySet<string> = new Set([
+  ...SCHOLARLY_RESEARCH_TOOLS,
+  'zotero_research',
   'zotero_search',
   'zotero_get',
   'zotero_get_batch',
@@ -230,6 +243,31 @@ function record(
   tracked: boolean,
 ): SourceLedgerState {
   if (!belongsInTrail(block)) return state
+  const receipt = receiptOf(block)
+  if (
+    block.name === 'job_output' &&
+    receipt &&
+    SCHOLARLY_RESEARCH_TOOLS.some((tool) => tool === receipt['tool'])
+  ) {
+    const jobId = block.args.text('job_id')
+    const job = state.researchJobs?.[':' + jobId]
+    if (
+      !job ||
+      receipt['jobId'] !== jobId ||
+      receipt['sessionId'] !== job.owner ||
+      receipt['callId'] !== job.callId ||
+      job.kind !== 'scholarly'
+    )
+      return state
+  }
+  let researchBudget = state.researchBudget
+  if (block.name === 'zotero_research' && !block.isError) {
+    const meta = asRecord(block.meta)
+    const commit = researchCommit.safeParse(meta?.['researchCommit'])
+    if (commit.success) researchBudget = updateLimits(researchBudget, commit.data)
+    if (typeof meta?.['researchActivation'] === 'string')
+      researchBudget = activateBudget(researchBudget, meta['researchActivation'])
+  }
   const previous = state.blockChunks
   const dispatches = dispatchesOf(previous)
   if (dispatches.has(block.callId)) return state
@@ -256,7 +294,7 @@ function record(
   if (previous !== undefined) dispatchesByHead.delete(previous)
   if (tracked) dispatches.add(block.callId)
   dispatchesByHead.set(blockChunks, dispatches)
-  return { ...state, blockChunks }
+  return { ...state, blockChunks, ...(researchBudget && { researchBudget }) }
 }
 
 /**
@@ -273,15 +311,60 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
   const raw = asEvent(event)
   switch (raw.type) {
     case 'turn/start':
-      return Object.keys(state.pending).length === 0 ? state : { ...state, pending: {} }
+      return {
+        ...state,
+        pending: {},
+        ...(typeof raw.data['turn'] === 'number' && {
+          researchBudget: resetBudget(state.researchBudget, raw.data['turn']),
+        }),
+      }
+    case 'turn/end':
+      return state.researchBudget === undefined
+        ? state
+        : { ...state, researchBudget: resetBudget(state.researchBudget) }
+    case 'job/settled': {
+      const { jobId, owner, kind } = raw.data
+      const callId = asRecord(raw.data['toolCall'])?.['callId']
+      if (
+        typeof jobId !== 'string' ||
+        typeof owner !== 'string' ||
+        typeof callId !== 'string' ||
+        kind !== 'scholarly' ||
+        raw.data['status'] !== 'completed' ||
+        raw.data['producerReported'] !== true
+      )
+        return state
+      const producer =
+        state.pending[callId]?.name ??
+        factsOf(state).find((fact) => fact.callId === callId && !fact.isError)?.name
+      if (!SCHOLARLY_RESEARCH_TOOLS.some((tool) => tool === producer)) return state
+      return {
+        ...state,
+        researchJobs: { ...state.researchJobs, [':' + jobId]: { callId, owner, kind } },
+      }
+    }
     case 'tool/call': {
       const callId = asString(raw.data['callId'])
       const name = asString(raw.data['name'])
       const argsRaw = asString(raw.data['arguments'])
       if (callId === undefined || name === undefined || argsRaw === undefined) return state
       if (!isTrailTool(name) && name !== 'job_output') return state
+      let researchBudget = state.researchBudget
+      if (researchBudget?.active) {
+        const args = PartialArguments.fromText(argsRaw)
+        researchBudget = reserveResearchCall(researchBudget, name, callId, {
+          limit: args.value('limit'),
+          ref: args.text('ref'),
+          id: args.text('id'),
+          artifactId: args.text('artifactId'),
+          source: args.value('source'),
+          scope: args.value('scope'),
+          refs: args.value('refs'),
+        })
+      }
       return {
         ...state,
+        ...(researchBudget && { researchBudget }),
         pending: {
           ...state.pending,
           [callId]: { callId, name, argsRaw, seq: raw.seq, time: raw.time },
@@ -321,11 +404,18 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
     case 'tool/ptc-dispatch-start': {
       const callId = asString(raw.data['subCallId'])
       const name = asString(raw.data['name'])
-      if (callId === undefined || name === undefined || !isTrailTool(name)) return state
+      if (
+        callId === undefined ||
+        name === undefined ||
+        (!isTrailTool(name) && name !== 'job_output')
+      )
+        return state
       const args = raw.data['arguments']
       const argsRaw = typeof args === 'string' ? args : JSON.stringify(args ?? {})
+      const researchBudget = reserveResearchCall(state.researchBudget, name, callId, args)
       return {
         ...state,
+        ...(researchBudget && { researchBudget }),
         pending: {
           ...state.pending,
           [callId]: { callId, name, argsRaw, seq: raw.seq, time: raw.time },

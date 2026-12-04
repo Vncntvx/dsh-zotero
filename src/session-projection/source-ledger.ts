@@ -35,6 +35,7 @@ import { SourceWorkspaceIndex } from '../sources/ledger.js'
 import type { ZoteroSourcePageTarget } from '../contract.js'
 import type { SourceWorkspace } from '../sources/model.js'
 import { sourceWorkspaceSchema } from '../sources/workspace-schema.js'
+import { researchBudgetSchema } from '../sources/research-budget.js'
 import { asRecord } from '../json.js'
 
 /** The projection key the browser reads. */
@@ -106,6 +107,13 @@ export const ledgerStateSchema: z.ZodType<SourceLedgerState> = z
     // Validate each chunk with the Harness schema. Walking the chain here
     // keeps validation independent of the call stack depth at long checkpoints.
     blockChunks: checkpointChunks.optional(),
+    researchBudget: researchBudgetSchema.optional(),
+    researchJobs: z
+      .record(
+        z.string(),
+        z.strictObject({ callId: z.string(), owner: z.string(), kind: z.string() }),
+      )
+      .optional(),
     pending: z.record(z.string(), pendingCallSchema),
   })
   .strict()
@@ -135,6 +143,7 @@ interface LedgerChain {
 
 /** The literature-trail projection together with the fold cache it owns. */
 export interface SourceLedgerProjection {
+  researchOf(state: SourceLedgerProjectionState): SourceWorkspaceIndex['research']
   readonly definition: SourceLedgerProjectionDefinition
   /**
    * The complete (unwindowed) workspace at one state. Repeated reads of the
@@ -206,9 +215,9 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
 
   const definition: SourceLedgerProjectionDefinition = {
     key: SOURCE_LEDGER_KEY,
-    // Version 5 records PTC deduplication in the settled facts. Version 4
-    // checkpoints replay the durable events through the new reducer.
-    stateVersion: 5,
+    // Version 7 rebuilds earlier checkpoints so budget admission and
+    // producer settlement replay from the log.
+    stateVersion: 7,
     stateSchema,
     init: () => ({
       ledger: emptyLedgerState() satisfies SourceLedgerState,
@@ -235,6 +244,7 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
 
   return {
     definition,
+    researchOf: (state) => chainOf(state).index.research,
     fullWorkspaceOf: (state, currentServerId) => read(state, currentServerId, false),
     pageOf: (state, target, offset, limit, currentServerId) =>
       chainOf(state).index.page(

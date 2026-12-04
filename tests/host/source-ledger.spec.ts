@@ -349,7 +349,7 @@ describe('the host literature-trail fold', () => {
     const next = foldLedgerEvent(started, event('turn/start', { turn: 2 }))
     expect(Object.keys(next.pending)).toHaveLength(0)
     expect(factsOf(next)).toHaveLength(0)
-    expect(foldLedgerEvent(next, event('turn/start', { turn: 3 }))).toBe(next)
+    expect(foldLedgerEvent(next, event('turn/start', { turn: 3 })).researchBudget?.turn).toBe(3)
   })
 
   it('records a nested PTC dispatch', () => {
