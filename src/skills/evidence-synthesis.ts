@@ -8,18 +8,12 @@ import {
 
 export const evidenceSynthesis: ResearchSop = {
   name: 'zotero-evidence-synthesis',
+  produces: ['ClaimEvidenceMap'],
   component: 'core',
   description:
     'Synthesize evidence across a specified set of papers against shared questions or comparison axes. Start from the known refs and keep observed results and missing evidence separate. Choose this for comparison of a fixed corpus.',
   whenToUse:
     'Use for a specified corpus of 2–12 papers and a comparison question. For more papers, agree a bounded subset before reading. Missing values remain unknown.',
-  triggerKeywords: [
-    'cross-paper comparison',
-    'experiment comparison',
-    'evidence matrix',
-    'evidence synthesis',
-    'compare methods',
-  ],
   phases: [
     {
       name: 'Fix corpus and axes',

@@ -2,18 +2,12 @@ import { EXAMPLE_GET_ARGS, type ResearchSop } from './definition.js'
 
 export const researchLandscape: ResearchSop = {
   name: 'zotero-research-landscape',
+  produces: ['LiteratureSet', 'SearchManifest'],
   component: 'scholarly',
   description:
     'Discover and synthesize the main approaches and representative papers for an open research topic. Start with a bounded topical search when the corpus has yet to be selected.',
   whenToUse:
     'Use for an open research question without a fixed paper corpus. Produce a scoped landscape, not an exhaustive systematic-review claim or a writing draft.',
-  triggerKeywords: [
-    'scoping study',
-    'research landscape map',
-    'topic clustering',
-    'scoping review',
-    'research landscape',
-  ],
   phases: [
     {
       name: 'Frame',

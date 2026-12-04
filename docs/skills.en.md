@@ -4,26 +4,51 @@
 
 Skills are phased instructions. The model selects a skill from a short catalog and loads the full Markdown SOP with the Harness `skill` tool. Full bodies stay out of the standing system prompt; names and short descriptions remain in the catalog, which still uses some tokens.
 
-Catalog names, descriptions and trigger keywords are English-only. The model matches Chinese-language requests cross-lingually. `tests/host/skill-contracts.spec.ts` asserts that no CJK characters remain.
+The catalog uses English names and descriptions. The model selects a skill by the requested deliverable. Use `/<skill-name>` to select one explicitly when the host exposes that entry.
 
 ## Selecting a skill
 
-| Skill                               | Component | Input → output                                                                              | Boundary                                                                              |
-| ----------------------------------- | --------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `zotero-research-landscape`         | Scholarly | Research question → search log, topic clusters, anchors and tentative gaps                  | Proposal/scoping discovery, not seed-paper citation tracing                           |
-| `zotero-citation-lineage`           | Scholarly | Seed DOI/arXiv/PMID → directed citation edges and uncovered branches                        | Citations do not establish support or causation; similarity edges stay separate       |
-| `zotero-paper-digest`               | Core      | Single paper → metadata, located core evidence and BibTeX brief                             | Single-paper rapid reading; no cross-paper synthesis or topic discovery               |
-| `zotero-evidence-synthesis`         | Core      | Fixed 2–12 papers → located experiment/method comparison matrix                             | Compares research evidence, not individual draft claims                               |
-| `zotero-manuscript-reference-audit` | Core      | Supplied draft/bibliography → claim/citation/record/passage audit                           | Does not edit manuscript files or discover new topics                                 |
-| `zotero-library-governance`         | Core      | Explicit existing-library scope → field/tag/collection differences and reviewed corrections | No outside intake, automatic duplicate merging or deletion                            |
-| `zotero-publication-integrity`      | Scholarly | Suspect publications → identity, field and source-reported retraction checks                | Investigates specific concerns rather than repeating routine whole-draft verification |
-| `zotero-literature-intake`          | Scholarly | User-selected outside works → verification, deduplication, approval and receipts            | Saves metadata for selected literature to the local library                           |
+| Skill                               | Component | Input → output                                                                              | Boundary                                                                                                      |
+| ----------------------------------- | --------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `zotero-research-landscape`         | Scholarly | Research question → search log, topic clusters, anchors and tentative gaps                  | Proposal/scoping discovery, not seed-paper citation tracing                                                   |
+| `zotero-citation-lineage`           | Scholarly | Seed DOI/arXiv/PMID → directed citation edges and uncovered branches                        | Citations do not establish support or causation; similarity edges stay separate                               |
+| `zotero-paper-digest`               | Core      | Single paper → metadata, located core evidence and BibTeX brief                             | Single-paper rapid reading; no cross-paper synthesis or topic discovery                                       |
+| `zotero-evidence-synthesis`         | Core      | Fixed 2–12 papers → located experiment/method comparison matrix                             | Compares research evidence, not individual draft claims                                                       |
+| `zotero-manuscript-reference-audit` | Core      | Supplied draft/bibliography → claim/citation/record/passage audit                           | Does not edit manuscript files or discover new topics                                                         |
+| `zotero-library-governance`         | Core      | Explicit existing-library scope → field/tag/collection differences and reviewed corrections | No outside intake, automatic duplicate merging or deletion                                                    |
+| `zotero-publication-integrity`      | Scholarly | Suspect publications → identity, field and source-reported retraction checks                | Investigates specific concerns rather than repeating routine whole-draft verification                         |
+| `zotero-literature-intake`          | Scholarly | User-selected outside works → verification, deduplication, approval and receipts            | Saves metadata for selected literature to the local library                                                   |
+| `zotero-targeted-search`            | Core      | Question and limits → search manifest and candidates                                        | Matches papers against constraints; use landscape for field coverage and screening for an existing corpus     |
+| `zotero-literature-screening`       | Core      | Candidate set and criteria → decisions with reasons                                         | Judges eligibility against rules; use targeted search to find new candidates                                  |
+| `zotero-deep-reading`               | Core      | Paper → argument and evidence map                                                           | Traces how an argument holds; use digest for a brief and appraisal for reliability                            |
+| `zotero-method-reconstruction`      | Core      | Reported method → ordered steps and gaps                                                    | Rebuilds a repeatable procedure; use extraction for a table of reported quantities                            |
+| `zotero-data-extraction`            | Core      | Papers and fields → values, conditions and locations                                        | Extracts reported quantities; use method reconstruction for steps and comparison for synthesis                |
+| `zotero-scientific-qa`              | Core      | Bounded question → answer and counterevidence                                               | Answers a bounded scientific question; use comparison for a fixed evidence matrix                             |
+| `zotero-contradictory-evidence`     | Core      | Disagreement → comparable conditions and explanations                                       | Explains a specific disagreement; use comparison for general alignment                                        |
+| `zotero-research-gap-hypothesis`    | Core      | Scoped evidence → gaps and testable hypotheses                                              | Bounds current knowledge and proposes testable hypotheses; use the research proposal workflow for a field map |
+| `zotero-critical-appraisal`         | Core      | Study design → judgments with reasons                                                       | Assesses a study design's reliability; use publication integrity for bibliographic facts                      |
+| `zotero-review-synthesis`           | Core      | Claim evidence map → grounded draft                                                         | Writes a review from available evidence; use the systematic-review workflow for a reproducible protocol       |
 
-Scholarly means the `dsh-zotero/scholarly` component. Its four skills are absent while it is disabled. Core skills may use conditional external verification/fulltext recipes only when their tools are available; otherwise they return local results and evidence gaps without bypassing authorization through shell or other network routes.
+Scholarly means the `dsh-zotero/scholarly` component. Its four skills are absent while it is disabled. Core skills use conditional external verification/fulltext recipes when those tools are available, and return local results with evidence gaps otherwise.
+
+## Composite workflows and handoffs
+
+- `zotero-systematic-review` records a protocol, screening decisions, appraisal, extraction, comparison, synthesis and citation audit.
+- `zotero-research-proposal` connects a field map and evidence gaps to rival explanations, predictions and verification designs.
+- `zotero-manuscript-writing` connects claims to evidence before drafting and audits the completed draft.
+- `zotero-peer-review` tracks manuscript and reviewer issues through appraisal, checks and draft replies.
+- `zotero-cross-study-analysis` records screening, methods, extracted values, comparable groups and remaining disagreements.
+- `zotero-research-workflow` routes complex requests. When no template fits, it defines a custom graph using leaf SOPs only.
+
+Composite workflows save automatically to the current Workspace. A standalone SOP defaults to the session; `promote` copies an artifact to Profile and `import` copies it to the current Workspace. Save a `ResearchQuestion` with a `protocol` row containing `workflow`, `question`, `scope`, the discipline profile and research constraints. Custom workflows attach a `workflowPlan` of up to 20 stages to the protocol; each stage uses one registered leaf SOP, and stages neither nest composite workflows nor form cycles. Systematic-review and cross-study protocols also define `eligibility` and `extractionFields`. Peer-review protocols assign each issue a stable `issueId`. In each turn that performs workflow research, call `guide` with the protocol ID and `activate=true` and wait for it to settle. The guide lists exact current inputs, saved outputs, workflow status and cumulative budget. Default scope is three discovery calls with at most eight results each and 24 distinct read targets across turns, with at most 12 unique works per active turn. Batch reads count unique works, and rereading a work does not consume the cumulative allowance again. Set `searchLimit` (1–100) and `readLimit` (1–500) after the user approves a scope change. Ordinary single-turn queries run outside this budget.
+
+Each stage references the whole current protocol and its required upstream inputs. For systematic and cross-study work, either attach a recorded search manifest to the candidate set or record the user-supplied corpus. Screening preserves every candidate and the rule revision. Extraction distinguishes reported, unavailable, not reported and not applicable. Comparison keeps incompatible endpoints in separate groups. Complete research proposals give every hypothesis an executable `verificationDesign`. Drafts link to a claim map, and audits cover the draft’s claim IDs. Optional stages can be skipped with reasons. Downstream stages accepting partial inputs carry their limitations into the handoff.
+
+Profiles are `general`, `natural-sciences`, `materials-chemistry`, `biomedicine`, `computing`, `engineering` and `social-sciences`. Ask `guide` for an artifact kind and profile to load suggested fields, reading priorities and appraisal criteria. The protocol can also capture the user’s chosen fields and standards. Keep reported observations, author interpretations, agent inferences and hypotheses distinct.
 
 ## Phases, batching, and exit criteria
 
-Every SOP defines four ordered phases, stage budgets, structured recipes, failure handling, exit criteria, and an output contract. Phase state lives in the model's compact task ledger. Reuse identity and evidence already obtained. Handoffs carry input IDs, queries, refs, locators, exclusions, and unresolved issues.
+SOPs provide ordered phases, recipe examples, failure rules, and output contracts; shared contract rules govern batching and evidence location. For saved work, use `zotero_research` to record a stage and its exact upstream revisions, and Literature Trail shows those revisions with their sources.
 
 | Workflow         | Order                                                            | Default budgets and exit criteria                                                                                                                                                                                                                                                     |
 | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,7 +73,7 @@ Prefer batch metadata for known local refs: up to 50 unique refs, standard field
 
 ## Registration and maintenance
 
-`src/skills/` is Host-only. Each SOP declares TypeScript data and Markdown instructions; `definition.ts` renders shared contracts and JSON recipes, while `register.ts` uses optional `ctx.inject(['skills'])` registration. Core owns 4 SOPs and Scholarly owns 4. Fibers remove registrations when components or the registry unload; a late or replaced registry rebinds automatically.
+`src/skills/` is Host-only. Each SOP declares TypeScript data and Markdown instructions; `definition.ts` renders shared contracts and JSON recipes, while `register.ts` uses optional `ctx.inject(['skills'])` registration. Core registers 14 professional SOPs, five composite templates and one workflow coordinator. Scholarly registers four professional SOPs. Fibers remove registrations when components or the registry unload, and a late or replaced registry rebinds automatically.
 
 The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.2.3-alpha.3`, and npm updates the lockfile.
 

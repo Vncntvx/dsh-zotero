@@ -2,18 +2,12 @@ import { EXAMPLE_GET_ARGS, EXAMPLE_VERIFY_ARGS, type ResearchSop } from './defin
 
 export const publicationIntegrity: ResearchSop = {
   name: 'zotero-publication-integrity',
+  produces: ['AuditReport'],
   component: 'scholarly',
   description:
     'Check reported publication identity, bibliographic discrepancies, registry status, or retraction for specified works. Manuscript support questions use manuscript reference audit.',
   whenToUse:
     'Use for an explicit integrity concern about known publications. For a supplied manuscript reference list, use the manuscript audit SOP, which batches routine verification itself.',
-  triggerKeywords: [
-    'retraction screening',
-    'suspected fabrication',
-    'DOI mismatch',
-    'publication integrity',
-    'retraction check',
-  ],
   phases: [
     {
       name: 'Freeze suspected records',

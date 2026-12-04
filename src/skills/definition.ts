@@ -14,7 +14,7 @@ export interface ResearchSop {
   readonly component: 'core' | 'scholarly'
   readonly description: string
   readonly whenToUse: string
-  readonly triggerKeywords: readonly string[]
+  readonly produces: readonly import('../sources/research-model.js').ResearchSubmission['kind'][]
   readonly phases: readonly { readonly name: string; readonly instruction: string }[]
   readonly recipes: readonly Recipe[]
   readonly failureModes: readonly string[]
@@ -52,8 +52,6 @@ export const SOP_CONTRACT_RULES = [
   BATCH_RULE,
   EVIDENCE_READ_RULE,
   EXTERNAL_AUTHORIZATION_RULE,
-  WRITE_SEAM_RULE,
-  WRITE_AVAILABILITY_RULE,
   PARAMETER_CORRECTION_RULE,
 ] as const
 
@@ -99,17 +97,19 @@ export function recipesOf(sop: ResearchSop): readonly Recipe[] {
 
 /** Render all safety/stop rules into the loaded body, never a system-prompt section. */
 export function skillRegistration(sop: ResearchSop): SkillRegistration {
+  const writes = sop.name === 'zotero-library-governance' || sop.name === 'zotero-literature-intake'
   return {
     name: sop.name,
     description: sop.description,
     whenToUse: sop.whenToUse,
     source: 'runtime',
-    invocation: { modelInvocable: true, userInvocable: false },
-    metadata: { component: sop.component, triggerKeywords: [...sop.triggerKeywords] },
+    invocation: { modelInvocable: true, userInvocable: true },
+    metadata: { component: sop.component },
     content: [
       `# ${sop.name}`,
       sop.whenToUse,
       ...SOP_CONTRACT_RULES,
+      ...(writes ? [WRITE_SEAM_RULE, WRITE_AVAILABILITY_RULE] : []),
       ...sop.phases.map(
         (phase, index) => `## Phase ${index + 1}: ${phase.name}\n${phase.instruction}`,
       ),
@@ -127,6 +127,7 @@ export function skillRegistration(sop: ResearchSop): SkillRegistration {
       ...sop.failureModes.map((mode) => `- ${mode}`),
       '## Output',
       sop.output,
+      `When handing results to another stage or saving them at the user's request, record ${sop.produces.join(' or ')} through zotero_research. Reuse settled source IDs and record partial work with its coverage gaps.`,
     ].join('\n\n'),
   }
 }

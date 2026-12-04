@@ -11,18 +11,12 @@ import {
 
 export const literatureIntake: ResearchSop = {
   name: 'zotero-literature-intake',
+  produces: ['AuditReport'],
   component: 'scholarly',
   description:
     'Import user-selected works into a specified Zotero destination. Batch verification and deduplication before the existing write approvals. Topic discovery is a separate task.',
   whenToUse:
     'Use after the user selects an explicit list of outside publications to save. Discovery alone does not authorize saving. Local core and writeEnabled are prerequisites for execution; otherwise return a proposal only.',
-  triggerKeywords: [
-    'external work intake',
-    'save search results',
-    'import selected works',
-    'literature intake',
-    'save selected papers',
-  ],
   phases: [
     {
       name: 'Confirm selection',

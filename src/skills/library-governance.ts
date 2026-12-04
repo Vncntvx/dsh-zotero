@@ -2,18 +2,12 @@ import { EXAMPLE_REF, type ResearchSop } from './definition.js'
 
 export const libraryGovernance: ResearchSop = {
   name: 'zotero-library-governance',
+  produces: ['AuditReport'],
   component: 'core',
   description:
     'Audit Zotero holdings, duplicate identities, tags, or collections to identify reviewable library changes. A request to import a selected reference goes through literature intake.',
   whenToUse:
     'Use for existing-library organization and quality checks. Default to a read-only difference report. No automatic merge, purge or inferred duplicate deletion.',
-  triggerKeywords: [
-    'library governance',
-    'tag cleanup',
-    'collection cleanup',
-    'metadata cleanup',
-    'field reconciliation',
-  ],
   phases: [
     {
       name: 'Bound the audit',

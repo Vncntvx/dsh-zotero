@@ -140,6 +140,10 @@ The first two are two views of one `ConfigForm` state, synced live over both cha
 
 In a headless environment with no settings service, the plugin runs on the entry configuration passed at composition time.
 
+## Research workflow configuration
+
+Core loads the session artifact tool and core research skills with the plugin. Mounting Scholarly makes the standalone scholarly search skills available, and other workflows adapt their source options to the components currently mounted. The session's research protocol records scope and budget, and the research guide loads discipline profiles on demand. The settings page and `cordis.patch.yml` need no new fields; component authorization and write approval use the settings below. See [research skills and protocol budgets](skills.en.md).
+
 ---
 
 ## Scholarly component configuration (`dsh-zotero/scholarly`)

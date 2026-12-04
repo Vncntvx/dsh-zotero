@@ -2,18 +2,12 @@ import { EXAMPLE_DOI, EXAMPLE_GET_ARGS, type ResearchSop } from './definition.js
 
 export const citationLineage: ResearchSop = {
   name: 'zotero-citation-lineage',
+  produces: ['LiteratureSet'],
   component: 'scholarly',
   description:
     'Trace references and citing works from an identified seed paper to explain intellectual lineage, follow-up work, or citation paths.',
   whenToUse:
     'Use when a known DOI, arXiv ID or PMID anchors a citation-network question. Related papers are similarity edges, never citation edges.',
-  triggerKeywords: [
-    'backward citation tracing',
-    'forward citation tracking',
-    'seed paper lookup',
-    'citation lineage',
-    'citation network',
-  ],
   phases: [
     {
       name: 'Resolve seed',

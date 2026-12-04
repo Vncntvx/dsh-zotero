@@ -9,18 +9,12 @@ import {
 
 export const manuscriptReferenceAudit: ResearchSop = {
   name: 'zotero-manuscript-reference-audit',
+  produces: ['AuditReport'],
   component: 'core',
   description:
     'Audit a manuscript or specified claim-to-citation pairs. Reconcile the reference identities first, then examine whether the linked evidence supports each claim. Use publication integrity for a standalone registry or retraction check.',
   whenToUse:
     'Use for a provided draft/reference list. Audit claim → citation → record → supporting passage; request absent draft text or bibliographic fields rather than inventing them. Do not edit local manuscript files.',
-  triggerKeywords: [
-    'draft reconciliation',
-    'citation support check',
-    'reference audit',
-    'manuscript audit',
-    'BibTeX audit',
-  ],
   phases: [
     {
       name: 'Inventory',
