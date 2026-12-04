@@ -21,6 +21,7 @@ export function canonicalToolArgs(
     zotero_export: { format: 'bibtex', refs: [CANONICAL_ITEM_REF] },
     zotero_get: { ref: CANONICAL_ITEM_REF },
     zotero_get_batch: { refs: [CANONICAL_ITEM_REF, CANONICAL_ATTACHMENT_REF] },
+    zotero_research: { action: 'list', target: 'artifacts' },
     zotero_match_references: {
       references: [{ inputId: 'ref-1', doi: '10.1234/example', title: 'A study' }],
     },

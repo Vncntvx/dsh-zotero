@@ -137,6 +137,20 @@ never in a file named after a number or a function.
 - Service config commit validation and volatile-update handling live in
   `src/service-lifecycle.ts`; composition and transport rebuild behavior stay
   covered by `host/lifecycle.spec.ts` and `host/settings.spec.ts`.
+- Research artifact revisions and scope persistence live in
+  `src/research-store.ts`; `host/research-store.spec.ts` uses the official disk
+  storage backend for reopen, ancestry copy, evidence provenance, and conflict
+  checks. `host/research-tool-scopes.spec.ts` covers session isolation, default
+  scope, explicit promotion/import, and unavailable capabilities through the
+  shared `helpers/research-storage.ts` fixture. Stage-row validation is split
+  between `host/research-stage-validation.spec.ts` and
+  `host/research-verification-validation.spec.ts`, backed by
+  `host/support/research-validation.ts`. Workflow graph and budget behavior
+  stay under `host/research-stages.spec.ts`, `host/research-tool.spec.ts`, and
+  `host/research-budget.spec.ts`. Literature Trail scope paging lives in
+  `host/source-page-research-scopes.spec.ts`, with shared endpoint setup in
+  `host/support/source-page.ts`; source status rendering stays under
+  `client/workspace/ResearchArtifacts.spec.tsx`.
 
 - Complete result delivery is owned by `src/result-delivery.ts` and
   `src/result-route.ts`. The host result-delivery, result-jobs, result-pipeline,

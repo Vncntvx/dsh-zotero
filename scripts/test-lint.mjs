@@ -136,7 +136,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/workspace/ExportsLens.spec.tsx': 506,
   'tests/client/workspace/SourceAuditPanel.spec.tsx': 408,
   'tests/client/workspace/SourceEvidence.spec.tsx': 590,
-  'tests/host/doc-coverage.spec.ts': 438,
+  'tests/host/doc-coverage.spec.ts': 437,
   'tests/host/doc-examples.spec.ts': 515,
   'tests/host/enrichment-api-contract.spec.ts': 465,
   'tests/host/enrichment-artifact-store.spec.ts': 410,

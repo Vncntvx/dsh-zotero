@@ -6,7 +6,7 @@ dsh-zotero connects the Zotero library to DSH. The agent searches, reads, and ci
 
 ## Searching and Reading in Conversation
 
-The agent has eight read-only tools. Parameters and error codes are in the [tool reference](tools.en.md).
+The agent has nine read-only tools. Parameters and error codes are in the [tool reference](tools.en.md).
 
 - `zotero_search` matches title, author, and year by default, and `everything` mode searches the full-text index as well. The scope can be the whole library, My Publications, a collection, or a saved search. The first page also scans note bodies; matching items are listed separately in `supplemental` and do not count toward the pagination total.
 - `zotero_browse` reads the collection tree, tag list, and saved searches; the page size is bounded by `maxBrowseResults`, and the response carries the total and paging cursor.
@@ -29,11 +29,11 @@ The agent has eight read-only tools. Parameters and error codes are in the [tool
 
 Tool results appear as read-only cards in the conversation: collapsed cards show a one-line summary, while expanded cards show items, passages, export text, or a receipt according to the tool type, with copy actions and "Read PDF".
 
-Research SOP skills add eight on-demand workflows: paper digest, research landscape, citation lineage, evidence synthesis, manuscript reference audit, library governance, publication integrity and literature intake. The model selects one from a short catalog of names and descriptions, then loads its full phased instructions with the `skill` tool; bodies stay out of the standing system prompt. See the [research SOP skill reference](skills.en.md).
+Research Workflows provide 18 professional SOPs and five composite workflows; the model loads a matching Skill on demand. A standalone SOP saves its artifacts to the session, a composite workflow to the current workspace, and `promote` or `import` moves them across scopes. The Literature Trail pages artifacts, revision history, upstream inputs, gaps and observed evidence, with session, workspace, and profile filters; a source whose Zotero instance or attachment fingerprint cannot be verified stays visible and is marked unverified. See the [skill reference](skills.en.md).
 
 ## Checking the Literature Trail
 
-The literature trail sits at the top of the conversation and groups the literature the agent found and read in this session by item. The data comes from a host session projection folded over the whole session log, so a long session preserves early items; when the projection is unavailable it falls back to the tool-call snapshot of the currently loaded window.
+The literature trail sits at the top of the conversation and groups literature found and read in the current session by item, with filters for session, workspace, and profile research artifacts. Tool-call data comes from a host projection folded over the full session log, so a long session preserves early items; when the projection is unavailable it falls back to the tool-call snapshot of the currently loaded window. Durable artifacts name their originating session, and a source whose Zotero instance or attachment fingerprint cannot be verified keeps its evidence with a marked status.
 
 The literature trail records the results of read tools and exports. Write operations are recorded on approval cards, and scholarly retrieval results appear after being saved to the library.
 

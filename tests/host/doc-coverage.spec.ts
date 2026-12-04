@@ -300,15 +300,14 @@ describe('the documentation set stays complete', () => {
         .sort()
       expect(names, path).toEqual([...CORE_SOPS, ...SCHOLARLY_SOPS].map((sop) => sop.name).sort())
     }
-    const words = ['zero', 'one', 'two', 'three', 'four', 'five']
     expect(docOf('docs/product-model.md')).toContain(
       `核心组件持有 ${CORE_SOPS.length} 个，学术检索组件持有 ${SCHOLARLY_SOPS.length} 个`,
     )
     expect(docOf('docs/product-model.en.md')).toContain(
-      `core component owning ${words[CORE_SOPS.length]}`,
+      `Core registers ${CORE_SOPS.length} professional SOPs`,
     )
     expect(docOf('docs/product-model.en.md')).toContain(
-      `scholarly retrieval component owning ${words[SCHOLARLY_SOPS.length]}`,
+      `Scholarly registers ${SCHOLARLY_SOPS.length} professional SOPs`,
     )
   })
 
@@ -321,7 +320,7 @@ describe('the documentation set stays complete', () => {
     expect(zh).toContain('15 个写工具')
     expect(zh).toContain('7 个学术检索工具')
     const en = docOf('docs/features.en.md')
-    expect(en).toContain('eight read-only tools')
+    expect(en).toContain('nine read-only tools')
     expect(en).toContain('fifteen tools that write only to the personal library')
     expect(en).toContain('seven external tools')
   })

@@ -34,6 +34,7 @@ import { WorkspaceEmptyState } from './WorkspaceEmptyState.tsx'
 import { ExportsPage } from './ExportsPage.tsx'
 import { EvidenceOverview } from './EvidenceOverview.tsx'
 import { SourceAuditPanel } from './SourceAuditPanel.tsx'
+import { ResearchArtifacts } from './ResearchArtifacts.tsx'
 import { useSourcePage, type SourcePageCall } from './useSourcePage.ts'
 import css from './workspace.module.css'
 
@@ -374,6 +375,16 @@ export function ZoteroWorkspaceView({
         lens={lens}
         setLens={setLens}
         lensTabItems={lensTabItems}
+      />
+      <ResearchArtifacts
+        artifacts={workspace.research ?? []}
+        total={workspace.researchTotal}
+        currentServerId={connection.kind === 'connected' ? connection.data.serverId : undefined}
+        sessionId={sessionId}
+        sourcePage={sourcePage}
+        openPdf={openPdf}
+        workspaceRevision={workspace.detailsRevision}
+        t={t}
       />
       {lens === 'exports' ? (
         <ExportsPage workspace={pagedWorkspace} pager={sessionExportsPager} t={t} />

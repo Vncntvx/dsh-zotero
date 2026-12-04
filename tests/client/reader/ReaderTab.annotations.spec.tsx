@@ -273,6 +273,9 @@ it('asks which overlapping native mark to select and keeps selection in sync wit
   const runtime = pdfRuntime(undefined, { count: 2 })
   render(<ReaderTab {...propsOf({ annotations, load: async () => runtime })} />)
   await screen.findByRole('textbox', { name: t('page') })
+  await vi.waitFor(() =>
+    expect(runtime.controls.setAnnotations).toHaveBeenLastCalledWith([first, second]),
+  )
   const pick = runtime.mountPdf.mock.lastCall?.[5]?.onAnnotationPick
   act(() => pick?.([first.ref, second.ref]))
   const choices = within(screen.getByRole('group', { name: t('annotationOverlap') }))

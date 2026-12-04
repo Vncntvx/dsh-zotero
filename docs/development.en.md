@@ -66,7 +66,7 @@ src/
   remote.ts             # Web-side Remote service
   typert.ts             # Typert manifest
   settings-namespace.ts # Settings namespace constants
-  tools/                # 23 local model tool definitions (8 read + 15 write)
+  tools/                # 24 local model tool definitions (9 read + 15 write)
   tools/degradable.ts   # Degrade rule for write-tool plan previews (degrade only when unreachable or ambiguous)
   client/               # Browser side (settings page, literature trail, literature panel, tool card views)
 tests/                  # Unit tests and end-to-end test cases
@@ -81,8 +81,8 @@ Maintain the 13 zh/en doc pairs under `docs/` together. Terms and boundaries fol
 | [Getting started](getting-started.en.md)       | Installation, prerequisites, and connection verification                                                                  |
 | [Product model](product-model.en.md)           | Two entry points, two UI surfaces, component division, and system boundaries: the single source for naming and boundaries |
 | [Features](features.en.md)                     | Conversation capabilities, literature trail, literature panel, writing, and scholarly search                              |
-| [Research SOP skills](skills.en.md)            | Eight on-demand research workflows, batch budgets, and evidence boundaries                                                |
-| [Tool reference](tools.en.md)                  | 23 local tools (8 read + 15 write) and 7 scholarly retrieval tools                                                        |
+| [Research SOP skills](skills.en.md)            | 18 professional SOPs and five composite workflows, batch budgets, and evidence boundaries                                 |
+| [Tool reference](tools.en.md)                  | 24 local tools (9 read + 15 write) and 7 scholarly retrieval tools                                                        |
 | [Configuration reference](configuration.en.md) | Five settings namespaces, 81 fields, and the hot-reload mechanism                                                         |
 | [Troubleshooting](troubleshooting.en.md)       | Common issues, causes, and diagnostic steps                                                                               |
 | [Architecture](architecture.en.md)             | Data flow, layer responsibilities, and design boundaries                                                                  |
@@ -331,13 +331,17 @@ The following were not run this round and are marked "Not accepted". Before runn
 
 - **MinerU free / pro live uploads**: test each with a dedicated synthetic PDF of known content (attachments in an isolated library / test items); without pro credentials or a live service, mark it not accepted.
 - **Browser end-to-end acceptance**: pack into a temporary Harness profile and actually operate attachment parsing, top-level attachments, URL parsing, reparse, cancel, reconnect, component switch, and model switch, verifying control permissions, progress, error recovery, narrow-screen/keyboard, and stale-response isolation.
-- **Live Zotero read-only path**: `npm run test:integration` needs a local Zotero at `127.0.0.1:23119`; not run this round.
 
 ### Gates actually run (real results)
 
-- `npm test`: 863 spec files / 8350 tests — 861 files passed, 2 files skipped (requiring live Zotero and the write probe, totaling 29 skipped tests), 0 failed; no test loads a model or uses the network. Re-run this section after the final batch of commits and write the counts back (release checklist step 9).
-- `npm run release:check`: exit 0 (format, strict harness, lint:test, lint:hooks, style:check, typecheck, coverage, build, verify:pack all pass; `verify:pack` checked the packed entries).
-- `npm run build:client` and `npx vitest run tests/host/doc-examples.spec.ts`: pass.
+- `npm test` passed 875 of 877 spec files. Of 8,402 tests, 8,373 passed and 29 were skipped, including live Zotero and the write probe. The default suite uses local or simulated fixtures. Rerun these gates after the final batch of commits and record the counts (release checklist step 9).
+- `npm run release:check` exited with code 0. Formatting, the Harness pin, developer guards, styles, build, post-build type checking, coverage, the semantic calibration self-check, and package verification all passed. Global coverage reached 95.68% statements, 91.73% branches, 96.68% functions, and 97.33% lines. Research execution modules have dedicated coverage thresholds.
+- The packaged `discovery-smoke.mjs --browser` passed component installation, the Literature Panel, settings persistence across reload, and the Reader's ranged PDF reading and fingerprint verification with a synthetic fixture in a temporary Harness profile.
+- `npm run test:integration` ran 22 read-only checks against local Zotero. Twenty passed. The saved-search and group-library checks failed because the library lacked those fixtures. The live write probe was not run.
+
+### Research workflow verification scope
+
+Host tests exercise handoffs for all five composite workflows through the registered Harness tools. Fixtures cover replay, artifact conflicts, evidence validation, budgets, and unavailable components. PTC and background completion use synthetic session events, and client tests cover research artifacts in Literature Trail. Intent tests exercise skill contracts and routing guidance for representative tasks. This run has no live acceptance data for model intent selection, generated research quality, server-side token usage, or external Scholarly retrieval.
 
 ### Issue-by-issue closure (A1–X4)
 

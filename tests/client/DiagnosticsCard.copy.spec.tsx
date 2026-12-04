@@ -80,7 +80,8 @@ describe('DiagnosticsCard copy', () => {
   })
 
   it('copies the bundle with the section probe facts and repeated entries', async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    const write = deferred<void>()
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockReturnValue(write.promise)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const diagnostics = vi.fn(async (): Promise<RemoteResult<ZoteroDiagnosticsView>> =>
       okView({
@@ -110,7 +111,8 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain(zh.diagnosticsDebugOn)
     expect(text).toContain('(×3)')
     expect(text).toContain('{"errorCode":"ZOTERO_TIMEOUT"}')
-    await waitFor(() => expect(container.textContent).toContain(zh.copied))
+    await act(async () => write.resolve())
+    expect(screen.getByText(zh.copied)).toBeTruthy()
   })
 })
 

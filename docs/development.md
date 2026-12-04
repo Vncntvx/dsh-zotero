@@ -66,7 +66,7 @@ src/
   remote.ts             # Web 端 Remote 服务
   typert.ts             # Typert 清单
   settings-namespace.ts # 设置命名空间常量
-  tools/                # 23 个本地模型工具定义（8 读 + 15 写）
+  tools/                # 24 个本地模型工具定义（9 读 + 15 写）
   tools/degradable.ts   # 写工具计划预览的降级规则（不可达/歧义才降级）
   client/               # 浏览器端（设置页、文献轨迹、文献面板、工具卡片视图）
 tests/                  # 单元测试与端到端测试用例
@@ -81,8 +81,8 @@ tests/                  # 单元测试与端到端测试用例
 | [快速入门](getting-started.md)   | 安装、前置条件与连接验证                                     |
 | [产品模型](product-model.md)     | 两个入口、两大视图、组件分工与系统边界：命名与边界的唯一来源 |
 | [功能概览](features.md)          | 对话能力、文献轨迹、文献面板、写入与学术检索                 |
-| [研究 SOP 技能](skills.md)       | 八个按需研究流程、批处理预算与证据边界                       |
-| [工具参考](tools.md)             | 23 个本地工具（8 读 + 15 写）与 7 个学术检索工具             |
+| [研究 SOP 技能](skills.md)       | 18 个专业 SOP 和 5 个复合流程、批处理预算与证据边界          |
+| [工具参考](tools.md)             | 24 个本地工具（9 读 + 15 写）与 7 个学术检索工具             |
 | [配置参考](configuration.md)     | 五个设置命名空间、81 个字段与热更新机制                      |
 | [故障排查](troubleshooting.md)   | 常见问题、原因与排查步骤                                     |
 | [文档阅读器](reader.md)          | 文档阅读器组件、文档格式、阅读状态、预算与兼容基线           |
@@ -331,13 +331,17 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 - **MinerU free / pro 实时上传**：分别用内容已知的专用合成 PDF（附件放隔离库/测试条目）测试；无 pro 凭据或实时服务时列为未验收。
 - **浏览器端到端验收**：打包到临时 Harness profile，实际操作附件解析、顶层附件、URL 解析、重新解析、取消、重连、组件切换与模型切换，验证按钮权限、进度、错误恢复、窄屏/键盘与旧响应隔离。
-- **实时 Zotero 只读链路**：`npm run test:integration` 需本地 Zotero 运行在 `127.0.0.1:23119`，本轮未运行。
 
 ### 已运行门禁（真实结果）
 
-- `npm test`：863 个 spec 文件、8350 个测试，861 个文件通过 / 2 个文件跳过（需实时 Zotero 与写入探针，共 29 个测试跳过）/ 0 失败；没有任何测试加载模型或访问网络。终批提交后复跑本节并回写计数（见发布检查清单第 9 步）。
-- `npm run release:check`：退出码 0（format、strict harness、lint:test、lint:hooks、style:check、typecheck、coverage、build、verify:pack 全通过；`verify:pack` 核对打包条目）。
-- `npm run build:client`、`npx vitest run tests/host/doc-examples.spec.ts`：通过。
+- `npm test` 共 877 个 spec 文件，875 个通过，2 个跳过。8,402 个测试中 8,373 个通过，29 个跳过，包括实时 Zotero 与写入探针。默认测试使用本机或模拟夹具。终批提交后复跑本节并回写计数（见发布检查清单第 9 步）。
+- `npm run release:check` 退出码 0，格式、Harness 版本、开发门禁、客户端样式、构建、编译后类型检查、覆盖率、语义校准自检和打包检查均通过。全局语句、分支、函数和行覆盖率分别为 95.68%、91.73%、96.68% 和 97.33%。科研执行模块另设独立覆盖率门槛。
+- 打包的 `discovery-smoke.mjs --browser` 通过了临时 Harness profile 的组件安装、文献面板、设置保存与重载，以及合成夹具的 Reader PDF 范围读取和指纹核验。
+- `npm run test:integration` 对本机 Zotero 执行了 22 项只读检查，20 项通过。保存检索与群组库两项因当前文库缺少对应夹具而失败。真实写入探针未执行。
+
+### 科研工作流验证范围
+
+宿主测试通过实际注册的 Harness 工具执行五条复合工作流的阶段交接，并覆盖会话回放、产物冲突、证据核验、预算与组件缺失。PTC 和后台完成使用合成会话事件，文献轨迹的科研产物视图使用客户端测试。意图测试验证技能合同和代表性任务的路由规则。真实模型的意图选择、生成质量、服务端 token 用量和 Scholarly 实时外部检索仍无本轮验收数据。
 
 ### 问题编号 A1–X4 结项对照
 

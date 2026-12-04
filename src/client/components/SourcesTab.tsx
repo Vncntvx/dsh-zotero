@@ -77,7 +77,9 @@ function isZoteroRoot(root: ToolCallBlock): boolean {
   const name = callNameOf(root)
   return (
     name !== null &&
-    (name.startsWith('zotero_') || (name === 'job_output' && receiptOf(root) !== null))
+    (name.startsWith('zotero_') ||
+      name.startsWith('scholarly_') ||
+      (name === 'job_output' && receiptOf(root) !== null))
   )
 }
 

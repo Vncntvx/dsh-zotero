@@ -71,6 +71,7 @@ export function useSourcePage(
   options: {
     readonly sessionId?: string
     readonly target: ZoteroSourcePageTarget
+    readonly researchScope?: 'session' | 'workspace' | 'profile'
     readonly currentServerId?: string
     /** The rows the caller already shows; the host continues from there. */
     readonly offset: number
@@ -82,13 +83,20 @@ export function useSourcePage(
     readonly revision?: number
   },
 ): SourcePager {
-  const { sessionId, target, currentServerId, offset, total } = options
+  const { sessionId, target, researchScope, currentServerId, offset, total } = options
   const enabled = call !== undefined && sessionId !== undefined && options.enabled !== false
   // The list identity a page belongs to: the caller's list plus the count of
   // rows already accepted. An offset change means the view's head grew or the
   // filter moved, so the accepted pages no longer continue that list.
   const eager = options.eager === true && offset === 0 && total > 0
-  const key = JSON.stringify([sessionId, target, currentServerId, offset, options.revision])
+  const key = JSON.stringify([
+    sessionId,
+    target,
+    researchScope,
+    currentServerId,
+    offset,
+    options.revision,
+  ])
   const [state, setState] = useState<PagerState>(EMPTY_STATE)
   const [click, setClick] = useState(0)
   const revisionRef = useRef<number | undefined>(undefined)
@@ -161,6 +169,9 @@ export function useSourcePage(
           {
             sessionId,
             target,
+            ...(target.kind.startsWith('research') && researchScope !== undefined
+              ? { researchScope }
+              : {}),
             offset: nextOffset,
             ...(currentServerId === undefined ? {} : { currentServerId }),
             ...(revision === undefined ? {} : { revision }),
@@ -208,7 +219,9 @@ export function useSourcePage(
     loading: current.loading,
     ...(current.error === undefined ? {} : { error: current.error }),
     ...(current.revision === undefined ? {} : { revision: current.revision }),
-    hasMore: enabled && shown < total,
+    hasMore:
+      enabled &&
+      shown < (target.kind.startsWith('research') ? (pages.at(-1)?.total ?? total) : total),
     shown,
     loadMore,
     retry,
