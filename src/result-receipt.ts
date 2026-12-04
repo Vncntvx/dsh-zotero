@@ -24,6 +24,11 @@ export const RESULT_RECEIPT_REQUIRED_KEYS = [
 export const RESULT_FILE_REQUIRED_KEYS = ['attachmentId', 'name', 'bytes'] as const
 const RECEIPT_KEYS = new Set<string>([...RESULT_RECEIPT_REQUIRED_KEYS, 'jobId', 'facts'])
 const FILE_KEYS = new Set<string>(RESULT_FILE_REQUIRED_KEYS)
+export const SCHOLARLY_RESULT_TOOLS: ReadonlySet<string> = new Set([
+  'scholarly_search',
+  'scholarly_read',
+  'scholarly_verify',
+])
 
 /**
  * Parse one text block as a persisted-result announcement.
@@ -43,7 +48,7 @@ export function parseReceiptLine(text: string): ResultReceipt | undefined {
     if (value['delivery'] !== 'file' || value['version'] !== 1) return undefined
     if (
       typeof value['tool'] !== 'string' ||
-      !value['tool'].startsWith('zotero_') ||
+      (!value['tool'].startsWith('zotero_') && !SCHOLARLY_RESULT_TOOLS.has(value['tool'])) ||
       value['tool'].length > 64
     )
       return undefined

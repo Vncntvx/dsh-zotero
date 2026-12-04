@@ -20,6 +20,7 @@ import { snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import type { ResolvedConfig } from './config.js'
 import { RESULT_RECEIPT_PREFIX } from './constants.js'
+import { SCHOLARLY_RESULT_TOOLS } from './result-receipt.js'
 import { bytesToHex } from './sha256-hex.js'
 import { ZOTERO_OUTPUT_TOO_LARGE, errorMessageOf, ZoteroError } from './errors.js'
 import { asRecord } from './json.js'
@@ -157,8 +158,15 @@ function receiptContentWithinBudget(
 }
 
 function compactEvidenceReceipt(receipt: Receipt): Receipt {
-  if (receipt.facts?.evidenceRefs === undefined) return receipt
-  const { evidenceRefs: _evidenceRefs, ...facts } = receipt.facts
+  if (!receipt.facts) return receipt
+  const { evidenceRefs, researchSources, researchAbstract, researchPreview, ...facts } =
+    receipt.facts
+  if (
+    [evidenceRefs, researchSources, researchAbstract, researchPreview].every(
+      (value) => value === undefined,
+    )
+  )
+    return receipt
   return { ...receipt, facts: { ...facts, detailOmitted: true } }
 }
 
@@ -364,15 +372,18 @@ export class ResultDelivery {
       if (content !== undefined) break
       if (receipt.facts?.[field] !== undefined) {
         delete receipt.facts[field]
-        receipt.facts.detailOmitted = true
+        if (receipt.facts) receipt.facts.detailOmitted = true
         content = receiptContentWithinBudget(receipt, config)
       }
     }
     // The durable receipt also supplies the chat's evidence links. A smaller
     // model-facing announcement can omit those refs while keeping the file.
-    if (content === undefined && receipt.facts?.evidenceRefs !== undefined) {
-      receipt.facts.detailOmitted = true
-      content = receiptContentWithinBudget(compactEvidenceReceipt(receipt), config)
+    if (content === undefined) {
+      const compact = compactEvidenceReceipt(receipt)
+      if (compact !== receipt) {
+        if (receipt.facts) receipt.facts.detailOmitted = true
+        content = receiptContentWithinBudget(compact, config)
+      }
     }
     if (content === undefined) {
       throw new ZoteroError(
@@ -503,7 +514,7 @@ export class ResultDelivery {
         .find((entry) => entry.id === jobId)
       if (
         !job ||
-        job.kind !== 'zotero' ||
+        (job.kind !== 'zotero' && job.kind !== 'scholarly') ||
         job.owner !== exec.agent.id ||
         job.status !== 'completed'
       )
@@ -535,10 +546,32 @@ export class ResultDelivery {
         )
         return next()
       }
-      if (!receipt) return next()
+      if (
+        !receipt ||
+        receipt.sessionId !== session ||
+        receipt.jobId !== jobId ||
+        (job.kind === 'scholarly' && !SCHOLARLY_RESULT_TOOLS.has(receipt.tool))
+      )
+        return next()
+      if (job.kind === 'scholarly') {
+        const origin = [...exec.agent.session.snapshotEvents()]
+          .reverse()
+          .find((event) => event.type === 'job/settled' && event.data.jobId === jobId)
+        if (
+          origin?.type !== 'job/settled' ||
+          origin.data.status !== 'completed' ||
+          origin.data.toolCall?.callId !== receipt.callId ||
+          origin.data.owner !== session ||
+          !origin.data.producerReported
+        )
+          return next()
+      }
       const decision = await next()
       if (decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision
-      const content = renderDelivered(compactEvidenceReceipt(receipt), () => [])
+      const content =
+        receiptContentWithinBudget(receipt, this.config()) ??
+        receiptContentWithinBudget(compactEvidenceReceipt(receipt), this.config())
+      if (content === undefined) return decision
       return {
         kind: 'accept',
         content: [...(decision.content ?? result.content), ...content],

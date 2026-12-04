@@ -200,6 +200,9 @@ describe('live configuration', () => {
       'zotero_get',
     )
     expect(updated.value).toEqual(initial.value)
+    expect(updated.meta).toMatchObject({
+      researchAbstract: { text: expect.stringMatching(/^A+$/) },
+    })
     expect(updated.content.some((block) => block.type === 'file')).toBe(true)
   })
 

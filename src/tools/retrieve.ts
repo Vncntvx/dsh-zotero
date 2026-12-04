@@ -26,7 +26,11 @@ import { invalidArgs } from '../errors.js'
 import { requireEvidenceQueryWithinLimit } from '../evidence-query.js'
 import { formatRef, parseSupportedRef, sameLibrary } from '../refs.js'
 import { queryVariantsOf } from './query-variants.js'
-import { boundedPresentationMeta, projectRetrieveMeta } from '../presentation-meta.js'
+import {
+  boundedPresentationMeta,
+  MAX_PRESENTATION_EVIDENCE_CHARS,
+  projectRetrieveMeta,
+} from '../presentation-meta.js'
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'
 import { metaRecordOf } from './present.js'
 import { assertIntInRange, assertNonEmptyList, REF_ARG_HINT } from './validate.js'
@@ -809,10 +813,22 @@ export function registerRetrieveTool(
         output: {
           schema: RETRIEVE_OUTPUT_SCHEMA,
           render: renderRetrieve,
-          presentationMeta: (args, value) =>
-            boundedPresentationMeta(projectRetrieveMeta(value, args.sources ?? ALL_SOURCES), [
-              'items',
-            ]),
+          presentationMeta: (args, value) => {
+            const facts = projectRetrieveMeta(value, args.sources ?? ALL_SOURCES)
+            return boundedPresentationMeta(
+              value.mode === 'fulltext'
+                ? {
+                    ...facts,
+                    researchPreview: Array.from(
+                      value.fulltext.text.slice(0, MAX_PRESENTATION_EVIDENCE_CHARS * 2),
+                    )
+                      .slice(0, MAX_PRESENTATION_EVIDENCE_CHARS)
+                      .join(''),
+                  }
+                : facts,
+              ['items', 'researchPreview'],
+            )
+          },
         },
         presentCall: (args) => ({
           card: 'generic',

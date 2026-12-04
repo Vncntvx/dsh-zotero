@@ -278,10 +278,10 @@ describe('fulltext delivery', () => {
     expect(data.fulltext.text).toBe(MARKDOWN.slice(0, 12))
     expect(data.fulltext.isTruncated).toBe(true)
     expect(data.fulltext.nextStart).toBe(12)
-    // The registered `output.presentationMeta` projects the window fact onto
-    // the result meta the client card reads; the byte cap must keep the arm.
+    // The metadata cap must retain the window fact and its verification preview.
     expect(result.meta).toMatchObject({
       mode: 'fulltext',
+      researchPreview: MARKDOWN.slice(0, 12),
       fulltextRead: {
         sourceKind: 'attachment',
         textFormat: 'markdown',

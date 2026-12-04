@@ -357,6 +357,7 @@ export function registerGetTool(
               'notesPreview',
               'annotationsPreview',
               'relations',
+              'researchAbstract',
             ]),
         },
         presentCall: (args) => ({

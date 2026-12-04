@@ -13,6 +13,9 @@ import type { JobPolicy, ZoteroJobRunner } from '../../job-runner.js'
 import type { ZoteroServiceLike } from '../zotero-link.js'
 import type { FulltextEnhancer } from '../../local/fulltext-enhancer.js'
 import type { EvidenceRanker } from '../../local/evidence-ranker.js'
+import { asRecord, asString } from '../../json.js'
+import { researchSource } from '../../sources/research-model.js'
+import { identityKeysOf } from '../normalize.js'
 
 export interface ScholarlyToolHost {
   http: ScholarlyHttp
@@ -61,6 +64,8 @@ export const SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR = {
       },
     },
   },
+  presentationMeta: (_args: unknown, value: ScholarlyToolOutput): JsonValue =>
+    scholarlyResearchFacts(value),
   render: (
     _args: unknown,
     value: {
@@ -88,6 +93,128 @@ export type ScholarlyToolOutput = {
   document?: Record<string, JsonValue>
   issues?: string[]
   spill?: SpillRef
+}
+
+function paperKeys(paper: Record<string, JsonValue>): string[] {
+  const keys = identityKeysOf({
+    doi: asString(paper['doi']),
+    arxiv: asString(paper['arxiv']),
+    pmid: asString(paper['pmid']),
+    pmcid: asString(paper['pmcid']),
+  })
+  const aliases = [asString(paper['openalex']), asString(paper['s2'])].filter((id): id is string =>
+    Boolean(id),
+  )
+  return [...new Set([...keys, ...aliases])]
+}
+
+export function scholarlyResearchFacts(
+  value: Pick<ScholarlyToolOutput, 'papers' | 'checks' | 'document' | 'citations'>,
+): Record<string, JsonValue> {
+  const rows: unknown[] = []
+  for (const edge of value.citations ?? []) {
+    rows.push({
+      kind: 'citation',
+      ref: edge['ref'],
+      targetRef: edge['targetRef'],
+      direction: edge['direction'],
+    })
+  }
+  for (const paper of (value.papers ?? []).slice(0, 20)) {
+    const identifiers = paperKeys(paper)
+    const ref = identifiers[0] ?? asString(paper['title'])?.slice(0, 400)
+    if (ref === undefined) continue
+    rows.push({
+      kind: 'metadata',
+      ref,
+      identifiers,
+      identityStatus: identifiers.length ? 'identified' : 'title-only',
+      text: asString(paper['title'])?.slice(0, 400),
+    })
+    const abstract = asString(paper['abstract'])
+    if (abstract)
+      rows.push({
+        kind: 'abstract',
+        ref,
+        identifiers,
+        identityStatus: identifiers.length ? 'identified' : 'title-only',
+        text: abstract.slice(0, 600),
+        truncated: abstract.length > 600,
+      })
+  }
+  for (const check of value.checks ?? []) {
+    const ref = asString(check['doi']) ?? asString(check['raw'])
+    const paper = asRecord(check['foundPaper'])
+    if (ref !== undefined)
+      rows.push({
+        kind: 'check',
+        ref,
+        retraction: check['retracted'] === true ? 'reported' : 'unknown',
+        locator: asString(check['verdict']),
+        text:
+          [
+            check['retracted'] === true ? 'Retraction reported' : undefined,
+            Array.isArray(paper?.['sources'])
+              ? paper['sources'].filter((item) => typeof item === 'string').join(', ')
+              : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined,
+      })
+  }
+  const document = value.document
+  const ref = asString(document?.['id'])
+  if (ref !== undefined) {
+    const passages = document?.['passages']
+    const pieces = Array.isArray(passages)
+      ? passages.map(asRecord)
+      : [
+          {
+            text: document?.['text'],
+            start: document?.['sourceStart'],
+            end: document?.['sourceEnd'],
+          },
+        ]
+    const parsed = asRecord(document?.['provenance'])
+    for (const piece of pieces) {
+      const text = asString(piece?.['text'])
+      if (text === undefined) continue
+      rows.push({
+        kind: 'fulltext',
+        ref,
+        text: text.slice(0, 1200),
+        truncated: text.length > 1200,
+        start: piece?.['start'],
+        end: piece?.['end'],
+        locator: asString(document?.['source'])?.slice(0, 512),
+        provider: asString(document?.['provider']),
+        artifactId: asString(parsed?.['artifactId']),
+        fingerprint: asString(parsed?.['fingerprint']),
+        previewEnd:
+          typeof piece?.['start'] === 'number'
+            ? piece['start'] + Math.min(1200, text.length)
+            : undefined,
+      })
+    }
+  }
+  const schema = researchSource.omit({ id: true, callId: true })
+  const researchSources: Record<string, JsonValue>[] = []
+  let bytes = 0
+  for (const row of rows.slice(0, 20)) {
+    const parsed = schema.safeParse(row)
+    if (!parsed.success) continue
+    const compact = toCleanJsonRecord(parsed.data)
+    bytes += Buffer.byteLength(JSON.stringify(compact)) + 1
+    if (bytes > 6000) break
+    researchSources.push(compact)
+  }
+  return {
+    ...(value.papers && { researchReturned: value.papers.length }),
+    ...(researchSources.length > 0 && { researchSources }),
+    ...(researchSources.length < rows.length && {
+      researchSourcesOmitted: rows.length - researchSources.length,
+    }),
+  }
 }
 
 /**

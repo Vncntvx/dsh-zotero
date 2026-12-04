@@ -144,6 +144,7 @@ interface ZoteroGetPresentationMeta {
   readonly itemType?: string
   /** The item's own ref, so the Sources panel can attribute the detail directly. */
   readonly ref?: string
+  readonly researchAbstract?: { readonly text: string; readonly truncated: boolean }
   readonly notes?: ZoteroChildCount
   readonly annotations?: ZoteroChildCount
   readonly attachments?: ZoteroChildCount
@@ -399,6 +400,14 @@ export function projectGetMeta(value: GetProjectionInput): ZoteroGetPresentation
     ...projectBibliographicFacts(value),
     ...(value.itemType === undefined ? {} : { itemType: value.itemType }),
     ...(value.ref === undefined ? {} : { ref: value.ref }),
+    ...(value.abstract === undefined
+      ? {}
+      : {
+          researchAbstract: {
+            text: value.abstract.slice(0, 1200),
+            truncated: value.abstractTruncated || value.abstract.length > 1200,
+          },
+        }),
     ...(value.notes === undefined ? {} : { notes: childFacts(value.notes) }),
     ...(value.annotations === undefined ? {} : { annotations: childFacts(value.annotations) }),
     ...(value.attachments === undefined ? {} : { attachments: childFacts(value.attachments) }),

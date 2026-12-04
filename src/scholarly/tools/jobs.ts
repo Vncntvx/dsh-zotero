@@ -1,11 +1,10 @@
 /**
  * Background-job envelope shared by the long scholarly tools.
  *
- * The scholarly component owns no delivery wrapper: a completed job carries
- * its rendered text in `JobOutcome.result`, which `job_output` serves to the
- * model. The runner is the same `ZoteroJobRunner` the core heavy tools use,
- * with a scholarly kind, an explicit output ceiling, and no ResultDelivery
- * (scholarly results are text, not durable tool-result receipts).
+ * Foreground calls expose bounded evidence facts in tool metadata. The
+ * shared runner attaches a durable result to background calls when Core's
+ * delivery services are available, and the job's original text stays
+ * readable.
  *
  * The two arm schemas and the arm renderer are the shared ones in
  * `src/job-runner.ts`; this module must not spell them a second way.
@@ -25,7 +24,11 @@ import {
 import { textOfBlocks } from '../../tools/present.js'
 import type { ZoteroProgressEvent } from '../../types.js'
 import type { ScholarlyToolHost } from './common.js'
-import { SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR, type ScholarlyToolOutput } from './common.js'
+import {
+  SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
+  scholarlyResearchFacts,
+  type ScholarlyToolOutput,
+} from './common.js'
 
 /**
  * Largest scholarly job result the shared runner declares, in UTF-8 bytes.
@@ -67,7 +70,8 @@ function renderScholarlyJobOutput(_args: unknown, value: ScholarlyJobOutput): Co
 export const SCHOLARLY_JOB_OUTPUT_DESCRIPTOR = {
   schema: SCHOLARLY_JOB_OUTPUT_SCHEMA,
   render: renderScholarlyJobOutput,
-  presentationMeta: (_args: unknown, value: ScholarlyJobOutput) => (isJobArm(value) ? value : {}),
+  presentationMeta: (_args: unknown, value: ScholarlyJobOutput) =>
+    isJobArm(value) ? value : scholarlyResearchFacts(value),
 } as const
 
 /**
@@ -93,6 +97,7 @@ export async function runScholarlyJob<T extends ScholarlyToolOutput>(options: {
     outputLimitBytes: SCHOLARLY_JOB_OUTPUT_LIMIT_BYTES,
     run: async (signal, onProgress) => await options.run(signal, onProgress),
     renderResult: (value) => textOfBlocks(renderScholarlyJobOutput({}, value)),
+    deliveryFacts: scholarlyResearchFacts,
     runInBackground: options.runInBackground,
     policy: options.host.jobPolicy(),
   })

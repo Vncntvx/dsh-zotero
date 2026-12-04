@@ -225,6 +225,7 @@ interface ZoteroJobTask<T> {
     jobId?: string,
   ) => Promise<T>
   readonly renderResult?: (value: T) => string
+  readonly deliveryFacts?: (value: T) => JsonValue
 }
 
 type JobRegistrySource = JobRegistry | (() => JobRegistry | undefined)
@@ -281,6 +282,7 @@ export async function executeWithJobs<T>(options: {
   readonly outputLimitBytes?: number
   readonly run: ZoteroJobTask<T>['run']
   readonly renderResult?: ZoteroJobTask<T>['renderResult']
+  readonly deliveryFacts?: ZoteroJobTask<T>['deliveryFacts']
   readonly runInBackground: boolean
   readonly policy: JobPolicy
 }): Promise<T | JobArmResult> {
@@ -294,6 +296,7 @@ export async function executeWithJobs<T>(options: {
       : { outputLimitBytes: options.outputLimitBytes }),
     run,
     renderResult,
+    deliveryFacts: options.deliveryFacts,
   }
 
   if (options.runInBackground) {
@@ -410,21 +413,30 @@ export class ZoteroJobRunner {
             const shouldPersist = options?.persistAtCompletion?.() ?? true
             const prepared =
               this.delivery && shouldPersist
-                ? await this.delivery.prepare(
-                    task.exec,
-                    value as JsonValue,
-                    (data) => [{ type: 'text', text: task.renderResult?.(data as T) ?? '' }],
-                    abortController.signal,
-                    job.id,
-                  )
+                ? await this.delivery
+                    .prepare(
+                      task.exec,
+                      value as JsonValue,
+                      (data) => [{ type: 'text', text: task.renderResult?.(data as T) ?? '' }],
+                      abortController.signal,
+                      job.id,
+                      task.deliveryFacts?.(value),
+                    )
+                    .catch((error: unknown) => {
+                      if (task.kind !== 'scholarly' || abortController.signal.aborted) throw error
+                      this.sink?.warn('job.publish-failed', errorMessageOf(error), {
+                        jobId: job.id,
+                      })
+                      return undefined
+                    })
                 : undefined
             // Foreground candidates keep their complete value in waitOrPromote.
             // A late promotion publishes that value; the registry never receives
             // a second, unbounded copy of its rendered body during this race.
             const result =
-              !shouldPersist && this.delivery
+              !shouldPersist && this.delivery && task.kind !== 'scholarly'
                 ? undefined
-                : prepared?.delivery === 'file'
+                : prepared?.delivery === 'file' && task.kind !== 'scholarly'
                   ? prepared.summary
                   : task.renderResult?.(value)
             if (
@@ -564,6 +576,7 @@ export class ZoteroJobRunner {
           (data) => [{ type: 'text', text: task.renderResult?.(data as T) ?? '' }],
           task.exec.signal,
           id,
+          task.deliveryFacts?.(resultValue),
         )
       } catch (error) {
         // The caller still needs the job ID to inspect the promoted job.

@@ -121,6 +121,11 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
         return {
           text: `${countDesc}\n\n${lines}${libraryNotice}`,
           papers: toCleanJsonRecords(fused),
+          citations: fused.map((paper) => ({
+            ref: raw,
+            targetRef: paper.doi ?? paper.openalex ?? paper.title,
+            direction: args.direction,
+          })),
         }
       } catch (error) {
         if (exec.signal.aborted) throw exec.signal.reason ?? error
