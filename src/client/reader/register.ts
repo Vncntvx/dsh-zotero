@@ -228,8 +228,6 @@ export function registerReader(
           },
           translate: (request, signal) =>
             readerValue(scope.remote.zotero.readerTranslate(request, signal)),
-          suggestAnnotation: (request, signal) =>
-            readerValue(scope.remote.zotero.readerSuggestAnnotation(request, signal)),
           writeNote: (request, signal) =>
             readerValue(scope.remote.zotero.readerWriteNote(request, signal)),
           citationCopy: {

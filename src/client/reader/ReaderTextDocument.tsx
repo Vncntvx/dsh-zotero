@@ -29,6 +29,7 @@ import { createTextSearch, prepareTextDocument } from './text-document.ts'
 import type { ReaderTranslationResult } from './ReaderTranslation.tsx'
 import { ReaderExcerptActions, type ReaderTextSelection } from './ReaderExcerptActions.tsx'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
+import type { ReaderIssue } from './ReaderIssues.tsx'
 import { ReaderPanel } from './ReaderPanel.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import { ReaderRecent } from './ReaderRecent.tsx'
@@ -64,6 +65,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly translate?: ReaderTabFace['translate']
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ContextMenus
+  /** Reports confirmed actions through a transient host notice. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderTextDocument({
@@ -88,6 +91,7 @@ export function ReaderTextDocument({
   translate,
   inputActions,
   contextMenus,
+  notify,
 }: Props) {
   const [attachment, setAttachment] = useState<Attachment>()
   const [failed, setFailed] = useState<
@@ -109,10 +113,7 @@ export function ReaderTextDocument({
   }>()
   const [findIndex, setFindIndex] = useState(0)
   const [citationStatus, setCitationStatus] = useState<
-    | 'documentCitationUnverified'
-    | 'quoteAttachmentChanged'
-    | 'documentCitationMissing'
-    | 'documentCitationFound'
+    'documentCitationUnverified' | 'quoteAttachmentChanged' | 'documentCitationMissing'
   >()
   const readerNode = useRef<HTMLElement>(null)
   const lastPanel = useRef<'left' | 'right'>('right')
@@ -383,11 +384,13 @@ export function ReaderTextDocument({
         if (!signal.aborted) setSearchResult({ query, index, matches })
       },
       () => {
-        if (!signal.aborted) setSearchResult({ query, index })
+        if (signal.aborted) return
+        setSearchResult({ query, index })
+        notify?.(t('documentFindFailed'))
       },
     )
     return () => controller.abort()
-  }, [attachment, deferredFindQuery, html, markdown, snapshotReady, tabSignal])
+  }, [attachment, deferredFindQuery, html, markdown, notify, snapshotReady, t, tabSignal])
 
   const findResult = searchResult?.query === findQuery.trim() ? searchResult : undefined
   const findCount = findResult?.matches?.count ?? 0
@@ -447,7 +450,7 @@ export function ReaderTextDocument({
       return
     }
     scrollToRenderedRange(range, stage.current)
-    setCitationStatus('documentCitationFound')
+    notify?.(t('documentCitationFound'))
     const registry = globalThis.CSS?.highlights
     if (!registry || typeof Highlight !== 'function') return
     const name = 'zotero-reader-cited-text'
@@ -458,7 +461,7 @@ export function ReaderTextDocument({
       marks.delete(range)
       if (!marks.size && registry.get(name) === marks) registry.delete(name)
     }
-  }, [attachment, citation, html, markdown, snapshotReady])
+  }, [attachment, citation, html, markdown, snapshotReady, notify, t])
 
   const closeOutline = () => {
     setOutlineOpen(false)
@@ -491,6 +494,14 @@ export function ReaderTextDocument({
   const closeFind = () => {
     setFindQuery('')
   }
+  // Declared before the loading/error returns so the hook order stays stable.
+  const issues = useMemo<readonly ReaderIssue[]>(() => {
+    const next: ReaderIssue[] = []
+    if (attachment !== undefined && !attachment.eof)
+      next.push({ text: t('documentPartial'), tone: 'warning' })
+    if (citationStatus) next.push({ text: t(citationStatus), tone: 'warning' })
+    return next
+  }, [attachment, citationStatus, t])
 
   if (failed)
     return (
@@ -554,7 +565,6 @@ export function ReaderTextDocument({
     if (findCount === 0) return
     setFindIndex((current) => (current + findCount + (backwards ? -1 : 1)) % findCount)
   }
-  const partial = !attachment.eof
   const findStatus = findQuery.trim()
     ? !findResult
       ? { state: 'pending' as const, current: 0, total: 0 }
@@ -592,6 +602,7 @@ export function ReaderTextDocument({
       <ReaderToolbar
         t={t}
         title={title}
+        issues={issues}
         outlineOpen={showOutline}
         outlineRef={outlineTrigger}
         onToggleOutline={
@@ -639,25 +650,6 @@ export function ReaderTextDocument({
             : undefined
         }
       />
-      {(partial || citationStatus || (findResult && !findResult.matches)) && (
-        <div className={css.documentNotices}>
-          {partial && (
-            <p role="status" className={css.documentNotice}>
-              {t('documentPartial')}
-            </p>
-          )}
-          {citationStatus && (
-            <p role="status" className={css.documentNotice}>
-              {t(citationStatus)}
-            </p>
-          )}
-          {findResult && !findResult.matches && (
-            <p role="alert" className={css.documentNotice}>
-              {t('documentFindFailed')}
-            </p>
-          )}
-        </div>
-      )}
       <div className={css.documentAside}>
         <ReaderExcerptActions
           t={t}
@@ -670,6 +662,7 @@ export function ReaderTextDocument({
           }
           onQuote={inputActions && quote}
           contextMenus={contextMenus}
+          notify={notify}
         />
       </div>
       <div className={css.body}>

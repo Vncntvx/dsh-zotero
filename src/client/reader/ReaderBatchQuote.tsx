@@ -37,13 +37,14 @@ type Props = PropsLocale<'zoteroReader'> &
   BatchSource & {
     readonly tabSignal: AbortSignal
     readonly inputActions: Pick<InputActions, 'insertQuote' | 'persistDraft'>
+    /** Transient host notice for settled operations. */
+    readonly notify?: (text: string, tone?: 'success') => void
   }
 
 export function ReaderBatchQuote(props: Props) {
-  const { t, kind, tabSignal, inputActions } = props
+  const { t, kind, tabSignal, inputActions, notify } = props
   const [selected, setSelected] = useState<readonly string[]>([])
   const [open, setOpen] = useState(false)
-  const [notice, setNotice] = useState<'quoteBatchAdded' | 'quoteInsertFailed'>()
   const label = t(kind === 'annotation' ? 'quoteAnnotationBatch' : 'quoteNoteBatch')
   const choices = props.entries.flatMap((entry) => {
     const comment = 'comment' in entry && entry.comment
@@ -105,11 +106,11 @@ export function ReaderBatchQuote(props: Props) {
     if (!picked.length || tooLong || tabSignal.aborted) return
     const title = kind === 'annotation' ? props.source.title : props.title
     if (!insertReaderQuote(inputActions, draft, { title, label, body })) {
-      setNotice('quoteInsertFailed')
+      notify?.(t('quoteInsertFailed'))
       return
     }
     setSelected([])
-    setNotice('quoteBatchAdded')
+    notify?.(t('quoteBatchAdded'), 'success')
   }
 
   if (!choices.length) return null
@@ -144,7 +145,6 @@ export function ReaderBatchQuote(props: Props) {
                       disabled={!checked && picked.length >= MAX_BATCH}
                       label={text.length > 150 ? `${excerptPrefix(text, 150)}…` : text}
                       onChange={() => {
-                        setNotice(undefined)
                         const refs = picked.map(({ entry }) => entry.ref)
                         setSelected(checked ? refs.filter((key) => key !== ref) : [...refs, ref])
                       }}
@@ -166,7 +166,6 @@ export function ReaderBatchQuote(props: Props) {
           <Button size="sm" variant="primary" disabled={!picked.length || tooLong} onClick={insert}>
             {t('quoteAddDraft')}
           </Button>
-          {notice && <p role="status">{t(notice)}</p>}
         </div>
       )}
     </>

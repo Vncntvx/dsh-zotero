@@ -239,11 +239,20 @@
 
 .documentNotice,
 .documentAside > p[role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   padding: 6px 16px;
   font: var(--dsw-font-xxs-12);
   color: var(--dsw-alias-label-secondary);
+  line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.documentNotice > svg,
+.documentNotice > span[data-state] {
+  flex: none;
 }
 
 /* Place selection receipts and excerpt cards above the reading stage. */
@@ -579,6 +588,91 @@
   font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
+}
+
+/* Matches the document pane's inline status style. */
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* The toolbar issue dialog: one row per active condition. */
+.issueList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issueRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.issueRow > svg,
+.issueRow > span[data-state] {
+  flex: none;
+  margin-top: 4px;
+}
+
+.issueRow > span:not([data-state]) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The indicator keeps its full size while the sentence wraps. */
+.statusLine > svg,
+.statusLine > span[data-state] {
+  flex: none;
+}
+
+/* Stacks page-level notices below the toolbar. */
+.noticeStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+
+.noticeStack > li {
+  margin: 0;
+}
+
+/* Centers page-level states such as unavailable content, password entry, and errors. */
+.statusCenter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 24px;
+  text-align: center;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.statusCenter > p {
+  margin: 0;
 }
 
 /* Every transient status line inside a panel shares one 13px secondary
@@ -1051,21 +1145,20 @@
  * card, so a layer fill and the elevation's own hairline have nothing to
  * separate from; the host's document toolbar pairs its hairline with a stronger
  * shadow, and the published elevation tokens stop at a few percent. The border
- * carries the edge and the prominent elevation carries the lift. */
+ * carries the edge and the prominent elevation carries the lift. The title,
+ * labelled fields, and action row fit a bounded-width card. */
 .actionBar {
   position: absolute;
   inset-inline: 8px;
   inset-block-end: 14px;
   z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: fit-content;
-  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  width: min(26rem, calc(100% - 16px));
+  max-height: calc(100% - 24px);
   margin-inline: auto;
-  padding: 4px 6px;
+  padding: 12px 14px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-layer-1);
@@ -1079,12 +1172,171 @@
   inset-block: 12px auto;
 }
 
-.actionBar label {
+/* The fieldset groups the disabled controls; the card sets the inset. */
+.annotationForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Groups the annotation action and page range in the heading. */
+.annotationHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.annotationTitle {
+  font: var(--dsw-font-s-strong-14);
+  color: var(--dsw-alias-label-primary);
+}
+
+.annotationPages {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.annotationFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The palette is a strip of Zotero's own presets plus one custom picker; the
+ * selected swatch carries the host's selected border. */
+.annotationColorField {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.annotationColorChoices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.colorPresets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.colorChoice,
+.customColor {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex: 1 1 160px;
+  gap: 6px;
+  block-size: 28px;
+}
+
+.colorChoice {
+  justify-content: center;
+  inline-size: 28px;
+}
+
+.colorChip {
+  appearance: none;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--annotation-color);
+  cursor: pointer;
+}
+
+.colorChip:checked,
+.customColor[data-selected] .customColorChip {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 2px;
+}
+
+.colorChip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.customColor {
+  cursor: pointer;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Until a custom colour is chosen, the picker's swatch would repeat whichever
+ * preset is active; a dashed plus seat covers it and stays the custom entry. */
+.customColorSeat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.customColorPlus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 0.5px dashed var(--dsw-alias-border-l3);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.customColorChip::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.customColorChip::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.customColorChip::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.customColorLabel {
+  white-space: nowrap;
+}
+
+.annotationCommentField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
+}
+
+.annotationLabel {
+  font: var(--dsw-font-xs-strong-13);
+  color: var(--dsw-alias-label-primary);
+}
+
+.annotationActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .controls {
@@ -1685,14 +1937,31 @@ textarea.field {
   }
 }
 
+/* Match the native swatch's corner radius to the control so its inset stroke
+ * reads as part of the border. */
 .swatch {
   flex: none;
-  width: 32px;
-  height: 28px;
+  inline-size: 28px;
+  block-size: 28px;
   padding: 0;
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
+  cursor: pointer;
+}
+
+.swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: calc(var(--dsw-radius-sm) - 1px);
+}
+
+.swatch::-moz-color-swatch {
+  border: 0;
+  border-radius: calc(var(--dsw-radius-sm) - 1px);
 }
 
 .field:focus-visible,

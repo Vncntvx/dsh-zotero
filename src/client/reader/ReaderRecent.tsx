@@ -51,6 +51,8 @@ interface ReaderRecentProps extends PropsLocale<'zoteroReader'>, AttachmentSwitc
   readonly readTitle?: ReaderTabFace['readTitle']
   readonly visits: ReadingVisits
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderRecent({
@@ -61,6 +63,7 @@ export function ReaderRecent({
   readTitle,
   visits,
   rememberTitles,
+  notify,
   resolve,
   switchingDisabled,
   onSwitch,
@@ -76,6 +79,10 @@ export function ReaderRecent({
     switchingDisabled,
     onSwitch,
   })
+
+  useEffect(() => {
+    if (switchError !== undefined) notify?.(t('attachmentSwitchFailed', { title: switchError }))
+  }, [notify, switchError, t])
 
   const unresolved = readTitle
     ? recent
@@ -175,9 +182,6 @@ export function ReaderRecent({
             )
           })}
         </ol>
-      )}
-      {switchError !== undefined && (
-        <p role="alert">{t('attachmentSwitchFailed', { title: switchError })}</p>
       )}
     </aside>
   )

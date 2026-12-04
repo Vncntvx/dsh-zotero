@@ -274,56 +274,9 @@ it('rejects partial translation when the model token limit is reached', async ()
   )
 })
 
-it('requests a bounded annotation comment using only selected text and no tools', async () => {
-  const { reader, prepareCall, stream } = host([
-    { type: 'reasoning-delta', index: 0, text: 'Ignored reasoning' },
-    { type: 'text-delta', index: 1, text: 'The trial has a small sample.' },
-    { type: 'finish', reason: { kind: 'stop' } },
-  ])
-  const { sessionId, text } = request
-  await expect(
-    reader.readerSuggestAnnotation({ sessionId, text }, new AbortController().signal),
-  ).resolves.toBe('The trial has a small sample.')
-  expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ maxTokens: 512 }),
-    expect.any(AbortSignal),
-    expect.any(Function),
-  )
-  expect(stream).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      messages: [{ role: 'user', content: [{ type: 'text', text }] }],
-      purpose: 'zotero-reader-annotation-suggestion',
-      system: expect.stringContaining('plain-text comment'),
-    }),
-  )
-  expect(stream.mock.calls[0]?.[0].tools).toBeUndefined()
-})
-
-it('uses the pinned model for annotation suggestions without resolving the session agent', async () => {
+it('answers when dispatched through a proxied receiver', async () => {
   const route = { provider: 'pinned', model: 'pinned-model' }
-  const { reader, prepareCall, resolveAgent } = host(
-    [
-      { type: 'text-delta', index: 0, text: 'Comment.' },
-      { type: 'finish', reason: { kind: 'stop' } },
-    ],
-    { route },
-  )
-  await expect(reader.readerSuggestAnnotation(request, new AbortController().signal)).resolves.toBe(
-    'Comment.',
-  )
-  expect(resolveAgent).not.toHaveBeenCalled()
-  expect(prepareCall).toHaveBeenCalledExactlyOnceWith(
-    { ...route, maxTokens: 512 },
-    expect.any(AbortSignal),
-    expect.any(Function),
-  )
-})
-
-it.each([
-  ['readerTranslate', 'Bonjour.'],
-  ['readerSuggestAnnotation', 'Comment.'],
-] as const)('answers when dispatched through a proxied receiver in %s', async (method, answer) => {
-  const route = { provider: 'pinned', model: 'pinned-model' }
+  const answer = 'Bonjour.'
   const { reader } = host(
     [
       { type: 'text-delta', index: 0, text: answer },
@@ -333,7 +286,7 @@ it.each([
   )
   // Remote methods run through a traceable Proxy, which fails #private brand checks.
   const proxy = new Proxy(reader, {})
-  const invoke = Reflect.get(proxy, method) as (
+  const invoke = Reflect.get(proxy, 'readerTranslate') as (
     request: ZoteroReaderTranslateRequest,
     signal: AbortSignal,
   ) => Promise<string>
@@ -342,15 +295,14 @@ it.each([
   )
 })
 
-it.each(['readerTranslate', 'readerSuggestAnnotation'] as const)(
-  'rejects incomplete routing in %s before resolving any model',
-  async (method) => {
-    const { reader, prepareCall, resolveAgent } = host([], { partialProvider: 'pinned' })
-    await expect(reader[method](request, new AbortController().signal)).rejects.toMatchObject({
+it('rejects incomplete routing before resolving any model', async () => {
+  const { reader, prepareCall, resolveAgent } = host([], { partialProvider: 'pinned' })
+  await expect(reader.readerTranslate(request, new AbortController().signal)).rejects.toMatchObject(
+    {
       code: 'zotero/invalid-argument',
       message: expect.stringContaining('translationProvider and translationModel'),
-    })
-    expect(resolveAgent).not.toHaveBeenCalled()
-    expect(prepareCall).not.toHaveBeenCalled()
-  },
-)
+    },
+  )
+  expect(resolveAgent).not.toHaveBeenCalled()
+  expect(prepareCall).not.toHaveBeenCalled()
+})

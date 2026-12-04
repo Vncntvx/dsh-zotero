@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createHash, webcrypto } from 'node:crypto'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { ReaderTextDocument } from '../../../src/client/reader/ReaderTextDocument.tsx'
@@ -277,6 +277,7 @@ it.each([
     vi.stubGlobal('crypto', webcrypto)
     const text = 'Methods text'
     const fingerprint = `sha256:${createHash('sha256').update(text).digest('hex')}`
+    const notify = vi.fn<(text: string, tone?: 'success') => void>()
     render(
       <ReaderTextDocument
         t={t}
@@ -284,6 +285,7 @@ it.each([
         title="Cited note"
         sessionId={propsOf().sessionId}
         tabSignal={new AbortController().signal}
+        notify={notify}
         citation={{
           documentType: 'markdown',
           textRange: { start: 0, end: 7 },
@@ -293,7 +295,11 @@ it.each([
         read={documentRead(text)}
       />,
     )
-    expect(await screen.findByText(readerEn[label])).toBeTruthy()
+    if (label === 'documentCitationFound') {
+      await waitFor(() => expect(notify).toHaveBeenCalledWith(readerEn[label]))
+    } else {
+      expect(await screen.findByText(readerEn[label])).toBeTruthy()
+    }
   },
 )
 

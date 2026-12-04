@@ -204,6 +204,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly tabSignal: AbortSignal
   readonly onQuote?: () => boolean
   readonly onClose: () => void
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderExcerptCapture({
@@ -215,10 +217,10 @@ export function ReaderExcerptCapture({
   tabSignal,
   onQuote,
   onClose,
+  notify,
 }: Props) {
   const surface = useRef<HTMLElement>(null)
   const [preview, setPreview] = useState<{ png: Blob; url: string; layout: boolean }>()
-  const [notice, setNotice] = useState<'captureFailed' | 'captureImageCopied' | 'copyFailed'>()
   const omitted = t('quoteBatchTruncated')
   useEffect(() => surface.current?.focus(), [])
   useEffect(() => {
@@ -246,7 +248,7 @@ export function ReaderExcerptCapture({
         setPreview({ png, url, layout })
       })
       .catch(() => {
-        if (!signal.aborted) setNotice('captureFailed')
+        if (!signal.aborted) notify?.(t('captureFailed'))
       })
     return () => {
       owner.abort()
@@ -288,17 +290,9 @@ export function ReaderExcerptCapture({
             )}
           </>
         )}
-        {!preview && !notice && (
+        {!preview && (
           <p className={css.excerptStatus} role="status">
             {t('capturePending')}
-          </p>
-        )}
-        {notice && (
-          <p
-            className={notice === 'captureImageCopied' ? css.excerptStatus : css.excerptError}
-            role={notice === 'captureImageCopied' ? 'status' : 'alert'}
-          >
-            {t(notice)}
           </p>
         )}
       </div>
@@ -323,7 +317,10 @@ export function ReaderExcerptCapture({
             onClick={async () => {
               const copied = await copyPngToClipboard(preview.png)
               if (tabSignal.aborted) return
-              setNotice(copied ? 'captureImageCopied' : 'copyFailed')
+              notify?.(
+                t(copied ? 'captureImageCopied' : 'copyFailed'),
+                copied ? 'success' : undefined,
+              )
             }}
           >
             {t('captureCopyImage')}

@@ -11,8 +11,11 @@ afterEach(() => cleanup())
 
 const quote = { quote: 'The observed effect', sourceType: 'semantic' } as const
 
-function propsForEvidence(runtime: ReturnType<typeof pdfRuntime>) {
-  const props = propsOf({ load: async () => runtime })
+function propsForEvidence(
+  runtime: ReturnType<typeof pdfRuntime>,
+  notify?: (text: string, tone?: 'success') => void,
+) {
+  const props = propsOf({ load: async () => runtime, ...(notify ? { notify } : {}) })
   return (evidenceQuote: PdfEvidenceQuote, revision: number) => ({
     ...props,
     useTabInfo: () => {
@@ -77,9 +80,12 @@ it('cancels the search when the reader dismisses progress', async () => {
 
 it('reports the verified page range when the text spans physical pages', async () => {
   const runtime = pdfRuntime(undefined, { count: 4 })
+  const notify = vi.fn<(text: string, tone?: 'success') => void>()
   runtime.controls.locateEvidence.mockResolvedValue({ kind: 'page', pageIndex: 1, endPageIndex: 2 })
-  render(<ReaderTab {...propsForEvidence(runtime)(quote, 1)} />)
-  await screen.findByText(t('evidencePageSpan', { first: 2, last: 3 }))
+  render(<ReaderTab {...propsForEvidence(runtime, notify)(quote, 1)} />)
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(t('evidencePageSpan', { first: 2, last: 3 })),
+  )
   expect(screen.queryByRole('combobox', { name: t('evidenceChoosePage') })).toBeNull()
 })
 
@@ -134,7 +140,7 @@ it('rechecks the current PDF on every parsed region jump before displaying geome
     }),
   })
   const view = render(<ReaderTab {...seat(1)} />)
-  await screen.findByText(t('evidenceArtifactRegion'))
+  await waitFor(() => expect(props.notify).toHaveBeenCalledWith(t('evidenceArtifactRegion')))
   expect(original.controls.setEvidence).toHaveBeenLastCalledWith(position)
   expect(original.controls.artifactPosition).toHaveBeenCalledExactlyOnceWith(
     artifactRegion,

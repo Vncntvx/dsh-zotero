@@ -20,23 +20,8 @@ import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import { canCopyPng, copyPngToClipboard } from './png-clipboard.ts'
 import { useCopyFeedback } from '../components/useCopyFeedback.ts'
 
-const FAILURE_NOTICES = [
-  'captureFailed',
-  'captureInvalidRegion',
-  'copyFailed',
-  'captureQuoteFailed',
-  'parsedMissing',
-  'parsedOpenFailed',
-  'captureParsedEmpty',
-  'captureParsedFailed',
-] as const
-const FAILURE_NOTICE_SET: ReadonlySet<string> = new Set(FAILURE_NOTICES)
-type ReaderCaptureNotice =
-  | (typeof FAILURE_NOTICES)[number]
-  | 'captureSourceCopied'
-  | 'captureTextCopied'
-  | 'captureImageCopied'
-  | 'captureQuoteAdded'
+/** The only notice this dialog still owns: its own region validation. */
+type ReaderCaptureNotice = 'captureInvalidRegion'
 
 interface ReaderCaptureProps extends PropsLocale<'zoteroReader'> {
   readonly defaultIncludeSource?: boolean
@@ -57,6 +42,8 @@ interface ReaderCaptureProps extends PropsLocale<'zoteroReader'> {
     pages: readonly PdfPageRegion[],
     signal: AbortSignal,
   ) => Promise<ZoteroArtifactRegionTextView | undefined>
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
   readonly onClose: () => void
 }
 
@@ -85,6 +72,7 @@ export function ReaderCapture({
   inputActions,
   locateInParsed,
   readParsedText,
+  notify,
   onClose,
 }: ReaderCaptureProps) {
   const hintId = useId()
@@ -113,9 +101,10 @@ export function ReaderCapture({
 
   useEffect(() => {
     if (tabSignal.aborted) return
-    if (copyFeedback.phase === 'done') setNotice(copySuccessNotice.current)
-    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error') setNotice('copyFailed')
-  }, [copyFeedback.phase, tabSignal])
+    if (copyFeedback.phase === 'done') notify?.(t(copySuccessNotice.current), 'success')
+    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error')
+      notify?.(t('copyFailed'))
+  }, [copyFeedback.phase, notify, t, tabSignal])
 
   useEffect(() => {
     return () => request.current?.abort()
@@ -151,14 +140,13 @@ export function ReaderCapture({
     parsedRequest.current = controller
     const signal = AbortSignal.any([controller.signal, tabSignal])
     setParsedPending(true)
-    setNotice(undefined)
     try {
       const text = await readParsedText(preview.regions, signal)
       if (signal.aborted) return
       if (text) setParsedText(text)
-      else setNotice('captureParsedEmpty')
+      else notify?.(t('captureParsedEmpty'))
     } catch {
-      if (!signal.aborted) setNotice('captureParsedFailed')
+      if (!signal.aborted) notify?.(t('captureParsedFailed'))
     } finally {
       if (parsedRequest.current === controller) {
         parsedRequest.current = null
@@ -173,7 +161,6 @@ export function ReaderCapture({
     request.current = controller
     const scope = AbortSignal.any([controller.signal, tabSignal])
     setPending(true)
-    setNotice(undefined)
     try {
       const image = await capture(
         selection,
@@ -185,7 +172,7 @@ export function ReaderCapture({
         setPreview(image)
       }
     } catch {
-      if (!scope.aborted) setNotice('captureFailed')
+      if (!scope.aborted) notify?.(t('captureFailed'))
     } finally {
       request.current = null
       if (!scope.aborted) {
@@ -255,10 +242,10 @@ export function ReaderCapture({
         body: excerpt || citation,
       })
     ) {
-      setNotice('captureQuoteFailed')
+      notify?.(t('captureQuoteFailed'))
       return
     }
-    setNotice('captureQuoteAdded')
+    notify?.(t('captureQuoteAdded'), 'success')
   }
 
   const openParsed = async () => {
@@ -269,7 +256,6 @@ export function ReaderCapture({
     locateRequest.current = controller
     const signal = AbortSignal.any([tabSignal, controller.signal])
     setLocating(true)
-    setNotice(undefined)
     try {
       const opened = await locateInParsed(
         preview.regions,
@@ -278,9 +264,9 @@ export function ReaderCapture({
       )
       if (signal.aborted) return
       if (opened) onClose()
-      else setNotice('parsedMissing')
+      else notify?.(t('parsedMissing'))
     } catch {
-      if (!signal.aborted) setNotice('parsedOpenFailed')
+      if (!signal.aborted) notify?.(t('parsedOpenFailed'))
     } finally {
       if (locateRequest.current === controller) {
         locateRequest.current = null
@@ -433,11 +419,8 @@ export function ReaderCapture({
                 {t('captureDraftHint')}
               </p>
             )}
-            {notice && (
-              <p
-                className={FAILURE_NOTICE_SET.has(notice) ? css.captureError : css.captureHint}
-                role={FAILURE_NOTICE_SET.has(notice) ? 'alert' : 'status'}
-              >
+            {notice === 'captureInvalidRegion' && (
+              <p className={css.captureError} role="alert">
                 {t(notice)}
               </p>
             )}
@@ -453,7 +436,10 @@ export function ReaderCapture({
                 onClick={async () => {
                   const copied = await copyPngToClipboard(preview.png)
                   if (tabSignal.aborted) return
-                  setNotice(copied ? 'captureImageCopied' : 'copyFailed')
+                  notify?.(
+                    t(copied ? 'captureImageCopied' : 'copyFailed'),
+                    copied ? 'success' : undefined,
+                  )
                 }}
               >
                 {t('captureCopyImage')}
@@ -574,11 +560,8 @@ export function ReaderCapture({
               </Button>
             </form>
           )}
-          {notice && (
-            <p
-              className={FAILURE_NOTICE_SET.has(notice) ? css.captureError : css.captureHint}
-              role={FAILURE_NOTICE_SET.has(notice) ? 'alert' : 'status'}
-            >
+          {notice === 'captureInvalidRegion' && (
+            <p className={css.captureError} role="alert">
               {t(notice)}
             </p>
           )}

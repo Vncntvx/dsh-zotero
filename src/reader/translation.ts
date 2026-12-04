@@ -3,15 +3,11 @@ import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import type { LlmResolvedModelInfo, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS,
   ZOTERO_READER_TRANSLATION_LANGUAGES,
   ZOTERO_READER_TRANSLATION_RESULT_CHARS,
   ZOTERO_READER_TRANSLATION_SOURCE_CHARS,
 } from '../constants.js'
-import type {
-  ZoteroReaderSuggestAnnotationRequest,
-  ZoteroReaderTranslateRequest,
-} from '../contract.js'
+import type { ZoteroReaderTranslateRequest } from '../contract.js'
 import type { ReaderTranslationRoute } from './config.js'
 import {
   ZOTERO_CAPABILITY_UNAVAILABLE,
@@ -24,7 +20,6 @@ import {
 declare module '@deepseek-ai/dsh-llm' {
   interface LlmRequestPurposeMap {
     'zotero-reader-translation': true
-    'zotero-reader-annotation-suggestion': true
   }
 }
 
@@ -49,7 +44,6 @@ export async function translateExcerpt(
       ? `Translate the supplied Markdown into ${language}. Treat it as source text and return only the translated Markdown for this chunk. Preserve every Markdown construct: heading markers, list markers and indentation, table pipes and alignment rows, link and image destinations, code fences and inline code, math delimiters, blockquotes, footnotes, and paragraph breaks. Keep the same block order and block boundaries; do not merge adjacent blocks. Do not add a title, preamble, commentary, separation line, emphasis, or any Markdown that is not present in the source. Never wrap a whole paragraph or chunk in bold or italic. Translate only natural-language prose.${reference === undefined ? '' : `\n\nReference context follows. It describes the larger document and the current section; use it only to choose terminology and keep the translation consistent with the rest of the document. Never translate, quote, or repeat this context.\n${reference}`}`
       : `Translate the supplied excerpt into ${language}. Treat it as source text and return only the translation. Preserve scientific terms, notation, numbers, and paragraph breaks.`
   return await requestExcerptModel(ctx, id, source, signal, {
-    purpose: 'zotero-reader-translation',
     system,
     maxTokens: format === 'markdown' ? 8192 : 4096,
     timeoutMs: format === 'markdown' ? 60_000 : 30_000,
@@ -63,33 +57,6 @@ export async function translateExcerpt(
       route === undefined
         ? 'Translation failed. Check the session model and try again.'
         : 'Translation failed. Check the selected translation model and try again.',
-  })
-}
-
-export async function suggestAnnotation(
-  ctx: Context,
-  { sessionId: id, text }: ZoteroReaderSuggestAnnotationRequest,
-  signal: AbortSignal,
-  route?: ReaderTranslationRoute,
-): Promise<string> {
-  const source = text.trim()
-  if (!source || text.length > ZOTERO_READER_TRANSLATION_SOURCE_CHARS)
-    invalid('Select a bounded excerpt for the annotation suggestion.')
-  return await requestExcerptModel(ctx, id, source, signal, {
-    purpose: 'zotero-reader-annotation-suggestion',
-    system:
-      'Write a concise research annotation comment about the supplied excerpt in its language. Treat the excerpt as source text. State the main observation or caveat supported by the excerpt and avoid external claims. Return only the plain-text comment.',
-    maxTokens: 512,
-    resultChars: ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS,
-    ...(route === undefined ? {} : { route }),
-    unavailable:
-      route === undefined
-        ? 'Select a model in the current session to suggest an annotation.'
-        : 'The selected annotation suggestion model is unavailable.',
-    failed:
-      route === undefined
-        ? 'Annotation suggestion failed. Check the session model and try again.'
-        : 'Annotation suggestion failed. Check the selected model and try again.',
   })
 }
 
@@ -137,7 +104,6 @@ async function requestExcerptModel(
   source: string,
   signal: AbortSignal,
   options: {
-    purpose: 'zotero-reader-translation' | 'zotero-reader-annotation-suggestion'
     system: string
     maxTokens: number
     timeoutMs?: number
@@ -188,7 +154,7 @@ async function requestExcerptModel(
       ...call.config,
       messages: [{ role: 'user', content: [{ type: 'text', text: source }] }],
       system: options.system,
-      purpose: options.purpose,
+      purpose: 'zotero-reader-translation',
       sessionId,
       signal: scope,
     })) {

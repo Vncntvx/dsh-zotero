@@ -165,7 +165,6 @@ import {
   ZOTERO_READER_NOTE_FORMATS,
   ZOTERO_READER_NOTE_TEXT_CHARS,
   ZOTERO_READER_TRANSLATION_LANGUAGES,
-  ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS,
   ZOTERO_READER_TRANSLATION_CONTEXT_CHARS,
   ZOTERO_READER_TRANSLATION_RESULT_CHARS,
   ZOTERO_READER_TRANSLATION_SOURCE_CHARS,
@@ -2192,22 +2191,6 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     strictCodec(
       'dsh-zotero#ZoteroReaderTranslation',
       lazySchema(() => z.string().min(1).max(ZOTERO_READER_TRANSLATION_RESULT_CHARS)),
-    ),
-  ),
-  readerSuggestAnnotation: zoteroReaderInvocation(
-    'readerSuggestAnnotation',
-    strictCodec(
-      'dsh-zotero#ZoteroReaderSuggestAnnotationRequest',
-      lazySchema(() =>
-        z.strictObject({
-          sessionId: z.string().min(1),
-          text: z.string().max(ZOTERO_READER_TRANSLATION_SOURCE_CHARS).trim().min(1),
-        }),
-      ),
-    ),
-    strictCodec(
-      'dsh-zotero#ZoteroReaderAnnotationSuggestion',
-      lazySchema(() => z.string().min(1).max(ZOTERO_READER_ANNOTATION_SUGGESTION_CHARS)),
     ),
   ),
   readerWriteNote: zoteroReaderInvocation(

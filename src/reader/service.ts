@@ -16,7 +16,6 @@ import {
   type ZoteroReaderNoteRequest,
   type ZoteroReaderNoteView,
   type ZoteroReaderPdfDigestRequest,
-  type ZoteroReaderSuggestAnnotationRequest,
   type ZoteroReaderTranslateRequest,
   type ZoteroReaderWriteNoteRequest,
   type ZoteroReaderUpdateAnnotationRequest,
@@ -42,7 +41,7 @@ import { LruTtlCache } from '../ttl-cache.js'
 import { measurePerformance } from '../diagnostics.js'
 import { WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
 import { planValue } from '../write-plan.js'
-import { suggestAnnotation, translateExcerpt } from './translation.js'
+import { translateExcerpt } from './translation.js'
 import { readerPdfDigest } from './pdf-digest.js'
 import { ConcurrencyGate } from '../concurrency.js'
 import {
@@ -62,13 +61,7 @@ declare module '@deepseek-ai/cordis' {
 function requireReaderAccess(
   ctx: Context,
   sessionId: string,
-  method:
-    | 'readerAnnotations'
-    | 'readerDetails'
-    | 'readerTitle'
-    | 'readerNote'
-    | 'readerTranslate'
-    | 'readerSuggestAnnotation',
+  method: 'readerAnnotations' | 'readerDetails' | 'readerTitle' | 'readerNote' | 'readerTranslate',
 ) {
   if (ctx.get('remoteAccess')?.allows({ kind: 'session', id: SessionId(sessionId) })) return
   throw new RemoteError('remote-access/denied', 'Zotero Reader is unavailable in this session.', {
@@ -312,22 +305,6 @@ export class ReaderService extends TypertRemoteService {
       signal.throwIfAborted()
       requireReaderAccess(this.ctx, request.sessionId, 'readerTranslate')
       return await translateExcerpt(
-        this.ctx,
-        request,
-        signal,
-        excerptModelRoute(this.currentConfig),
-      )
-    })
-  }
-
-  async readerSuggestAnnotation(
-    request: ZoteroReaderSuggestAnnotationRequest,
-    signal: AbortSignal,
-  ): Promise<string> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      requireReaderAccess(this.ctx, request.sessionId, 'readerSuggestAnnotation')
-      return await suggestAnnotation(
         this.ctx,
         request,
         signal,

@@ -46,9 +46,7 @@
 
 文献轨迹用全文检索结果自带的限定附件 ref 和片段预览定位原文。阅读器在会话文件权限下读取当前 PDF。若片段来自 MinerU 产物，先核对产物记录的 SHA-256 与当前 PDF 一致。阅读器最多扫描 256 个物理页，每页上限为 16,000 个 UTF-16 代码单元，扫描时限为五秒。匹配区分大小写，归一化空白和常见连字。只有完整扫描才能确认唯一命中。唯一命中会打开对应页，文本层可用时绘制临时证据区域。跨页命中从第一个已核验页打开，重复命中显示候选页，未完成或未找到时显示相应状态。跳转、取消和卸载均会停止扫描。客户端证据测试覆盖附件路由、匹配、产物版本、取消和迟到的响应，Chromium PDF smoke 核对叠加层与已渲染文字的位置。
 
-模型选区翻译只在用户明确提交后发送限长选段。宿主在准备适配器调用后复查会话访问权限，只返回完整结果。模型翻译和标注评论建议共用固定 provider 与模型配置。固定路由通过 `ctx.llm` 调用，只要求会话访问授权，跟随会话模型时还要求原 Agent 持续拥有该会话。单边配置在模型调用前拒绝。整篇 Markdown 的分块、重试、输出预算与浏览器缓存见[文档阅读器](reader.md#预算与上限)。
-
-在标注草稿中主动请求模型评论时，阅读器复用相同的选区预算和会话权限检查。宿主限制模型输出为 512 个 token，返回至多 1,000 个 UTF-16 代码单元。建议单独显示，接受后才进入可编辑评论。保存仍使用原始选区坐标，并经过原生标注审批。
+模型选区翻译只在用户明确提交后发送限长选段。宿主在准备适配器调用后复查会话访问权限，只返回完整结果。模型翻译使用固定 provider 与模型配置。固定路由通过 `ctx.llm` 调用，只要求会话访问授权，跟随会话模型时还要求原 Agent 持续拥有该会话。单边配置在模型调用前拒绝。整篇 Markdown 的分块、重试、输出预算与浏览器缓存见[文档阅读器](reader.md#预算与上限)。
 
 阅读器通过受会话权限约束的 Remote 读取选中的笔记，并向核心显式请求原始 HTML。独立笔记标签页由 Zotero 条目规范 ref 和会话标识，单独检查笔记权限并按需加载阅读器界面。宿主验证条目类型后才返回内容。响应同时提供笔记版本和限长纯文本。浏览器在惰性模板中解析 HTML，用固定的元素和属性重建富文本；链接和外部图片保持惰性。用户明确请求图片时，阅读器检查笔记、附件定位和 Workspace Files 权限，再读取由 Zotero 确认为同实例、同库且属于该笔记的本地位图附件。单张限 2 MiB，关闭笔记时释放本地图片 URL。普通条目读取和模型工具仍按纯文本输出笔记。`tests/host/reader-note.spec.ts` 和 `tests/client/reader/ReaderDetails.spec.tsx` 分别覆盖读取和显示边界。
 
@@ -198,7 +196,7 @@ URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重
 
 ## 端侧契约与界面表面
 
-宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerSuggestAnnotation`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
+宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
 
 Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `#` 私有成员时，brand check 会在方法体执行前失败。`tests/host/reader-translation.spec.ts` 验证阅读器模型路由。
 

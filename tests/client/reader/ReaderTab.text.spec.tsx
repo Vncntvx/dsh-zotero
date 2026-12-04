@@ -59,7 +59,7 @@ function open(
       }}
     />,
   )
-  return { inputActions, readTextAttachment, menu }
+  return { inputActions, readTextAttachment, menu, notify: props.notify }
 }
 
 function select(node: HTMLElement, start = 0, end = node.textContent!.length) {
@@ -303,14 +303,14 @@ it('recovers an exact rendered range across formatting with a matching complete 
   )
   vi.stubGlobal('CSS', { highlights: new Map() })
   const html = '<p>Start <b>verified</b> result</p>'
-  open('html', html, true, {
+  const { notify } = open('html', html, true, {
     attachmentRef: REF,
     title: 'Source',
     documentType: 'html',
     fingerprint: `sha256:${createHash('sha256').update(html).digest('hex')}`,
     textRange: { start: 6, end: 21 },
   })
-  await screen.findByText(readerZh.documentCitationFound)
+  await waitFor(() => expect(notify).toHaveBeenCalledWith(readerZh.documentCitationFound))
   expect([...ranges].map(String)).toEqual(['verified result'])
   cleanup()
   expect(ranges.size).toBe(0)

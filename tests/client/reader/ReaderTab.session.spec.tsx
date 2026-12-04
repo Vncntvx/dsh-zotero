@@ -196,16 +196,13 @@ describe('ReaderTab session identity', () => {
       ],
     })
     const menu = menuService()
-    render(
-      <ReaderTab
-        {...propsOf({
-          load: async () => runtime,
-          annotations,
-          createAnnotations,
-          contextMenus: menu.contextMenus,
-        })}
-      />,
-    )
+    const props = propsOf({
+      load: async () => runtime,
+      annotations,
+      createAnnotations,
+      contextMenus: menu.contextMenus,
+    })
+    render(<ReaderTab {...props} />)
 
     await act(async () => {})
     await act(async () => {
@@ -237,7 +234,7 @@ describe('ReaderTab session identity', () => {
       },
       expect.any(AbortSignal),
     )
-    expect(screen.getByText(t('annotationCreated', { page: 1 }))).toBeTruthy()
+    expect(props.notify).toHaveBeenCalledWith(t('annotationCreated', { page: 1 }), 'success')
     expect(
       screen.getByText(t('annotationCreateFailed', { page: 2, message: 'Page refused' })),
     ).toBeTruthy()

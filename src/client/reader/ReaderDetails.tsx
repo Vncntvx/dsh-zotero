@@ -50,6 +50,8 @@ interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwit
   readonly canExport?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderDetails({
@@ -67,6 +69,7 @@ export function ReaderDetails({
   canExport,
   inputActions,
   contextMenus,
+  notify,
   resolve,
   switchingDisabled,
   onSwitch,
@@ -88,8 +91,6 @@ export function ReaderDetails({
   const [editNote, setEditNote] = useState(false)
   const [expandedNotes, setExpandedNotes] = useState<ReadonlySet<string>>(() => new Set())
   const [creatingNote, setCreatingNote] = useState(false)
-  const [noteStatus, setNoteStatus] = useState<string>()
-  const [abstractStatus, setAbstractStatus] = useState<'abstractQuoteAdded' | 'quoteInsertFailed'>()
 
   const { switching, switchError, switchTo } = useAttachmentSwitch({
     tabSignal,
@@ -97,6 +98,10 @@ export function ReaderDetails({
     switchingDisabled,
     onSwitch,
   })
+
+  useEffect(() => {
+    if (switchError !== undefined) notify?.(t('attachmentSwitchFailed', { title: switchError }))
+  }, [notify, switchError, t])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -174,10 +179,10 @@ export function ReaderDetails({
         body,
       })
     ) {
-      setAbstractStatus('quoteInsertFailed')
+      notify?.(t('quoteInsertFailed'))
       return
     }
-    setAbstractStatus('abstractQuoteAdded')
+    notify?.(t('abstractQuoteAdded'), 'success')
   }
   const refreshNotes = () => {
     setRequestedOffset(0)
@@ -185,7 +190,7 @@ export function ReaderDetails({
     setAttempt((current) => current + 1)
   }
   const closeCreate = (message?: string) => {
-    if (message !== undefined) setNoteStatus(message)
+    if (message !== undefined) notify?.(message, 'success')
     setCreatingNote(false)
     if (message !== undefined) refreshNotes()
     requestAnimationFrame(() => {
@@ -196,7 +201,7 @@ export function ReaderDetails({
   }
   const closeNote = (message?: string) => {
     const closed = selectedNote
-    if (message !== undefined) setNoteStatus(message)
+    if (message !== undefined) notify?.(message, 'success')
     setSelectedNote(undefined)
     setEditNote(false)
     if (message !== undefined) refreshNotes()
@@ -266,9 +271,6 @@ export function ReaderDetails({
           </Button>
         </div>
       )}
-      {switchError !== undefined && (
-        <p role="alert">{t('attachmentSwitchFailed', { title: switchError })}</p>
-      )}
       {item && (
         <>
           <header className={inspector.inspectorHead}>
@@ -294,11 +296,6 @@ export function ReaderDetails({
                   </Button>
                 )}
               </div>
-            )}
-            {abstractStatus && (
-              <p className={css.abstractStatus} role="status">
-                {t(abstractStatus)}
-              </p>
             )}
           </header>
           {item.abstract && (
@@ -446,7 +443,6 @@ export function ReaderDetails({
           {(noteWriter || result.notes.length > 0 || nextNotesOffset !== undefined) && (
             <section className={inspector.section} aria-label={t('detailsNotes')}>
               <h4 className={inspector.sectionTitle}>{t('detailsNotes')}</h4>
-              {noteStatus && <p role="status">{noteStatus}</p>}
               {noteWriter && (
                 <Button
                   size="sm"

@@ -10,10 +10,9 @@ import {
 } from 'react'
 import {
   Button,
-  DisclosureRow,
-  IconInfoOutlineRegular,
   IconRefreshOutlineRegular,
   isBehindModal,
+  Modal,
   Pill,
   StateDot,
   Tag,
@@ -30,11 +29,7 @@ import type {
   ZoteroReaderCreateAnnotationsView,
   ZoteroReaderUpdateAnnotationRequest,
 } from '../../contract.ts'
-import {
-  ZOTERO_CHILD_PAGE_ROWS,
-  ZOTERO_READER_TRANSLATION_SOURCE_CHARS,
-  ZOTERO_WRITE_OBJECT_BATCH,
-} from '../../constants.ts'
+import { ZOTERO_CHILD_PAGE_ROWS, ZOTERO_WRITE_OBJECT_BATCH } from '../../constants.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { asRecord } from '../../json.ts'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -48,6 +43,7 @@ import { readerAttachmentAddress, readerTarget } from './address.ts'
 import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
 import { AnnotationEditor } from './AnnotationEditor.tsx'
+import { AnnotationColors } from './AnnotationColors.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import { ReaderRecent } from './ReaderRecent.tsx'
@@ -57,6 +53,7 @@ import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
 import { ReaderNote } from './ReaderNote.tsx'
 import { ReaderPanel } from './ReaderPanel.tsx'
 import { ReaderTextDocument } from './ReaderTextDocument.tsx'
+import type { ReaderIssue } from './ReaderIssues.tsx'
 import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
 import { DEFAULT_READER_TRANSLATION_PREFERENCES } from '../../contract.ts'
@@ -149,7 +146,7 @@ export function ReaderTab(props: ReaderTabProps) {
     (target.kind === 'note' ? !canReadNote : !canResolve || !canRead)
   )
     return (
-      <p role="status" className={css.status}>
+      <p role="status" className={css.statusCenter}>
         {props.t('unavailable')}
       </p>
     )
@@ -174,6 +171,7 @@ export function ReaderTab(props: ReaderTabProps) {
             }
             inputActions={props.inputActions}
             contextMenus={props.contextMenus}
+            notify={props.notify}
             onDeleted={() => tab.actions.close()}
           />
         </div>
@@ -213,6 +211,7 @@ export function ReaderTab(props: ReaderTabProps) {
           }
           inputActions={props.inputActions}
           contextMenus={props.contextMenus}
+          notify={props.notify}
         />
       </ReaderTranslationPreferencesContext.Provider>
     )
@@ -245,7 +244,6 @@ function ReaderDocument({
   readNote,
   readNoteImage,
   translate,
-  suggestAnnotation,
   writeNote,
   citationCopy,
   annotations,
@@ -346,7 +344,6 @@ function ReaderDocument({
   const [annotationDelete, setAnnotationDelete] = useState<ZoteroAnnotationRowView>()
   const deleteCancel = useRef<HTMLButtonElement>(null)
   const [annotationBusy, setAnnotationBusy] = useState(false)
-  const [annotationNotice, setAnnotationNotice] = useState<{ message: string; warning: boolean }>()
   const annotationWrite = useRef<AbortController | null>(null)
   useEffect(() => {
     if (!annotationDelete) return
@@ -407,7 +404,6 @@ function ReaderDocument({
   const canReadTitle = useAccess('zotero/readerTitle')
   const canReadNotes = useAccess('zotero/readerNote')
   const canTranslate = useRemoteAccess('zotero/readerTranslate')
-  const canSuggestAnnotation = useRemoteAccess('zotero/readerSuggestAnnotation')
   const canWriteNotes = useAccess('zotero/readerWriteNote')
   const canExport = useRemoteAccess('zotero/export')
   const canWriteAnnotations = useAccess('zotero/readerUpdateAnnotation')
@@ -702,6 +698,108 @@ function ReaderDocument({
     tabSignal,
     view?.fingerprint,
   ])
+  // Verified pages and regions appear as transient toasts; actionable states
+  // remain in the toolbar strip.
+  const notifiedEvidence = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const location = evidenceLocation
+    const text =
+      location?.kind === 'region'
+        ? targetArtifact
+          ? t('evidenceArtifactRegion')
+          : undefined
+        : location?.kind === 'page'
+          ? targetArtifact
+            ? t('evidenceArtifactPage')
+            : location.endPageIndex !== undefined
+              ? t('evidencePageSpan', {
+                  first: location.pageIndex + 1,
+                  last: location.endPageIndex + 1,
+                })
+              : t('evidencePage')
+          : undefined
+    if (!text) {
+      notifiedEvidence.current = undefined
+      return
+    }
+    if (notifiedEvidence.current === text) return
+    notifiedEvidence.current = text
+    notify?.(text)
+  }, [evidenceLocation, notify, t, targetArtifact])
+
+  const retryPageFailure = useCallback((pageNumber: number) => {
+    setPageFailures((current) => {
+      const next = new Map(current)
+      next.delete(pageNumber)
+      return next
+    })
+    void controls.current?.retryPage(pageNumber).catch((cause: unknown) => {
+      setPageFailures((current) => new Map(current).set(pageNumber, messageOf(cause)))
+    })
+  }, [])
+
+  // Everything the reader cannot resolve silently becomes a toolbar issue; the
+  // document pane keeps no notice text of its own.
+  const issues = useMemo<readonly ReaderIssue[]>(() => {
+    const next: ReaderIssue[] = []
+    if (evidenceLocation) {
+      if (evidenceLocation.kind === 'locating') {
+        next.push({
+          text: t('evidenceLocating'),
+          tone: 'warning',
+          action: { label: t('cancel'), onSelect: evidenceLocation.cancel },
+        })
+      } else if (
+        evidenceLocation.kind === 'missing' ||
+        evidenceLocation.kind === 'incomplete' ||
+        evidenceLocation.kind === 'failed'
+      ) {
+        next.push({ text: t(evidenceStatusKey[evidenceLocation.kind]), tone: 'warning' })
+      }
+    }
+    if (citationUnverified) next.push({ text: t('quoteFingerprintUnverified'), tone: 'warning' })
+    else if (citationChanged) next.push({ text: t('quoteAttachmentChanged'), tone: 'warning' })
+    else if (citationMissingPage) next.push({ text: t('quotePageUnavailable'), tone: 'warning' })
+    if (creationResult?.kind === 'settled') {
+      for (const entry of creationResult.pages) {
+        if (entry.status === 'failed') {
+          next.push({
+            text: t('annotationCreateFailed', {
+              page: entry.pageIndex + 1,
+              message: entry.message,
+            }),
+            tone: 'error',
+          })
+        } else if (entry.status === 'committed-unverified') {
+          next.push({
+            text:
+              t('annotationCreateUnverified', { page: entry.pageIndex + 1 }) +
+              (entry.ref === undefined
+                ? ''
+                : ` ${t('annotationUnverifiedRef', { ref: entry.ref })}`),
+            tone: 'warning',
+          })
+        }
+      }
+    }
+    for (const [pageNumber, message] of pageFailures) {
+      next.push({
+        text: t('pageRenderFailed', { page: pageNumber, message }),
+        tone: 'error',
+        action: { label: t('retry'), onSelect: () => retryPageFailure(pageNumber) },
+      })
+    }
+    return next
+  }, [
+    citationChanged,
+    citationMissingPage,
+    citationUnverified,
+    creationResult,
+    evidenceLocation,
+    pageFailures,
+    retryPageFailure,
+    t,
+  ])
 
   const locateInParsed = async (
     pages: readonly PdfPageRegion[],
@@ -845,14 +943,13 @@ function ReaderDocument({
   ) => {
     await runAnnotationWrite(
       async (signal) => {
-        setAnnotationNotice(undefined)
         const result = await submit(signal)
         if (signal.aborted) return
         const conflict = result.code === 'ZOTERO_WRITE_CONFLICT'
-        setAnnotationNotice({
-          message: conflict ? t('annotationConflict') : result.message,
-          warning: conflict || result.kind === 'committed-unverified',
-        })
+        notify?.(
+          conflict ? t('annotationConflict') : result.message,
+          !conflict && result.kind === 'applied' ? 'success' : undefined,
+        )
         if (
           result.kind === 'applied' ||
           result.kind === 'committed-unverified' ||
@@ -866,12 +963,11 @@ function ReaderDocument({
       (cause) => {
         const approvalUnavailable =
           asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
-        setAnnotationNotice({
-          message: approvalUnavailable
+        notify?.(
+          approvalUnavailable
             ? t('writeApprovalUnavailable')
             : t(failure, { message: messageOf(cause) }),
-          warning: false,
-        })
+        )
         if (approvalUnavailable) return
         close()
         refreshAnnotations()
@@ -955,7 +1051,15 @@ function ReaderDocument({
         setAnnotationDraft(undefined)
         setSelection(undefined)
         setCreationResult(result)
-        if (result.kind === 'settled') refreshAnnotations()
+        if (result.kind === 'declined') {
+          notify?.(t('annotationsDeclined'))
+          return
+        }
+        for (const entry of result.pages) {
+          if (entry.status === 'applied')
+            notify?.(t('annotationCreated', { page: entry.pageIndex + 1 }), 'success')
+        }
+        refreshAnnotations()
       },
       (cause) => {
         const approvalUnavailable =
@@ -1259,6 +1363,7 @@ function ReaderDocument({
           pageInput={pageInput}
           onPageInput={setPageInput}
           onGoTo={(page) => controls.current?.goTo(page)}
+          issues={issues}
           outlineOpen={outlineOpen}
           onToggleOutline={(event) => {
             panelTrigger.current = event.currentTarget
@@ -1355,6 +1460,7 @@ function ReaderDocument({
           text={translation.text}
           tabSignal={tabSignal}
           cache={translationCache.current}
+          notify={notify}
           onClose={() => setTranslation(undefined)}
           modelTranslation={
             canModelTranslate
@@ -1374,128 +1480,85 @@ function ReaderDocument({
           }
         />
       )}
-      {creationResult && (
-        // One receipt for one write: a failed page is part of the same
-        // announcement, so the region stays polite instead of interrupting.
-        <div className={css.status} role="status">
-          {creationResult.kind === 'declined' ? (
-            t('annotationsDeclined')
-          ) : (
-            <ul>
-              {creationResult.pages.map((entry) => (
-                <li
-                  key={entry.pageIndex}
-                  className={entry.status === 'committed-unverified' ? css.warning : undefined}
-                >
-                  {entry.status === 'applied'
-                    ? t('annotationCreated', { page: entry.pageIndex + 1 })
-                    : entry.status === 'failed'
-                      ? t('annotationCreateFailed', {
-                          page: entry.pageIndex + 1,
-                          message: entry.message,
-                        })
-                      : t('annotationCreateUnverified', { page: entry.pageIndex + 1 })}
-                  {entry.status === 'committed-unverified' && entry.ref !== undefined && (
-                    <UnverifiedRef t={t} reference={entry.ref} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {evidenceLocation && (evidenceLocation.kind !== 'region' || targetArtifact) && (
-        <div className={css.status}>
-          <span role="status">
-            {evidenceLocation.kind === 'region'
-              ? t('evidenceArtifactRegion')
-              : evidenceLocation.kind === 'page' && targetArtifact
-                ? t('evidenceArtifactPage')
-                : evidenceLocation.kind === 'page' && evidenceLocation.endPageIndex !== undefined
-                  ? t('evidencePageSpan', {
-                      first: evidenceLocation.pageIndex + 1,
-                      last: evidenceLocation.endPageIndex + 1,
-                    })
-                  : t(evidenceStatusKey[evidenceLocation.kind])}
-          </span>
-          {evidenceLocation.kind === 'locating' && (
-            <Button variant="ghost" size="sm" onClick={evidenceLocation.cancel}>
-              {t('cancel')}
-            </Button>
-          )}
-          {evidenceLocation.kind === 'ambiguous' && (
-            <select
-              className={css.field}
-              aria-label={t('evidenceChoosePage')}
-              value=""
-              onChange={(event) => controls.current?.goTo(Number(event.currentTarget.value))}
-            >
-              <option value="" disabled>
-                {t('evidenceChoosePage')}
-              </option>
-              {evidenceLocation.pages.map((pageIndex) => (
-                <option key={pageIndex} value={pageIndex + 1}>
-                  {t('recentPage', { page: pageIndex + 1 })}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      )}
-      {(citationChanged || citationUnverified || citationMissingPage) && (
-        <p className={css.status} role="status">
-          {t(
-            citationUnverified
-              ? 'quoteFingerprintUnverified'
-              : citationChanged
-                ? 'quoteAttachmentChanged'
-                : 'quotePageUnavailable',
-          )}
-        </p>
-      )}
       {passwordRequest && (
-        <form
-          className={`${css.status} ${css.failure}`}
-          aria-label={t('passwordUnlock')}
-          onSubmit={(event) => {
-            event.preventDefault()
-            const password = new FormData(event.currentTarget).get('pdf-password')
-            if (typeof password !== 'string' || !password) return
-            event.currentTarget.reset()
-            setPasswordRequest(undefined)
-            passwordRequest.submit(password)
-          }}
+        <Modal
+          open
+          onClose={passwordRequest.cancel}
+          title={t('passwordRequired')}
+          closeLabel={t('readerIssuesClose')}
         >
-          <label className={css.fieldLabel}>
-            {t('passwordRequired')}
-            <input
-              className={css.field}
-              type="password"
-              name="pdf-password"
-              autoComplete="off"
-              autoFocus
-              required
-              aria-invalid={passwordRequest.incorrect || undefined}
-              aria-describedby={passwordRequest.incorrect ? 'reader-password-error' : undefined}
-            />
-          </label>
-          {passwordRequest.incorrect && (
-            <p id="reader-password-error" role="alert">
-              {t('passwordIncorrect')}
-            </p>
-          )}
-          <div className={css.controls}>
-            <Button size="sm" variant="outline" type="button" onClick={passwordRequest.cancel}>
-              {t('cancel')}
-            </Button>
-            <Button size="sm" variant="primary" type="submit">
-              {t('passwordUnlock')}
-            </Button>
-          </div>
-        </form>
+          <form
+            aria-label={t('passwordUnlock')}
+            onSubmit={(event) => {
+              event.preventDefault()
+              const password = new FormData(event.currentTarget).get('pdf-password')
+              if (typeof password !== 'string' || !password) return
+              event.currentTarget.reset()
+              setPasswordRequest(undefined)
+              passwordRequest.submit(password)
+            }}
+          >
+            <label className={css.fieldLabel}>
+              {t('passwordRequired')}
+              <input
+                className={css.field}
+                type="password"
+                name="pdf-password"
+                autoComplete="off"
+                data-modal-autofocus
+                required
+                aria-invalid={passwordRequest.incorrect || undefined}
+                aria-describedby={passwordRequest.incorrect ? 'reader-password-error' : undefined}
+              />
+            </label>
+            {passwordRequest.incorrect && (
+              <p id="reader-password-error" role="alert">
+                {t('passwordIncorrect')}
+              </p>
+            )}
+            <div className={css.controls}>
+              <Button size="sm" variant="outline" type="button" onClick={passwordRequest.cancel}>
+                {t('cancel')}
+              </Button>
+              <Button size="sm" variant="primary" type="submit">
+                {t('passwordUnlock')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {evidenceLocation?.kind === 'ambiguous' && (
+        <Modal
+          open
+          onClose={() => {
+            setEvidenceLocation(undefined)
+            controls.current?.setEvidence(undefined)
+          }}
+          title={t('evidenceChoosePage')}
+          closeLabel={t('readerIssuesClose')}
+        >
+          <select
+            className={css.field}
+            aria-label={t('evidenceChoosePage')}
+            value=""
+            onChange={(event) => {
+              controls.current?.goTo(Number(event.currentTarget.value))
+              setEvidenceLocation(undefined)
+            }}
+          >
+            <option value="" disabled>
+              {t('evidenceChoosePage')}
+            </option>
+            {evidenceLocation.pages.map((pageIndex) => (
+              <option key={pageIndex} value={pageIndex + 1}>
+                {t('recentPage', { page: pageIndex + 1 })}
+              </option>
+            ))}
+          </select>
+        </Modal>
       )}
       {error && (
-        <div className={`${css.status} ${css.failure}`}>
+        <div className={css.statusCenter}>
           <p role="alert" className={css.failureMessage}>
             <StateDot state="error" />
             {t('failed', { message: 'key' in error ? t(error.key) : error.message })}
@@ -1522,38 +1585,6 @@ function ReaderDocument({
               </Button>
             )}
           </div>
-        </div>
-      )}
-      {pageFailures.size > 0 && (
-        <div className={`${css.status} ${css.failure}`} role="status">
-          <ul>
-            {[...pageFailures].map(([pageNumber, message]) => (
-              <li key={pageNumber}>
-                <span className={css.failureMessage}>
-                  <StateDot state="error" />
-                  {t('pageRenderFailed', { page: pageNumber, message })}
-                </span>{' '}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setPageFailures((current) => {
-                      const next = new Map(current)
-                      next.delete(pageNumber)
-                      return next
-                    })
-                    void controls.current?.retryPage(pageNumber).catch((cause: unknown) => {
-                      setPageFailures((current) =>
-                        new Map(current).set(pageNumber, messageOf(cause)),
-                      )
-                    })
-                  }}
-                >
-                  {t('retry')}
-                </Button>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
       {!passwordRequest && !error && !view && (
@@ -1696,51 +1727,39 @@ function ReaderDocument({
                 if (!annotationBusy) void saveSelection(new FormData(event.currentTarget))
               }}
             >
-              <fieldset disabled={annotationBusy} className={`${css.fieldset} ${css.controls}`}>
-                <legend>
-                  {t('selectionPages', {
-                    pages: annotationDraft.selection.pages
-                      .map((page) => page.pageIndex + 1)
-                      .join(', '),
-                  })}
-                </legend>
-                <label>
-                  {t('annotationColor')}{' '}
-                  <input
-                    className={css.swatch}
-                    type="color"
-                    name="color"
-                    defaultValue={DEFAULT_ANNOTATION_COLOR}
-                  />
-                </label>
-                <AnnotationComment
-                  t={t}
-                  signal={tabSignal}
-                  suggest={
-                    canSuggestAnnotation &&
-                    (canUseSession || translationPreferences.route !== undefined) &&
-                    suggestAnnotation &&
-                    !annotationDraft.selection.textTruncated &&
-                    annotationDraft.selection.text.length <= ZOTERO_READER_TRANSLATION_SOURCE_CHARS
-                      ? (signal) =>
-                          suggestAnnotation(
-                            { sessionId, text: annotationDraft.selection.text },
-                            signal,
-                          )
-                      : undefined
-                  }
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  onClick={() => setAnnotationDraft(undefined)}
-                >
-                  {t('cancel')}
-                </Button>
-                <Button size="sm" variant="primary" type="submit">
-                  {annotationBusy ? t('annotationSaving') : t('annotationSave')}
-                </Button>
+              <fieldset
+                disabled={annotationBusy}
+                className={`${css.fieldset} ${css.annotationForm}`}
+              >
+                <p className={css.annotationHeading}>
+                  <span className={css.annotationTitle}>
+                    {t(annotationDraft.type === 'highlight' ? 'addHighlight' : 'addUnderline')}
+                  </span>
+                  <span className={css.annotationPages}>
+                    {t('selectionPages', {
+                      pages: annotationDraft.selection.pages
+                        .map((page) => page.pageIndex + 1)
+                        .join(', '),
+                    })}
+                  </span>
+                </p>
+                <div className={css.annotationFields}>
+                  <AnnotationColors t={t} />
+                  <AnnotationComment t={t} />
+                </div>
+                <div className={css.annotationActions}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    onClick={() => setAnnotationDraft(undefined)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                  <Button size="sm" variant="primary" type="submit">
+                    {annotationBusy ? t('annotationSaving') : t('annotationSave')}
+                  </Button>
+                </div>
               </fieldset>
             </form>
           )}
@@ -1754,6 +1773,7 @@ function ReaderDocument({
               locateInParsed={openParsedPassage && canReadParsed ? locateInParsed : undefined}
               readParsedText={readParsedText && canReadParsed ? readCaptureText : undefined}
               inputActions={inputActions}
+              notify={notify}
               onClose={closeCapture}
             />
           )}
@@ -1783,6 +1803,7 @@ function ReaderDocument({
               readTitle={canReadTitle ? readTitle : undefined}
               visits={history.visits}
               rememberTitles={history.rememberTitles}
+              notify={notify}
               resolve={resolve}
               switchingDisabled={annotationBusy}
               onSwitch={({ ref, title, contentType }) => {
@@ -1841,6 +1862,7 @@ function ReaderDocument({
                   canExport={canExport}
                   inputActions={inputActions}
                   contextMenus={contextMenus}
+                  notify={notify}
                   resolve={resolve}
                   switchingDisabled={annotationBusy}
                   onSwitch={({ ref, title, contentType }) => {
@@ -1862,11 +1884,6 @@ function ReaderDocument({
                         {t('retry')}
                       </Button>
                     </>
-                  )}
-                  {annotationNotice && (
-                    <p className={annotationNotice.warning ? css.warning : undefined} role="status">
-                      {annotationNotice.message}
-                    </p>
                   )}
                   <div className={css.annotationFilters} role="group" aria-label={t('filter')}>
                     <Pill
@@ -1944,6 +1961,7 @@ function ReaderDocument({
                       pageCount={view.count}
                       tabSignal={tabSignal}
                       inputActions={inputActions}
+                      notify={notify}
                     />
                   )}
                   <ul className={css.annotationList}>
@@ -2036,7 +2054,6 @@ function ReaderDocument({
                                 onClick={() => {
                                   setAnnotationDelete(undefined)
                                   setAnnotationEdit(row)
-                                  setAnnotationNotice(undefined)
                                 }}
                               >
                                 {t('annotationEdit')}
@@ -2081,7 +2098,6 @@ function ReaderDocument({
                                 onClick={() => {
                                   setAnnotationEdit(undefined)
                                   setAnnotationDelete(row)
-                                  setAnnotationNotice(undefined)
                                 }}
                               >
                                 {t('annotationDelete')}
@@ -2144,30 +2160,5 @@ function OutlineEntries({
         )
       })}
     </ul>
-  )
-}
-
-/** Details for a write with an unverified commit. */
-function UnverifiedRef({
-  t,
-  reference,
-}: {
-  readonly t: PropsLocale<'zoteroReader'>['t']
-  readonly reference: string
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <DisclosureRow
-      icon={<IconInfoOutlineRegular size={14} />}
-      title={t('annotationUnverifiedDetail')}
-      open={open}
-      expandable
-      expandOnRowClick
-      onToggle={() => setOpen(!open)}
-    >
-      <div className={css.disclosureBody}>
-        <p className={css.status}>{t('annotationUnverifiedRef', { ref: reference })}</p>
-      </div>
-    </DisclosureRow>
   )
 }

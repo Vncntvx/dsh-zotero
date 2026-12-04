@@ -25,6 +25,7 @@ import {
 } from './note-draft.ts'
 import { inertDocumentHtml } from './inert-document-html.tsx'
 import { ReaderExcerptActions, type ReaderTextSelection } from './ReaderExcerptActions.tsx'
+import { ReaderIssues, type ReaderIssue } from './ReaderIssues.tsx'
 import type { ReaderTranslationResult } from './ReaderTranslation.tsx'
 import css from './reader.module.css'
 
@@ -47,6 +48,8 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly editOnOpen?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
+  /** Transient host notice for a confirmed write. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderNote({
@@ -65,6 +68,7 @@ export function ReaderNote({
   editOnOpen,
   inputActions,
   contextMenus,
+  notify,
 }: ReaderNoteProps) {
   const [note, setNote] = useState<ZoteroReaderNoteView>()
   const [failed, setFailed] = useState(false)
@@ -132,6 +136,15 @@ export function ReaderNote({
       {t('noteBack')}
     </Button>
   )
+  // Declared before the loading/error returns so the hook order stays stable.
+  const issues = useMemo<readonly ReaderIssue[]>(() => {
+    const next: ReaderIssue[] = []
+    if (note !== undefined && expectedVersion !== undefined && note.version !== expectedVersion)
+      next.push({ text: t('noteCitationChanged'), tone: 'warning' })
+    if (content?.truncated || content === undefined)
+      next.push({ text: t('notePartial'), tone: 'warning' })
+    return next
+  }, [content, expectedVersion, note, t])
   if (failed)
     return (
       <div>
@@ -178,7 +191,8 @@ export function ReaderNote({
         onCancel={() => closeMutation()}
         onReload={refresh}
         onApplied={(message) => {
-          setSaved(message)
+          if (notify) notify(message, 'success')
+          else setSaved(message)
           onEdited?.()
           refresh()
         }}
@@ -221,11 +235,9 @@ export function ReaderNote({
       {!onBack && note.title.trim() !== '' && !note.text.trim().startsWith(note.title.trim()) && (
         <h2 className={css.detailsTitle}>{note.title}</h2>
       )}
-      {expectedVersion !== undefined && note.version !== expectedVersion && (
-        <p role="status">{t('noteCitationChanged')}</p>
-      )}
       <div className={css.controls}>
         {back}
+        <ReaderIssues t={t} issues={issues} />
         {write && note.version !== undefined && (
           <>
             {!note.truncated && (
@@ -268,6 +280,7 @@ export function ReaderNote({
         tabSignal={tabSignal}
         onQuote={inputActions && quote}
         contextMenus={contextMenus}
+        notify={notify}
         translate={
           translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
         }
@@ -282,8 +295,14 @@ export function ReaderNote({
           content.nodes
         )}
       </div>
-      {(content?.truncated || content === undefined) && <p role="status">{t('notePartial')}</p>}
-      {saved && <p role="status">{saved}</p>}
+      {saved && (
+        <Toast
+          key={`note-saved-${saved}`}
+          text={saved}
+          tone="success"
+          onDone={() => setSaved(undefined)}
+        />
+      )}
       {notice && (
         <Toast
           key={`note-quote-${String(notice.seq)}`}

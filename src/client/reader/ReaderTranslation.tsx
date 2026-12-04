@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ZOTERO_READER_TRANSLATION_LANGUAGES as LANGUAGE_CODES,
@@ -32,6 +32,8 @@ interface ReaderTranslationProps extends PropsLocale<'zoteroReader'> {
     target: TargetLanguage,
     signal: AbortSignal,
   ) => Promise<string>
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderTranslation({
@@ -43,6 +45,7 @@ export function ReaderTranslation({
   onQuote,
   onModelRequest,
   modelTranslation: requestModelTranslation,
+  notify,
 }: ReaderTranslationProps) {
   useReturnFocus()
   const preferences = useContext(ReaderTranslationPreferencesContext)
@@ -59,15 +62,12 @@ export function ReaderTranslation({
   const [result, setResult] = useState<ReaderTranslationResult>()
   const [pending, setPending] = useState(false)
   const [downloadProgress, setDownloadProgress] = useState<number>()
-  const [notice, setNotice] = useState<
-    'translationFailed' | 'translationCopied' | 'translationCopyFailed' | 'quoteFailed'
-  >()
   const copyFeedback = useCopyFeedback(result?.text)
   useEffect(() => {
-    if (copyFeedback.phase === 'done') setNotice('translationCopied')
+    if (copyFeedback.phase === 'done') notify?.(t('translationCopied'), 'success')
     if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error')
-      setNotice('translationCopyFailed')
-  }, [copyFeedback.phase])
+      notify?.(t('translationCopyFailed'))
+  }, [copyFeedback.phase, notify, t])
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
   const language = navigator.language
@@ -111,7 +111,6 @@ export function ReaderTranslation({
           : undefined
     if (!run) return
     const key = engine === 'browser' ? JSON.stringify([source, target, text]) : undefined
-    setNotice(undefined)
     const existing = key === undefined ? undefined : cache.get(key)
     if (existing !== undefined) {
       setResult({ text: existing, target, engine })
@@ -139,7 +138,7 @@ export function ReaderTranslation({
       }
       setResult({ text: translated, target, engine })
     } catch {
-      if (!scope.aborted) setNotice('translationFailed')
+      if (!scope.aborted) notify?.(t('translationFailed'))
     } finally {
       request.current = null
       setDownloadProgress(undefined)
@@ -171,7 +170,6 @@ export function ReaderTranslation({
               onChange={(event) => {
                 setSource(event.target.value)
                 setResult(undefined)
-                setNotice(undefined)
               }}
             >
               <option value="auto">{t('translationAuto')}</option>
@@ -194,7 +192,6 @@ export function ReaderTranslation({
               if (!language) return
               setTarget(language)
               setResult(undefined)
-              setNotice(undefined)
             }}
           >
             {LANGUAGE_CODES.map((code) => (
@@ -233,7 +230,7 @@ export function ReaderTranslation({
               disabled={pending}
               onClick={() => {
                 if (onModelRequest(languages.of(target) ?? target)) onClose()
-                else setNotice('quoteFailed')
+                else notify?.(t('quoteFailed'))
               }}
             >
               {t('translateInChat')}
@@ -241,20 +238,14 @@ export function ReaderTranslation({
           )}
         </div>
       </div>
-      {pending && downloadProgress === undefined && (
+      {(pending || downloadProgress !== undefined) && (
         <p className={css.translationStatus} role="status">
-          {t('translationPending')}
+          <TextShimmer active>
+            {downloadProgress !== undefined
+              ? t('translationDownloadProgress', { percent: downloadProgress })
+              : t('translationPending')}
+          </TextShimmer>
         </p>
-      )}
-      {downloadProgress !== undefined && (
-        <div
-          className={css.translationProgress}
-          role="status"
-          aria-label={t('translationDownloadProgress', { percent: downloadProgress })}
-        >
-          <span>{t('translationDownloadProgress', { percent: downloadProgress })}</span>
-          <progress max={100} value={downloadProgress} />
-        </div>
       )}
       {modelTranslation && text.length > ZOTERO_READER_TRANSLATION_SOURCE_CHARS && (
         <p className={css.translationStatus} role="status">
@@ -264,15 +255,6 @@ export function ReaderTranslation({
       {preferences.invalidRoute && (
         <p className={css.translationStatus} role="alert">
           {t('translationRouteIncomplete')}
-        </p>
-      )}
-      {notice && (
-        <p
-          className={css.translationStatus}
-          data-tone={notice === 'translationCopied' ? undefined : 'error'}
-          role={notice === 'translationCopied' ? 'status' : 'alert'}
-        >
-          {t(notice)}
         </p>
       )}
       {result !== undefined && (
@@ -297,7 +279,7 @@ export function ReaderTranslation({
                 variant="primary"
                 onClick={() => {
                   if (onQuote(result)) onClose()
-                  else setNotice('quoteFailed')
+                  else notify?.(t('quoteFailed'))
                 }}
               >
                 {t('translationQuote')}

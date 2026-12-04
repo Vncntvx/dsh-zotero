@@ -142,7 +142,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 
 ## 科研工作流配置
 
-Core 随插件加载会话产物工具和核心科研技能。挂载 Scholarly 后，独立学术检索技能随之可用；其他工作流按当前已挂载的组件调整可用来源。会话研究协议记录范围和预算，研究指南按需加载学科配置。设置页和 `cordis.patch.yml` 无需填写新字段，组件授权与写入审批沿用下文列出的设置。参见[科研技能与协议预算](skills.md)。
+Core 随插件加载会话产物工具和核心科研技能。挂载 Scholarly 后，独立学术检索技能随之可用；其他工作流按当前已挂载的组件调整可用来源。研究协议可在 `ResearchQuestion` 的 `protocol` 行保存学科档案、研究范式、评价标准和输出要求，研究指南按需读取这些会话产物。它们不是插件配置字段。设置页和 `cordis.patch.yml` 无需填写新字段，组件授权与写入审批沿用下文列出的设置。参见[科研技能与协议预算](skills.md)。
 
 ---
 
@@ -340,4 +340,4 @@ MinerU 语言参数以 [官方接口文档](https://mineru.net/apiManage/docs) �
 | `translationConcurrency`   | `4`       | 模型翻译的并发分块数，范围 1–8                                   |
 | `captureWatermark`         | `false`   | 默认在 PDF 截图底部标注标题与页码                                |
 
-同时设置 `translationProvider` 和 `translationModel` 可固定模型翻译与标注评论建议的路由。两项均留空时跟随当前会话模型。只设置一项时，设置页会提示补齐或清除，宿主的模型调用返回 `zotero/invalid-argument`。模型翻译并发数只影响整篇 Markdown 翻译；较高并发可同时处理更多分块，也可能触发提供方限流。固定路由仍需会话访问权限，可在会话 Agent 离线时调用。提供方未注册时返回 `zotero/capability-unavailable`。进入「文档阅读」设置时读取模型目录，也可手动刷新。翻译与存储预算见[文档阅读器](reader.md#预算与上限)。
+同时设置 `translationProvider` 和 `translationModel` 可固定模型翻译的路由。两项均留空时跟随当前会话模型。只设置一项时，设置页会提示补齐或清除，宿主的模型调用返回 `zotero/invalid-argument`。模型翻译并发数只影响整篇 Markdown 翻译；较高并发可同时处理更多分块，也可能触发提供方限流。固定路由仍需会话访问权限，可在会话 Agent 离线时调用。提供方未注册时返回 `zotero/capability-unavailable`。进入「文档阅读」设置时读取模型目录，也可手动刷新。翻译与存储预算见[文档阅读器](reader.md#预算与上限)。

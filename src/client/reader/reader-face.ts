@@ -13,7 +13,6 @@ import type {
   ZoteroReaderDetailsRequest,
   ZoteroReaderNoteRequest,
   ZoteroReaderNoteView,
-  ZoteroReaderSuggestAnnotationRequest,
   ZoteroReaderTranslateRequest,
   ZoteroReaderWriteNoteRequest,
   ZoteroReaderUpdateAnnotationRequest,
@@ -85,10 +84,6 @@ export interface ReaderTabFace {
     signal: AbortSignal,
   ) => Promise<Blob>
   translate: (request: ZoteroReaderTranslateRequest, signal: AbortSignal) => Promise<string>
-  suggestAnnotation?: (
-    request: ZoteroReaderSuggestAnnotationRequest,
-    signal: AbortSignal,
-  ) => Promise<string>
   writeNote: (
     request: ZoteroReaderWriteNoteRequest,
     signal: AbortSignal,

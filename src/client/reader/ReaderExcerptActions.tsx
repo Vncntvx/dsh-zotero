@@ -29,6 +29,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
     screenshot?: boolean,
   ) => boolean
   readonly contextMenus?: ContextMenus
+  /** Transient host notice for settled operations. */
+  readonly notify?: (text: string, tone?: 'success') => void
 }
 
 export function ReaderExcerptActions({
@@ -40,15 +42,13 @@ export function ReaderExcerptActions({
   translate,
   onQuote,
   contextMenus,
+  notify,
 }: Props) {
   const [translating, setTranslating] = useState<ReaderTextSelection>()
   const [capturing, setCapturing] = useState<{
     selection: ReaderTextSelection
     region?: ReturnType<typeof excerptRegion>
   }>()
-  const [notice, setNotice] = useState<
-    'copied' | 'copyFailed' | 'quoteInsertFailed' | 'quoteBatchAdded'
-  >()
   const copyFeedback = useCopyFeedback()
   const cache = useRef(new Map<string, string>())
   const selectionMenuOwner = useId()
@@ -59,15 +59,17 @@ export function ReaderExcerptActions({
     onQuote &&
     ((selection, result, screenshot) => {
       const added = onQuote(selection, result, screenshot)
-      if (!tabSignal.aborted) setNotice(added ? 'quoteBatchAdded' : 'quoteInsertFailed')
+      if (!tabSignal.aborted)
+        notify?.(t(added ? 'quoteBatchAdded' : 'quoteInsertFailed'), added ? 'success' : undefined)
       return added
     })
 
   useEffect(() => {
     if (tabSignal.aborted) return
-    if (copyFeedback.phase === 'done') setNotice('copied')
-    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error') setNotice('copyFailed')
-  }, [copyFeedback.phase, tabSignal])
+    if (copyFeedback.phase === 'done') notify?.(t('copied'), 'success')
+    if (copyFeedback.phase === 'rejected' || copyFeedback.phase === 'error')
+      notify?.(t('copyFailed'))
+  }, [copyFeedback.phase, notify, tabSignal, t])
   const captureExcerpt = (selection: ReaderTextSelection, range: Range) => {
     const region =
       body.current && !selection.truncated ? excerptRegion(body.current, range) : undefined
@@ -166,7 +168,6 @@ export function ReaderExcerptActions({
       })
       const anchor = range.getBoundingClientRect?.() ?? root.getBoundingClientRect()
       event.preventDefault()
-      setNotice(undefined)
       contextMenus.open(
         { kind: 'zoteroSelection', value },
         pointer ? { x: event.clientX, y: event.clientY } : { x: anchor.right, y: anchor.bottom },
@@ -193,6 +194,7 @@ export function ReaderExcerptActions({
           }
           region={capturing.region}
           tabSignal={tabSignal}
+          notify={notify}
           onQuote={quote && (() => quote(capturing.selection, undefined, true))}
           onClose={() => setCapturing(undefined)}
         />
@@ -203,12 +205,12 @@ export function ReaderExcerptActions({
           text={translating.text}
           tabSignal={tabSignal}
           cache={cache.current}
+          notify={notify}
           modelTranslation={translate}
           onQuote={quote && ((result) => quote(translating, result))}
           onClose={() => setTranslating(undefined)}
         />
       )}
-      {notice && <p role="status">{t(notice)}</p>}
     </>
   )
 }

@@ -34,6 +34,7 @@ import { IconButton } from '../components/IconButton.tsx'
 import tipCss from '../components/tip.module.css'
 import { useLabelVisible } from '../components/useLabelVisible.ts'
 import type { PdfFindStatus, PdfView } from './pdf-runtime.ts'
+import { ReaderIssues, type ReaderIssue } from './ReaderIssues.tsx'
 import css from './reader.module.css'
 
 /** The host's own zoom control draws its minus glyph inline; there is no minus icon. */
@@ -72,6 +73,8 @@ interface ReaderToolbarActions {
     readonly open: boolean
     readonly toggle: (event: MouseEvent<HTMLButtonElement>) => void
   }
+  /** Persistent conditions surfaced through the toolbar warning affordance. */
+  readonly issues?: readonly ReaderIssue[]
   /** Hide the bars from focus and pointer input while a modal overlay owns the page. */
   readonly inert?: boolean
 }
@@ -167,6 +170,7 @@ export function ReaderToolbar(props: ReaderToolbarProps): ReactNode {
         )}
       </div>
       <div className={css.toolbarEnd}>
+        {props.issues && <ReaderIssues t={t} issues={props.issues} />}
         {capture && (
           <ToolbarAction
             label={t('capture')}

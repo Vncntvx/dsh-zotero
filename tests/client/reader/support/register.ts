@@ -68,7 +68,6 @@ export function register(served = true) {
     readerPdfDigest: vi.fn(),
     readerNote: vi.fn(),
     readerTranslate: vi.fn(),
-    readerSuggestAnnotation: vi.fn(),
     readerWriteNote: vi.fn(),
     readerUpdateAnnotation: vi.fn(),
     readerDeleteAnnotation: vi.fn(),

@@ -326,14 +326,14 @@ it('reports a declined highlight without trying to verify or resubmit the write'
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({
     kind: 'declined',
   })
-  const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
+  const opened = await openSelection(selection, { annotations, createAnnotations })
   await act(async () => {})
   await act(async () => {
-    runSelectionAction(menu, runtime, 'highlight')
+    runSelectionAction(opened.menu, opened.runtime, 'highlight')
   })
   fireEvent.submit(screen.getByRole('form', { name: readerZh.addHighlight }))
 
-  await screen.findByText(readerZh.annotationsDeclined)
+  await waitFor(() => expect(opened.notify).toHaveBeenCalledWith(readerZh.annotationsDeclined))
   expect(createAnnotations).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       type: 'highlight',

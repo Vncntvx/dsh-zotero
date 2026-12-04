@@ -1395,11 +1395,6 @@ export interface ZoteroReaderTranslateRequest {
   readonly context?: string
 }
 
-export type ZoteroReaderSuggestAnnotationRequest = Pick<
-  ZoteroReaderTranslateRequest,
-  'sessionId' | 'text'
->
-
 export interface ZoteroReaderNoteView {
   readonly ref: string
   readonly title: string
@@ -1996,10 +1991,6 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
   ) => Promise<RemoteResult<ZoteroReaderNoteView>>
   readerTranslate: (
     request: ZoteroReaderTranslateRequest,
-    signal?: AbortSignal,
-  ) => Promise<RemoteResult<string>>
-  readerSuggestAnnotation: (
-    request: ZoteroReaderSuggestAnnotationRequest,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<string>>
   readerWriteNote: (

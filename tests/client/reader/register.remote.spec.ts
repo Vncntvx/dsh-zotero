@@ -15,15 +15,11 @@ it('reads native annotations from the exact requested attachment and page', asyn
   reader.dispose()
 })
 
-it('routes model translation and comment suggestions through distinct session endpoints', async () => {
+it('routes model translation through its session endpoint', async () => {
   const reader = register()
-  const request = { sessionId: SESSION, text: 'Findings' }
-  const translation = { ...request, target: 'de' } as const
-  reader.zotero.readerSuggestAnnotation.mockResolvedValueOnce({ ok: true, value: 'Comment' })
+  const translation = { sessionId: SESSION, text: 'Findings', target: 'de' } as const
   reader.zotero.readerTranslate.mockResolvedValueOnce({ ok: true, value: 'Ergebnisse' })
   await expect(reader.face!.translate(translation, SIGNAL)).resolves.toBe('Ergebnisse')
-  await expect(reader.face!.suggestAnnotation!(request, SIGNAL)).resolves.toBe('Comment')
-  expect(reader.zotero.readerSuggestAnnotation).toHaveBeenCalledExactlyOnceWith(request, SIGNAL)
   expect(reader.zotero.readerTranslate).toHaveBeenCalledExactlyOnceWith(translation, SIGNAL)
   expect(reader.openResourceIn).not.toHaveBeenCalled()
   reader.dispose()
