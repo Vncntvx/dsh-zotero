@@ -3,6 +3,15 @@ import { z } from 'zod'
 export const RESEARCH_PAGE_SIZE = 20
 export const RESEARCH_MAX_ROWS = 50
 export const RESEARCH_MAX_BYTES = 32 * 1024
+export const RESEARCH_DOMAIN_PROFILES = [
+  'general',
+  'natural-sciences',
+  'materials-chemistry',
+  'biomedicine',
+  'computing',
+  'engineering',
+  'social-sciences',
+] as const
 export const researchKind = z.enum([
   'ResearchQuestion',
   'SearchManifest',
@@ -122,6 +131,7 @@ export const researchRow = z.strictObject({
       'author-interpretation',
       'agent-inference',
       'hypothesis',
+      'system-observation',
       'user',
       'import',
     ])

@@ -44,7 +44,9 @@ Scholarly 指 `dsh-zotero/scholarly` 组件。该组件未启用时，四个对�
 
 阶段记录引用完整的当前协议及必需的上游输入。系统性综述和跨文献研究可使用有实际检索清单的候选集，也可明确记录用户直接提供的语料。筛选保留每个候选及规则版本。提取区分已报告、不可获得、未报告和不适用。比较将不可比终点放在独立组。研究提案对每个完整假设记录可执行的 `verificationDesign`。起草引用论点证据映射，审计覆盖稿件中的主张 ID。可选阶段填写理由后可跳过。允许使用部分产物的下游阶段在交接中保留已有局限。
 
-学科配置包括 `general`、`natural-sciences`、`materials-chemistry`、`biomedicine`、`computing`、`engineering` 和 `social-sciences`。向 `guide` 指定产物类型和学科可加载建议字段、阅读重点及评价维度。协议可记录用户采用的字段与标准。区分作者报告、作者解释、Agent 推断和假设。
+记录合同按 SOP 和产物类型校验必需字段。证据行标注来源类别；作者报告与解释关联带定位的原文，推断和假设关联支持或限制它们的来源。检索清单关联已观测调用。未知数值使用明确缺失状态，不填入推测值。阶段声明的产物类型必须由对应 SOP 支持，交接保留精确协议和上游修订。
+
+学科配置包括 `general`、`natural-sciences`、`materials-chemistry`、`biomedicine`、`computing`、`engineering` 和 `social-sciences`。向 `guide` 指定产物类型和学科可加载建议字段、阅读重点及评价维度。学科配置按显式 `profile` 参数、协议行保存的 `profile`、`general` 的顺序选择；协议还可保存 `discipline`、`researchParadigm`、`appraisalCriteria` 和 `outputRequirements`。指南返回可用组件、需在当前 Agent 工具范围核对的工具及本地降级说明。叙述采用直接、克制的学术表达，陈述范围和语气与证据相符，并区分作者报告、作者解释、Agent 推断和假设。
 
 ## 阶段、批处理与终止条件
 

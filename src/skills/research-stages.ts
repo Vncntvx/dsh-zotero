@@ -1,5 +1,6 @@
 import type { ResearchIndex } from '../sources/research-index.js'
 import type { ResearchSubmission, ResearchSummary } from '../sources/research-model.js'
+import { researchSopContractOf } from '../sources/research-validation.js'
 
 type Kind = ResearchSubmission['kind']
 type Input = { stage: string; partial?: boolean; optional?: boolean }
@@ -292,6 +293,11 @@ export function validateResearchStages(name: string, definitions: readonly Stage
   for (const stage of definitions) {
     if (!isResearchLeafSop(stage.sop))
       throw new Error(`Unknown research leaf SOP ${stage.sop} in ${name}.`)
+    const contract = researchSopContractOf(stage.sop.replace(/^zotero-/, ''))
+    if (!contract?.outputs.includes(stage.produces))
+      throw new Error(
+        `Research stage ${name}/${stage.id} declares ${stage.produces}, which ${stage.sop} cannot produce.`,
+      )
     if (new Set(stage.requires).size !== stage.requires.length)
       throw new Error(`Duplicate research dependency in ${name}/${stage.id}.`)
     const inputDependencies = inputsOf(stage).map(({ stage }) => stage)
@@ -455,5 +461,5 @@ export function validateResearchStage(
     !value.gaps.length
   )
     return 'Record the upstream limits inherited by this completed stage in gaps.'
-  return index.validateRows(value, stage.gate)
+  return index.validateRows(value, stage.gate, stage.sop)
 }

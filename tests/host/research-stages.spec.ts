@@ -19,6 +19,7 @@ describe('research workflow dependencies', () => {
     [[{ ...stage, requires: ['missing'] }], 'Invalid'],
     [[{ ...stage, requires: ['one'] }], 'Invalid'],
     [[{ ...stage, sop: 'systematic-review' }], 'Unknown'],
+    [[{ ...stage, produces: 'AuditReport' }], 'cannot produce'],
     [[{ ...stage, inputs: [{ stage: 'missing' }] }], 'Invalid'],
     [
       [
@@ -85,6 +86,11 @@ describe('research workflow dependencies', () => {
               workflow: 'zotero-research-proposal',
               question: 'A question',
               scope: 'Supplied set',
+              profile: 'materials-chemistry',
+              discipline: 'battery interfaces',
+              researchParadigm: 'experimental',
+              appraisalCriteria: 'replication and calibration',
+              outputRequirements: 'include raw units and conditions',
             },
           },
         },
@@ -114,6 +120,49 @@ describe('research workflow dependencies', () => {
     expect(
       researchGuide('zotero-research-workflow', 'general', undefined, index, 'custom').stages,
     ).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'one' })]))
+    const inherited = researchGuide(
+      'zotero-research-proposal',
+      undefined,
+      undefined,
+      index,
+      'proposal',
+      { components: [] },
+    )
+    expect(inherited).toMatchObject({
+      profile: 'materials-chemistry',
+      domainProfile: {
+        discipline: 'battery interfaces',
+        researchParadigm: 'experimental',
+        appraisalCriteria: 'replication and calibration',
+        outputRequirements: 'include raw units and conditions',
+      },
+    })
+    expect(inherited.stages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'landscape',
+          capability: expect.objectContaining({ status: 'limited' }),
+        }),
+        expect.objectContaining({
+          id: 'lineage',
+          capability: expect.objectContaining({ status: 'unavailable' }),
+        }),
+      ]),
+    )
+    expect(
+      researchGuide('zotero-research-proposal', 'computing', undefined, index, 'proposal').profile,
+    ).toBe('computing')
+    const lineageGuide = researchGuide(
+      'zotero-citation-lineage',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { components: [] },
+    )
+    expect('capability' in lineageGuide ? lineageGuide.capability.status : undefined).toBe(
+      'unavailable',
+    )
     expect(() => researchGuide('unknown-sop', 'general')).toThrow('Unknown research SOP')
     expect(() => researchGuide('zotero-paper-digest', 'unknown-discipline')).toThrow(
       'Unknown profile',
@@ -191,6 +240,7 @@ describe('research workflow dependencies', () => {
           op: 'upsert',
           rowId: 'result',
           row: {
+            origin: 'user',
             fields: {
               claimId: 'finding',
               endpoint: 'yield',

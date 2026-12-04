@@ -25,32 +25,34 @@ Read, record, or share structured research handoffs across scopes. A standalone 
 
 ### Parameters
 
-| Parameter      | Type    | Use                                                                                                 |
-| -------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `action`       | string  | Required. `guide`, `list`, `read`, `record`, `promote`, or `import`.                                |
-| `scope`        | string  | `session`, `workspace`, or `profile`. List/read filter; record destination is session or workspace. |
-| `sourceScope`  | string  | Source scope for explicit `promote` or `import`.                                                    |
-| `sop`          | string  | Skill name for guide, including `zotero-research-workflow`.                                         |
-| `profile`      | string  | Optional discipline for guide.                                                                      |
-| `protocol`     | string  | Optional ResearchQuestion for workflow guidance.                                                    |
-| `activate`     | boolean | Activate the saved protocol in the current turn on guide.                                           |
-| `ref`          | string  | Source-list filter for an observed reference.                                                       |
-| `sourceKind`   | string  | Source-list filter for the evidence kind.                                                           |
-| `callId`       | string  | Source-list filter for the producing call ID.                                                       |
-| `target`       | string  | `artifacts` or `sources` for list/read, or `history` for read.                                      |
-| `kind`         | string  | Artifact kind.                                                                                      |
-| `status`       | string  | List filter or stage state for record.                                                              |
-| `id`           | string  | Artifact to read, promote, or import.                                                               |
-| `revision`     | string  | Exact artifact revision to read or copy.                                                            |
-| `cursor`       | string  | Continuation from the same query.                                                                   |
-| `limit`        | integer | 20 by default, up to 50.                                                                            |
-| `artifactId`   | string  | Stable ID to record.                                                                                |
-| `parents`      | array   | Prior revisions. Empty for a new artifact.                                                          |
-| `inputs`       | array   | Exact upstream revisions and optional row IDs.                                                      |
-| `stage`        | string  | SOP or workflow stage.                                                                              |
-| `workflowPlan` | array   | Custom `ResearchQuestion` graph with up to 20 leaf-SOP stages.                                      |
-| `changes`      | array   | Up to 50 row upserts or removals.                                                                   |
-| `gaps`         | array   | Missing requirements or skip reasons.                                                               |
+| Parameter      | Type    | Use                                                                                                                                                                     |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`       | string  | Required. `guide`, `list`, `read`, `record`, `promote`, or `import`.                                                                                                    |
+| `scope`        | string  | `session`, `workspace`, or `profile`. List/read filter; record destination is session or workspace.                                                                     |
+| `sourceScope`  | string  | Source scope for explicit `promote` or `import`.                                                                                                                        |
+| `sop`          | string  | Skill name for guide, including `zotero-research-workflow`.                                                                                                             |
+| `profile`      | string  | Optional profile: `general`, `natural-sciences`, `materials-chemistry`, `biomedicine`, `computing`, `engineering` or `social-sciences`. Overrides the protocol profile. |
+| `protocol`     | string  | Optional ResearchQuestion for workflow guidance.                                                                                                                        |
+| `activate`     | boolean | Activate the saved protocol in the current turn on guide.                                                                                                               |
+| `ref`          | string  | Source-list filter for an observed reference.                                                                                                                           |
+| `sourceKind`   | string  | Source-list filter for the evidence kind.                                                                                                                               |
+| `callId`       | string  | Source-list filter for the producing call ID.                                                                                                                           |
+| `target`       | string  | `artifacts` or `sources` for list/read, or `history` for read.                                                                                                          |
+| `kind`         | string  | Artifact kind.                                                                                                                                                          |
+| `status`       | string  | List filter or stage state for record.                                                                                                                                  |
+| `id`           | string  | Artifact to read, promote, or import.                                                                                                                                   |
+| `revision`     | string  | Exact artifact revision to read or copy.                                                                                                                                |
+| `cursor`       | string  | Continuation from the same query.                                                                                                                                       |
+| `limit`        | integer | 20 by default, up to 50.                                                                                                                                                |
+| `artifactId`   | string  | Stable ID to record.                                                                                                                                                    |
+| `parents`      | array   | Prior revisions. Empty for a new artifact.                                                                                                                              |
+| `inputs`       | array   | Exact upstream revisions and optional row IDs.                                                                                                                          |
+| `stage`        | string  | SOP or workflow stage.                                                                                                                                                  |
+| `workflowPlan` | array   | Custom `ResearchQuestion` graph with up to 20 leaf-SOP stages.                                                                                                          |
+| `changes`      | array   | Up to 50 row upserts or removals.                                                                                                                                       |
+| `gaps`         | array   | Missing requirements or skip reasons.                                                                                                                                   |
+
+`guide` returns `domainProfile`, suggested fields, reading priorities and appraisal criteria. It resolves the explicit `profile` argument first, then `profile` stored on the ResearchQuestion `protocol` row, then `general`. The protocol row may also store `discipline`, `researchParadigm`, `appraisalCriteria` and `outputRequirements`. A guide with a protocol returns `capability`; composite guides attach capability to each stage. A coordinator guide without a protocol returns `availableComponents`. Capability results list component conditions, tools to check in the current agent scope, local fallbacks and write gates. Statuses are `not-checked`, `available`, `limited`, `unavailable` or `unknown`.
 
 Use `list` with `target="artifacts"` to filter by kind, status or stage. Use `read` with `target="history"` and an artifact ID to page older revisions. Cursors bind scope, query shape and index revision. Records are limited to 32 KiB and 50 changes. Large lists may return fewer rows than the requested maximum. Read a source by observed ID before quoting it. `promote` and `import` preserve revision relationships, full input ancestry and source records. For a manually reconstructed handoff, store `originalArtifactId`, `originalRevision` and `originalRowId` under a row with `origin="import"`. Workspace and Profile operations fail when the current Workspace or persistence service is unavailable.
 

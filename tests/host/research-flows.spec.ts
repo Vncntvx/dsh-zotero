@@ -104,25 +104,28 @@ async function fixture(workflow: string) {
   const guide = () => call({ action: 'guide', sop: workflow, protocol: 'scope' })
   const screening = async () => {
     const papers = await save('candidates', 'LiteratureSet', {
-      A: row({ ref: '10.1000/a' }, { origin: 'user' }),
-      B: row({ ref: '10.1000/b' }, { origin: 'user' }),
-      C: row({ ref: '10.1000/c' }, { origin: 'user' }),
+      A: row({ ref: '10.1000/a', reason: 'User-supplied corpus' }, { origin: 'user' }),
+      B: row({ ref: '10.1000/b', reason: 'User-supplied corpus' }, { origin: 'user' }),
+      C: row({ ref: '10.1000/c', reason: 'User-supplied corpus' }, { origin: 'user' }),
     })
     const decision = (inputId: string, decision: string, extra: ResearchRow['fields'] = {}) =>
-      row({
-        inputId,
-        decision,
-        reason: 'Examined against scope',
-        ruleRevision: protocol.revision,
-        ...extra,
-      })
+      row(
+        {
+          inputId,
+          decision,
+          reason: 'Examined against scope',
+          ruleRevision: protocol.revision,
+          ...extra,
+        },
+        { origin: 'user' },
+      )
     const decisions = {
       A: decision('A', 'include'),
       B: decision('B', 'duplicate', { duplicateOf: 'A' }),
       C: decision('C', 'include'),
     }
     expect(await put('screen', 'LiteratureSet', { A: decisions.A }, [papers])).toMatchObject({
-      error: expect.stringContaining('Missing output'),
+      error: expect.stringContaining('missing candidate B'),
     })
     expect(
       await put('screen', 'LiteratureSet', decisions, [{ ...papers, rowIds: ['A'] }]),
@@ -152,7 +155,10 @@ async function fixture(workflow: string) {
       'ExtractionTable',
       {
         A: n,
-        C: row({ inputId: 'C', field: 'n', availability: 'unavailable', value: null }),
+        C: row(
+          { inputId: 'C', field: 'n', availability: 'unavailable', value: null },
+          { origin: 'user' },
+        ),
       },
       [screen],
     )
@@ -161,13 +167,25 @@ async function fixture(workflow: string) {
   return { lane, put, save, guide, screening, invoke }
 }
 
-const criterion = row({
-  criterion: 'controls',
-  judgment: 'unclear',
-  reason: 'Protocol unavailable',
-})
-const claim = row({ claimId: 'c1', endpoint: 'yield', comparability: 'comparable', group: 'yield' })
-const chapter = row({ section: 'Discussion', claimIds: ['c1'] })
+const criterion = row(
+  {
+    criterion: 'controls',
+    judgment: 'unclear',
+    reason: 'Protocol unavailable',
+  },
+  { origin: 'user' },
+)
+const claim = row(
+  {
+    claimId: 'c1',
+    claim: 'Yield under matched conditions',
+    endpoint: 'yield',
+    comparability: 'comparable',
+    group: 'yield',
+  },
+  { origin: 'user' },
+)
+const chapter = row({ section: 'Discussion', claimIds: ['c1'] }, { origin: 'user' })
 const verdict = row({
   subjectId: 'c1',
   verdict: 'unverified',
@@ -180,20 +198,26 @@ describe('registered composite research workflows', () => {
     try {
       const failed = await flow.invoke('zotero_search', { query: 'measured population', limit: 0 })
       expect(failed.result.isError).toBe(true)
-      const attempt = row({
-        query: 'measured population',
-        callId: failed.callId,
-        database: 'local Zotero',
-        coverage: 'failed',
-      })
+      const attempt = row(
+        {
+          query: 'measured population',
+          callId: failed.callId,
+          database: 'local Zotero',
+          coverage: 'failed',
+        },
+        { origin: 'system-observation' },
+      )
       expect(
         await flow.put('search', 'SearchManifest', {
-          one: row({ ...attempt.fields, returned: 20 }),
+          one: row({ ...attempt.fields, returned: 20 }, { origin: 'system-observation' }),
         }),
       ).toMatchObject({ error: expect.stringContaining('observed search attempt') })
       expect(
         await flow.put('search', 'SearchManifest', {
-          one: row({ ...attempt.fields, query: 'invented query' }),
+          one: row(
+            { ...attempt.fields, query: 'invented query' },
+            { origin: 'system-observation' },
+          ),
         }),
       ).toMatchObject({ error: expect.stringContaining('observed search attempt') })
       await flow.save('search', 'SearchManifest', { one: attempt }, [], {
@@ -235,14 +259,20 @@ describe('registered composite research workflows', () => {
         status: 'skipped',
         gaps: ['User supplied the anchors'],
       })
-      const contrast = await flow.save('contrast', 'ClaimEvidenceMap', { one: claim }, [reading])
-      const gap = row({
-        scope: 'Matched design',
-        prediction: 'Y rises',
-        alternative: 'The difference follows sample selection',
-        falsifier: 'Y does not rise',
-        verificationDesign: 'Randomize the exposure and measure Y under matched conditions',
-      })
+      const contrastClaim = row({ ...claim.fields, conflictStatus: 'apparent' }, { origin: 'user' })
+      const contrast = await flow.save('contrast', 'ClaimEvidenceMap', { one: contrastClaim }, [
+        reading,
+      ])
+      const gap = row(
+        {
+          scope: 'Matched design',
+          prediction: 'Y rises',
+          alternative: 'The difference follows sample selection',
+          falsifier: 'Y does not rise',
+          verificationDesign: 'Randomize the exposure and measure Y under matched conditions',
+        },
+        { origin: 'user' },
+      )
       expect(
         await flow.put('hypothesize', 'ResearchGapMap', { one: gap }, [reading]),
       ).toMatchObject({
@@ -253,12 +283,15 @@ describe('registered composite research workflows', () => {
           'hypothesize',
           'ResearchGapMap',
           {
-            one: row({
-              scope: 'Matched design',
-              prediction: 'Y rises',
-              alternative: 'The difference follows sample selection',
-              falsifier: 'Y does not rise',
-            }),
+            one: row(
+              {
+                scope: 'Matched design',
+                prediction: 'Y rises',
+                alternative: 'The difference follows sample selection',
+                falsifier: 'Y does not rise',
+              },
+              { origin: 'user' },
+            ),
           },
           [reading, contrast],
         ),
@@ -278,7 +311,7 @@ describe('registered composite research workflows', () => {
         await flow.put(
           'draft',
           'ManuscriptDraft',
-          { section: row({ section: 'Discussion', claimIds: ['ghost'] }) },
+          { section: row({ section: 'Discussion', claimIds: ['ghost'] }, { origin: 'user' }) },
           [claims],
         ),
       ).toMatchObject({
@@ -317,7 +350,7 @@ describe('registered composite research workflows', () => {
         await flow.put(
           'response',
           'ManuscriptDraft',
-          { one: row({ issueId: 'R2' }, { text: 'Addressed' }) },
+          { one: row({ issueId: 'R2' }, { text: 'Addressed', origin: 'user' }) },
           [appraisal],
         ),
       ).toMatchObject({
@@ -326,7 +359,12 @@ describe('registered composite research workflows', () => {
       await flow.save(
         'response',
         'ManuscriptDraft',
-        { one: row({ issueId: 'R1' }, { text: 'Propose clarifying the sampling method.' }) },
+        {
+          one: row(
+            { issueId: 'R1' },
+            { text: 'Propose clarifying the sampling method.', origin: 'user' },
+          ),
+        },
         [appraisal],
       )
       expect(await flow.guide()).toMatchObject({ status: 'complete' })
@@ -347,12 +385,15 @@ describe('registered composite research workflows', () => {
       const methods = await flow.save(
         'methods',
         'MethodProtocol',
-        { one: row({ procedure: 'Published sequence' }) },
+        { one: row({ procedure: 'Published sequence', order: 1 }, { origin: 'user' }) },
         [screen],
         { parents: [blocked.revision], status: 'partial', gaps: ['Settings missing'] },
       )
       const compare = (extra: ResearchRow) => ({ one: claim, two: extra })
-      const incompatible = row({ ...claim.fields, claimId: 'c2', endpoint: 'survival' })
+      const incompatible = row(
+        { ...claim.fields, claimId: 'c2', endpoint: 'survival' },
+        { origin: 'user' },
+      )
       expect(
         await flow.put('compare', 'ClaimEvidenceMap', compare(incompatible), [values, methods], {
           gaps: ['Settings missing'],
@@ -364,11 +405,14 @@ describe('registered composite research workflows', () => {
         'compare',
         'ClaimEvidenceMap',
         compare(
-          row({
-            ...incompatible.fields,
-            comparability: 'separate',
-            limitations: 'Different endpoint',
-          }),
+          row(
+            {
+              ...incompatible.fields,
+              comparability: 'separate',
+              limitations: 'Different endpoint',
+            },
+            { origin: 'user' },
+          ),
         ),
         [values, methods],
         { status: 'partial', gaps: ['Settings missing'] },

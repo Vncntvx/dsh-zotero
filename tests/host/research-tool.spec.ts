@@ -51,10 +51,20 @@ describe('zotero_research', () => {
         stage: 'scope',
         status: 'complete',
         gaps: [],
-        changes: ['question', 'eligibility'].map((rowId) => ({
+        changes: ['protocol', 'eligibility'].map((rowId) => ({
           op: 'upsert',
           rowId,
-          row: { text: rowId, fields: {} },
+          row: {
+            text: rowId,
+            fields:
+              rowId === 'protocol'
+                ? {
+                    question: 'question',
+                    scope: 'eligibility',
+                    workflow: 'zotero-systematic-review',
+                  }
+                : {},
+          },
         })),
       }
       const read = { action: 'read', target: 'artifacts', id: 'q', limit: 1 }
@@ -69,7 +79,7 @@ describe('zotero_research', () => {
       if (visible.isError) throw new Error('Artifact read failed.')
       const cursor = (visible.value as { result: { cursor: string } }).result.cursor
       expect(await call(owner, { ...read, cursor })).toMatchObject({
-        value: { result: { total: 2, items: [expect.objectContaining({ rowId: 'question' })] } },
+        value: { result: { total: 2, items: [expect.objectContaining({ rowId: 'protocol' })] } },
       })
       expect(await call(owner, { ...read, cursor: `${cursor}.unexpected` })).toMatchObject({
         isError: true,
@@ -221,7 +231,11 @@ describe('zotero_research', () => {
           stage: 'cross-study/candidates',
           inputs: [protocolInput],
           changes: [
-            { op: 'upsert', rowId: 'A', row: { origin: 'user', fields: { ref: '10.1000/a' } } },
+            {
+              op: 'upsert',
+              rowId: 'A',
+              row: { origin: 'user', fields: { ref: '10.1000/a', reason: 'User-supplied corpus' } },
+            },
           ],
         },
         true,
@@ -238,6 +252,7 @@ describe('zotero_research', () => {
             op: 'upsert',
             rowId: 'n',
             row: {
+              origin: 'user',
               fields: {
                 inputId: 'A',
                 field: 'sampleSize',
@@ -259,7 +274,15 @@ describe('zotero_research', () => {
                 {
                   op: 'upsert',
                   rowId: 'n',
-                  row: { fields: { value: 42, availability: 'reported' } },
+                  row: {
+                    origin: 'user',
+                    fields: {
+                      inputId: 'A',
+                      field: 'sampleSize',
+                      value: 42,
+                      availability: 'reported',
+                    },
+                  },
                 },
               ],
             },
@@ -297,6 +320,7 @@ describe('zotero_research', () => {
               op: 'upsert',
               rowId: 'A',
               row: {
+                origin: 'user',
                 fields: {
                   inputId: 'A',
                   ruleRevision: protocolRevision,

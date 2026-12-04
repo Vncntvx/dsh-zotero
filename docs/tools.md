@@ -25,32 +25,34 @@ dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。�
 
 ### 参数
 
-| 参数           | 类型    | 用途                                                                                        |
-| -------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `action`       | string  | 必填。取 `guide`、`list`、`read`、`record`、`promote` 或 `import`。                         |
-| `scope`        | string  | `session`、`workspace` 或 `profile`。列表/读取筛选范围；记录目标仅限 session 或 workspace。 |
-| `sourceScope`  | string  | `promote`/`import` 的来源范围。                                                             |
-| `sop`          | string  | 查询指南的 Skill 名称，包括 `zotero-research-workflow`。                                    |
-| `profile`      | string  | 可选学科。                                                                                  |
-| `protocol`     | string  | 可选的 ResearchQuestion，用于查看流程阶段与状态。                                           |
-| `activate`     | boolean | 在 guide 成功结算后激活当前轮次的协议。                                                     |
-| `ref`          | string  | 来源列表按已观测文献引用筛选。                                                              |
-| `sourceKind`   | string  | 来源列表按证据类型筛选。                                                                    |
-| `callId`       | string  | 来源列表按生产调用 ID 筛选。                                                                |
-| `target`       | string  | list/read 使用 `artifacts` 或 `sources`，read 也支持 `history`。                            |
-| `kind`         | string  | 科研产物类型。                                                                              |
-| `status`       | string  | 列表筛选或记录的阶段状态。                                                                  |
-| `id`           | string  | 读取、提升或导入的产物 ID。                                                                 |
-| `revision`     | string  | 读取或复制的精确修订。                                                                      |
-| `cursor`       | string  | 相同查询的翻页游标。                                                                        |
-| `limit`        | integer | 默认 20，最多 50。                                                                          |
-| `artifactId`   | string  | 记录的稳定 ID。                                                                             |
-| `parents`      | array   | 已有修订。新产物传空数组。                                                                  |
-| `inputs`       | array   | 上游修订和可选行 ID。                                                                       |
-| `stage`        | string  | SOP 或工作流阶段。                                                                          |
-| `workflowPlan` | array   | 自定义 `ResearchQuestion` 阶段图，最多 20 个叶级 SOP 阶段。                                 |
-| `changes`      | array   | 最多 50 项新增、更新或删除操作。                                                            |
-| `gaps`         | array   | 缺失信息或跳过原因。                                                                        |
+| 参数           | 类型    | 用途                                                                                                                                                         |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `action`       | string  | 必填。取 `guide`、`list`、`read`、`record`、`promote` 或 `import`。                                                                                          |
+| `scope`        | string  | `session`、`workspace` 或 `profile`。列表/读取筛选范围；记录目标仅限 session 或 workspace。                                                                  |
+| `sourceScope`  | string  | `promote`/`import` 的来源范围。                                                                                                                              |
+| `sop`          | string  | 查询指南的 Skill 名称，包括 `zotero-research-workflow`。                                                                                                     |
+| `profile`      | string  | 可选学科档案：`general`、`natural-sciences`、`materials-chemistry`、`biomedicine`、`computing`、`engineering` 或 `social-sciences`。优先于协议中保存的档案。 |
+| `protocol`     | string  | 可选的 ResearchQuestion，用于查看流程阶段与状态。                                                                                                            |
+| `activate`     | boolean | 在 guide 成功结算后激活当前轮次的协议。                                                                                                                      |
+| `ref`          | string  | 来源列表按已观测文献引用筛选。                                                                                                                               |
+| `sourceKind`   | string  | 来源列表按证据类型筛选。                                                                                                                                     |
+| `callId`       | string  | 来源列表按生产调用 ID 筛选。                                                                                                                                 |
+| `target`       | string  | list/read 使用 `artifacts` 或 `sources`，read 也支持 `history`。                                                                                             |
+| `kind`         | string  | 科研产物类型。                                                                                                                                               |
+| `status`       | string  | 列表筛选或记录的阶段状态。                                                                                                                                   |
+| `id`           | string  | 读取、提升或导入的产物 ID。                                                                                                                                  |
+| `revision`     | string  | 读取或复制的精确修订。                                                                                                                                       |
+| `cursor`       | string  | 相同查询的翻页游标。                                                                                                                                         |
+| `limit`        | integer | 默认 20，最多 50。                                                                                                                                           |
+| `artifactId`   | string  | 记录的稳定 ID。                                                                                                                                              |
+| `parents`      | array   | 已有修订。新产物传空数组。                                                                                                                                   |
+| `inputs`       | array   | 上游修订和可选行 ID。                                                                                                                                        |
+| `stage`        | string  | SOP 或工作流阶段。                                                                                                                                           |
+| `workflowPlan` | array   | 自定义 `ResearchQuestion` 阶段图，最多 20 个叶级 SOP 阶段。                                                                                                  |
+| `changes`      | array   | 最多 50 项新增、更新或删除操作。                                                                                                                             |
+| `gaps`         | array   | 缺失信息或跳过原因。                                                                                                                                         |
+
+`guide` 返回 `domainProfile`、建议字段、阅读重点和评价标准。传入的 `profile` 优先，其次采用 ResearchQuestion 的 `protocol` 行中保存的 `profile`，最后使用 `general`。协议行也可保存 `discipline`、`researchParadigm`、`appraisalCriteria` 和 `outputRequirements`。带协议的指南返回 `capability`；复合指南将能力状态附在每个阶段。无协议的协调指南返回 `availableComponents`。能力结果列出组件条件、需要在当前 Agent 工具范围核对的工具、本地降级说明及写入门控。状态取 `not-checked`、`available`、`limited`、`unavailable` 或 `unknown`。
 
 使用 `list` 的 `target="artifacts"` 可按种类、状态或阶段筛选。使用 `read` 的 `target="history"` 和产物 ID 查看旧修订。游标绑定范围、查询条件与索引修订。单次记录最多 32 KiB 和 50 条变更，内容较长时分页返回条数可能低于请求上限。引用前先按已观测 ID 读取来源。通过 `promote` 或 `import` 跨范围复制时保留原修订关系、完整输入祖先和来源记录。手工整理外部会话交接时，可在 `origin="import"` 的行字段中记录 `originalArtifactId`、`originalRevision` 和 `originalRowId`。缺少 Workspace 或持久化服务时，Workspace 与 Profile 操作返回失败。
 

@@ -54,7 +54,7 @@ describe('research tool scopes', () => {
       const record = (artifactId: string, workflow?: string) => ({
         action: 'record',
         artifactId,
-        kind: 'ResearchQuestion',
+        kind: workflow ? 'ResearchQuestion' : 'EvidenceSet',
         parents: [],
         inputs: [],
         stage: 'scope',
@@ -63,12 +63,17 @@ describe('research tool scopes', () => {
         changes: [
           {
             op: 'upsert',
-            rowId: 'protocol',
+            rowId: workflow ? 'protocol' : 'finding',
             row: {
+              ...(!workflow && { origin: 'user' }),
               fields: {
-                question: 'Which conditions matter?',
-                scope: 'The supplied literature',
-                ...(workflow && { workflow }),
+                ...(workflow
+                  ? {
+                      question: 'Which conditions matter?',
+                      scope: 'The supplied literature',
+                      workflow,
+                    }
+                  : { claim: 'A user-supplied finding' }),
               },
             },
           },
@@ -137,7 +142,16 @@ describe('research tool scopes', () => {
         stage: 'custom/read',
         status: 'complete',
         gaps: [],
-        changes: [{ op: 'upsert', rowId: 'finding', row: { fields: { claim: 'Observed' } } }],
+        changes: [
+          {
+            op: 'upsert',
+            rowId: 'finding',
+            row: {
+              origin: 'user',
+              fields: { ref: '10.1000/example', claim: 'Observed' },
+            },
+          },
+        ],
       })
       expect(output.isError).toBe(false)
       const revised = await call(owner, {
@@ -147,7 +161,7 @@ describe('research tool scopes', () => {
           ...stagePlan,
           {
             id: 'audit',
-            sop: 'paper-digest',
+            sop: 'manuscript-reference-audit',
             requires: ['read'],
             inputs: [{ stage: 'read', partial: true }],
             produces: 'AuditReport',

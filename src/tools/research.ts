@@ -17,7 +17,11 @@ import {
   researchSubmission,
   type ResearchCommit,
 } from '../sources/research-model.js'
-import { researchGuide, validateResearchStage } from '../skills/research-workflows.js'
+import {
+  RESEARCH_DOMAIN_PROFILES,
+  researchGuide,
+  validateResearchStage,
+} from '../skills/research-workflows.js'
 import { validateResearchStages } from '../skills/research-stages.js'
 import { resolveResearchLocation, type ResearchScope } from '../research-store.js'
 
@@ -43,7 +47,7 @@ const request = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('guide'),
     sop: z.string().max(100),
-    profile: z.string().max(50).optional(),
+    profile: z.enum(RESEARCH_DOMAIN_PROFILES).optional(),
     kind: researchKind.optional(),
     protocol: z.string().max(256).optional(),
     activate: z.boolean().optional(),
@@ -163,7 +167,11 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
           description: 'Operation.',
         },
         sop: { type: 'string', description: 'Skill name.' },
-        profile: { type: 'string', description: 'Discipline.' },
+        profile: {
+          type: 'string',
+          enum: RESEARCH_DOMAIN_PROFILES,
+          description: 'Research profile; protocol fields may add discipline-specific context.',
+        },
         scope: {
           type: 'string',
           enum: ['session', 'workspace', 'profile'],
@@ -260,7 +268,15 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
         const session = exec.agent?.session
         if (input.action === 'guide' && input.protocol === undefined) {
           if (input.activate) throw new ToolArgsError(['Activation requires a protocol.'])
-          return result(researchGuide(input.sop, input.profile, input.kind))
+          return result(
+            researchGuide(input.sop, input.profile, input.kind, undefined, undefined, {
+              components: [
+                ...(ctx.get('scholarly') ? ['scholarly'] : []),
+                ...(ctx.get('enrichment') ? ['enrichment'] : []),
+              ],
+              writeEnabled: ctx.zotero.writeSurfaceEnabled(),
+            }),
+          )
         }
         if (typeof session?.snapshotEvents !== 'function')
           throw new ToolContextUnavailableError('Research handoff requires an owning session.')
@@ -284,7 +300,13 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
           const index = await indexFor(scope)
           return result(
             {
-              ...researchGuide(input.sop, input.profile, input.kind, index, protocol),
+              ...researchGuide(input.sop, input.profile, input.kind, index, protocol, {
+                components: [
+                  ...(ctx.get('scholarly') ? ['scholarly'] : []),
+                  ...(ctx.get('enrichment') ? ['enrichment'] : []),
+                ],
+                writeEnabled: ctx.zotero.writeSurfaceEnabled(),
+              }),
               usage: usageOf(budget, protocol),
             },
             undefined,

@@ -139,12 +139,13 @@ never in a file named after a number or a function.
   covered by `host/lifecycle.spec.ts` and `host/settings.spec.ts`.
 - Research artifact revisions and scope persistence live in
   `src/research-store.ts`; `host/research-store.spec.ts` uses the official disk
-  storage backend for reopen, ancestry copy, evidence provenance, and conflict
-  checks. `host/research-tool-scopes.spec.ts` covers session isolation, default
+  storage backend for reopen, ancestry copy, evidence provenance, conflicts,
+  idempotent replay and interrupted-write recovery. `host/research-tool-scopes.spec.ts` covers session isolation, default
   scope, explicit promotion/import, and unavailable capabilities through the
   shared `helpers/research-storage.ts` fixture. Stage-row validation is split
   between `host/research-stage-validation.spec.ts` and
-  `host/research-verification-validation.spec.ts`, backed by
+  `host/research-verification-validation.spec.ts`; standalone SOP output
+  contracts are covered by `host/research-sop-validation.spec.ts`, backed by
   `host/support/research-validation.ts`. Workflow graph and budget behavior
   stay under `host/research-stages.spec.ts`, `host/research-tool.spec.ts`, and
   `host/research-budget.spec.ts`. Literature Trail scope paging lives in

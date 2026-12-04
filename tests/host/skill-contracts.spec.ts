@@ -20,6 +20,7 @@ import {
   type ResearchSop,
 } from '../../src/skills/definition.js'
 import { SCHOLARLY_SOPS } from '../../src/skills/scholarly.js'
+import { RESEARCH_SOP_CONTRACTS } from '../../src/sources/research-validation.js'
 import { setupHostLane, type HostLane } from '../helpers/lanes/host-lane.js'
 import { ZOTERO_WRITE_TOOL_NAMES } from '../helpers/tool-names.js'
 
@@ -119,6 +120,14 @@ function documentedParams(doc: string): Map<string, Set<string>> {
 }
 
 describe('research SOP contracts', () => {
+  it('keeps each registered SOP output declaration aligned with runtime validation', () => {
+    expect(SOPS).toHaveLength(Object.keys(RESEARCH_SOP_CONTRACTS).length)
+    for (const sop of SOPS) {
+      const id = sop.name.replace(/^zotero-/, '') as keyof typeof RESEARCH_SOP_CONTRACTS
+      expect([...sop.produces].sort()).toEqual([...RESEARCH_SOP_CONTRACTS[id].outputs].sort())
+    }
+  })
+
   it('defines distinct routes with complete phased instructions and metadata', () => {
     expect(SOPS).toHaveLength(CORE_SOPS.length + SCHOLARLY_SOPS.length)
     expect(new Set(SOPS.map(({ name }) => name)).size).toBe(SOPS.length)

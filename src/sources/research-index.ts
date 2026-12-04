@@ -347,8 +347,12 @@ export class ResearchIndex {
     )
   }
 
-  validateRows(value: ResearchSubmission, gate?: Parameters<typeof validateResearchRows>[3]) {
-    return validateResearchRows(value, this.rowsFor(value), this, gate)
+  validateRows(
+    value: ResearchSubmission,
+    gate?: Parameters<typeof validateResearchRows>[3],
+    sop?: string,
+  ) {
+    return validateResearchRows(value, this.rowsFor(value), this, gate, sop)
   }
 
   get(id: string, revision?: string): Snapshot | undefined {
@@ -492,8 +496,8 @@ export class ResearchIndex {
     const key = snapshot.commit.revision
     const cached = visited.get(key)
     if (cached !== undefined) return cached
-    // A revision reached through the current heads instead of its exact
-    // ancestor means at least one of the inputs needs review.
+    // A snapshot is stale when an input has changed since its recorded
+    // revision or when a legacy v1 commit uses a hierarchical stage.
     visited.set(key, true)
     const stale =
       (snapshot.commit.version === 1 && snapshot.commit.stage.includes('/')) ||

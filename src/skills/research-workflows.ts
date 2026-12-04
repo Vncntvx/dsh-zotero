@@ -11,10 +11,17 @@ import {
 export { validateResearchStage, validateResearchStages } from './research-stages.js'
 import type { SkillRegistration } from '@deepseek-ai/dsh-skill'
 import type { ResearchIndex } from '../sources/research-index.js'
-import type { ResearchSubmission } from '../sources/research-model.js'
+import { RESEARCH_DOMAIN_PROFILES, type ResearchSubmission } from '../sources/research-model.js'
+export { RESEARCH_DOMAIN_PROFILES } from '../sources/research-model.js'
+import { researchSopContractOf } from '../sources/research-validation.js'
 import { EXAMPLE_REF, type ResearchSop } from './definition.js'
 
 type Kind = ResearchSubmission['kind']
+type DomainProfile = (typeof RESEARCH_DOMAIN_PROFILES)[number]
+export type ResearchCapabilityContext = {
+  components?: readonly string[]
+  writeEnabled?: boolean
+}
 
 const localRead = {
   tool: 'zotero_retrieve',
@@ -238,13 +245,29 @@ const artifactFields: Readonly<Record<Kind, readonly string[]>> = {
     'scope',
     'eligibility',
     'workflow',
+    'profile',
+    'discipline',
+    'researchParadigm',
+    'appraisalCriteria',
+    'outputRequirements',
     'searchLimit',
     'readLimit',
     'extractionFields',
     'issueId',
   ],
   SearchManifest: ['query', 'database', 'filters', 'callId', 'returned', 'coverage'],
-  LiteratureSet: ['ref', 'inputId', 'ruleRevision', 'decision', 'reason', 'duplicateOf'],
+  LiteratureSet: [
+    'ref',
+    'inputId',
+    'ruleRevision',
+    'decision',
+    'reason',
+    'duplicateOf',
+    'theme',
+    'targetRef',
+    'direction',
+    'relation',
+  ],
   EvidenceSet: ['ref', 'scope', 'coverage'],
   MethodProtocol: ['order', 'procedure', 'parameter', 'value', 'unit', 'availability'],
   ExtractionTable: [
@@ -259,7 +282,17 @@ const artifactFields: Readonly<Record<Kind, readonly string[]>> = {
     'conversion',
   ],
   CriticalAppraisal: ['criterion', 'judgment', 'reason'],
-  ClaimEvidenceMap: ['claimId', 'endpoint', 'group', 'comparability', 'limitations'],
+  ClaimEvidenceMap: [
+    'claimId',
+    'claim',
+    'answer',
+    'endpoint',
+    'group',
+    'comparability',
+    'conflictStatus',
+    'explanation',
+    'limitations',
+  ],
   ResearchGapMap: ['scope', 'prediction', 'alternative', 'falsifier', 'verificationDesign'],
   ManuscriptDraft: ['section', 'claimIds', 'issueId'],
   AuditReport: ['subjectId', 'verdict', 'reason', 'revisionAdvice'],
@@ -301,7 +334,7 @@ const profiles = {
     reading: 'Track sampling, operational definitions and context.',
     appraisal: 'Check measurement validity and assumptions underlying causal interpretation.',
   },
-} satisfies Record<string, { fields: string[]; reading: string; appraisal: string }>
+} satisfies Record<DomainProfile, { fields: string[]; reading: string; appraisal: string }>
 
 export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(workflows).map(
   ([id, workflow]) => ({
@@ -312,7 +345,7 @@ export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(w
     metadata: { component: 'core', workflow: true },
     content: [
       workflow.description,
-      `Create or resume a ResearchQuestion with a stable ID and a row named "protocol" with fields question, scope and workflow="zotero-${id}". That row may set searchLimit and readLimit after the user agrees to a larger scope. Call zotero_research guide with the protocol ID. For each eligible stage, load the exact leaf skill if available and use guide with the chosen discipline and output kind. Request missing material decisions with ask_user_question when available or in the conversation. Record artifacts with stage "<protocol ID>/<stage ID>" and exact input revisions, including the whole protocol in each stage. Pass activate=true to guide when starting or resuming a turn. Save skips and reasons. Read the current status and unresolved inputs from guide. Reuse valid revisions, preserve partial work, and ask when user input materially changes scope. Do not load other composite workflows.`,
+      `Create or resume a ResearchQuestion with a stable ID and a row named "protocol" with fields question, scope and workflow="zotero-${id}". Record profile, discipline, researchParadigm, appraisalCriteria and outputRequirements when supplied. That row may set searchLimit and readLimit after the user agrees to a larger scope. Call zotero_research guide with the protocol ID. For each eligible stage, load the exact leaf skill if available and use guide with the chosen discipline and output kind. Request missing material decisions with ask_user_question when available or in the conversation. Record artifacts with stage "<protocol ID>/<stage ID>" and exact input revisions, including the whole protocol in each stage. Pass activate=true to guide when starting or resuming a turn. Save skips and reasons. Read the current status and unresolved inputs from guide. Reuse valid revisions, preserve partial work, and ask when user input materially changes scope. Do not load other composite workflows.`,
       'When reporting a completed review, label which searched sources, eligibility decisions and critical appraisals substantiate it. Use a default limit of 3 discovery rounds with 8 candidates per round and a first reading batch of at most 12 papers. Use at most one focused query and one reformulation per paper unless a larger budget is explicitly agreed. Count failed attempts; do not loop on a failed or empty source.',
       workflow.condition,
       ...workflow.stages.map(
@@ -332,21 +365,74 @@ export const RESEARCH_COORDINATOR_SKILL: SkillRegistration = {
   metadata: { component: 'core', workflow: true, coordinator: true },
   content: [
     'Choose one of the five named workflows when it covers the request. Otherwise create a custom workflow plan with at most 20 stages, each using one registered leaf SOP, declared output kind and explicit dependencies. Never nest a composite workflow or add loops.',
-    'Create or resume a ResearchQuestion protocol with workflow="custom" and attach workflowPlan to its record. Call zotero_research guide with protocol and scope="workspace". For each eligible stage, load the exact leaf Skill, record the exact protocol and upstream revisions, and use guide to inspect saved work and unresolved inputs.',
+    'Create or resume a ResearchQuestion protocol with workflow="custom" and attach workflowPlan to its record. Record the profile and any user-supplied discipline, research paradigm, appraisal criteria and output requirements in its protocol row. Call zotero_research guide with protocol and scope="workspace". For each eligible stage, load the exact leaf Skill, record the exact protocol and upstream revisions, and use guide to inspect saved work and unresolved inputs.',
     'A stage plan change creates a new protocol revision. Reuse only compatible outputs and leave downstream work needing review when its inputs changed. Keep user constraints, research profile and evidence gaps in the protocol.',
     'Use activate=true when starting or resuming a turn. The workflow budget is shared across stages and turns in the active session. Preserve partial work and do not retry failed or empty retrievals beyond the recorded limit.',
   ].join('\n\n'),
 }
 
+function capabilityOf(sop: string, context?: ResearchCapabilityContext) {
+  const contract = researchSopContractOf(sop.replace(/^zotero-/, ''))
+  if (!contract) return { status: 'unknown' as const }
+  const components = context?.components
+  const missingRequired =
+    contract.requiredComponent !== undefined &&
+    components !== undefined &&
+    !components.includes(contract.requiredComponent)
+  const missingOptional =
+    contract.optionalComponent !== undefined &&
+    components !== undefined &&
+    !components.includes(contract.optionalComponent)
+  const missingExternal =
+    contract.optionalExternalComponent !== undefined &&
+    components !== undefined &&
+    !components.includes(contract.optionalExternalComponent)
+  const writeDisabled = contract.writes && context?.writeEnabled === false
+  const status =
+    context === undefined
+      ? 'not-checked'
+      : missingRequired
+        ? contract.fallback === undefined
+          ? 'unavailable'
+          : 'limited'
+        : missingOptional || missingExternal || writeDisabled
+          ? 'limited'
+          : 'available'
+  return {
+    status,
+    ...(contract.requiredComponent && { requiredComponent: contract.requiredComponent }),
+    ...(contract.optionalComponent && { optionalComponent: contract.optionalComponent }),
+    ...(contract.optionalExternalComponent && {
+      optionalExternalComponent: contract.optionalExternalComponent,
+    }),
+    ...(contract.writes && {
+      writeAccess:
+        context?.writeEnabled === undefined
+          ? 'check-at-execution'
+          : context.writeEnabled
+            ? 'enabled-subject-to-approval'
+            : 'disabled',
+    }),
+    toolsToCheckInCurrentAgentScope: contract.tools,
+    toolAccess: 'verify-each-tool-in-the-current-agent-scope',
+    ...(contract.fallback && { fallback: contract.fallback }),
+  }
+}
+
 export function researchGuide(
   sop: string,
-  profile = 'general',
+  profile?: string,
   kind?: Kind,
   index?: ResearchIndex,
   protocol?: string,
+  capabilities?: ResearchCapabilityContext,
 ) {
-  const selected = profiles[profile as keyof typeof profiles]
-  if (!Object.hasOwn(profiles, profile) || selected === undefined)
+  const protocolFields =
+    protocol === undefined ? undefined : index?.get(protocol)?.rows.get('protocol')?.fields
+  const storedProfile = protocolFields?.['profile']
+  const resolvedProfile = profile ?? (typeof storedProfile === 'string' ? storedProfile : 'general')
+  const selected = profiles[resolvedProfile as DomainProfile]
+  if (!Object.hasOwn(profiles, resolvedProfile) || selected === undefined)
     throw new ToolArgsError([`Unknown profile. Choose from ${Object.keys(profiles).join(', ')}.`])
   const coordinator = sop.replace(/^zotero-/, '') === 'research-workflow'
   const protocolSnapshot = protocol === undefined ? undefined : index?.get(protocol)
@@ -373,7 +459,12 @@ export function researchGuide(
   if (coordinator && protocol !== undefined && protocolSnapshot === undefined)
     throw new ToolArgsError(['Research workflow protocol was not found in the selected scope.'])
   const artifacts = index?.summaries() ?? []
-  const stages = workflow && describeStages(workflow, artifacts, protocol)
+  const stages =
+    workflow &&
+    describeStages(workflow, artifacts, protocol).map((stage) => ({
+      ...stage,
+      capability: capabilityOf(stage.sop, capabilities),
+    }))
   if (
     protocol !== undefined &&
     (!workflow ||
@@ -383,17 +474,34 @@ export function researchGuide(
   if (coordinator && protocol === undefined)
     return {
       sop,
-      profile,
+      profile: resolvedProfile,
       templates: Object.keys(workflows).map((id) => `zotero-${id}`),
       leafSops: RESEARCH_LEAF_SOPS.map((id) => `zotero-${id}`),
       workflowPlan: 'For custom plans, attach workflowPlan to a ResearchQuestion commit.',
+      availableComponents: capabilities?.components ?? 'not-checked',
       stages: undefined,
     }
   if (coordinator && protocolName === undefined)
     throw new ToolArgsError(['Research workflow protocol must define a recognized workflow.'])
   return {
     sop,
-    profile,
+    profile: resolvedProfile,
+    domainProfile: {
+      profile: resolvedProfile,
+      ...(typeof protocolFields?.['discipline'] === 'string' && {
+        discipline: protocolFields['discipline'],
+      }),
+      ...(typeof protocolFields?.['researchParadigm'] === 'string' && {
+        researchParadigm: protocolFields['researchParadigm'],
+      }),
+      ...(typeof protocolFields?.['appraisalCriteria'] === 'string' && {
+        appraisalCriteria: protocolFields['appraisalCriteria'],
+      }),
+      ...(typeof protocolFields?.['outputRequirements'] === 'string' && {
+        outputRequirements: protocolFields['outputRequirements'],
+      }),
+    },
+    capability: capabilityOf(sop, capabilities),
     ...(kind === undefined ? {} : { kind }),
     fields: [
       ...new Set([
