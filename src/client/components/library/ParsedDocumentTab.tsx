@@ -23,6 +23,7 @@ import {
   MarkdownText,
   Modal,
   SegmentedControl,
+  StateDot,
   TextShimmer,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -36,7 +37,6 @@ import {
   DEFAULT_READER_TRANSLATION_PREFERENCES,
   readerTranslationPreferences,
   type ReaderTranslationPreferences,
-  type ZoteroArtifactLocationView,
   type ZoteroItemDetailView,
   type ZoteroLibraryItemRequestView,
 } from '../../../contract.ts'
@@ -103,15 +103,6 @@ import { useCopyFeedback } from '../useCopyFeedback.ts'
 import css from './parsed-document.module.css'
 import tipCss from '../tip.module.css'
 import { useLabelVisible } from '../useLabelVisible.ts'
-
-const LOCATION_LABEL = {
-  text: 'parsedLocation_text',
-  heading: 'parsedLocation_heading',
-  image: 'parsedLocation_image',
-  chart: 'parsedLocation_chart',
-  table: 'parsedLocation_table',
-  equation: 'parsedLocation_equation',
-} as const
 
 type TargetLanguage = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
 type ParsedViewMode = 'original' | 'translation' | 'split' | 'stacked'
@@ -906,7 +897,6 @@ function ParsedDocumentView(
     routedPassage.current = passageRoute
     setDocumentView(lane ? (lane.segment === undefined ? 'translation' : 'split') : 'original')
   }, [passageRoute, documentTranslation])
-  const locationList = useRef<HTMLDetailsElement>(null)
   const locationMatch =
     passage?.region &&
     document?.locations &&
@@ -964,19 +954,22 @@ function ParsedDocumentView(
       }
     }
     const body = markdownRef.current
-    if (locationMatch !== undefined && locationList.current) {
+    if (locationMatch !== undefined) {
       setPassageStatus('parsedRegionFound')
-      locationList.current.open = true
+      // Use the matched entry's caption when available; fall back to the cited text.
       const label = document.locations?.[locationMatch]?.label
+      const byLabel =
+        label && body
+          ? findParsedPassage(body, document.metadata, { ...passage, quote: label })
+          : undefined
       const match =
-        label && body && findParsedPassage(body, document.metadata, { ...passage, quote: label })
-      const block = match ? match.block : undefined
-      if (!block) {
-        locationList.current
-          .querySelector('[data-parsed-passage]')
-          ?.scrollIntoView?.({ block: 'center' })
-        return
-      }
+        byLabel?.status === 'parsedPassageFound'
+          ? byLabel
+          : body && passage.quote
+            ? findParsedPassage(body, document.metadata, passage)
+            : byLabel
+      const block = match?.status === 'parsedPassageFound' ? match.block : undefined
+      if (!block) return
       block.setAttribute('data-parsed-passage', '')
       block.scrollIntoView?.({ block: 'center' })
       return () => block.removeAttribute('data-parsed-passage')
@@ -1004,6 +997,18 @@ function ParsedDocumentView(
     passage,
     tabInfo.tab.navigation.revision,
   ])
+  // A successful match is a transient receipt; only a miss stays in the tab
+  // as a status line, because it asks the reader to adjust the selection.
+  const notifiedPassage = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (passageStatus !== 'parsedPassageFound' && passageStatus !== 'parsedRegionFound') {
+      notifiedPassage.current = undefined
+      return
+    }
+    if (notifiedPassage.current === passageStatus) return
+    notifiedPassage.current = passageStatus
+    notify?.(t(passageStatus), 'success')
+  }, [passageStatus, notify, t])
 
   const extractedTitle = useMemo(
     () =>
@@ -1083,40 +1088,6 @@ function ParsedDocumentView(
   const progress = resource.value?.progress
   const fingerprint = document?.metadata.fingerprint
   const sourceRef = document?.metadata.sourceRef ?? target.ref
-  const identity = document?.metadata.sourceRef
-    ? refFieldsOf(document.metadata.sourceRef)
-    : undefined
-  const quoteLocation =
-    inputActions &&
-    document &&
-    identity?.kind === 'attachment' &&
-    identity.serverId &&
-    fingerprint &&
-    /^[a-f0-9]{64}$/u.test(fingerprint)
-      ? ({ pageIndex, box, label, kind }: ZoteroArtifactLocationView, title: string) => {
-          const source = {
-            attachmentRef: sourceRef,
-            itemRef: target.item,
-            instanceId: identity.serverId,
-            libraryRef: `zotero://${identity.libraryType}/${identity.libraryId}/`,
-            title: `${displayTitle.slice(0, 250)} · ${(label || title).slice(0, 220)}`,
-            fingerprint: `sha256:${fingerprint}`,
-            sourceType: 'mineru',
-            artifactId: document.metadata.artifactId,
-            entryKind: kind,
-            pages: [{ pageIndex, artifactBox: box }],
-          }
-          const body = label ? `${title}\n${label}` : title
-          const inserted = inputActions.insertQuote(`${body}\n\n${JSON.stringify(source)}`, {
-            label: t('parsedQuoteLocation'),
-            title: displayTitle,
-            detail: title,
-            body,
-          })
-          if (inserted) inputActions.persistDraft()
-          setInsertError(inserted ? undefined : t('libraryInsertFailed'))
-        }
-      : undefined
   const locateInPdf =
     props.locatePdf &&
     pdfAccessAllowed &&
@@ -1376,11 +1347,14 @@ function ParsedDocumentView(
           {t('parsedLocatePdfFailed')}
         </p>
       )}
-      {passageStatus && (
-        <p role="status" className={css.progress}>
-          {t(passageStatus)}
-        </p>
-      )}
+      {passageStatus !== undefined &&
+        passageStatus !== 'parsedPassageFound' &&
+        passageStatus !== 'parsedRegionFound' && (
+          <p role="status" className={css.passageStatus}>
+            <StateDot state="warning" />
+            {t(passageStatus)}
+          </p>
+        )}
       {document && modelAccess && translationPreferences.invalidRoute && (
         <p role="alert" className={css.banner}>
           {t('readerTranslationRoutePair')}
@@ -1474,48 +1448,6 @@ function ParsedDocumentView(
         </div>
       )}
       <div className={css.body} ref={documentRef}>
-        {document?.locations &&
-          fingerprint &&
-          (locateInPdf || quoteLocation || locationMatch !== undefined) && (
-            <details ref={locationList} className={css.disclosure}>
-              <summary>{t('parsedLocations')}</summary>
-              <ol>
-                {document.locations.map((entry, index) => {
-                  const { kind, pageIndex, box, label } = entry
-                  const title = t('parsedLocationPage', {
-                    page: pageIndex + 1,
-                    type: t(LOCATION_LABEL[kind]),
-                  })
-                  return (
-                    <li key={index} data-parsed-passage={locationMatch === index ? '' : undefined}>
-                      <p>
-                        {title}
-                        {label ? ` · ${label}` : ''}
-                      </p>
-                      {locateInPdf && (
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            openSourcePdf({
-                              artifactRegion: { pageIndex, box },
-                              contentFingerprint: `sha256:${fingerprint}`,
-                            })
-                          }
-                        >
-                          {t('parsedLocatePdf')}
-                        </Button>
-                      )}
-                      {quoteLocation && (
-                        <Button size="sm" onClick={() => quoteLocation(entry, title)}>
-                          {t('parsedQuoteLocation')}
-                        </Button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
-            </details>
-          )}
         {document && documentTranslation ? (
           PARSED_VIEW_MODES.map((mode) => (
             <div

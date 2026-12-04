@@ -449,9 +449,9 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 若快照所在条目还包含类型为 `text/markdown` 的 `Synthetic attachment Markdown` 和类型为 `text/plain` 的 `Synthetic attachment plain text`，加上 `--reader-text-attachments`。Markdown 样本包含 `# Structured methods`、`**bounded result**` 与 `![Source chart](https://example.invalid/chart.png)`。UTF-8 文本样本在两行分别包含 `Synthetic sample: 𝒳 and β` 和 `Second line, literally **written**.`。使用带图笔记样本及 `--reader-result-note-preview` 时，测试还验证空闲会话拒绝写入后保留选区格式，以及模拟存储配额错误后仍可恢复草稿。
 
-传入 `--reader-parsed-fixture-dir` 指向隔离产物目录，其中应有已提交的 PDF 样本 Markdown 产物，带实例限定符的附件 ref 和完整 PDF SHA-256 必须一致。将样本第 2 页片段置于单独的 Markdown 段落。浏览器确认解析启用说明后，验证跳到缓存文本块以及返回 PDF 高亮。同一套样本还检查摘录 PNG、主动提交的会话模型翻译和发送后按引用高亮准确选区。加上 `--reader-parsed-geometry` 可验证坐标定位和截图。平铺内容列表需有第 2 页插图条目，图注为「Synthetic figure region」，坐标位于页面可见范围内。加上 `--reader-result-note-preview` 可在隔离组合中启用写入界面，核验回答和附件出处已预填到可编辑笔记。预览测试在笔记表单取消。它还用合成模型保持会话轮次，接受标注会话审批、拒绝 Zotero 计划审查，并检查标注列表仍为空。若笔记样本带有替代文本为「Synthetic note figure」的 32 × 12 PNG 及外部图片，可同时传入 `--reader-note-fixture-title` 和 `--reader-note-embedded-image`，验证本地图片按需加载且外部图片保持惰性。
+传入 `--reader-parsed-fixture-dir` 指向隔离产物目录，其中应有已提交的 PDF 样本 Markdown 产物，带实例限定符的附件 ref 和完整 PDF SHA-256 必须一致。将样本第 2 页片段置于单独的 Markdown 段落。浏览器确认解析启用说明后，验证跳到缓存文本块以及返回 PDF 高亮。同一套样本还检查摘录 PNG、主动提交的会话模型翻译和发送后按引用高亮准确选区。加上 `--reader-result-note-preview` 可在隔离组合中启用写入界面，核验回答和附件出处已预填到可编辑笔记。预览测试在笔记表单取消。它还用合成模型保持会话轮次，接受标注会话审批、拒绝 Zotero 计划审查，并检查标注列表仍为空。若笔记样本带有替代文本为「Synthetic note figure」的 32 × 12 PNG 及外部图片，可同时传入 `--reader-note-fixture-title` 和 `--reader-note-embedded-image`，验证本地图片按需加载且外部图片保持惰性。
 
-传入 `--reader-cached-region-text` 与 `--reader-parsed-geometry` 可验证截图按需读取同指纹的 MinerU 缓存文字。`content_list.json` 需在文字层空白区域放置一个合成 `text` 块，浏览器会将其与来源记录引用到草稿。
+传入 `--reader-cached-region-text` 可验证截图按需读取同指纹的 MinerU 缓存文字。`content_list.json` 需在文字层空白区域放置一个合成 `text` 块；浏览器打开样本 PDF 并截取该区域，再将缓存文字和来源记录引用到草稿。
 
 用 `--reader-non-pdf-history` 同时指定 `--reader-note-fixture-title` 和 `--reader-snapshot-fixture-title`。隔离的笔记和 HTML 快照需包含脚本预期的样本文字。重载已完成轮次后，浏览器重新打开笔记并核对快照中的确切高亮范围。
 

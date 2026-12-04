@@ -250,6 +250,25 @@
   font: var(--dsw-font-xs-13);
 }
 
+/* A passage match that failed: indicator plus 13px secondary copy, matching
+ * the host document pane's inline status line. */
+.passageStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.passageStatus > svg,
+.passageStatus > span[data-state] {
+  flex: none;
+}
+
 /* Full-document translation runs under the toolbar; cancellation stays
  * reachable while chunks are still in flight. */
 .documentTranslationBar {
@@ -456,19 +475,6 @@
   line-height: var(--dsw-font-xxs-12-line-height);
   white-space: nowrap;
   margin-left: auto;
-}
-
-/* Native disclosures take the theme's 13/500 summary with the browser's bold
- * default and extra indent reset. */
-.disclosure {
-  margin: 0;
-}
-
-.disclosure summary {
-  padding: 4px 0;
-  font: var(--dsw-font-xs-strong-13);
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
 }
 
 /* Page-level loading for a document panel: one 28px spinner and a line of

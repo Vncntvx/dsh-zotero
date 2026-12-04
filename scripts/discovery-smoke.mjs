@@ -78,7 +78,6 @@ const READER_SNAPSHOT_FIXTURE_TITLE = argAfter('--reader-snapshot-fixture-title'
 const READER_TEXT_ATTACHMENTS = process.argv.includes('--reader-text-attachments')
 const READER_SIBLING_PDF_TITLE = argAfter('--reader-sibling-pdf-title')
 const READER_PARSED_FIXTURE_DIR = argAfter('--reader-parsed-fixture-dir')
-const READER_PARSED_GEOMETRY = process.argv.includes('--reader-parsed-geometry')
 const READER_CACHED_REGION_TEXT = process.argv.includes('--reader-cached-region-text')
 const READER_RESULT_NOTE_PREVIEW = process.argv.includes('--reader-result-note-preview')
 const READER_RESULT_NOTE_WRITE = process.argv.includes('--reader-result-note-write')
@@ -756,8 +755,7 @@ async function main() {
       READER_CAPTURE_IMAGE ||
       READER_PARSED_FIXTURE_DIR !== undefined) &&
       READER_FIXTURE_TITLE === undefined) ||
-    (READER_PARSED_GEOMETRY && READER_PARSED_FIXTURE_DIR === undefined) ||
-    (READER_CACHED_REGION_TEXT && !READER_PARSED_GEOMETRY) ||
+    (READER_CACHED_REGION_TEXT && READER_PARSED_FIXTURE_DIR === undefined) ||
     (READER_NOTE_EMBEDDED_IMAGE && !READER_NOTE_FIXTURE_TITLE) ||
     (READER_TEXT_ATTACHMENTS && !READER_SNAPSHOT_FIXTURE_TITLE) ||
     (READER_NON_PDF_HISTORY && (!READER_NOTE_FIXTURE_TITLE || !READER_SNAPSHOT_FIXTURE_TITLE)) ||
@@ -2220,95 +2218,37 @@ async function verifyReaderFlow(page, fixtureTitle) {
     }, pageExcerpt)
     console.log('browser reader ok: completed parsed translation reopens its exact text range')
 
-    if (READER_PARSED_GEOMETRY) {
-      const locations = page.getByText('Parsed locations', { exact: true })
-      await locations.click()
-      const figure = page.getByRole('listitem').filter({ hasText: 'Synthetic figure region' })
-      await figure.getByRole('button', { name: 'Locate in PDF', exact: true }).click()
-      await reader.getByText('Highlighted the region reported by the parser.').waitFor()
-      const readerTabId = await reader.evaluate((surface) =>
-        surface.closest('[data-sidebar-right-tab]')?.getAttribute('data-sidebar-right-tab'),
-      )
-      if (!readerTabId) throw new Error('Reader tab has no host identity')
-      const figureMark = reader.locator('.page[data-page-number="2"] .zoteroEvidenceRegion').first()
-      const found = await figureMark.boundingBox()
-      if (!found) throw new Error('Expected a visible parsed figure rectangle on page 2')
+    if (READER_CACHED_REGION_TEXT) {
+      await openPdf()
+      const paper = reader.locator('.page[data-page-number="2"] canvas').first()
+      await paper.waitFor()
+      await paper.evaluate((canvas) => canvas.scrollIntoView({ block: 'center' }))
+      const canvas = await paper.boundingBox()
+      if (!canvas) throw new Error('Reader capture source canvas is missing')
       await reader.getByRole('button', { name: 'Capture region', exact: true }).click()
       const capture = reader.getByRole('dialog', { name: 'Capture region', exact: true })
-      const surface = await capture.boundingBox()
-      if (!surface) throw new Error('PDF region picker has no bounds')
-      const left = Math.max(found.x + 4, surface.x + 4)
-      const top = Math.max(found.y + 4, surface.y + 4)
-      const right = Math.min(found.x + found.width - 4, surface.x + surface.width - 4)
-      const bottom = Math.min(found.y + found.height - 4, surface.y + surface.height - 4)
-      if (right - left < 20 || bottom - top < 20)
-        throw new Error('Parsed figure overlay is outside the visible region picker')
-      await page.mouse.move(left, top)
+      const [x1, y1, x2, y2] = [0.22, 0.53, 0.44, 0.63]
+      await page.mouse.move(canvas.x + x1 * canvas.width, canvas.y + y1 * canvas.height)
       await page.mouse.down()
-      await page.mouse.move(right, bottom, { steps: 4 })
+      await page.mouse.move(canvas.x + x2 * canvas.width, canvas.y + y2 * canvas.height, {
+        steps: 4,
+      })
       await page.mouse.up()
       await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
-      await capture.getByRole('button', { name: 'More capture actions', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Locate in parsed document', exact: true }).click()
-      await figure.getByText('Synthetic figure region', { exact: false }).waitFor()
-      await page
-        .getByText('Matched the highlighted entry using its stored page coordinates.')
+      const native = capture.getByRole('region', { name: 'Text in this region', exact: true })
+      if (await native.locator('blockquote').count())
+        throw new Error('Cached region fixture must have no native PDF text in its crop')
+      await capture.getByRole('button', { name: 'Read cached region text', exact: true }).click()
+      const text = 'Synthetic scan transcription'
+      await capture
+        .getByRole('region', { name: 'Text from cached MinerU parsing', exact: true })
+        .getByText(text, { exact: true })
         .waitFor()
-      if ((await figure.getAttribute('data-parsed-passage')) === null)
-        throw new Error('The PDF region did not select the cached figure entry')
-      console.log(
-        'browser reader ok: textless PDF region and cached MinerU figure navigate both ways',
-      )
-      await figure.getByRole('button', { name: 'Quote parsed entry', exact: true }).click()
-      await page.locator('[data-composer-quote]').getByText('Synthetic figure region').waitFor()
-      const pdfCitationSections = page.getByRole('button', { name: /^PDF citations \(\d+\)$/ })
-      const figureCitationIndex = await pdfCitationSections.count()
+      await capture.getByRole('button', { name: 'Add to draft', exact: true }).click()
+      await page.locator('[data-composer-quote]').getByText(text).waitFor()
+      await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
       await page.getByRole('button', { name: 'Send message', exact: true }).click()
-      const figureCitations = pdfCitationSections.nth(figureCitationIndex)
-      await figureCitations.click()
-      await figureCitations
-        .locator('xpath=../..')
-        .getByRole('button', { name: /Synthetic figure region · page 2$/ })
-        .click()
-      await reader.getByText('Highlighted the region reported by the parser.').waitFor()
-      console.log('browser reader ok: completed parsed figure quote reopens its PDF region')
-      if (READER_CACHED_REGION_TEXT) {
-        const paper = reader.locator('.page[data-page-number="2"] canvas').first()
-        await paper.evaluate((canvas) => canvas.scrollIntoView({ block: 'center' }))
-        const canvas = await paper.boundingBox()
-        if (!canvas) throw new Error('Reader capture source canvas is missing')
-        await reader.getByRole('button', { name: 'Capture region', exact: true }).click()
-        const [x1, y1, x2, y2] = [0.22, 0.53, 0.44, 0.63]
-        await page.mouse.move(canvas.x + x1 * canvas.width, canvas.y + y1 * canvas.height)
-        await page.mouse.down()
-        await page.mouse.move(canvas.x + x2 * canvas.width, canvas.y + y2 * canvas.height, {
-          steps: 4,
-        })
-        await page.mouse.up()
-        await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
-        const native = capture.getByRole('region', { name: 'Text in this region', exact: true })
-        if (await native.locator('blockquote').count())
-          throw new Error('Cached region fixture must have no native PDF text in its crop')
-        await capture.getByRole('button', { name: 'Read cached region text', exact: true }).click()
-        const text = 'Synthetic scan transcription'
-        await capture
-          .getByRole('region', { name: 'Text from cached MinerU parsing', exact: true })
-          .getByText(text, { exact: true })
-          .waitFor()
-        await capture.getByRole('button', { name: 'Add to draft', exact: true }).click()
-        await page.locator('[data-composer-quote]').getByText(text).waitFor()
-        await capture.getByRole('button', { name: 'Cancel', exact: true }).click()
-        await page.getByRole('button', { name: 'Send message', exact: true }).click()
-        console.log(
-          'browser reader ok: textless capture quotes the cached, source-bound transcript',
-        )
-      }
-      await page
-        .getByRole('tab')
-        .filter({
-          has: page.locator(`[data-sidebar-right-tab=${JSON.stringify(readerTabId)}]`),
-        })
-        .click()
+      console.log('browser reader ok: textless capture quotes the cached, source-bound transcript')
       await closeReader()
     }
   } else {

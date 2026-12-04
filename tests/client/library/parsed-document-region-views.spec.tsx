@@ -50,9 +50,10 @@ it('preserves a cited region across view changes and highlights the caption on r
     expect(view.container.querySelector('p[data-parsed-passage]')?.textContent).toBe(caption),
   )
   fireEvent.click(translation)
-  expect(screen.getByText(mockT('parsedRegionFound'))).toBeTruthy()
-  expect(view.container.querySelector('details[open] li[data-parsed-passage]')).toBeTruthy()
-  expect(view.container.querySelector('p[data-parsed-passage]')).toBeNull()
+  await waitFor(() =>
+    expect(runtime.notify).toHaveBeenCalledWith(mockT('parsedRegionFound'), 'success'),
+  )
+  expect(view.container.querySelector('[data-parsed-passage]')).toBeNull()
   fireEvent.click(original)
   await waitFor(() =>
     expect(view.container.querySelector('p[data-parsed-passage]')?.textContent).toBe(caption),

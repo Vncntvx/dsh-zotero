@@ -260,7 +260,9 @@ it('opens the exact cited revision even when a newer translation has the same la
     },
   })
   expect(await screen.findByText('Cited words.')).toBeTruthy()
-  expect(await screen.findByText(mockT('parsedPassageFound'))).toBeTruthy()
+  await waitFor(() =>
+    expect(runtime.notify).toHaveBeenCalledWith(mockT('parsedPassageFound'), 'success'),
+  )
   expect(screen.queryByText('Replacement words.')).toBeNull()
 })
 
