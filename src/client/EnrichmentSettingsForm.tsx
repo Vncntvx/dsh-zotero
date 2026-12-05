@@ -34,6 +34,7 @@ import {
 } from '../enrichment-model-catalog.ts'
 import { BooleanField, ChoiceField, SecretField, type ChoiceOption } from './fields.tsx'
 import { MoreActionsMenu } from './components/MoreActionsMenu.tsx'
+import { ProgressBar } from './components/ProgressBar.tsx'
 import type { EnrichmentCardState } from './enrichment-form-controller.ts'
 import css from './ZoteroSettingsForm.module.css'
 import fieldCss from './fields.module.css'
@@ -546,18 +547,11 @@ export function EnrichmentSettingsForm({
 
             {state.semanticModelState?.downloading && (
               <>
-                <div
-                  className={fieldCss.progressTrack}
-                  role="progressbar"
-                  aria-valuenow={state.semanticModelState.percent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div
-                    className={fieldCss.progressFill}
-                    style={{ width: `${state.semanticModelState.percent}%` }}
-                  />
-                </div>
+                <ProgressBar
+                  value={state.semanticModelState.percent}
+                  max={100}
+                  label={t('semanticModelDownloadProgress')}
+                />
                 <p className={fieldCss.hint}>
                   {state.semanticModelState.downloadedBytes > 0
                     ? (state.semanticModelState.downloadedBytes / 1024 / 1024).toFixed(1)

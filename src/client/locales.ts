@@ -128,12 +128,14 @@ export const en = {
   parsedTranslationModelDescription:
     'Uses the translation model. Better for terminology and long papers, but slower.',
   parsedTranslationDownload: 'Downloading the browser translation model: {percent}%',
+  parsedTranslationDownloadPercent: '{percent}%',
   parsedTranslationView: 'Document view',
   parsedViewOriginal: 'Original',
   parsedViewTranslation: 'Translation',
   parsedViewSplit: 'Side by side',
   parsedViewStacked: 'Stacked',
   parsedTranslationProgress: 'Translating document: {done}/{total}',
+  parsedTranslationCount: '{done}/{total}',
   parsedTranslationPreparing: 'Preparing document translation…',
   parsedTranslationFailed: 'Document translation failed. Try again.',
   parsedTranslationTooLarge:
@@ -393,6 +395,7 @@ export const en = {
     'A read fails with ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE while semantic search is enabled and its model is missing or corrupt. Select a model that fits your hardware and click "Download model", or turn semantic search off to use BM25.',
   semanticModelDownloadingNotice:
     'Model is downloading. Local semantic search will become active once complete.',
+  semanticModelDownloadProgress: 'Embedding model download',
   semanticModelNotDownloadedWarningNotice:
     'Local semantic search is enabled; please download the model to activate.',
   semanticModelBalanced: 'Balanced',
@@ -1150,12 +1153,14 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedTranslationBrowserDescription: '在本浏览器内完成，文档内容不会离开本机',
   parsedTranslationModelDescription: '使用翻译模型，术语与长文更连贯，但速度较慢',
   parsedTranslationDownload: '正在下载浏览器翻译模型：{percent}%',
+  parsedTranslationDownloadPercent: '{percent}%',
   parsedTranslationView: '译文视图',
   parsedViewOriginal: '原文',
   parsedViewTranslation: '译文',
   parsedViewSplit: '左右对照',
   parsedViewStacked: '上下对照',
   parsedTranslationProgress: '正在翻译全文：{done}/{total}',
+  parsedTranslationCount: '{done}/{total}',
   parsedTranslationPreparing: '正在准备翻译全文…',
   parsedTranslationFailed: '全文翻译失败，请稍后重试',
   parsedTranslationTooLarge: '文档过长，译文未保存到本地，刷新后将不会保留',
@@ -1384,6 +1389,7 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   semanticModelNotReadyWarningDesc:
     '语义检索已开启但模型缺失或损坏时，读取以 ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE 失败。请选择适合设备的模型并点击「下载模型」，或关闭语义检索改用 BM25',
   semanticModelDownloadingNotice: '模型正在下载中，下载完成后本地语义检索将自动生效',
+  semanticModelDownloadProgress: '嵌入模型下载',
   semanticModelNotDownloadedWarningNotice: '已开启本地语义检索，请下载模型以生效',
   semanticModelBalanced: '通用平衡',
   semanticModelBalancedDesc:

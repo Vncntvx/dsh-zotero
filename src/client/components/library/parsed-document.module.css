@@ -73,6 +73,25 @@
   white-space: nowrap;
 }
 
+/* A running action shows its count in place of its label. The count keeps its
+ * width while the digits change, as the host Refresh button does. */
+.actionCount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visually hidden live region: the running action's full phrase. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Past this width the re-parse control keeps its glyph and its accessible
  * name, so the title keeps the row's room. */
 @container (max-width: 420px) {
@@ -209,7 +228,7 @@
   margin: 0;
   padding: 6px 10px;
   color: var(--dsw-alias-state-error-primary);
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   background: var(--dsw-alias-bg-layer-2);
   border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   overflow-wrap: anywhere;
@@ -252,11 +271,11 @@
   margin: 0;
   padding: 8px 16px;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
 }
 
-/* A passage match that failed: indicator plus 13px secondary copy, matching
- * the host document pane's inline status line. */
+/* A failed passage match shows an indicator plus secondary copy at the
+ * content size's secondary step, matching the host document pane's status line. */
 .passageStatus {
   display: flex;
   align-items: center;
@@ -264,29 +283,13 @@
   margin: 0;
   padding: 6px 16px;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
 }
 
 .passageStatus > svg,
 .passageStatus > span[data-state] {
   flex: none;
-}
-
-/* Full-document translation runs under the toolbar; cancellation stays
- * reachable while chunks are still in flight. */
-.documentTranslationBar {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 16px;
-  color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xs-13);
-  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
 }
 
 /* The view switch belongs to the document seat, not its scrolling prose, so

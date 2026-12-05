@@ -318,9 +318,18 @@ it('reports progress and cancels the request', async () => {
   fireEvent.click(
     await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
   )
-  expect(screen.getByRole('status')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: mockT('cancel') }))
+  const status = screen.getByRole('status')
+  await waitFor(() => expect(status.textContent).toMatch(/\d+\/\d+/))
+  // The running action shows the count, stays legible, and ignores activation.
+  const running = screen.getByRole<HTMLButtonElement>('button', { busy: true })
+  expect(running.textContent).toBe(status.textContent?.match(/\d+\/\d+/)?.[0])
+  expect([running.getAttribute('aria-disabled'), running.disabled]).toEqual(['true', false])
+  fireEvent.click(running)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslationCancel') }))
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  expect(screen.getByRole('button', { name: mockT('parsedTranslateDocument') })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: mockT('parsedTranslationCancel') })).toBeNull()
   expect(translate.mock.calls.length).toBeGreaterThan(0)
 })
 

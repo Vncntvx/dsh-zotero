@@ -15,6 +15,7 @@ import {
 import {
   Button,
   IconCheckOutlineRegular,
+  IconCloseOutlineRegular,
   IconCopyOutlineRegular,
   IconGlobeOutlineRegular,
   IconSparkleRegular,
@@ -122,6 +123,29 @@ function translationTargetOf(preferences: ReaderTranslationPreferences): TargetL
   if (preferences.target === 'auto')
     return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
   return ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === preferences.target) ?? 'en'
+}
+
+/**
+ * A running translation's text. The toolbar action shows the bare count, as
+ * the host's Refresh button does during an update check; assistive technology
+ * reads the full phrase.
+ */
+function translationStatusText(
+  t: ParsedDocumentTabProps['t'],
+  progress: { readonly done: number; readonly total: number },
+  download: number | undefined,
+): { readonly spoken: string; readonly shown: string } {
+  if (download !== undefined)
+    return {
+      spoken: t('parsedTranslationDownload', { percent: download }),
+      shown: t('parsedTranslationDownloadPercent', { percent: download }),
+    }
+  if (progress.total > 0)
+    return {
+      spoken: t('parsedTranslationProgress', { done: progress.done, total: progress.total }),
+      shown: t('parsedTranslationCount', { done: progress.done, total: progress.total }),
+    }
+  return { spoken: t('parsedTranslationPreparing'), shown: t('parsedTranslationPreparing') }
 }
 
 export type { ParsedArtifactRead } from '../../parsed-documents.ts'
@@ -322,14 +346,23 @@ function ParsedActionButton({
   icon,
   onClick,
   disabled = false,
+  count,
 }: {
   readonly label: string
   readonly icon: ReactNode
   readonly onClick: () => void
   readonly disabled?: boolean
+  /**
+   * Shown in place of the label while the action runs; `label` then names the
+   * run. A running action reports progress, so it keeps full contrast instead
+   * of dimming like an unavailable control, and it ignores activation.
+   */
+  readonly count?: string | undefined
 }) {
   const labelRef = useRef<HTMLSpanElement>(null)
   const labelVisible = useLabelVisible(labelRef)
+  const running = count !== undefined
+  const unavailable = disabled && !running
   const control = (
     <Button
       type="button"
@@ -337,17 +370,22 @@ function ParsedActionButton({
       size="sm"
       icon={icon}
       aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
+      aria-busy={running || undefined}
+      aria-disabled={running || undefined}
+      disabled={unavailable}
+      onClick={running ? undefined : onClick}
     >
-      <span ref={labelRef} className={css.actionLabel}>
-        {label}
+      <span
+        ref={labelRef}
+        className={count === undefined ? css.actionLabel : `${css.actionLabel} ${css.actionCount}`}
+      >
+        {count ?? label}
       </span>
     </Button>
   )
   return (
-    <Tooltip label={label} side="bottom" delayMs={500} portal disabled={labelVisible}>
-      {disabled ? <span className={tipCss.seat}>{control}</span> : control}
+    <Tooltip label={label} side="bottom" delayMs={500} portal disabled={labelVisible && !running}>
+      {unavailable ? <span className={tipCss.seat}>{control}</span> : control}
     </Tooltip>
   )
 }
@@ -1140,6 +1178,9 @@ function ParsedDocumentView(
       : {}),
   }
   const documentTranslationPending = documentTranslationProgress !== undefined
+  const documentTranslationStatus = documentTranslationProgress
+    ? translationStatusText(t, documentTranslationProgress, documentTranslationDownload)
+    : undefined
   const cancelDocumentTranslation = () => {
     if (documentArtifactId !== undefined)
       cancelParsedTranslationForDocument(documentArtifactId, documentFingerprint)
@@ -1275,10 +1316,18 @@ function ParsedDocumentView(
           </Tooltip>
           {documentTranslationAvailable && document && (
             <ParsedActionButton
-              label={t(
-                documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument',
-              )}
-              icon={<IconGlobeOutlineRegular size={14} />}
+              label={
+                documentTranslationStatus?.spoken ??
+                t(documentTranslation ? 'parsedTranslateDocumentAgain' : 'parsedTranslateDocument')
+              }
+              count={documentTranslationStatus?.shown}
+              icon={
+                documentTranslationPending ? (
+                  <StateDot state="ongoing" />
+                ) : (
+                  <IconGlobeOutlineRegular size={14} />
+                )
+              }
               disabled={documentTranslationPending}
               onClick={() => {
                 setDocumentTranslationDialogTarget(
@@ -1287,6 +1336,20 @@ function ParsedDocumentView(
                 setDocumentTranslationPickerOpen(true)
               }}
             />
+          )}
+          {documentTranslationStatus && (
+            <span role="status" className={css.srOnly}>
+              {documentTranslationStatus.spoken}
+            </span>
+          )}
+          {documentTranslationPending && (
+            <Tooltip label={t('parsedTranslationCancel')} side="bottom" delayMs={500} portal>
+              <IconButton
+                icon={<IconCloseOutlineRegular size={14} />}
+                aria-label={t('parsedTranslationCancel')}
+                onClick={cancelDocumentTranslation}
+              />
+            </Tooltip>
           )}
           {parseSurface.openAttachment &&
             (target.artifactId === undefined || parseSurface.openArtifact) && (
@@ -1359,23 +1422,6 @@ function ParsedDocumentView(
         <p role="status" className={`${css.banner} ${css.bannerWarning}`}>
           {t('readerTranslationRoutePair')}
         </p>
-      )}
-      {documentTranslationPending && (
-        <div className={css.documentTranslationBar} role="status">
-          <TextShimmer active>
-            {documentTranslationDownload !== undefined
-              ? t('parsedTranslationDownload', { percent: documentTranslationDownload })
-              : documentTranslationProgress && documentTranslationProgress.total > 0
-                ? t('parsedTranslationProgress', {
-                    done: documentTranslationProgress.done,
-                    total: documentTranslationProgress.total,
-                  })
-                : t('parsedTranslationPreparing')}
-          </TextShimmer>
-          <Button type="button" size="sm" variant="ghost" onClick={cancelDocumentTranslation}>
-            {t('cancel')}
-          </Button>
-        </div>
       )}
       {document &&
         documentTranslation &&

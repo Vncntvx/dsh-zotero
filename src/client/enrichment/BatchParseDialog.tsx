@@ -20,9 +20,10 @@ import type {
 import { messageOf } from '../error-text.ts'
 import { documentParseText, typedRemoteResult } from './parse-controller.ts'
 import type { DocumentParseDeployment } from './parse-surface.tsx'
-import { batchDone, BatchProgressBar } from './BatchProgressBar.tsx'
+import { batchDone } from './batch-done.ts'
 import { batchIsActive, type BatchParseStatus } from './use-batch-parse-status.ts'
 import { formatParseFileLimit } from './parse-locales.ts'
+import { ProgressBar } from '../components/ProgressBar.tsx'
 import css from './parse.module.css'
 
 type Catalog = Extract<ZoteroBatchCatalogView, { kind: 'pdfs' }>
@@ -486,7 +487,7 @@ export function BatchParseDialog({
                 )}
               </span>
             </div>
-            <BatchProgressBar batch={batch} t={t} />
+            <ProgressBar value={batchDone(batch)} max={batch.total} label={t('batchProgress')} />
             <p role="status">
               {t('batchSummary', {
                 done: batchDone(batch),

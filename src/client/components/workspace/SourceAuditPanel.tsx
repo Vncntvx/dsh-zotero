@@ -25,6 +25,7 @@ import { mapTuple } from '../../segmented-tabs.ts'
 import { coverageLineOf } from '../../evidence-labels.ts'
 import { messageOf } from '../../error-text.ts'
 import { useCopyFeedback } from '../useCopyFeedback.ts'
+import { ProgressBar } from '../ProgressBar.tsx'
 import { SourcePageControls } from './SourcePageControls.tsx'
 import type { SourcePager } from './useSourcePage.ts'
 import { filterLineOf, modeLabelOf, scopeLabelOf } from './source-labels.ts'
@@ -308,9 +309,7 @@ export function SourceAuditPanel({
             <span className={css.sectionLabel}>{t('coverageProgressBar')}</span>
             <span>{coveragePercent}%</span>
           </div>
-          <div className={css.coverageBarTrack}>
-            <div className={css.coverageBarFill} style={{ width: `${coveragePercent}%` }} />
-          </div>
+          <ProgressBar value={coveragePercent} max={100} label={t('coverageProgressBar')} />
           {coverageLine !== '' && <span className={css.note}>{coverageLine}</span>}
         </div>
       )}

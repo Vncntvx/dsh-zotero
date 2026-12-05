@@ -30,6 +30,7 @@ import {
   type ParsedDocumentManagementRemote,
 } from './parse-surface.tsx'
 import { IconButton } from '../components/IconButton.tsx'
+import { ProgressBar } from '../components/ProgressBar.tsx'
 import { ParsedManagerToolbar } from './parsed-manager/ParsedManagerToolbar.tsx'
 import { ParsedManagerRow } from './parsed-manager/ParsedManagerRow.tsx'
 import { ParsedManagerDeleteDialog } from './parsed-manager/ParsedManagerDeleteDialog.tsx'
@@ -40,7 +41,7 @@ import {
   subscribeParsedTranslationJobs,
 } from '../components/library/parsed-translation-jobs.ts'
 import { BatchParseDialog } from './BatchParseDialog.tsx'
-import { batchDone, BatchProgressBar } from './BatchProgressBar.tsx'
+import { batchDone } from './batch-done.ts'
 import { batchIsActive, useBatchParseStatus } from './use-batch-parse-status.ts'
 import type { StateFilter } from './parsed-manager/types.ts'
 import css from './parsed-manager.module.css'
@@ -454,7 +455,11 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
               {props.t('batchViewProgress')}
             </Button>
           </div>
-          <BatchProgressBar batch={batch} t={props.t} />
+          <ProgressBar
+            value={batchDone(batch)}
+            max={batch.total}
+            label={props.t('batchProgress')}
+          />
         </section>
       )}
       {error !== undefined && (

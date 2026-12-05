@@ -347,7 +347,7 @@ describe('EnrichmentSettingsSection model panel', () => {
     await vi.waitFor(() => {
       expect(screen.getByText(new RegExp(zh.semanticModelStatusDownloading))).toBeDefined()
     })
-    expect(screen.getByRole('progressbar')).toBeDefined()
+    expect(screen.getByRole('progressbar', { name: zh.semanticModelDownloadProgress }))
     expect(screen.getAllByText(/45%/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/onnx\/model\.onnx/)).toBeDefined()
 
