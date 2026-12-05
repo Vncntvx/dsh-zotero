@@ -356,3 +356,11 @@ export const ZOTERO_READER_TRANSLATION_RESULT_CHARS = 32_000
 export const ZOTERO_READER_TRANSLATION_CONTEXT_CHARS = 2_000
 export const ZOTERO_READER_HISTORY_DEFAULT_LIMIT = 50
 export const ZOTERO_READER_HISTORY_PERSIST_DEFAULT = true
+/** New annotations start in Zotero's yellow, the palette's first preset. */
+export const ZOTERO_READER_ANNOTATION_COLOR_DEFAULT = '#ffd400'
+/** Initial fit mode for a PDF the Reader has no saved position for. */
+export const ZOTERO_READER_FIT_MODE_DEFAULT = 'width'
+/** Initial panel arrangement for a PDF the Reader has no saved position for. */
+export const ZOTERO_READER_PANEL_DEFAULT = 'none'
+/** Pixel-scale cap for a captured PDF region. */
+export const ZOTERO_READER_CAPTURE_SCALE_DEFAULT = 2

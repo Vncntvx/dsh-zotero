@@ -31,7 +31,10 @@ interface ReaderCaptureProps extends PropsLocale<'zoteroReader'> {
     region: PdfRect,
     signal: AbortSignal,
     sourceTitle?: string,
+    captureScale?: number,
   ) => Promise<PdfCapture>
+  /** Pixel-scale cap for the captured image; the settings' capture scale. */
+  readonly captureScale?: number
   readonly source: PdfQuoteSource
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly locateInParsed?: (
@@ -69,6 +72,7 @@ export function ReaderCapture({
   defaultIncludeSource = false,
   tabSignal,
   capture,
+  captureScale,
   source,
   inputActions,
   locateInParsed,
@@ -167,6 +171,7 @@ export function ReaderCapture({
         selection,
         AbortSignal.any([scope, AbortSignal.timeout(20_000)]),
         includeSource ? source.title : undefined,
+        captureScale,
       )
       if (!scope.aborted) {
         setPreviewWidth(selection.width)

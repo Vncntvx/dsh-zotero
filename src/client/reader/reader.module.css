@@ -9,8 +9,10 @@
   background: var(--dsw-alias-bg-layer-1);
   --reader-page-width: 2.25rem;
   /* The reader's type contract: reading content follows the user's content
-   * size (--dsw-font-markdown-*, the axis the host's Markdown uses), while
-   * chrome, captions, and controls override with fixed UI steps. */
+   * size (--dsw-font-markdown-*, the axis the host's Markdown uses), and status
+   * copy follows it at the secondary step (--dsh-content-font-size-secondary,
+   * the host document pane's status line). Chrome, captions, and controls
+   * override with fixed UI steps. */
   font: var(--dsw-font-markdown-base);
 }
 
@@ -310,7 +312,7 @@
   margin: 0;
   padding: 24px;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   text-align: center;
 }
 
@@ -339,7 +341,7 @@
 /* The abstract's add-to-chat receipt sits beside the header actions. */
 .abstractStatus {
   margin: 4px 0 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -514,21 +516,76 @@
   white-space: nowrap;
 }
 
-/* The quote keeps the panel's body tier; every quiet line in the row drops to
- * the secondary tier instead of inheriting the browser's 16px. */
+/* Group each annotation's metadata, content, and actions in one card. */
+.annotationPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.annotationError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .annotationRow {
-  padding-block: 8px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.annotationHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (hover: hover) {
+  .annotationRow[data-locatable] {
+    cursor: pointer;
+  }
+
+  .annotationRow[data-locatable] blockquote,
+  .annotationRow[data-locatable] p {
+    cursor: text;
+  }
+}
+
+.annotationUnlocated {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .annotationOriginal {
   border-inline-start: 0.5px solid var(--dsw-alias-border-l3);
   padding-inline-start: 8px;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
 }
 
 .annotationComment {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
   font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-secondary);
+}
+
+.annotationCommentLabel {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* The row's own type/colour line: a 13px secondary label beside its swatch. */
@@ -546,7 +603,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  margin-block: 4px 0;
+  margin-block: 0;
 }
 
 .annotationTagLabel {
@@ -556,7 +613,32 @@
 
 .annotationRow[data-selected] {
   outline: 1px solid var(--dsw-alias-border-selected);
-  outline-offset: 2px;
+  outline-offset: 1px;
+}
+
+.annotationCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-block-start: 6px;
+  border-block-start: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.annotationDeletePrompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.annotationDeletePrompt > p {
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .annotationEditor,
@@ -581,25 +663,26 @@
   margin: 4px 0;
 }
 
-/* Notices and empty states read as status: 13px secondary with the compact
- * status padding the host's document pane uses. */
+/* Notices and empty states read as status: secondary text at the reader's
+ * content size, with the 1.6 leading and compact padding of the host document
+ * pane's status line. */
 .status {
   padding: 6px 10px;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
 
-/* Matches the document pane's inline status style. */
+/* Matches the host document pane's inline status line (`TextPreview.module.css`
+ * `.statusLine`). */
 .statusLine {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
   padding: 6px 10px;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
-  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
@@ -630,9 +713,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
-  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
@@ -678,9 +760,8 @@
   box-sizing: border-box;
   padding: 24px;
   text-align: center;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
-  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
@@ -688,20 +769,21 @@
   margin: 0;
 }
 
-/* Every transient status line inside a panel shares one 13px secondary
- * language, whether it reports progress, a notice, or an empty result. */
+/* Every transient status line inside a panel shares one voice at the content
+ * size's secondary step, whether it reports progress, a notice, or an empty
+ * result. */
 .readerPanelContent p[role='status'],
 .readerPanelContent p[role='alert'] {
   margin: 0;
   padding: 6px 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
 }
 
 .empty {
   margin: 0;
   padding: 12px;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -941,11 +1023,12 @@
   overflow-wrap: anywhere;
 }
 
-/* Status lines inside the popover use the panel's quiet 13px language. */
+/* Status lines inside the popover use the panel's quiet secondary voice at the
+ * content size's secondary step. */
 .quoteStatus,
 .quoteError {
   margin: 0 0 8px;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
 }
 
@@ -1418,7 +1501,7 @@
 
 .translationHint {
   margin: 4px 0 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
@@ -1512,28 +1595,13 @@
 
 .translationStatus {
   margin: 10px 0 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
 
 .translationStatus[data-tone='error'] {
   color: var(--dsw-alias-state-error-primary);
-}
-
-.translationProgress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  font: var(--dsw-font-xs-13);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.translationProgress progress {
-  flex: 1 1 auto;
-  min-width: 0;
-  accent-color: var(--dsw-alias-state-business-primary);
 }
 
 /* The text-document excerpt preview is a raised card in the document flow:
@@ -1580,7 +1648,7 @@
 .excerptStatus,
 .excerptError {
   margin: 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
 }
 
@@ -1870,13 +1938,49 @@
   min-width: 0;
 }
 
-/* Filter chips share the host's 6px chip gap; each group is its own band. */
+/* Labels identify each filter row; the choices remain host pills. */
+.annotationFilterPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 2px 10px;
+  border-block-end: 0.5px solid var(--dsw-alias-border-l2);
+}
+
 .annotationFilters {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.annotationFilterLabel {
+  flex: 0 0 44px;
+  padding-block-start: 3px;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.annotationFilterChoices {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-block: 0 8px;
+  min-width: 0;
+}
+
+.annotationToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.annotationCount {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* A fieldset is presented as a group: its shadowed default groove and legend
@@ -1978,6 +2082,9 @@ textarea.field {
 }
 
 .annotationList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;

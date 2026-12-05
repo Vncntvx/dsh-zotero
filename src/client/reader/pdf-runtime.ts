@@ -212,6 +212,8 @@ function outlineAtPage(items: readonly PdfOutline[], pageIndex: number): PdfOutl
 
 interface PdfPreferences {
   restore: (fingerprint: string, userNavigated: boolean) => PdfPosition | undefined
+  /** Fit mode for a document without a saved position; defaults to fit-width. */
+  defaultFitMode?: 'width' | 'page'
   onPosition: (position: PdfPosition) => void
 }
 
@@ -504,7 +506,8 @@ export async function mountPdf(
     }
     for (const event of ['pointerdown', 'wheel', 'keydown', 'touchstart'])
       container.addEventListener(event, markNavigation, { signal: lifetime.signal, passive: true })
-    let zoomMode: 'fit-width' | 'fit-page' | 'manual' = 'fit-width'
+    let zoomMode: 'fit-width' | 'fit-page' | 'manual' =
+      preferences?.defaultFitMode === 'page' ? 'fit-page' : 'fit-width'
     let widestPage = 0
     let tallestPage = 0
     const measurePage = (index: number) => {
@@ -1004,7 +1007,7 @@ export async function mountPdf(
         zoomMode =
           position?.fitMode === 'free'
             ? 'manual'
-            : position?.fitMode === 'page'
+            : (position?.fitMode ?? preferences?.defaultFitMode) === 'page'
               ? 'fit-page'
               : 'fit-width'
         measurePage(0)
@@ -1081,7 +1084,12 @@ export async function mountPdf(
       pageLabel: (pageIndex: number) => labels?.[pageIndex] || String(pageIndex + 1),
       readExcerpt: (start: number, end: number, excerptSignal: AbortSignal) =>
         readPdfExcerpt(pdf, labels, start, end, AbortSignal.any([excerptSignal, lifetime.signal])),
-      capture(region: PdfRect, captureSignal: AbortSignal, sourceTitle?: string) {
+      capture(
+        region: PdfRect,
+        captureSignal: AbortSignal,
+        sourceTitle?: string,
+        captureScale?: number,
+      ) {
         const frames = [...pages.querySelectorAll<HTMLElement>('.page[data-page-number]')]
           .filter((node) => {
             const box = node.getBoundingClientRect()
@@ -1117,6 +1125,7 @@ export async function mountPdf(
           region,
           AbortSignal.any([captureSignal, lifetime.signal]),
           sourceTitle,
+          captureScale,
         )
       },
       setAnnotations: (rows: readonly ZoteroAnnotationRowView[]) => {
@@ -1148,6 +1157,37 @@ export async function mountPdf(
           }
         }
         selectedAnnotation = ref
+      },
+      /** Reveal a native annotation within the PDF scroll container. */
+      async revealAnnotation(ref: string) {
+        const pageNumber = annotationPages.get(ref)
+        if (pageNumber === undefined || pageNumber < 1 || pageNumber > pdf.numPages) return
+        markNavigation()
+        const revision = navigationRevision
+        const view = viewer.getPageView(pageNumber - 1) as PDFPageView | undefined
+        if (view && !view.pdfPage) {
+          const page = await pdf.getPage(pageNumber).catch(() => undefined)
+          if (lifetime.signal.aborted || revision !== navigationRevision) return
+          if (page && !view.pdfPage) {
+            view.setPdfPage(page)
+            measurePage(pageNumber - 1)
+            applyFit()
+          }
+        }
+        if (annotationPages.get(ref) !== pageNumber) return
+        if (viewer.currentPageNumber !== pageNumber) goTo(pageNumber)
+        paintAnnotations(pageNumber)
+        const marks = view?.div.querySelectorAll<HTMLElement>(
+          '.zoteroAnnotations [data-annotation]:not(.zoteroAnnotationComment)',
+        )
+        const mark = Array.from(marks ?? []).find((element) => element.dataset.annotation === ref)
+        if (!mark) return
+        const pane = container.getBoundingClientRect()
+        const rect = mark.getBoundingClientRect()
+        if (rect.top < pane.top || rect.bottom > pane.bottom)
+          container.scrollTop += rect.top - pane.top - pane.height / 3
+        if (rect.left < pane.left || rect.right > pane.right)
+          container.scrollLeft += rect.left - pane.left - pane.width / 3
       },
       setEvidence: (position?: PdfPageRegion) => {
         evidence = position

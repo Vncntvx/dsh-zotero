@@ -104,12 +104,18 @@ function captureText(crops: readonly { page: CapturePage; crop: PdfRect }[]) {
   }
 }
 
+/**
+ * Render the region into one PNG. `scaleCap` mirrors the Reader settings'
+ * `captureScale`. This module stays dependency-free to load inside the
+ * self-contained Reader PDF chunk.
+ */
 export async function capturePdfRegion(
   pdf: PDFDocumentProxy,
   pages: readonly CapturePage[],
   region: PdfRect,
   signal: AbortSignal,
   sourceTitle?: string,
+  scaleCap = 2,
 ): Promise<PdfCapture> {
   signal.throwIfAborted()
   const crops = pages.flatMap((page) => {
@@ -123,7 +129,7 @@ export async function capturePdfRegion(
   const height = crops.reduce((total, { crop }) => total + crop.height, 0)
   const footer = sourceTitle ? CAPTION_HEIGHT : 0
   const scale = Math.min(
-    2,
+    scaleCap,
     MAX_EDGE / width,
     (MAX_EDGE - footer) / height,
     Math.sqrt((MAX_PIXELS - MAX_EDGE * footer) / width / height),

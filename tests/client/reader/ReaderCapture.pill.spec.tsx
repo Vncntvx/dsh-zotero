@@ -56,6 +56,7 @@ it('toggles source attribution and disables the Pill while capture is pending', 
     { x: 10, y: 40, width: 90, height: 40 },
     expect.any(AbortSignal),
     source.title,
+    undefined,
   )
   expect(includeSource.matches(':disabled')).toBe(true)
   view.unmount()

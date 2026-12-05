@@ -8,8 +8,14 @@ import {
 import css from './reader.module.css'
 
 /** Zotero's preset palette plus one custom colour, kept in the form's `color` value. */
-export function AnnotationColors({ t }: PropsLocale<'zoteroReader'>) {
-  const [color, setColor] = useState(DEFAULT_ANNOTATION_COLOR)
+export function AnnotationColors({
+  t,
+  defaultColor = DEFAULT_ANNOTATION_COLOR,
+}: PropsLocale<'zoteroReader'> & {
+  /** Starting colour; the settings' default when the opener passes one. */
+  defaultColor?: string
+}) {
+  const [color, setColor] = useState(() => annotationColorOf(defaultColor))
   const custom = !ANNOTATION_PRESET_COLORS.some((preset) => preset.value === color)
 
   return (

@@ -73,6 +73,7 @@ import {
 import { ZoteroSettingsSection } from './ZoteroSettingsSection.tsx'
 import { ScholarlySettingsSection } from './ScholarlySettingsSection.tsx'
 import { EnrichmentSettingsSection } from './EnrichmentSettingsSection.tsx'
+import { ReaderSettingsSection } from './ReaderSettingsSection.tsx'
 import { EnrichmentEnableNotice } from './enrichment/EnableNotice.tsx'
 import { ScholarlyEnableNotice } from './scholarly/EnableNotice.tsx'
 import {
@@ -530,6 +531,29 @@ function registerPluginManagerSurfaces(ctx: ClientContext, surfaces: UiSurfaces)
         ),
       ),
     'dsh-zotero: library row config',
+  )
+
+  // Dedicated row configuration for the reader subsystem (plugins.row.config),
+  // opened from the "Configure" button on the dsh-zotero#reader row.
+  // `whileServed` limits it to a host that serves the reader namespace (the
+  // component is disabled by default), so the row shows no config while off.
+  ctx.effect(
+    () =>
+      ctx.configForms.whileServed([READER_SETTINGS_NAMESPACE], () =>
+        ctx.slots.inject('plugins.row.config', () =>
+          ctx.slots.register(
+            {
+              name: 'plugins.row.config',
+              key: `${ZOTERO_REMOTE_PACKAGE}#reader`,
+              locale: NS,
+              registrant: REGISTRANT,
+              inject: () => readerCard.inject(),
+            },
+            ReaderSettingsSection,
+          ),
+        ),
+      ),
+    'dsh-zotero: reader row config',
   )
 
   // Service status section at the bottom of the plugin manager detail page:

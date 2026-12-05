@@ -190,5 +190,6 @@ it('validates a coordinate selection and previews it without a pointer drag', ()
     { x: 20, y: 28, width: 90, height: 64 },
     expect.any(AbortSignal),
     undefined,
+    undefined,
   )
 })

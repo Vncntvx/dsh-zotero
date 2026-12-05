@@ -62,10 +62,14 @@ describe('Reader contracts', () => {
     expect(resolveReaderConfig(value)).toEqual({
       historyLimit: 50,
       persistReadingState: true,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
       translationConcurrency: 4,
       captureWatermark: false,
+      annotationColor: '#ffd400',
+      captureScale: 2,
     })
   })
 
@@ -73,12 +77,16 @@ describe('Reader contracts', () => {
     const settings = {
       historyLimit: 12,
       persistReadingState: false,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
       defaultTranslationTarget: 'ja',
       translationEngine: 'model',
       translationProvider: 'deepseek',
       translationModel: 'deepseek-chat',
       translationConcurrency: 6,
       captureWatermark: true,
+      annotationColor: '#ffd400',
+      captureScale: 2,
     } as const
     expect(resolveReaderConfig(settings)).toEqual(settings)
   })

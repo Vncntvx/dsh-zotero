@@ -11,15 +11,77 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { asFormScope } from './helpers/form-scope.ts'
 import { booleanFieldSpec } from './helpers/settings-fields.ts'
-import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../constants.ts'
-import type { ReaderTranslationEngine, ReaderTranslationTarget } from '../reader/config.ts'
+import {
+  ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+  ZOTERO_READER_CAPTURE_SCALE_DEFAULT,
+  ZOTERO_READER_FIT_MODE_DEFAULT,
+  ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
+  ZOTERO_READER_PANEL_DEFAULT,
+  ZOTERO_READER_TRANSLATION_LANGUAGES,
+} from '../constants.ts'
+import type {
+  ReaderDefaultFitMode,
+  ReaderDefaultPanel,
+  ReaderTranslationEngine,
+  ReaderTranslationTarget,
+  ResolvedReaderConfig,
+} from '../reader/config.ts'
 
 const HISTORY_LIMIT = 'historyLimit'
-const HISTORY_DEFAULT = 50
 const TRANSLATION_CONCURRENCY = 'translationConcurrency'
 const TRANSLATION_CONCURRENCY_DEFAULT = 4
 const TRANSLATION_CONCURRENCY_MAX = 8
+const CAPTURE_SCALE = 'captureScale'
+const CAPTURE_SCALE_MAX = 3
 const TRANSLATION_ENGINES: readonly ReaderTranslationEngine[] = ['browser', 'model']
+const FIT_MODES: readonly ReaderDefaultFitMode[] = ['width', 'page']
+const PANEL_MODES: readonly ReaderDefaultPanel[] = ['none', 'outline', 'annotations']
+
+/** The simple fields the page renders, each with a same-named state member. */
+export type ReaderSimpleFieldKey =
+  | 'historyLimit'
+  | 'persistReadingState'
+  | 'defaultFitMode'
+  | 'defaultPanel'
+  | 'annotationColor'
+  | 'captureWatermark'
+  | 'captureScale'
+  | 'defaultTranslationTarget'
+  | 'translationEngine'
+  | 'translationConcurrency'
+
+/** Every stored Reader preference this tab stages, including the paired route text fields. */
+type ReaderFieldKey = ReaderSimpleFieldKey | 'translationProvider' | 'translationModel'
+
+type MissingReaderField = Exclude<keyof ResolvedReaderConfig, ReaderFieldKey>
+type AssertNever<T extends never> = T
+/** Compile-time exhaustiveness pin: a new host field must join this tab explicitly. */
+declare const _readerSurfaceComplete: AssertNever<MissingReaderField>
+
+/** The visible display groups; each is a locale key. */
+export type ReaderGroupKey =
+  'groupReaderHistory' | 'groupReaderView' | 'groupReaderAnnotations' | 'groupReaderTranslation'
+
+/**
+ * One table drives the page: display groups, field order, and the state the
+ * controller projects. The form appends the pinned translation route inside
+ * the translation group; these entries are only the plain controls.
+ */
+export const READER_FIELD_GROUPS: readonly {
+  readonly key: ReaderGroupKey
+  readonly fields: readonly ReaderSimpleFieldKey[]
+}[] = [
+  { key: 'groupReaderHistory', fields: ['historyLimit', 'persistReadingState'] },
+  { key: 'groupReaderView', fields: ['defaultFitMode', 'defaultPanel'] },
+  {
+    key: 'groupReaderAnnotations',
+    fields: ['annotationColor', 'captureWatermark', 'captureScale'],
+  },
+  {
+    key: 'groupReaderTranslation',
+    fields: ['defaultTranslationTarget', 'translationEngine', 'translationConcurrency'],
+  },
+]
 
 /** One selectable provider/model route from the live model catalog. */
 export interface ReaderModelCandidate {
@@ -54,7 +116,7 @@ function fieldSpecs(): SettingsFieldSpec[] {
   return [
     {
       field: HISTORY_LIMIT,
-      format: (value) => String(value ?? HISTORY_DEFAULT),
+      format: (value) => String(value ?? ZOTERO_READER_HISTORY_DEFAULT_LIMIT),
       parse: (text) => {
         if (text.trim() === '') return { kind: 'clear' }
         const value = Number(text)
@@ -64,7 +126,42 @@ function fieldSpecs(): SettingsFieldSpec[] {
       },
     },
     booleanFieldSpec('persistReadingState'),
+    {
+      field: 'defaultFitMode',
+      format: (value) => String(value ?? ZOTERO_READER_FIT_MODE_DEFAULT),
+      parse: (text) =>
+        FIT_MODES.some((mode) => mode === text)
+          ? { kind: 'set', value: text as ReaderDefaultFitMode }
+          : undefined,
+    },
+    {
+      field: 'defaultPanel',
+      format: (value) => String(value ?? ZOTERO_READER_PANEL_DEFAULT),
+      parse: (text) =>
+        PANEL_MODES.some((mode) => mode === text)
+          ? { kind: 'set', value: text as ReaderDefaultPanel }
+          : undefined,
+    },
+    {
+      field: 'annotationColor',
+      format: (value) => String(value ?? ZOTERO_READER_ANNOTATION_COLOR_DEFAULT),
+      parse: (text) => {
+        const color = text.trim().toLowerCase()
+        return /^#[\da-f]{6}$/.test(color) ? { kind: 'set', value: color } : undefined
+      },
+    },
     booleanFieldSpec('captureWatermark'),
+    {
+      field: CAPTURE_SCALE,
+      format: (value) => String(value ?? ZOTERO_READER_CAPTURE_SCALE_DEFAULT),
+      parse: (text) => {
+        if (text.trim() === '') return { kind: 'clear' }
+        const value = Number(text)
+        return Number.isSafeInteger(value) && value >= 1 && value <= CAPTURE_SCALE_MAX
+          ? { kind: 'set', value }
+          : undefined
+      },
+    },
     {
       field: 'defaultTranslationTarget',
       format: (value) => String(value ?? 'auto'),
@@ -100,7 +197,11 @@ function fieldSpecs(): SettingsFieldSpec[] {
 export interface ReaderCardState extends SettingsFormShell {
   readonly historyLimit: SettingsFieldState
   readonly persistReadingState: SettingsFieldState
+  readonly defaultFitMode: SettingsFieldState
+  readonly defaultPanel: SettingsFieldState
+  readonly annotationColor: SettingsFieldState
   readonly captureWatermark: SettingsFieldState
+  readonly captureScale: SettingsFieldState
   readonly defaultTranslationTarget: SettingsFieldState
   readonly translationEngine: SettingsFieldState
   readonly translationConcurrency: SettingsFieldState
@@ -173,7 +274,11 @@ export class ReaderSettingsController {
       ...this.model.shell(),
       historyLimit: this.model.field(HISTORY_LIMIT),
       persistReadingState: this.model.field('persistReadingState'),
+      defaultFitMode: this.model.field('defaultFitMode'),
+      defaultPanel: this.model.field('defaultPanel'),
+      annotationColor: this.model.field('annotationColor'),
       captureWatermark: this.model.field('captureWatermark'),
+      captureScale: this.model.field(CAPTURE_SCALE),
       defaultTranslationTarget: this.model.field('defaultTranslationTarget'),
       translationEngine: this.model.field('translationEngine'),
       translationConcurrency: this.model.field(TRANSLATION_CONCURRENCY),

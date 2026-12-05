@@ -123,7 +123,7 @@ it('submits only changed text against the displayed note version and preserves t
     await screen.findByRole('button', { name: readerEn.noteOpen, description: 'Open note' }),
   )
   fireEvent.click(await screen.findByRole('button', { name: readerEn.noteEdit }))
-  const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
+  const input = screen.getAllByRole<HTMLTextAreaElement>('textbox', { name: readerEn.noteEdit })[0]!
   fireEvent.change(input, { target: { value: 'My draft' } })
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
 
@@ -132,10 +132,10 @@ it('submits only changed text against the displayed note version and preserves t
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     {
       sessionId: 'reader-session',
-      operation: 'replace',
+      operation: 'edit',
       ref,
       expectedVersion: 4,
-      markdown: 'My draft',
+      edits: [{ offset: 3, text: 'My draft' }],
     },
     expect.any(AbortSignal),
   )
@@ -155,6 +155,7 @@ it('opens the note editor straight from the row edit action', async () => {
     title: 'Research note',
     text: 'Original text',
     truncated: false,
+    editableRuns: [{ offset: 3, text: 'Original text' }],
   })
   mount({
     readNote,
@@ -173,9 +174,9 @@ it('opens the note editor straight from the row edit action', async () => {
   })
   fireEvent.click(await screen.findByRole('button', { name: readerEn.noteEdit }))
   const form = await screen.findByRole('form', { name: readerEn.noteEdit })
-  expect(within(form).getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
-    'Original text',
-  )
+  expect(
+    within(form).getByRole<HTMLTextAreaElement>('textbox', { name: readerEn.noteEdit }).value,
+  ).toBe('Original text')
 })
 
 it('creates a linked note from the details panel and refreshes the list after approval', async () => {

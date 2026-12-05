@@ -8,25 +8,25 @@ dsh-zotero organizes configuration into five settings namespaces. Each namespace
 - Literature panel `library` namespace: `src/library/config.ts`, 14 fields;
 - Scholarly search `scholarly` namespace: `src/scholarly/config.ts`, 9 fields;
 - Document parsing `enrichment` namespace: `src/enrichment/config.ts`, 10 fields.
-- Document Reader `reader` namespace: `src/reader/config.ts`, 8 fields.
+- Document Reader `reader` namespace: `src/reader/config.ts`, 12 fields.
 
-The five groups total 80 fields. Every field is declared `volatile`, and a configuration write lands under `config` on the matching entry (`zotero` / `library` / `scholarly` / `enrichment` / `reader`) in the current profile's `cordis.patch.yml`.
+The five groups total 85 fields. Every field is declared `volatile`, and a configuration write lands under `config` on the matching entry (`zotero` / `library` / `scholarly` / `enrichment` / `reader`) in the current profile's `cordis.patch.yml`.
 
-The settings page directly renders 47 schema fields and 5 write-only secret controls, 52 visible controls in total; the other 33 fields are not rendered in the form and are configured through the configuration file only (see "Settings-page visibility" below).
+The settings page directly renders 53 schema fields and 5 write-only secret controls, 58 visible controls in total; the other 32 fields are not rendered in the form and are configured through the configuration file only (see "Settings-page visibility" below).
 
 ## Settings tabs and visible controls
 
 The configuration area of the plugin detail page is a 5-tab form, split by component, that edits all five namespaces at once. Tabs and visible controls line up as follows; visible controls include schema fields and the 5 write-only secret controls, while config-file-only fields are marked in the last column of each field table.
 
-| Tab              | Settings namespace  | Visible controls | Groups and fields                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------- | ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| General          | `zotero`            | 13               | Literature trail: `webEnabled`; Writing: `writeEnabled`, `writePersistKey`; Connection: `baseUrl`, `timeoutMs`; Search & browsing: `maxSearchResults`, `maxBrowseResults`; Passages & full-text reading: `maxEvidenceChars`, `maxEvidencePassages`, `maxFulltextChars`; Background tasks: `enableRunInBackground`, `promoteOnTimeout`; Diagnostics: `debug`                          |
-| Library          | `library`, `zotero` | 16               | 13 panel preferences for display, details, browsing, PDF reading, citations and conversation, and journal metrics; one EasyScholar secret control; citation defaults: `defaultStyle`, `defaultLocale`                                                                                                                                                                                |
-| Scholarly        | `scholarly`         | 8                | Identity and keys: `email` and 3 write-only secret controls; Search & full-text quotas: `maxResults`, `maxContentChars`; Scholarly background tasks: `enableRunInBackground`, `promoteOnTimeout`                                                                                                                                                                                     |
-| Enrichment       | `enrichment`        | 7                | Mode and output: `mode`, `ocrLanguage`, MinerU Token secret control, `outputDir`; Semantic ranking: `enableSemanticSearch`, `semanticModel`, `semanticDownloadSource`                                                                                                                                                                                                                |
-| Document reading | `reader`            | 8                | Reading history limit: `historyLimit`; persist reading position: `persistReadingState`; default translation target: `defaultTranslationTarget`; preferred translation engine: `translationEngine`; pinned translation model: `translationProvider`, `translationModel`; model translation concurrency: `translationConcurrency`; capture source label by default: `captureWatermark` |
+| Tab              | Settings namespace  | Visible controls | Groups and fields                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General          | `zotero`            | 15               | Literature trail: `webEnabled`; Writing: `userWriteEnabled`, `writeEnabled`, `writePersistKey`; Connection: `baseUrl`, `timeoutMs`; Search & browsing: `maxSearchResults`, `maxBrowseResults`; Passages & full-text reading: `maxEvidenceChars`, `maxEvidencePassages`, `maxFulltextChars`; Background tasks: `enableRunInBackground`, `promoteOnTimeout`; Diagnostics: `debug` |
+| Library          | `library`, `zotero` | 16               | 13 panel preferences for display, details, browsing, PDF reading, citations and conversation, and journal metrics; one EasyScholar secret control; citation defaults: `defaultStyle`, `defaultLocale`                                                                                                                                                                           |
+| Scholarly        | `scholarly`         | 8                | Identity and keys: `email` and 3 write-only secret controls; Search & full-text quotas: `maxResults`, `maxContentChars`; Scholarly background tasks: `enableRunInBackground`, `promoteOnTimeout`                                                                                                                                                                                |
+| Enrichment       | `enrichment`        | 7                | Mode and output: `mode`, `ocrLanguage`, MinerU Token secret control, `outputDir`; Semantic ranking: `enableSemanticSearch`, `semanticModel`, `semanticDownloadSource`                                                                                                                                                                                                           |
+| Document reading | `reader`            | 12               | Reading history: `historyLimit`, `persistReadingState`; Document view: `defaultFitMode`, `defaultPanel`; Annotations & captures: `annotationColor`, `captureWatermark`, `captureScale`; Selection translation: `defaultTranslationTarget`, `translationEngine`, `translationProvider`, `translationModel`, `translationConcurrency`                                             |
 
-The visible controls total 52 (47 schema fields + 5 write-only secret controls). The Document reading tab stays visible. Its history, position, translation language and engine, pinned translation model, model translation concurrency, and capture source-label controls are available when the Reader namespace is served, and the tab reports when the component is unavailable. The Library tab keeps the sidebar panel title and Composer button name "Literature panel", and citation defaults live in that tab.
+The visible controls total 58 (53 schema fields + 5 write-only secret controls). The Document reading tab stays visible. When the Reader namespace is served it renders every control under four groups (reading history, document view, annotations & captures, selection translation), and the tab reports when the component is unavailable. The Library tab keeps the sidebar panel title and Composer button name "Literature panel", and citation defaults live in that tab.
 
 ### Settings-page visibility
 
@@ -123,7 +123,7 @@ Open the **dsh-zotero** detail page in the plugin manager; its configuration are
 The same form state has two more entry points, and the three relate as follows:
 
 1. Unified settings page tabs: the 5-tab form in the plugin detail page's configuration area;
-2. Component row configuration: the "Configure" button on the `dsh-zotero#library`, `dsh-zotero#scholarly`, and `dsh-zotero#enrichment` rows under "Included components", each editing its own namespace;
+2. Component row configuration: the "Configure" button on the `dsh-zotero#library`, `dsh-zotero#scholarly`, `dsh-zotero#enrichment`, and `dsh-zotero#reader` rows under "Included components", each editing its own namespace;
 3. Configuration file: edit `config` on the matching entry in the current profile's `cordis.patch.yml` directly.
 
 The first two are two views of one `ConfigForm` state, synced live over both channels; the third is the configuration override layer, which a form write takes as its highest priority. While a component row is not composed, the matching tab of the settings page shows only a disabled pointer to "Included components" and renders no field, and the component row configuration entry is not registered either.
@@ -327,17 +327,21 @@ The [official MinerU API documentation](https://mineru.net/apiManage/docs) defin
 
 ## Document Reader component configuration (`dsh-zotero/reader`)
 
-`dsh-zotero/reader` is disabled by default. When enabled, the Document reading tab offers these settings.
+`dsh-zotero/reader` is disabled by default. When enabled, the Document reading tab offers these settings under four groups: reading history, document view, annotations & captures, and selection translation. The "Configure" button on the `dsh-zotero#reader` row under "Included components" opens the same settings form.
 
-| Field                      | Default   | Purpose                                                                                        |
-| -------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
-| `historyLimit`             | `50`      | Browser reading history entry limit, from 1 to 500                                             |
-| `persistReadingState`      | `true`    | Save attachment reading position and view preferences and publish reading history              |
-| `defaultTranslationTarget` | `auto`    | Choose Chinese or English from the browser locale, or select a specific language from Settings |
-| `translationEngine`        | `browser` | Preferred translation engine, `browser` or `model`                                             |
-| `translationProvider`      | Unset     | Registered provider for the pinned route                                                       |
-| `translationModel`         | Unset     | Model ID on that provider                                                                      |
-| `translationConcurrency`   | `4`       | Concurrent model-translation chunks, from 1 to 8                                               |
-| `captureWatermark`         | `false`   | Include the title and page labels in the PDF capture footer by default                         |
+| Field                      | Default   | Purpose                                                                                        | Settings-page group    |
+| -------------------------- | --------- | ---------------------------------------------------------------------------------------------- | ---------------------- |
+| `historyLimit`             | `50`      | Browser reading history entry limit, from 1 to 500                                             | Reading history        |
+| `persistReadingState`      | `true`    | Save attachment reading position and view preferences and publish reading history              | Reading history        |
+| `defaultFitMode`           | `width`   | Initial width or page fit for PDFs without saved history                                       | Document view          |
+| `defaultPanel`             | `none`    | Initial side panel for PDFs without saved history                                              | Document view          |
+| `annotationColor`          | `#ffd400` | Default colour for new PDF annotations                                                         | Annotations & captures |
+| `captureScale`             | `2`       | Pixel-scale cap for PDF captures, from 1 to 3                                                  | Annotations & captures |
+| `captureWatermark`         | `false`   | Include the title and page labels in the PDF capture footer by default                         | Annotations & captures |
+| `defaultTranslationTarget` | `auto`    | Choose Chinese or English from the browser locale, or select a specific language from Settings | Selection translation  |
+| `translationEngine`        | `browser` | Preferred translation engine, `browser` or `model`                                             | Selection translation  |
+| `translationProvider`      | Unset     | Registered provider for the pinned route                                                       | Selection translation  |
+| `translationModel`         | Unset     | Model ID on that provider                                                                      | Selection translation  |
+| `translationConcurrency`   | `4`       | Concurrent model-translation chunks, from 1 to 8                                               | Selection translation  |
 
 Set both `translationProvider` and `translationModel` to pin the route for model translation. Leave both blank to follow the current Session model. With only one set, Settings asks you to complete or clear the pair and model calls return `zotero/invalid-argument`. Model translation concurrency affects only whole-Markdown translation; higher values process more chunks at once and may trigger provider rate limits. A pinned route requires session access and works without a live Session Agent. An unregistered provider returns `zotero/capability-unavailable`. Entering Document reading settings loads the model catalog. You can also refresh it manually. [Document Reader](reader.en.md#budgets-and-limits) defines translation and storage budgets.

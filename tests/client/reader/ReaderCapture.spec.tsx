@@ -99,6 +99,7 @@ it('clamps a backward drag to the page area and releases the confirmed preview o
     { x: 10, y: 40, width: 90, height: 40 },
     expect.any(AbortSignal),
     undefined,
+    undefined,
   )
   const preview = await screen.findByRole('img', { name: readerEn.capturePreview })
   expect(preview.getAttribute('src')).toBe('blob:reader-capture')

@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { inject } from '../../src/client/index.ts'
 import {
   ENRICHMENT_SETTINGS_NAMESPACE,
+  READER_SETTINGS_NAMESPACE,
   SCHOLARLY_SETTINGS_NAMESPACE,
   ZOTERO_SETTINGS_NAMESPACE,
 } from '../../src/settings-namespace.ts'
@@ -221,8 +222,16 @@ describe('the browser-half entry', () => {
     expect(configInject.hooks.zoteroCard).toBeDefined()
   })
 
-  it('guards scholarly, enrichment, and library row configs with whileServed so they register only when served', async () => {
+  it('guards every component row config with whileServed so it registers only when served', async () => {
     const worldServed = fakeWorld()
+    // The reader row ships disabled, so the default world leaves it out; serve it here.
+    worldServed.servedNamespaces = new Set([
+      ZOTERO_SETTINGS_NAMESPACE,
+      ZOTERO_LIBRARY_SETTINGS_NAMESPACE,
+      SCHOLARLY_SETTINGS_NAMESPACE,
+      ENRICHMENT_SETTINGS_NAMESPACE,
+      READER_SETTINGS_NAMESPACE,
+    ])
     await applyEntry(worldServed)
     expect(worldServed.whileServedRegistrations).toEqual([
       // Resource provider and parse capability source follow enrichment.
@@ -231,44 +240,35 @@ describe('the browser-half entry', () => {
       { namespaces: [SCHOLARLY_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [ZOTERO_LIBRARY_SETTINGS_NAMESPACE] },
+      { namespaces: [READER_SETTINGS_NAMESPACE] },
       // The panel gate: the library surfaces follow the same served watch.
       { namespaces: [ZOTERO_LIBRARY_SETTINGS_NAMESPACE] },
       // The parsed-document manager tab follows enrichment inside the panel gate.
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
     ])
     const rowEntries = worldServed.injected.filter((e) => e.name === 'plugins.row.config')
-    expect(rowEntries).toHaveLength(3)
+    expect(rowEntries).toHaveLength(4)
     for (const entry of rowEntries) entry.register()
 
-    const enrichmentConfig = worldServed.registered.find(
-      (e) => e.name === 'plugins.row.config' && e.options.key === 'dsh-zotero#enrichment',
-    )
-    expect(enrichmentConfig).toBeDefined()
-    expect(enrichmentConfig?.options.locale).toBe('zotero')
-    const enrichmentFace = (
-      enrichmentConfig?.options.inject as () => { hooks: { enrichmentCard: unknown } }
-    )()
-    expect(enrichmentFace.hooks.enrichmentCard).toBeDefined()
+    // Each row's page binds the card store of the component it names.
+    for (const [row, hook] of [
+      ['enrichment', 'enrichmentCard'],
+      ['scholarly', 'scholarlyCard'],
+      ['library', 'libraryCard'],
+      ['reader', 'readerCard'],
+    ] as const) {
+      const config = worldServed.registered.find(
+        (e) => e.name === 'plugins.row.config' && e.options.key === `dsh-zotero#${row}`,
+      )
+      expect(config?.options.locale, row).toBe('zotero')
+      const face = config?.options.inject as () => { hooks: Record<string, unknown> }
+      expect(face().hooks[hook], row).toBeDefined()
+    }
 
-    const scholarlyConfig = worldServed.registered.find(
-      (e) => e.name === 'plugins.row.config' && e.options.key === 'dsh-zotero#scholarly',
-    )
-    expect(scholarlyConfig).toBeDefined()
-    expect(scholarlyConfig?.options.locale).toBe('zotero')
-    const scholarlyFace = (
-      scholarlyConfig?.options.inject as () => { hooks: { scholarlyCard: unknown } }
-    )()
-    expect(scholarlyFace.hooks.scholarlyCard).toBeDefined()
-
-    const libraryConfig = worldServed.registered.find(
-      (e) => e.name === 'plugins.row.config' && e.options.key === 'dsh-zotero#library',
-    )
-    expect(libraryConfig).toBeDefined()
-    expect(libraryConfig?.options.locale).toBe('zotero')
-    const libraryFace = (
-      libraryConfig?.options.inject as () => { hooks: { libraryCard: unknown } }
-    )()
-    expect(libraryFace.hooks.libraryCard).toBeDefined()
+    // The reader row ships disabled, so the default world carries no reader page.
+    const worldReaderOff = fakeWorld()
+    await applyEntry(worldReaderOff)
+    expect(worldReaderOff.injected.filter((e) => e.name === 'plugins.row.config')).toHaveLength(3)
 
     const worldUnserved = fakeWorld()
     worldUnserved.servedNamespaces = new Set([ZOTERO_SETTINGS_NAMESPACE])

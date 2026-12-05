@@ -13,6 +13,8 @@ import {
 import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
 import { isPdfContentType } from '../../media-types.ts'
 import {
+  ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+  ZOTERO_READER_CAPTURE_SCALE_DEFAULT,
   ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
   ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
 } from '../../constants.ts'
@@ -117,6 +119,15 @@ export function registerReader(
           notify,
           translationPreferences,
           defaultCaptureWatermark: () => config.getSnapshot().value?.captureWatermark ?? false,
+          readerDefaults: () => {
+            const value = config.getSnapshot().value
+            return {
+              annotationColor: value?.annotationColor ?? ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+              fitMode: value?.defaultFitMode ?? 'width',
+              panel: value?.defaultPanel ?? 'none',
+              captureScale: value?.captureScale ?? ZOTERO_READER_CAPTURE_SCALE_DEFAULT,
+            }
+          },
           load: loadReaderPdf,
           history,
           reviews: createSnapshotStore<ReturnType<ReaderReviews['getSnapshot']>>(new Map()),

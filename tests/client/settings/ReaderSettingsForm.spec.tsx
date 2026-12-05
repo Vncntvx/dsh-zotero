@@ -4,9 +4,16 @@ import { useSyncExternalStore } from 'react'
 import { SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { afterEach, expect, it } from 'vitest'
 import { ReaderSettingsForm } from '../../../src/client/ReaderSettingsForm.tsx'
+import {
+  ReaderSettingsSection,
+  type ReaderSettingsSectionProps,
+} from '../../../src/client/ReaderSettingsSection.tsx'
 import { formLabels } from '../../../src/client/ZoteroSettingsSection.tsx'
 import { en, zh } from '../../../src/client/locales.ts'
-import { ReaderSettingsController } from '../../../src/client/reader-settings-controller.ts'
+import {
+  ReaderSettingsController,
+  type ReaderCardState,
+} from '../../../src/client/reader-settings-controller.ts'
 import { fakeScope } from '../helpers/fake-scope.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
@@ -24,6 +31,30 @@ function Form({ controller, active }: { controller: ReaderSettingsController; ac
   )
 }
 
+/** The `dsh-zotero#reader` row's own page, as the plugins.row.config slot renders it. */
+function Section({
+  controller,
+  view = 'page',
+  dictionary = zh,
+}: {
+  controller: ReaderSettingsController
+  view?: 'summary' | 'page'
+  dictionary?: typeof zh
+}) {
+  const face = controller.inject()
+  const state = useSyncExternalStore(
+    face.hooks.readerCard.subscribe,
+    face.hooks.readerCard.getSnapshot,
+  )
+  const props = {
+    view,
+    t: makeTranslate(dictionary),
+    useReaderCard: (selector: (snapshot: ReaderCardState) => unknown) => selector(state),
+    ...face,
+  } as unknown as ReaderSettingsSectionProps
+  return <ReaderSettingsSection {...props} />
+}
+
 afterEach(cleanup)
 
 it('edits and saves history and reading-position preferences with validation', async () => {
@@ -31,7 +62,10 @@ it('edits and saves history and reading-position preferences with validation', a
   const controller = new ReaderSettingsController(scope)
   render(<Form controller={controller} />)
 
-  expect(screen.getByText(zh.groupReaderPreferences)).toBeDefined()
+  expect(screen.getByText(zh.groupReaderHistory)).toBeDefined()
+  expect(screen.getByText(zh.groupReaderView)).toBeDefined()
+  expect(screen.getByText(zh.groupReaderAnnotations)).toBeDefined()
+  expect(screen.getByText(zh.groupReaderTranslation)).toBeDefined()
   fireEvent.change(screen.getByRole('textbox', { name: zh.readerHistoryLimit }), {
     target: { value: '125' },
   })
@@ -200,7 +234,11 @@ it('resets every overridden Reader field through the shared action row', async (
   const overrides = {
     historyLimit: 50,
     persistReadingState: true,
+    defaultFitMode: 'width',
+    defaultPanel: 'none',
+    annotationColor: '#ffd400',
     captureWatermark: false,
+    captureScale: 2,
     defaultTranslationTarget: 'auto',
   }
   const scope = fakeScope({
@@ -212,16 +250,96 @@ it('resets every overridden Reader field through the shared action row', async (
   render(<Form controller={controller} />)
 
   const resetButtons = screen.getAllByText(zh.reset)
-  expect(resetButtons).toHaveLength(4)
+  expect(resetButtons).toHaveLength(8)
   for (const button of resetButtons) fireEvent.click(button)
   fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }))
   await waitFor(() =>
     expect(scope.writes.map(({ op, field }) => [op, field])).toEqual([
       ['unset', 'historyLimit'],
       ['unset', 'persistReadingState'],
+      ['unset', 'defaultFitMode'],
+      ['unset', 'defaultPanel'],
+      ['unset', 'annotationColor'],
       ['unset', 'captureWatermark'],
+      ['unset', 'captureScale'],
       ['unset', 'defaultTranslationTarget'],
     ]),
+  )
+  controller.dispose()
+})
+
+it('stages the view and annotation defaults from their choice lists', async () => {
+  const scope = fakeScope({ value: { historyLimit: 50, persistReadingState: true } })
+  const controller = new ReaderSettingsController(scope)
+  render(<Form controller={controller} />)
+
+  fireEvent.click(screen.getByRole('button', { name: zh.readerDefaultFitMode }))
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.readerFitModePage }))
+  fireEvent.click(screen.getByRole('button', { name: zh.readerDefaultPanel }))
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.readerPanelOutline }))
+  fireEvent.click(screen.getByRole('button', { name: zh.readerAnnotationColor }))
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.readerAnnotationColorGreen }))
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }))
+  await waitFor(() =>
+    expect(scope.writes).toEqual(
+      expect.arrayContaining([
+        { op: 'set', field: 'defaultFitMode', value: 'page' },
+        { op: 'set', field: 'defaultPanel', value: 'outline' },
+        { op: 'set', field: 'annotationColor', value: '#5fb236' },
+      ]),
+    ),
+  )
+  controller.dispose()
+})
+
+it('stages the capture scale with its bounds', async () => {
+  const scope = fakeScope({ value: { historyLimit: 50, persistReadingState: true } })
+  const controller = new ReaderSettingsController(scope)
+  render(<Form controller={controller} />)
+
+  fireEvent.change(screen.getByRole('textbox', { name: zh.readerCaptureScale }), {
+    target: { value: '3' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }))
+  await waitFor(() =>
+    expect(scope.writes).toContainEqual({ op: 'set', field: 'captureScale', value: 3 }),
+  )
+
+  fireEvent.change(screen.getByRole('textbox', { name: zh.readerCaptureScale }), {
+    target: { value: '4' },
+  })
+  expect(
+    screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }).hasAttribute('disabled'),
+  ).toBe(true)
+  controller.dispose()
+})
+
+it('renders the row summary copy when the row page asks for a summary', () => {
+  const controller = new ReaderSettingsController(fakeScope({ value: {} }))
+  const { container } = render(<Section controller={controller} view="summary" />)
+  expect(container.textContent).toBe(zh.tabReaderDesc)
+  controller.dispose()
+})
+
+it('renders the English row summary when the locale is en', () => {
+  const controller = new ReaderSettingsController(fakeScope({ value: {} }))
+  const { container } = render(<Section controller={controller} view="summary" dictionary={en} />)
+  expect(container.textContent).toBe(en.tabReaderDesc)
+  controller.dispose()
+})
+
+it('saves a staged edit through the row page', async () => {
+  const scope = fakeScope({ value: { historyLimit: 50 } })
+  const controller = new ReaderSettingsController(scope)
+  const { container } = render(<Section controller={controller} />)
+
+  expect(container.querySelector('[data-reader-config-page]')).not.toBeNull()
+  fireEvent.change(screen.getByRole('textbox', { name: zh.readerHistoryLimit }), {
+    target: { value: '125' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${zh.save}`) }))
+  await waitFor(() =>
+    expect(scope.writes).toContainEqual({ op: 'set', field: 'historyLimit', value: 125 }),
   )
   controller.dispose()
 })

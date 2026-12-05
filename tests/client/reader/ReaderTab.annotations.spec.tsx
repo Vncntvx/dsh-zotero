@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { ZOTERO_WRITE_APPROVAL_UNAVAILABLE } from '../../../src/error-codes.ts'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
+import { sessionOf } from '../helpers/sources-tab-harness.tsx'
 import { deferred } from '../../helpers/sync.ts'
 import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
@@ -22,7 +23,7 @@ it.each([
       returned: 1,
       offset: 0,
       limit: 50,
-      writeEnabled: true,
+      userWriteEnabled: true,
       items: [
         {
           ref: 'zotero://user/0/annotation/ANNO0001',
@@ -71,7 +72,7 @@ it('retries the failed annotation page in place and reconciles overlapping rows'
   const first = { ref: 'zotero://user/0/annotation/ANNO0001', type: 'highlight', text: 'First' }
   const second = { ref: 'zotero://user/0/annotation/ANNO0002', type: 'underline', text: 'Second' }
   const updated = { ...first, text: 'First updated' }
-  const page = { total: 2, returned: 1, offset: 0, limit: 50, writeEnabled: false }
+  const page = { total: 2, returned: 1, offset: 0, limit: 50, userWriteEnabled: false }
   const annotations = vi
     .fn<ReaderTabFace['annotations']>()
     .mockResolvedValueOnce({ ...page, items: [first], nextOffset: 1 })
@@ -120,7 +121,7 @@ it('drops an in-flight annotation page on permission loss and reads a fresh page
     type: 'highlight',
     text: 'Current annotation',
   }
-  const page = { total: 1, returned: 1, offset: 0, limit: 50, writeEnabled: false }
+  const page = { total: 1, returned: 1, offset: 0, limit: 50, userWriteEnabled: false }
   const annotations = vi
     .fn<ReaderTabFace['annotations']>()
     .mockImplementationOnce((_request, signal) => {
@@ -156,7 +157,7 @@ it('aborts a pending annotation edit on close and ignores its late receipt', asy
     returned: 1,
     offset: 0,
     limit: 50,
-    writeEnabled: true,
+    userWriteEnabled: true,
     items: [{ ref, version: 10, type: 'highlight', text: 'Excerpt' }],
   })
   const receipt = deferred<Awaited<ReturnType<ReaderTabFace['updateAnnotation']>>>()
@@ -181,14 +182,14 @@ it('aborts a pending annotation edit on close and ignores its late receipt', asy
   expect(updateAnnotation).toHaveBeenCalledOnce()
 })
 
-it('keeps a versioned annotation edit available when approval requires an active conversation turn', async () => {
+it('keeps owner annotation editing available without an active conversation', async () => {
   const ref = 'zotero://user/0/annotation/ANNO0001'
   const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue({
     total: 1,
     returned: 1,
     offset: 0,
     limit: 50,
-    writeEnabled: true,
+    userWriteEnabled: true,
     items: [{ ref, version: 10, type: 'highlight', text: 'Excerpt', comment: 'Original comment' }],
   })
   const refusal = new RemoteError(
@@ -198,6 +199,7 @@ it('keeps a versioned annotation edit available when approval requires an active
   )
   const updateAnnotation = vi.fn<ReaderTabFace['updateAnnotation']>().mockRejectedValueOnce(refusal)
   const props = propsOf({ annotations, updateAnnotation })
+  props.useSession = (select) => select(sessionOf({ blank: true }))
   render(<ReaderTab {...props} />)
   fireEvent.click(await screen.findByRole('button', { name: t('annotations') }))
   fireEvent.click(await screen.findByRole('button', { name: t('annotationEdit') }))
@@ -225,7 +227,7 @@ it('keeps a versioned annotation edit available when approval requires an active
 it('reconciles an unverified deletion by refreshing the annotation list without submitting twice', async () => {
   const ref = 'zotero://user/0/annotation/ANNO0001'
   const row = { ref, version: 10, type: 'underline', text: 'Pending removal' }
-  const page = { offset: 0, limit: 50, writeEnabled: true }
+  const page = { offset: 0, limit: 50, userWriteEnabled: true }
   const annotations = vi
     .fn<ReaderTabFace['annotations']>()
     .mockResolvedValueOnce({ ...page, total: 1, returned: 1, items: [row] })
@@ -271,7 +273,7 @@ it('asks which overlapping native mark to select and keeps selection in sync wit
     returned: 2,
     offset: 0,
     limit: 50,
-    writeEnabled: false,
+    userWriteEnabled: false,
     items: [first, second],
   })
   const runtime = pdfRuntime(undefined, { count: 2 })
@@ -290,7 +292,11 @@ it('asks which overlapping native mark to select and keeps selection in sync wit
   const panel = within(screen.getByRole('complementary', { name: t('annotations') }))
   const pageName = t('annotationPage', { label: 'iv', page: 2 })
   expect(panel.getByRole('button', { name: pageName, pressed: true })).toBeTruthy()
-  fireEvent.click(panel.getByRole('button', { name: pageName, pressed: false }))
-  expect(runtime.controls.goTo).toHaveBeenCalledExactlyOnceWith(2)
+  expect(runtime.controls.revealAnnotation).not.toHaveBeenCalled()
+  fireEvent.click(panel.getByText(first.text))
+  expect(runtime.controls.revealAnnotation).toHaveBeenLastCalledWith(first.ref)
   expect(runtime.controls.setSelectedAnnotation).toHaveBeenLastCalledWith(first.ref)
+  fireEvent.click(panel.getByRole('button', { name: pageName, pressed: false }))
+  expect(runtime.controls.revealAnnotation).toHaveBeenLastCalledWith(second.ref)
+  expect(runtime.controls.setSelectedAnnotation).toHaveBeenLastCalledWith(second.ref)
 })

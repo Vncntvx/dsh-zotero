@@ -20,10 +20,14 @@ it('mounts Reader only when its loader row is enabled and preserves core tools',
     expect(enabled.context.reader.currentConfig).toEqual({
       historyLimit: 25,
       persistReadingState: true,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
       translationConcurrency: 4,
       captureWatermark: false,
+      annotationColor: '#ffd400',
+      captureScale: 2,
     })
     expect(enabled.registeredToolNames().sort()).toEqual([...ZOTERO_READ_TOOL_NAMES].sort())
   } finally {

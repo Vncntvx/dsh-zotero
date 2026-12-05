@@ -125,12 +125,13 @@ it('finds text across inline markup and navigates matches in the attachment', as
   }
   const currentParagraph = () =>
     currentRanges()[0]?.startContainer.parentElement?.closest('p')?.textContent
-  expect(currentParagraph()).toBe('Same sentence appears.')
+  await waitFor(() => expect(currentParagraph()).toBe('Same sentence appears.'))
   fireEvent.click(screen.getByRole('button', { name: readerZh.findNext }))
   expect(screen.getByText('2/2')).toBeTruthy()
-  expect(currentParagraph()).toBe('same sentence appears again.')
+  await waitFor(() => expect(currentParagraph()).toBe('same sentence appears again.'))
   fireEvent.click(screen.getByRole('button', { name: readerZh.findPrevious }))
   expect(screen.getByText('1/2')).toBeTruthy()
+  await waitFor(() => expect(currentParagraph()).toBe('Same sentence appears.'))
 })
 
 it('quotes selected plain text using a UTF-16 range without a PDF page', async () => {

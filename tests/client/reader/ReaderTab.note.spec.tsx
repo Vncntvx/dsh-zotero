@@ -7,6 +7,7 @@ import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { ZoteroReaderNoteView } from '../../../src/contract.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
+import { sessionOf } from '../helpers/sources-tab-harness.tsx'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
 import { menuService, propsOf, SESSION } from './support/reader-tab.ts'
 
@@ -56,7 +57,7 @@ it('cancels a standalone read when note access is revoked', async () => {
   expect(screen.queryByRole('article')).toBeNull()
 })
 
-it('opens the standalone note editor while the owning conversation is idle between turns', async () => {
+it('opens the standalone note editor without an active conversation', async () => {
   const writeNote = vi.fn<ReaderTabFace['writeNote']>()
   const props = propsOf(
     {
@@ -69,6 +70,7 @@ it('opens the standalone note editor while the owning conversation is idle betwe
     },
     readerAddress(SESSION, ref, 'note'),
   )
+  props.useSession = (select) => select(sessionOf({ blank: true }))
   render(<ReaderTab {...props} />)
   fireEvent.click(await screen.findByRole('button', { name: readerZh.noteEdit }))
   expect(screen.getByRole('form', { name: readerZh.noteEdit })).toBeTruthy()

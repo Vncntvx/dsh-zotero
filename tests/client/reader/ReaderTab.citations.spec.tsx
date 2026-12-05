@@ -303,7 +303,7 @@ it('quotes a Zotero annotation with its own ref, comment, and PDF region', async
     returned: 1,
     limit: 50,
     offset: 0,
-    writeEnabled: false,
+    userWriteEnabled: false,
   })
   const actions = await openReader(runtime, { annotations })
   fireEvent.click(await screen.findByRole('button', { name: readerZh.annotations }))
@@ -355,7 +355,7 @@ it('adds selected annotations as one draft citation with per-annotation PDF prov
     returned: 3,
     limit: 50,
     offset: 0,
-    writeEnabled: false,
+    userWriteEnabled: false,
   })
   const actions = await openReader(runtime, { annotations })
   fireEvent.click(await screen.findByRole('button', { name: readerZh.annotations }))

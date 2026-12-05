@@ -27,6 +27,13 @@ import type { ReaderTranslationPreferences } from '../../contract.ts'
 
 export interface ReaderTabFace {
   defaultCaptureWatermark?: () => boolean
+  /** New-annotation color, initial fit mode, initial panels, and capture scale. */
+  readerDefaults?: () => {
+    readonly annotationColor: string
+    readonly fitMode: 'width' | 'page'
+    readonly panel: 'none' | 'outline' | 'annotations'
+    readonly captureScale: number
+  }
   contextMenus?: ContextMenus
   notify?: (text: string, tone?: 'success') => void
   translationPreferences?: {

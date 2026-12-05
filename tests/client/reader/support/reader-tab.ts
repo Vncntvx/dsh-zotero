@@ -51,6 +51,7 @@ export function pdfRuntime(
     artifactSelection: vi.fn<Awaited<ReturnType<typeof mountPdfRuntime>>['artifactSelection']>(),
     setAnnotations: vi.fn(),
     setSelectedAnnotation: vi.fn(),
+    revealAnnotation: vi.fn(async () => {}),
     goTo: vi.fn(),
     goToOutline: vi.fn(async () => undefined),
     zoom: vi.fn(),
@@ -116,7 +117,7 @@ export function propsOf(
       returned: 0,
       limit: 50,
       offset: 0,
-      writeEnabled: false,
+      userWriteEnabled: false,
     })),
     updateAnnotation: vi.fn<ReaderTabFace['updateAnnotation']>(async () => ({
       kind: 'applied',

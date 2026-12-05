@@ -60,6 +60,7 @@ import { DEFAULT_READER_TRANSLATION_PREFERENCES } from '../../contract.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { usesPanelDrawers } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
+import noticeCss from '../components/notice.module.css'
 import { MAX_EXCERPT_PAGES, MAX_EXCERPT_RECTS } from './pdf-excerpt.ts'
 import { MAX_PDF_EVIDENCE_QUOTE_CHARS } from './pdf-evidence.ts'
 import type {
@@ -135,7 +136,6 @@ export function ReaderTab(props: ReaderTabProps) {
   const canResolve = props.useRemoteAccess('zotero/resolveAttachment')
   const canRead = props.useAccess('workspaceFiles/readBytes')
   const canReadNote = props.useAccess('zotero/readerNote')
-  const canWriteNote = props.useAccess('zotero/readerWriteNote')
   const canTranslate = props.useRemoteAccess('zotero/readerTranslate')
   const canReadDetails = props.useAccess('zotero/readerDetails')
   const canReadTitle = props.useAccess('zotero/readerTitle')
@@ -167,7 +167,7 @@ export function ReaderTab(props: ReaderTabProps) {
             read={props.readNote}
             readImage={canResolve && canRead ? props.readNoteImage : undefined}
             expectedVersion={tab.navigation.params?.noteVersion}
-            write={canWriteNote && session === 'open' ? props.writeNote : undefined}
+            write={props.writeNote}
             translate={
               canTranslate && (session === 'open' || translationPreferences.route !== undefined)
                 ? props.translate
@@ -202,7 +202,7 @@ export function ReaderTab(props: ReaderTabProps) {
           readTitle={canReadTitle ? props.readTitle : undefined}
           readNote={canReadNote ? props.readNote : undefined}
           readNoteImage={props.readNoteImage}
-          writeNote={canWriteNote && session === 'open' ? props.writeNote : undefined}
+          writeNote={props.writeNote}
           citationCopy={props.citationCopy}
           canExport={canExport}
           resolve={props.resolve}
@@ -260,6 +260,7 @@ function ReaderDocument({
   deleteAnnotation,
   openProtocol,
   defaultCaptureWatermark,
+  readerDefaults,
   notify,
   useRemoteAccess,
   useAccess,
@@ -347,7 +348,7 @@ function ReaderDocument({
   const [annotationColorFilter, setAnnotationColorFilter] = useState('')
   const [selectedAnnotation, setSelectedAnnotation] = useState<string>()
   const [annotationChoices, setAnnotationChoices] = useState<readonly string[]>([])
-  const [annotationWriteEnabled, setAnnotationWriteEnabled] = useState(false)
+  const [userWriteEnabled, setUserWriteEnabled] = useState(false)
   const [annotationEdit, setAnnotationEdit] = useState<ZoteroAnnotationRowView>()
   const [annotationDelete, setAnnotationDelete] = useState<ZoteroAnnotationRowView>()
   const deleteCancel = useRef<HTMLButtonElement>(null)
@@ -416,11 +417,7 @@ function ReaderDocument({
   const canReadTitle = useAccess('zotero/readerTitle')
   const canReadNotes = useAccess('zotero/readerNote')
   const canTranslate = useRemoteAccess('zotero/readerTranslate')
-  const canWriteNotes = useAccess('zotero/readerWriteNote')
   const canExport = useRemoteAccess('zotero/export')
-  const canWriteAnnotations = useAccess('zotero/readerUpdateAnnotation')
-  const canCreateAnnotations = useAccess('zotero/readerCreateAnnotations')
-  const canDeleteAnnotations = useAccess('zotero/readerDeleteAnnotation')
   const canUseSession = useSession(canUseSessionActions)
   const translationPreferences = useContext(ReaderTranslationPreferencesContext)
   // Fixed routes resolve through the composition LLM; the default route uses
@@ -430,10 +427,9 @@ function ReaderDocument({
     (canUseSession ||
       translationPreferences.route !== undefined ||
       translationPreferences.invalidRoute === true)
-  const annotationMutationsAllowed =
-    canUseSession && annotationWriteEnabled && Boolean(view?.fingerprint)
-  const canEditAnnotations = canWriteAnnotations && annotationMutationsAllowed
-  const canRemoveAnnotations = canDeleteAnnotations && annotationMutationsAllowed
+  const annotationMutationsAllowed = userWriteEnabled && Boolean(view?.fingerprint)
+  const canEditAnnotations = annotationMutationsAllowed
+  const canRemoveAnnotations = annotationMutationsAllowed
   const attachment = refFieldsOf(documentRef)
   const pdfSource =
     attachment && view?.fingerprint !== undefined
@@ -447,7 +443,6 @@ function ReaderDocument({
         }
       : undefined
   const canAnnotateSelection =
-    canCreateAnnotations &&
     annotationMutationsAllowed &&
     attachment?.libraryType === 'user' &&
     Number(attachment.libraryId) === 0
@@ -557,9 +552,18 @@ function ReaderDocument({
           restore(currentFingerprint, userNavigated) {
             fingerprint = currentFingerprint
             saved = history.restore(attachmentRef, fingerprint)
-            if (!userNavigated) updatePanels(saved?.panels ?? { outline: false, info: false })
+            if (!userNavigated)
+              updatePanels(
+                saved?.panels ??
+                  (readerDefaults?.().panel === 'outline'
+                    ? { outline: true, info: false }
+                    : readerDefaults?.().panel === 'annotations'
+                      ? { outline: false, info: true, infoTab: 'annotations' }
+                      : { outline: false, info: false }),
+              )
             return saved
           },
+          defaultFitMode: readerDefaults?.().fitMode,
           onPosition(next) {
             if (signal.aborted) return
             position = next
@@ -639,7 +643,18 @@ function ReaderDocument({
       controller.abort()
       controls.current = null
     }
-  }, [attempt, documentRef, history, load, read, resolve, sessionId, tabSignal, updatePanels])
+  }, [
+    attempt,
+    documentRef,
+    history,
+    load,
+    read,
+    readerDefaults,
+    resolve,
+    sessionId,
+    tabSignal,
+    updatePanels,
+  ])
 
   useEffect(() => {
     const update = () => {
@@ -865,7 +880,7 @@ function ReaderDocument({
     if (!documentReady || !canReadAnnotations || tabSignal.aborted) {
       setAnnotationRows([])
       setAnnotationOffset(undefined)
-      setAnnotationWriteEnabled(false)
+      setUserWriteEnabled(false)
       return
     }
     const controller = new AbortController()
@@ -882,12 +897,12 @@ function ReaderDocument({
           requestedOffset === 0 ? page.items : mergeReaderPage(rows, page.items, requestedOffset),
         )
         setAnnotationOffset(page.nextOffset)
-        setAnnotationWriteEnabled(page.writeEnabled)
+        setUserWriteEnabled(page.userWriteEnabled)
       },
       () => {
         if (signal.aborted) return
         setAnnotationError(true)
-        setAnnotationWriteEnabled(false)
+        setUserWriteEnabled(false)
       },
     )
     return () => controller.abort()
@@ -1756,7 +1771,7 @@ function ReaderDocument({
                   </span>
                 </p>
                 <div className={css.annotationFields}>
-                  <AnnotationColors t={t} />
+                  <AnnotationColors t={t} defaultColor={readerDefaults?.().annotationColor} />
                   <AnnotationComment t={t} />
                 </div>
                 <div className={css.annotationActions}>
@@ -1782,6 +1797,7 @@ function ReaderDocument({
               tabSignal={tabSignal}
               source={pdfSource}
               capture={controls.current.capture}
+              captureScale={readerDefaults?.().captureScale}
               locateInParsed={openParsedPassage && canReadParsed ? locateInParsed : undefined}
               readParsedText={readParsedText && canReadParsed ? readCaptureText : undefined}
               inputActions={inputActions}
@@ -1868,7 +1884,7 @@ function ReaderDocument({
                   rememberTitles={history.rememberTitles}
                   readNote={canReadNotes ? readNote : undefined}
                   readNoteImage={readNoteImage}
-                  writeNote={canWriteNotes && canUseSession ? writeNote : undefined}
+                  writeNote={userWriteEnabled ? writeNote : undefined}
                   translate={canModelTranslate ? translate : undefined}
                   citationCopy={citationCopy}
                   canExport={canExport}
@@ -1885,65 +1901,83 @@ function ReaderDocument({
                 />
               )}
               {annotationsOpen && canReadAnnotations && (
-                <aside aria-label={t('annotations')}>
+                <aside className={css.annotationPanel} aria-label={t('annotations')}>
                   {annotationError && (
-                    <>
-                      <p role="alert">{t('annotationFailed')}</p>
+                    <div className={css.annotationError}>
+                      <p
+                        role="alert"
+                        className={`${noticeCss.noticeLine} ${noticeCss.noticeError}`}
+                      >
+                        <StateDot state="error" />
+                        <span>{t('annotationFailed')}</span>
+                      </p>
                       <Button
                         size="sm"
                         onClick={() => setAnnotationRevision((revision) => revision + 1)}
                       >
                         {t('retry')}
                       </Button>
-                    </>
+                    </div>
                   )}
-                  <div className={css.annotationFilters} role="group" aria-label={t('filter')}>
-                    <Pill
-                      active={!annotationFilter}
-                      aria-pressed={!annotationFilter}
-                      onClick={() => setAnnotationFilter('')}
-                    >
-                      {t('allTypes')}
-                    </Pill>
-                    {[...new Set(annotationRows.map((row) => row.type).filter(Boolean))].map(
-                      (type) => (
+                  <div className={css.annotationFilterPanel}>
+                    <div className={css.annotationFilters} role="group" aria-label={t('filter')}>
+                      <span className={css.annotationFilterLabel}>{t('filterType')}</span>
+                      <div className={css.annotationFilterChoices}>
                         <Pill
-                          key={type}
-                          active={annotationFilter === type}
-                          aria-pressed={annotationFilter === type}
-                          onClick={() => setAnnotationFilter(type)}
+                          active={!annotationFilter}
+                          aria-pressed={!annotationFilter}
+                          onClick={() => setAnnotationFilter('')}
                         >
-                          {t(annotationLabel(type))}
+                          {t('allTypes')}
                         </Pill>
-                      ),
-                    )}
-                  </div>
-                  <div className={css.annotationFilters} role="group" aria-label={t('filterColor')}>
-                    <Pill
-                      active={!annotationColorFilter}
-                      aria-pressed={!annotationColorFilter}
-                      onClick={() => setAnnotationColorFilter('')}
+                        {[...new Set(annotationRows.map((row) => row.type).filter(Boolean))].map(
+                          (type) => (
+                            <Pill
+                              key={type}
+                              active={annotationFilter === type}
+                              aria-pressed={annotationFilter === type}
+                              onClick={() => setAnnotationFilter(type)}
+                            >
+                              {t(annotationLabel(type))}
+                            </Pill>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className={css.annotationFilters}
+                      role="group"
+                      aria-label={t('filterColor')}
                     >
-                      {t('allColors')}
-                    </Pill>
-                    {[...new Set(annotationRows.map((row) => annotationColorOf(row.color)))].map(
-                      (color) => (
+                      <span className={css.annotationFilterLabel}>{t('annotationColorLabel')}</span>
+                      <div className={css.annotationFilterChoices}>
                         <Pill
-                          key={color}
-                          active={annotationColorFilter === color}
-                          aria-pressed={annotationColorFilter === color}
-                          aria-label={t('filterColorValue', { color })}
-                          title={color}
-                          onClick={() => setAnnotationColorFilter(color)}
+                          active={!annotationColorFilter}
+                          aria-pressed={!annotationColorFilter}
+                          onClick={() => setAnnotationColorFilter('')}
                         >
-                          <span
-                            className={css.annotationColorSwatch}
-                            style={{ backgroundColor: color }}
-                            aria-hidden="true"
-                          />
+                          {t('allColors')}
                         </Pill>
-                      ),
-                    )}
+                        {[
+                          ...new Set(annotationRows.map((row) => annotationColorOf(row.color))),
+                        ].map((color) => (
+                          <Pill
+                            key={color}
+                            active={annotationColorFilter === color}
+                            aria-pressed={annotationColorFilter === color}
+                            aria-label={t('filterColorValue', { color })}
+                            title={color}
+                            onClick={() => setAnnotationColorFilter(color)}
+                          >
+                            <span
+                              className={css.annotationColorSwatch}
+                              style={{ backgroundColor: color }}
+                              aria-hidden="true"
+                            />
+                          </Pill>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                   {chosenAnnotations.length > 1 && (
                     <div className={css.controls} role="group" aria-label={t('annotationOverlap')}>
@@ -1961,20 +1995,30 @@ function ReaderDocument({
                       ))}
                     </div>
                   )}
+                  {annotationRows.length > 0 && (
+                    <div className={css.annotationToolbar}>
+                      <span className={css.annotationCount} role="status">
+                        {t('annotationCount', { count: visibleAnnotations.length })}
+                      </span>
+                      {inputActions && pdfSource && (
+                        <ReaderBatchQuote
+                          t={t}
+                          kind="annotation"
+                          entries={annotationRows}
+                          source={pdfSource}
+                          pageCount={view.count}
+                          tabSignal={tabSignal}
+                          inputActions={inputActions}
+                          notify={notify}
+                        />
+                      )}
+                    </div>
+                  )}
                   {annotationRows.length === 0 && !annotationError && (
                     <p className={css.empty}>{t('annotationEmpty')}</p>
                   )}
-                  {inputActions && pdfSource && (
-                    <ReaderBatchQuote
-                      t={t}
-                      kind="annotation"
-                      entries={annotationRows}
-                      source={pdfSource}
-                      pageCount={view.count}
-                      tabSignal={tabSignal}
-                      inputActions={inputActions}
-                      notify={notify}
-                    />
+                  {annotationRows.length > 0 && visibleAnnotations.length === 0 && (
+                    <p className={css.empty}>{t('annotationNoMatches')}</p>
                   )}
                   <ul className={css.annotationList}>
                     {visibleAnnotations.map((row) => {
@@ -1985,58 +2029,88 @@ function ReaderDocument({
                         ref?.kind === 'annotation' &&
                         ref.libraryType === 'user' &&
                         Number(ref.libraryId) === 0
+                      const canQuoteAnnotation = Boolean(inputActions && (row.text || row.comment))
+                      const showEditAction =
+                        versionedTextAnnotation &&
+                        canEditAnnotations &&
+                        annotationEdit?.ref !== row.ref
+                      const showDeleteAction =
+                        versionedTextAnnotation &&
+                        canRemoveAnnotations &&
+                        annotationDelete?.ref !== row.ref
+                      const location = row.position
+                      const canLocate =
+                        location !== undefined &&
+                        location.pageIndex >= 0 &&
+                        location.pageIndex < view.count
+                      const reveal = () => {
+                        setAnnotationChoices([])
+                        setSelectedAnnotation(row.ref)
+                        void controls.current?.revealAnnotation(row.ref)
+                      }
                       return (
                         <li
                           key={row.ref}
                           className={css.annotationRow}
                           data-selected={selectedAnnotation === row.ref || undefined}
+                          data-locatable={canLocate || undefined}
                           ref={selectedAnnotation === row.ref ? selectedAnnotationRow : undefined}
+                          onClick={(event) => {
+                            const { currentTarget, target } = event
+                            if (
+                              !canLocate ||
+                              !(target instanceof Element) ||
+                              !currentTarget.contains(target) ||
+                              target.closest('button, a, input, select, textarea, label')
+                            )
+                              return
+                            const selection = currentTarget.ownerDocument.getSelection()
+                            if (
+                              selection?.toString() &&
+                              currentTarget.contains(selection.anchorNode)
+                            )
+                              return
+                            reveal()
+                          }}
                         >
-                          {row.position && row.position.pageIndex < view.count ? (
-                            <Button
-                              size="sm"
-                              aria-pressed={selectedAnnotation === row.ref}
-                              onClick={() => {
-                                setAnnotationChoices([])
-                                setSelectedAnnotation(row.ref)
-                                controls.current?.goTo(row.position!.pageIndex + 1)
-                              }}
-                            >
-                              {row.pageLabel
-                                ? t('annotationPage', {
-                                    label: row.pageLabel,
-                                    page: row.position.pageIndex + 1,
-                                  })
-                                : String(row.position.pageIndex + 1)}
-                            </Button>
-                          ) : (
-                            <span>{t('annotationUnlocated')}</span>
-                          )}
-                          <span className={css.annotationMeta}>
-                            <span
-                              className={css.annotationColorSwatch}
-                              style={{ backgroundColor: annotationColorOf(row.color) }}
-                              aria-hidden="true"
-                            />
-                            {t(annotationLabel(row.type))}
-                          </span>
+                          <div className={css.annotationHeader}>
+                            {canLocate ? (
+                              <Button
+                                size="sm"
+                                aria-pressed={selectedAnnotation === row.ref}
+                                onClick={reveal}
+                              >
+                                {row.pageLabel
+                                  ? t('annotationPage', {
+                                      label: row.pageLabel,
+                                      page: location.pageIndex + 1,
+                                    })
+                                  : String(location.pageIndex + 1)}
+                              </Button>
+                            ) : (
+                              <span className={css.annotationUnlocated}>
+                                {t('annotationUnlocated')}
+                              </span>
+                            )}
+                            <span className={css.annotationMeta}>
+                              <span
+                                className={css.annotationColorSwatch}
+                                style={{ backgroundColor: annotationColorOf(row.color) }}
+                                aria-hidden="true"
+                              />
+                              {t(annotationLabel(row.type))}
+                            </span>
+                          </div>
                           {row.text && (
                             <blockquote className={css.annotationOriginal}>{row.text}</blockquote>
                           )}
-                          {row.comment && <p className={css.annotationComment}>{row.comment}</p>}
-                          {inputActions && (row.text || row.comment) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={(event) =>
-                                setQuoteTarget({
-                                  anchor: event.currentTarget,
-                                  annotationRef: row.ref,
-                                })
-                              }
-                            >
-                              {t('quoteAnnotation')}
-                            </Button>
+                          {row.comment && (
+                            <div className={css.annotationComment}>
+                              <span className={css.annotationCommentLabel}>
+                                {t('annotationCommentLabel')}
+                              </span>
+                              <p>{row.comment}</p>
+                            </div>
                           )}
                           {row.tags?.length ? (
                             <div className={css.annotationTagRow}>
@@ -2050,7 +2124,7 @@ function ReaderDocument({
                           ) : null}
                           {versionedTextAnnotation &&
                             canEditAnnotations &&
-                            (annotationEdit?.ref === row.ref ? (
+                            annotationEdit?.ref === row.ref && (
                               <AnnotationEditor
                                 row={annotationEdit}
                                 t={t}
@@ -2058,25 +2132,17 @@ function ReaderDocument({
                                 onSave={saveAnnotation}
                                 onClose={() => closeAnnotationEdit(annotationEdit.ref)}
                               />
-                            ) : (
-                              <Button
-                                size="sm"
-                                data-edit-ref={row.ref}
-                                disabled={annotationBusy}
-                                onClick={() => {
-                                  setAnnotationDelete(undefined)
-                                  setAnnotationEdit(row)
-                                }}
-                              >
-                                {t('annotationEdit')}
-                              </Button>
-                            ))}
+                            )}
                           {versionedTextAnnotation &&
                             canRemoveAnnotations &&
-                            (annotationDelete?.ref === row.ref ? (
-                              // The host approval card already gates this write; a
-                              // second modal here would ask the same question twice.
-                              <div role="group" aria-label={t('annotationDelete')}>
+                            annotationDelete?.ref === row.ref && (
+                              // The inline prompt confirms the deletion; the owner
+                              // write itself needs no further approval.
+                              <div
+                                className={css.annotationDeletePrompt}
+                                role="group"
+                                aria-label={t('annotationDelete')}
+                              >
                                 <p>{t('annotationDeletePrompt')}</p>
                                 <div className={css.controls}>
                                   <Button
@@ -2102,19 +2168,51 @@ function ReaderDocument({
                                   </Button>
                                 </div>
                               </div>
-                            ) : (
-                              <Button
-                                size="sm"
-                                data-delete-ref={row.ref}
-                                disabled={annotationBusy}
-                                onClick={() => {
-                                  setAnnotationEdit(undefined)
-                                  setAnnotationDelete(row)
-                                }}
-                              >
-                                {t('annotationDelete')}
-                              </Button>
-                            ))}
+                            )}
+                          {(canQuoteAnnotation || showEditAction || showDeleteAction) && (
+                            <div className={css.annotationCardActions}>
+                              {canQuoteAnnotation && inputActions && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={(event) =>
+                                    setQuoteTarget({
+                                      anchor: event.currentTarget,
+                                      annotationRef: row.ref,
+                                    })
+                                  }
+                                >
+                                  {t('quoteAnnotation')}
+                                </Button>
+                              )}
+                              {showEditAction && (
+                                <Button
+                                  size="sm"
+                                  data-edit-ref={row.ref}
+                                  disabled={annotationBusy}
+                                  onClick={() => {
+                                    setAnnotationDelete(undefined)
+                                    setAnnotationEdit(row)
+                                  }}
+                                >
+                                  {t('annotationEdit')}
+                                </Button>
+                              )}
+                              {showDeleteAction && (
+                                <Button
+                                  size="sm"
+                                  data-delete-ref={row.ref}
+                                  disabled={annotationBusy}
+                                  onClick={() => {
+                                    setAnnotationEdit(undefined)
+                                    setAnnotationDelete(row)
+                                  }}
+                                >
+                                  {t('annotationDelete')}
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </li>
                       )
                     })}

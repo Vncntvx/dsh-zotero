@@ -77,7 +77,7 @@ describe('ReaderTab session identity', () => {
       returned: 2,
       offset: 0,
       limit: 50,
-      writeEnabled: false,
+      userWriteEnabled: false,
       items: [
         { ref: 'yellow', type: 'highlight', color: '#FFD400', text: 'yellow passage' },
         { ref: 'red', type: 'highlight', color: '#ff0000', text: 'red passage' },
@@ -106,7 +106,7 @@ describe('ReaderTab session identity', () => {
         returned: 1,
         offset: 0,
         limit: 50,
-        writeEnabled: true,
+        userWriteEnabled: true,
         items: [
           {
             ref,
@@ -123,7 +123,7 @@ describe('ReaderTab session identity', () => {
         returned: 1,
         offset: 0,
         limit: 50,
-        writeEnabled: true,
+        userWriteEnabled: true,
         items: [
           {
             ref,
@@ -186,7 +186,7 @@ describe('ReaderTab session identity', () => {
       returned: 0,
       limit: 50,
       offset: 0,
-      writeEnabled: true,
+      userWriteEnabled: true,
     })
     const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({
       kind: 'settled',
@@ -273,7 +273,7 @@ describe('ReaderTab session identity', () => {
 
   it('asks for deletion confirmation and removes the annotation after the result', async () => {
     const ref = 'zotero://user/0/annotation/ANNO0001'
-    const page = { items: [], total: 0, returned: 0, offset: 0, limit: 50, writeEnabled: true }
+    const page = { items: [], total: 0, returned: 0, offset: 0, limit: 50, userWriteEnabled: true }
     const annotations = vi
       .fn<ReaderTabFace['annotations']>()
       .mockResolvedValueOnce({
@@ -314,7 +314,7 @@ describe('ReaderTab session identity', () => {
       returned: 1,
       offset: 0,
       limit: 50,
-      writeEnabled: true,
+      userWriteEnabled: true,
     })
     render(<ReaderTab {...propsOf({ annotations })} />)
     await act(async () => {})

@@ -17,7 +17,7 @@ function props(overrides: Partial<Parameters<typeof ReaderNoteMutation>[0]> = {}
   return {
     t: makeTranslate(readerEn),
     action: { operation: 'edit', sessionId: 'reader-session', ref, expectedVersion: 4 },
-    initialMarkdown: 'Zotero text',
+    initialRuns: [{ offset: 3, text: 'Zotero text' }],
     signal: new AbortController().signal,
     write: vi.fn().mockResolvedValue({ kind: 'applied', message: 'Saved' }),
     onApplied: vi.fn(),
@@ -27,7 +27,7 @@ function props(overrides: Partial<Parameters<typeof ReaderNoteMutation>[0]> = {}
 }
 
 function editDraft() {
-  fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Edit text' }), {
     target: { value: 'Recovered draft' },
   })
 }
@@ -41,7 +41,7 @@ it('recovers same-version text after closing and clears the draft after a verifi
   expect(editor.write).not.toHaveBeenCalled()
 
   const reopened = render(<ReaderNoteMutation {...editor} />)
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
     'Recovered draft',
   )
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
@@ -49,18 +49,18 @@ it('recovers same-version text after closing and clears the draft after a verifi
   expect(editor.onApplied).toHaveBeenCalledExactlyOnceWith('Saved')
   expect(editor.write).toHaveBeenCalledExactlyOnceWith(
     {
-      operation: 'replace',
+      operation: 'edit',
       sessionId: 'reader-session',
       ref,
       expectedVersion: 4,
-      markdown: 'Recovered draft',
+      edits: [{ offset: 3, text: 'Recovered draft' }],
     },
     expect.any(AbortSignal),
   )
   reopened.unmount()
 
   render(<ReaderNoteMutation {...editor} />)
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
     'Zotero text',
   )
 })
@@ -72,10 +72,10 @@ it('keeps a stale draft copyable and requires discarding it before editing the n
 
   const current = props({
     action: { operation: 'edit', sessionId: 'reader-session', ref, expectedVersion: 5 },
-    initialMarkdown: 'Concurrent change',
+    initialRuns: [{ offset: 3, text: 'Concurrent change' }],
   })
   render(<ReaderNoteMutation {...current} />)
-  const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
+  const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' })
   expect(text.value).toBe('Recovered draft')
   expect(text.readOnly).toBe(true)
   expect(screen.getByRole('alert').textContent).toBe(readerEn.noteDraftStale)
@@ -83,7 +83,7 @@ it('keeps a stale draft copyable and requires discarding it before editing the n
   expect(current.write).not.toHaveBeenCalled()
 
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteDiscardDraft }))
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
     'Concurrent change',
   )
 })
@@ -119,7 +119,7 @@ it('recovers the latest edit and clears it after storage quota returns', async (
     throw new DOMException('Quota reached', 'QuotaExceededError')
   })
   try {
-    fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit text' }), {
       target: { value: 'Latest edit kept in memory' },
     })
     await waitFor(() =>
@@ -128,7 +128,7 @@ it('recovers the latest edit and clears it after storage quota returns', async (
     first.unmount()
 
     const reopened = render(<ReaderNoteMutation {...editor} />)
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
       'Latest edit kept in memory',
     )
     expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftMemory)
@@ -136,18 +136,18 @@ it('recovers the latest edit and clears it after storage quota returns', async (
     await act(async () => fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave })))
     expect(editor.write).toHaveBeenCalledExactlyOnceWith(
       {
-        operation: 'replace',
+        operation: 'edit',
         sessionId: 'reader-session',
         ref,
         expectedVersion: 4,
-        markdown: 'Latest edit kept in memory',
+        edits: [{ offset: 3, text: 'Latest edit kept in memory' }],
       },
       expect.any(AbortSignal),
     )
     reopened.unmount()
 
     render(<ReaderNoteMutation {...editor} />)
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
       'Zotero text',
     )
   } finally {
@@ -162,12 +162,12 @@ it('keeps a newer draft from another editor after the pending version is saved',
   const second = render(<ReaderNoteMutation {...editor} />)
   const firstEditor = within(first.container)
   const secondEditor = within(second.container)
-  fireEvent.change(firstEditor.getByRole('textbox', { name: 'Markdown' }), {
+  fireEvent.change(firstEditor.getByRole('textbox', { name: 'Edit text' }), {
     target: { value: 'Submitted text' },
   })
   fireEvent.click(firstEditor.getByRole('button', { name: readerEn.noteSave }))
   expect(editor.write).toHaveBeenCalledOnce()
-  fireEvent.change(secondEditor.getByRole('textbox', { name: 'Markdown' }), {
+  fireEvent.change(secondEditor.getByRole('textbox', { name: 'Edit text' }), {
     target: { value: 'Continue from another tab' },
   })
   await act(async () => pending.resolve({ kind: 'applied', message: 'Saved' }))
@@ -182,7 +182,7 @@ it('keeps a newer draft from another editor after the pending version is saved',
     />,
   )
   expect(screen.getByRole('alert').textContent).toBe(readerEn.noteDraftStale)
-  const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
+  const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' })
   expect(textarea.value).toBe('Continue from another tab')
   expect(textarea.readOnly).toBe(true)
 })
@@ -209,7 +209,7 @@ it('keeps an approval-unavailable draft editable without treating it as a submit
   first.unmount()
 
   render(<ReaderNoteMutation {...editor} />)
-  const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' })
+  const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' })
   expect(textarea.value).toBe('Recovered draft')
   expect(textarea.readOnly).toBe(false)
   expect(screen.queryByText(readerEn.noteDraftUnverified)).toBeNull()

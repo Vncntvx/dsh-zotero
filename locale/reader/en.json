@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-zotero/reader",
-    "description": "Document reader: reads Zotero attachments (PDF, web snapshots, Markdown, or plain text) and notes. It supports search and outline navigation, restores the last reading position, translates selections or the full document, and navigates from the Literature Trail to the source passage for evidence checks. Highlights, underlines, and note edits require write access and session approval. Off by default."
+    "description": "Document reading: reads Zotero attachments (PDF, web snapshots, Markdown, or plain text) and notes. It supports search and outline navigation, restores the last reading position, translates selections or the full document, and navigates from the Literature Trail to the source passage for evidence checks. Highlights, underlines, and note edits require write access; agent writes also require session approval."
   }
 }

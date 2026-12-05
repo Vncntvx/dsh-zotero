@@ -703,6 +703,12 @@ try {
         text: 'Research',
         position: { pageIndex: 0, rects: [{ x: 26, y: 75, width: 100, height: 24 }] },
       },
+      {
+        ref: 'zotero://user/0/annotation/ANNO0003',
+        type: 'highlight',
+        text: 'Later mark',
+        position: { pageIndex: 1, rects: [{ x: 95, y: 30, width: 55, height: 10 }] },
+      },
     ])
     const mark = document
       .querySelector('#reader')
@@ -755,6 +761,24 @@ try {
     reader.setSelectedAnnotation(undefined)
     if (document.querySelector('#reader')?.shadowRoot?.querySelector('.zoteroAnnotationSelected'))
       throw new Error('The selected annotation outline was not cleared')
+    const laterRef = 'zotero://user/0/annotation/ANNO0003'
+    reader.setSelectedAnnotation(laterRef)
+    await reader.revealAnnotation(laterRef)
+    const laterMark = document
+      .querySelector('#reader')
+      ?.shadowRoot?.querySelector('.page[data-page-number="2"] .zoteroAnnotationSelected')
+    const pdfPane = laterMark?.closest('.pdfViewer')?.parentElement
+    const markBounds = laterMark?.getBoundingClientRect()
+    const paneBounds = pdfPane?.getBoundingClientRect()
+    if (
+      !markBounds ||
+      !paneBounds ||
+      markBounds.height <= 0 ||
+      markBounds.top < paneBounds.top ||
+      markBounds.bottom > paneBounds.bottom
+    )
+      throw new Error('The selected annotation on page two was not revealed in the PDF viewport')
+    reader.setSelectedAnnotation(undefined)
     reader.setEvidence({
       pageIndex: 0,
       rects: [{ x: 26, y: 75, width: 160, height: 24 }],

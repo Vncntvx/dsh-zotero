@@ -1,11 +1,21 @@
-/** Visible settings for Reader history and attachment-scoped reading state. */
+/** Reader settings for history, view, annotation, and translation defaults. */
 import { useEffect, type ReactNode } from 'react'
 import { Button, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
-import { BooleanField } from './fields.tsx'
-import type { ReaderCardFace, ReaderCardState } from './reader-settings-controller.ts'
-import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../constants.ts'
-import { ChoiceField } from './fields.tsx'
+import { BooleanField, ChoiceField } from './fields.tsx'
+import {
+  READER_FIELD_GROUPS,
+  type ReaderCardFace,
+  type ReaderCardState,
+  type ReaderSimpleFieldKey,
+} from './reader-settings-controller.ts'
+import {
+  ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+  ZOTERO_READER_FIT_MODE_DEFAULT,
+  ZOTERO_READER_PANEL_DEFAULT,
+  ZOTERO_READER_TRANSLATION_LANGUAGES,
+} from '../constants.ts'
+import { ANNOTATION_PRESET_COLORS } from './reader/annotation-color.ts'
 import css from './ZoteroSettingsForm.module.css'
 
 interface ReaderSettingsFormProps {
@@ -17,6 +27,70 @@ interface ReaderSettingsFormProps {
     'edit' | 'resetField' | 'selectTranslationModel' | 'refreshTranslationModels'
   >
 }
+
+/** Choice option labels, keyed by their configuration values. */
+const FIT_MODE_LABEL_KEYS = {
+  width: 'readerFitModeWidth',
+  page: 'readerFitModePage',
+} as const satisfies Record<string, ZoteroLocaleKey>
+
+const PANEL_LABEL_KEYS = {
+  none: 'readerPanelNone',
+  outline: 'readerPanelOutline',
+  annotations: 'readerPanelAnnotations',
+} as const satisfies Record<string, ZoteroLocaleKey>
+
+const COLOR_LABEL_KEYS = {
+  '#ffd400': 'readerAnnotationColorYellow',
+  '#ff6666': 'readerAnnotationColorRed',
+  '#5fb236': 'readerAnnotationColorGreen',
+  '#2ea8e5': 'readerAnnotationColorBlue',
+  '#a28ae5': 'readerAnnotationColorPurple',
+  '#e56eee': 'readerAnnotationColorMagenta',
+  '#f19837': 'readerAnnotationColorOrange',
+  '#aaaaaa': 'readerAnnotationColorGray',
+} as const satisfies Record<(typeof ANNOTATION_PRESET_COLORS)[number]['value'], ZoteroLocaleKey>
+
+/** Copy keys for each rendered field, keyed to match the card state. */
+const FIELD_LABEL_KEYS = {
+  historyLimit: 'readerHistoryLimit',
+  persistReadingState: 'readerPersistReadingState',
+  defaultFitMode: 'readerDefaultFitMode',
+  defaultPanel: 'readerDefaultPanel',
+  annotationColor: 'readerAnnotationColor',
+  captureWatermark: 'readerCaptureWatermark',
+  captureScale: 'readerCaptureScale',
+  defaultTranslationTarget: 'readerTranslationTarget',
+  translationEngine: 'readerTranslationEngine',
+  translationConcurrency: 'readerTranslationConcurrency',
+} as const satisfies Record<ReaderSimpleFieldKey, ZoteroLocaleKey>
+
+const FIELD_HINT_KEYS = {
+  historyLimit: 'readerHistoryLimitHint',
+  persistReadingState: 'readerPersistReadingStateHint',
+  defaultFitMode: 'readerDefaultFitModeHint',
+  defaultPanel: 'readerDefaultPanelHint',
+  annotationColor: 'readerAnnotationColorHint',
+  captureWatermark: 'readerCaptureWatermarkHint',
+  captureScale: 'readerCaptureScaleHint',
+  defaultTranslationTarget: 'readerTranslationTargetHint',
+  translationEngine: 'readerTranslationEngineHint',
+  translationConcurrency: 'readerTranslationConcurrencyHint',
+} as const satisfies Record<ReaderSimpleFieldKey, ZoteroLocaleKey>
+
+/** Fields rendered through `BooleanField`; the choice and numeric fields follow. */
+const BOOLEAN_FIELD_KEYS: ReadonlySet<ReaderSimpleFieldKey> = new Set([
+  'persistReadingState',
+  'captureWatermark',
+])
+/** Closed-choice fields rendered through `ChoiceField`; the rest are numeric. */
+const CHOICE_FIELD_KEYS: ReadonlySet<ReaderSimpleFieldKey> = new Set([
+  'defaultFitMode',
+  'defaultPanel',
+  'annotationColor',
+  'defaultTranslationTarget',
+  'translationEngine',
+])
 
 export function ReaderSettingsForm({
   t,
@@ -56,126 +130,162 @@ export function ReaderSettingsForm({
       : state.translationModelsStatus === 'error'
         ? t('readerTranslationModelLoadFailed')
         : t('readerTranslationModelHint')
+  const options = {
+    translationOptions,
+    engineOptions,
+    fitModeOptions: (['width', 'page'] as const).map((mode) => ({
+      value: mode,
+      label: t(FIT_MODE_LABEL_KEYS[mode]),
+    })),
+    panelOptions: (['none', 'outline', 'annotations'] as const).map((mode) => ({
+      value: mode,
+      label: t(PANEL_LABEL_KEYS[mode]),
+    })),
+    colorOptions: ANNOTATION_PRESET_COLORS.map(({ value }) => ({
+      value,
+      label: t(COLOR_LABEL_KEYS[value]),
+    })),
+  }
   return (
-    <section className={css.group} aria-label={t('groupReaderPreferences')}>
-      <div className={css.groupHeader}>
-        <h3 className={css.groupHeading}>{t('groupReaderPreferences')}</h3>
-        <p className={css.groupNote}>{t('groupReaderPreferencesDesc')}</p>
-      </div>
-      <div className={css.fields}>
-        <SettingsValueField
-          id="reader-settings-history-limit"
-          label={t('readerHistoryLimit')}
-          hint={t('readerHistoryLimitHint')}
-          text={state.historyLimit.text}
-          overridden={state.historyLimit.overridden}
-          invalid={state.historyLimit.invalid}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          invalidLabel={t('invalidNumber')}
-          numeric
-          disabled={disabled}
-          onEdit={(text) => actions.edit('historyLimit', text)}
-          onReset={() => actions.resetField('historyLimit')}
-        />
-        <BooleanField
-          label={t('readerPersistReadingState')}
-          hint={t('readerPersistReadingStateHint')}
-          text={state.persistReadingState.text}
-          overridden={state.persistReadingState.overridden}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          disabled={disabled}
-          onEdit={(text) => actions.edit('persistReadingState', text)}
-          onReset={() => actions.resetField('persistReadingState')}
-        />
-        <BooleanField
-          label={t('readerCaptureWatermark')}
-          hint={t('readerCaptureWatermarkHint')}
-          text={state.captureWatermark.text}
-          overridden={state.captureWatermark.overridden}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          disabled={disabled}
-          onEdit={(text) => actions.edit('captureWatermark', text)}
-          onReset={() => actions.resetField('captureWatermark')}
-        />
-        <ChoiceField
-          id="reader-settings-translation-target"
-          label={t('readerTranslationTarget')}
-          hint={t('readerTranslationTargetHint')}
-          value={state.defaultTranslationTarget.text}
-          options={translationOptions}
-          overridden={state.defaultTranslationTarget.overridden}
-          invalid={state.defaultTranslationTarget.invalid}
-          disabled={disabled}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          onSelect={(value) => actions.edit('defaultTranslationTarget', value)}
-          onReset={() => actions.resetField('defaultTranslationTarget')}
-        />
-        <ChoiceField
-          id="reader-settings-translation-engine"
-          label={t('readerTranslationEngine')}
-          hint={t('readerTranslationEngineHint')}
-          value={state.translationEngine.text}
-          options={engineOptions}
-          overridden={state.translationEngine.overridden}
-          invalid={state.translationEngine.invalid}
-          disabled={disabled}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          onSelect={(value) => actions.edit('translationEngine', value)}
-          onReset={() => actions.resetField('translationEngine')}
-        />
-        <ChoiceField
-          id="reader-settings-translation-model"
-          label={t('readerTranslationModel')}
-          hint={modelHint}
-          value={state.translationRoute.value}
-          options={modelOptions}
-          overridden={state.translationRoute.overridden}
-          invalid={state.translationRoute.invalid}
-          disabled={disabled}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          onSelect={(value) => actions.selectTranslationModel(value)}
-          onReset={() => actions.selectTranslationModel('')}
-        />
-        <SettingsValueField
-          id="reader-settings-translation-concurrency"
-          label={t('readerTranslationConcurrency')}
-          hint={t('readerTranslationConcurrencyHint')}
-          text={state.translationConcurrency.text}
-          overridden={state.translationConcurrency.overridden}
-          invalid={state.translationConcurrency.invalid}
-          overriddenLabel={t('overridden')}
-          resetLabel={t('reset')}
-          invalidLabel={t('invalidNumber')}
-          numeric
-          disabled={disabled}
-          onEdit={(text) => actions.edit('translationConcurrency', text)}
-          onReset={() => actions.resetField('translationConcurrency')}
-        />
-        {state.translationRoute.invalid && (
-          <p role="alert" className={css.groupError}>
-            {t('readerTranslationRoutePair')}
-          </p>
-        )}
-        {(state.translationModelsStatus === 'ready' ||
-          state.translationModelsStatus === 'error') && (
-          <Button size="sm" variant="ghost" onClick={refreshTranslationModels}>
-            {t(
-              state.translationModelsStatus === 'error'
-                ? 'readerTranslationModelRetry'
-                : 'readerTranslationModelRefresh',
+    <>
+      {READER_FIELD_GROUPS.map(({ key, fields }) => (
+        <section key={key} className={css.group} aria-label={t(key)}>
+          <div className={css.groupHeader}>
+            <h3 className={css.groupHeading}>{t(key)}</h3>
+            <p className={css.groupNote}>{t(`${key}Desc`)}</p>
+          </div>
+          <div className={css.fields}>
+            {fields.map((field) => renderField(t, state, actions, disabled, field, options))}
+            {key === 'groupReaderTranslation' && (
+              <>
+                <ChoiceField
+                  id="reader-settings-translation-model"
+                  label={t('readerTranslationModel')}
+                  hint={modelHint}
+                  value={state.translationRoute.value}
+                  options={modelOptions}
+                  overridden={state.translationRoute.overridden}
+                  invalid={state.translationRoute.invalid}
+                  disabled={disabled}
+                  overriddenLabel={t('overridden')}
+                  resetLabel={t('reset')}
+                  onSelect={(value) => actions.selectTranslationModel(value)}
+                  onReset={() => actions.selectTranslationModel('')}
+                />
+                {state.translationRoute.invalid && (
+                  <p role="alert" className={css.groupError}>
+                    {t('readerTranslationRoutePair')}
+                  </p>
+                )}
+                {(state.translationModelsStatus === 'ready' ||
+                  state.translationModelsStatus === 'error') && (
+                  <Button size="sm" variant="ghost" onClick={refreshTranslationModels}>
+                    {t(
+                      state.translationModelsStatus === 'error'
+                        ? 'readerTranslationModelRetry'
+                        : 'readerTranslationModelRefresh',
+                    )}
+                  </Button>
+                )}
+                {state.translationModelsPartial && (
+                  <p className={css.groupNote}>{t('readerTranslationModelPartial')}</p>
+                )}
+              </>
             )}
-          </Button>
-        )}
-        {state.translationModelsPartial && (
-          <p className={css.groupNote}>{t('readerTranslationModelPartial')}</p>
-        )}
-      </div>
-    </section>
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+
+interface ReaderFieldOptions {
+  readonly translationOptions: readonly { readonly value: string; readonly label: string }[]
+  readonly engineOptions: readonly { readonly value: string; readonly label: string }[]
+  readonly fitModeOptions: readonly { readonly value: string; readonly label: string }[]
+  readonly panelOptions: readonly { readonly value: string; readonly label: string }[]
+  readonly colorOptions: readonly { readonly value: string; readonly label: string }[]
+}
+
+function renderField(
+  t: (key: ZoteroLocaleKey) => string,
+  state: ReaderCardState,
+  actions: Pick<ReaderCardFace, 'edit' | 'resetField'>,
+  disabled: boolean,
+  key: ReaderSimpleFieldKey,
+  options: ReaderFieldOptions,
+): ReactNode {
+  const field = state[key]
+  const label = t(FIELD_LABEL_KEYS[key])
+  const hint = t(FIELD_HINT_KEYS[key])
+  const overridden = {
+    overridden: field.overridden,
+    overriddenLabel: t('overridden'),
+    resetLabel: t('reset'),
+    disabled,
+  }
+  if (BOOLEAN_FIELD_KEYS.has(key)) {
+    return (
+      <BooleanField
+        key={key}
+        label={label}
+        hint={hint}
+        text={field.text}
+        onEdit={(text) => actions.edit(key, text)}
+        onReset={() => actions.resetField(key)}
+        {...overridden}
+      />
+    )
+  }
+  if (CHOICE_FIELD_KEYS.has(key)) {
+    const optionSet =
+      key === 'defaultFitMode'
+        ? options.fitModeOptions
+        : key === 'defaultPanel'
+          ? options.panelOptions
+          : key === 'annotationColor'
+            ? options.colorOptions
+            : key === 'defaultTranslationTarget'
+              ? options.translationOptions
+              : options.engineOptions
+    const fallback =
+      key === 'defaultFitMode'
+        ? ZOTERO_READER_FIT_MODE_DEFAULT
+        : key === 'defaultPanel'
+          ? ZOTERO_READER_PANEL_DEFAULT
+          : key === 'annotationColor'
+            ? ZOTERO_READER_ANNOTATION_COLOR_DEFAULT
+            : key === 'defaultTranslationTarget'
+              ? 'auto'
+              : 'browser'
+    return (
+      <ChoiceField
+        key={key}
+        id={`reader-settings-${key}`}
+        label={label}
+        hint={hint}
+        value={field.text || fallback}
+        options={optionSet}
+        invalid={field.invalid}
+        onSelect={(value) => actions.edit(key, value)}
+        onReset={() => actions.resetField(key)}
+        {...overridden}
+      />
+    )
+  }
+  return (
+    <SettingsValueField
+      key={key}
+      id={`reader-settings-${key}`}
+      label={label}
+      hint={hint}
+      text={field.text}
+      invalid={field.invalid}
+      invalidLabel={t('invalidNumber')}
+      numeric
+      onEdit={(text) => actions.edit(key, text)}
+      onReset={() => actions.resetField(key)}
+      {...overridden}
+    />
   )
 }

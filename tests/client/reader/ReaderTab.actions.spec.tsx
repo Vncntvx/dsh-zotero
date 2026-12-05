@@ -33,7 +33,7 @@ describe('ReaderTab optional actions', () => {
       returned: 2,
       offset: 0,
       limit: 50,
-      writeEnabled: false,
+      userWriteEnabled: false,
     })
     render(<ReaderTab {...propsOf({ load: async () => runtime, annotations })} />)
     await act(async () => {})

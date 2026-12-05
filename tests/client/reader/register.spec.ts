@@ -143,6 +143,10 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
     value: {
       historyLimit: 3,
       persistReadingState: true,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
+      annotationColor: '#ffd400',
+      captureScale: 2,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
       translationConcurrency: 4,
@@ -167,6 +171,10 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
     value: {
       historyLimit: 3,
       persistReadingState: false,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
+      annotationColor: '#ffd400',
+      captureScale: 2,
       defaultTranslationTarget: 'auto',
       translationEngine: 'browser',
       translationConcurrency: 4,
@@ -188,6 +196,10 @@ it('publishes live translation preferences to an open Reader tab', () => {
     value: {
       historyLimit: 3,
       persistReadingState: true,
+      defaultFitMode: 'width',
+      defaultPanel: 'none',
+      annotationColor: '#ffd400',
+      captureScale: 2,
       defaultTranslationTarget: 'fr',
       translationEngine: 'model',
       translationProvider: 'deepseek',

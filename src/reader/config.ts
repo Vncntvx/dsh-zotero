@@ -2,8 +2,12 @@
 import type { Volatile } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import {
+  ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+  ZOTERO_READER_CAPTURE_SCALE_DEFAULT,
+  ZOTERO_READER_FIT_MODE_DEFAULT,
   ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
   ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
+  ZOTERO_READER_PANEL_DEFAULT,
   ZOTERO_READER_TRANSLATION_LANGUAGES,
 } from '../constants.js'
 import { currentVolatile, schemaChoices } from '../schema-helpers.js'
@@ -13,6 +17,15 @@ export type ReaderTranslationTarget = (typeof TRANSLATION_TARGETS)[number]
 
 const TRANSLATION_ENGINES = ['browser', 'model'] as const
 export type ReaderTranslationEngine = (typeof TRANSLATION_ENGINES)[number]
+
+const FIT_MODES = ['width', 'page'] as const
+export type ReaderDefaultFitMode = (typeof FIT_MODES)[number]
+
+const PANEL_MODES = ['none', 'outline', 'annotations'] as const
+export type ReaderDefaultPanel = (typeof PANEL_MODES)[number]
+
+/** The one colour shape the Reader paints; presets and custom values both match it. */
+const ANNOTATION_COLOR_PATTERN = /^#[\da-f]{6}$/i
 
 export type ReaderConfig = {
   [K in keyof ResolvedReaderConfig]?: ResolvedReaderConfig[K] | Volatile<ResolvedReaderConfig[K]>
@@ -29,6 +42,26 @@ export const ReaderConfigSchema = Schema.object({
   persistReadingState: Schema.boolean()
     .default(ZOTERO_READER_HISTORY_PERSIST_DEFAULT)
     .description('Persist attachment-scoped Reader position and viewing preferences.')
+    .volatile(),
+  defaultFitMode: schemaChoices(FIT_MODES)
+    .default(ZOTERO_READER_FIT_MODE_DEFAULT)
+    .description('Initial fit mode for a PDF without a saved reading position.')
+    .volatile(),
+  defaultPanel: schemaChoices(PANEL_MODES)
+    .default(ZOTERO_READER_PANEL_DEFAULT)
+    .description('Panel arrangement opened for a PDF without a saved reading position.')
+    .volatile(),
+  annotationColor: Schema.string()
+    .pattern(ANNOTATION_COLOR_PATTERN)
+    .default(ZOTERO_READER_ANNOTATION_COLOR_DEFAULT)
+    .description('Default colour for new Reader annotations.')
+    .volatile(),
+  captureScale: Schema.number()
+    .default(ZOTERO_READER_CAPTURE_SCALE_DEFAULT)
+    .min(1)
+    .max(3)
+    .step(1)
+    .description('Pixel-scale cap for a captured PDF region, 1-3.')
     .volatile(),
   defaultTranslationTarget: schemaChoices(TRANSLATION_TARGETS)
     .default('auto')
@@ -64,6 +97,10 @@ export const ReaderConfigSchema = Schema.object({
 export interface ResolvedReaderConfig {
   readonly historyLimit: number
   readonly persistReadingState: boolean
+  readonly defaultFitMode: ReaderDefaultFitMode
+  readonly defaultPanel: ReaderDefaultPanel
+  readonly annotationColor: string
+  readonly captureScale: number
   readonly defaultTranslationTarget: ReaderTranslationTarget
   readonly translationEngine: ReaderTranslationEngine
   readonly translationProvider?: string
@@ -86,6 +123,11 @@ export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig 
     historyLimit: currentVolatile(config.historyLimit) ?? ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
     persistReadingState:
       currentVolatile(config.persistReadingState) ?? ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
+    defaultFitMode: currentVolatile(config.defaultFitMode) ?? ZOTERO_READER_FIT_MODE_DEFAULT,
+    defaultPanel: currentVolatile(config.defaultPanel) ?? ZOTERO_READER_PANEL_DEFAULT,
+    annotationColor:
+      currentVolatile(config.annotationColor) ?? ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
+    captureScale: currentVolatile(config.captureScale) ?? ZOTERO_READER_CAPTURE_SCALE_DEFAULT,
     defaultTranslationTarget: currentVolatile(config.defaultTranslationTarget) ?? 'auto',
     translationEngine: currentVolatile(config.translationEngine) ?? 'browser',
     ...(translationProvider === undefined ? {} : { translationProvider }),

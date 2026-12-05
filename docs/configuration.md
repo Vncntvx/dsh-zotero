@@ -8,25 +8,25 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 - 文献面板 `library` 命名空间：`src/library/config.ts`，14 个字段；
 - 学术检索 `scholarly` 命名空间：`src/scholarly/config.ts`，9 个字段；
 - 文档解析 `enrichment` 命名空间：`src/enrichment/config.ts`，10 个字段。
-- 文档阅读器 `reader` 命名空间：`src/reader/config.ts`，8 个字段。
+- 文档阅读器 `reader` 命名空间：`src/reader/config.ts`，12 个字段。
 
-五组合计 80 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
+五组合计 85 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
 
-设置页直接渲染 47 个 schema 字段和 5 个只写密钥控件，合计 52 个可见控件；其余 33 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
+设置页直接渲染 53 个 schema 字段和 5 个只写密钥控件，合计 58 个可见控件；其余 32 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
 
 ## 设置页标签与可见控件
 
 插件详情页的配置区是一个 5 标签页表单，按组件划分，同时编辑上述五个命名空间。标签与可见控件的对应关系如下；「可见控件」包含 schema 字段和 5 个只写密钥控件，仅配置文件字段见各字段表最后一列。
 
-| 标签     | 设置命名空间        | 可见控件数 | 分组与字段                                                                                                                                                                                                                                                                                             |
-| -------- | ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 基础设置 | `zotero`            | 13         | 文献轨迹：`webEnabled`；写入：`writeEnabled`、`writePersistKey`；连接：`baseUrl`、`timeoutMs`；检索与浏览：`maxSearchResults`、`maxBrowseResults`；片段与全文读取：`maxEvidenceChars`、`maxEvidencePassages`、`maxFulltextChars`；后台任务：`enableRunInBackground`、`promoteOnTimeout`；诊断：`debug` |
-| 文献面板 | `library`、`zotero` | 16         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 13 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                           |
-| 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                      |
-| 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                           |
-| 文档阅读 | `reader`            | 8          | 阅读历史上限：`historyLimit`；是否持久化阅读位置：`persistReadingState`；默认翻译目标语言：`defaultTranslationTarget`；首选翻译方式：`translationEngine`；固定翻译模型：`translationProvider`、`translationModel`；模型翻译并发：`translationConcurrency`；截图默认来源标记：`captureWatermark`        |
+| 标签     | 设置命名空间        | 可见控件数 | 分组与字段                                                                                                                                                                                                                                                                                                                 |
+| -------- | ------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 基础设置 | `zotero`            | 15         | 文献轨迹：`webEnabled`；写入：`userWriteEnabled`、`writeEnabled`、`writePersistKey`；连接：`baseUrl`、`timeoutMs`；检索与浏览：`maxSearchResults`、`maxBrowseResults`；片段与全文读取：`maxEvidenceChars`、`maxEvidencePassages`、`maxFulltextChars`；后台任务：`enableRunInBackground`、`promoteOnTimeout`；诊断：`debug` |
+| 文献面板 | `library`、`zotero` | 16         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 13 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                                               |
+| 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                                          |
+| 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                                               |
+| 文档阅读 | `reader`            | 12         | 阅读历史：`historyLimit`、`persistReadingState`；文档视图：`defaultFitMode`、`defaultPanel`；标注与截图：`annotationColor`、`captureWatermark`、`captureScale`；选区翻译：`defaultTranslationTarget`、`translationEngine`、`translationProvider`、`translationModel`、`translationConcurrency`                             |
 
-可见控件合计 52 个（47 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时提供阅读历史、位置持久化、翻译语言与引擎、固定翻译模型、模型翻译并发和截图默认来源标记设置，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
+可见控件合计 58 个（53 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时按四个分组（阅读历史、文档视图、标注与截图、选区翻译）提供全部控件，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
 
 ### 设置页可见性
 
@@ -123,7 +123,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 同一份表单状态还有两处入口，三者关系如下：
 
 1. **统一设置页标签页**：插件详情页配置区的 5 标签页表单；
-2. **组件行配置**：「包含的组件」中 `dsh-zotero#library`、`dsh-zotero#scholarly` 与 `dsh-zotero#enrichment` 行的「配置」按钮，分别编辑对应命名空间；
+2. **组件行配置**：「包含的组件」中 `dsh-zotero#library`、`dsh-zotero#scholarly`、`dsh-zotero#enrichment` 与 `dsh-zotero#reader` 行的「配置」按钮，分别编辑对应命名空间；
 3. **配置文件**：直接编辑当前 profile 的 `cordis.patch.yml` 中对应条目的 `config`。
 
 前两处是同一份 `ConfigForm` 状态的两个视图，双通道实时同步；第三处是配置覆盖层，表单写入会以它为最高优先级。组件行未组合时，设置页的对应标签页只显示一条指向「包含的组件」的禁用提示，不渲染任何字段，组件行配置入口也不会注册。
@@ -327,17 +327,21 @@ MinerU 语言参数以 [官方接口文档](https://mineru.net/apiManage/docs) �
 
 ## 文档阅读组件配置 (`dsh-zotero/reader`)
 
-`dsh-zotero/reader` 默认关闭。启用后，「文档阅读」标签提供以下设置。
+`dsh-zotero/reader` 默认关闭。启用后，「文档阅读」标签按四个分组提供以下设置：阅读历史、文档视图、标注与截图、选区翻译。在「包含的组件」中点击 `dsh-zotero#reader` 行的「配置」按钮，也可编辑同一组设置。
 
-| 字段                       | 默认值    | 用途                                                             |
-| -------------------------- | --------- | ---------------------------------------------------------------- |
-| `historyLimit`             | `50`      | 浏览器保留的阅读历史条数，范围 1–500                             |
-| `persistReadingState`      | `true`    | 保存附件阅读位置与视图设置，发布阅读历史                         |
-| `defaultTranslationTarget` | `auto`    | 默认目标语言，按浏览器语言选中文或英文，也可指定设置中列出的语言 |
-| `translationEngine`        | `browser` | 首选翻译引擎，可选 `browser` 或 `model`                          |
-| `translationProvider`      | 未设置    | 固定路由的已注册模型提供方                                       |
-| `translationModel`         | 未设置    | 固定路由在该提供方下的模型 ID                                    |
-| `translationConcurrency`   | `4`       | 模型翻译的并发分块数，范围 1–8                                   |
-| `captureWatermark`         | `false`   | 默认在 PDF 截图底部标注标题与页码                                |
+| 字段                       | 默认值    | 用途                                                             | 设置页分组 |
+| -------------------------- | --------- | ---------------------------------------------------------------- | ---------- |
+| `historyLimit`             | `50`      | 浏览器保留的阅读历史条数，范围 1–500                             | 阅读历史   |
+| `persistReadingState`      | `true`    | 保存附件阅读位置与视图设置，发布阅读历史                         | 阅读历史   |
+| `defaultFitMode`           | `width`   | 首次打开无历史记录的 PDF 时按宽度或整页适配                      | 文档视图   |
+| `defaultPanel`             | `none`    | 首次打开无历史记录的 PDF 时显示的侧栏面板                        | 文档视图   |
+| `annotationColor`          | `#ffd400` | 新建 PDF 标注使用的默认颜色                                      | 标注与截图 |
+| `captureScale`             | `2`       | PDF 截图输出像素比例上限，范围 1–3                               | 标注与截图 |
+| `captureWatermark`         | `false`   | 默认在 PDF 截图底部标注标题与页码                                | 标注与截图 |
+| `defaultTranslationTarget` | `auto`    | 默认目标语言，按浏览器语言选中文或英文，也可指定设置中列出的语言 | 选区翻译   |
+| `translationEngine`        | `browser` | 首选翻译引擎，可选 `browser` 或 `model`                          | 选区翻译   |
+| `translationProvider`      | 未设置    | 固定路由的已注册模型提供方                                       | 选区翻译   |
+| `translationModel`         | 未设置    | 固定路由在该提供方下的模型 ID                                    | 选区翻译   |
+| `translationConcurrency`   | `4`       | 模型翻译的并发分块数，范围 1–8                                   | 选区翻译   |
 
 同时设置 `translationProvider` 和 `translationModel` 可固定模型翻译的路由。两项均留空时跟随当前会话模型。只设置一项时，设置页会提示补齐或清除，宿主的模型调用返回 `zotero/invalid-argument`。模型翻译并发数只影响整篇 Markdown 翻译；较高并发可同时处理更多分块，也可能触发提供方限流。固定路由仍需会话访问权限，可在会话 Agent 离线时调用。提供方未注册时返回 `zotero/capability-unavailable`。进入「文档阅读」设置时读取模型目录，也可手动刷新。翻译与存储预算见[文档阅读器](reader.md#预算与上限)。

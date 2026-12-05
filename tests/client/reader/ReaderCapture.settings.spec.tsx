@@ -55,5 +55,6 @@ it('uses the configured source label as the default for each capture', () => {
     { x: 10, y: 40, width: 90, height: 40 },
     expect.any(AbortSignal),
     'Study PDF',
+    undefined,
   )
 })

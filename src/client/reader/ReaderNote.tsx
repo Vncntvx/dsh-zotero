@@ -186,12 +186,18 @@ export function ReaderNote({
         ?.focus()
     })
   }
-  if (write && mutation === 'edit' && note.version !== undefined && !note.truncated) {
+  if (
+    write &&
+    mutation === 'edit' &&
+    note.version !== undefined &&
+    !note.truncated &&
+    (note.editableRuns?.length ?? 0) > 0
+  ) {
     return (
       <ReaderNoteMutation
         t={t}
         action={{ operation: 'edit', ref: note.ref, sessionId, expectedVersion: note.version }}
-        initialMarkdown={note.text}
+        initialRuns={note.editableRuns ?? []}
         signal={tabSignal}
         write={write}
         onCancel={() => closeMutation()}
@@ -246,7 +252,7 @@ export function ReaderNote({
         <ReaderIssues t={t} issues={issues} />
         {write && note.version !== undefined && (
           <>
-            {!note.truncated && (
+            {!note.truncated && (note.editableRuns?.length ?? 0) > 0 && (
               <Button
                 size="sm"
                 variant="outline"
@@ -414,6 +420,7 @@ export function ReaderNoteMutation({
   onCancel,
   onReload,
   initialMarkdown,
+  initialRuns = [],
   origin,
 }: PropsLocale<'zoteroReader'> & {
   action: NoteAction
@@ -424,6 +431,7 @@ export function ReaderNoteMutation({
   onReload?: () => void
   /** Prefills the Markdown field and serves as the baseline for detecting unchanged edits. */
   initialMarkdown?: string
+  initialRuns?: readonly { readonly offset: number; readonly text: string }[]
   origin?: string
 }) {
   const active = useRef<AbortController | null>(null)
@@ -503,17 +511,20 @@ export function ReaderNoteMutation({
       if (!markdown) return
       request = { ...action, markdown }
     } else if (action.operation === 'edit') {
-      const markdown = draft?.fields.markdown ?? initialMarkdown ?? ''
-      if (markdown === (initialMarkdown ?? '')) {
+      const edits = initialRuns.flatMap((run) => {
+        const text = draft?.fields[`format-${run.offset}`] ?? run.text
+        return text === run.text ? [] : [{ offset: run.offset, text }]
+      })
+      if (edits.length === 0) {
         onCancel()
         return
       }
       request = {
-        operation: 'replace',
+        operation: 'edit',
         sessionId: action.sessionId,
         ref: action.ref,
         expectedVersion: action.expectedVersion,
-        markdown,
+        edits,
       }
     } else request = { ...action, operation: 'delete' }
     const controller = new AbortController()
@@ -600,15 +611,35 @@ export function ReaderNoteMutation({
         {blocked && (
           <>
             <p role="alert">{t(blocked)}</p>
-            {draft?.fields.markdown !== undefined && (
-              <label className={css.fieldLabel}>
-                Markdown
-                <textarea className={css.field} readOnly value={draft.fields.markdown} />
+            {Object.entries(draft?.fields ?? {}).map(([name, text]) => (
+              <label className={css.fieldLabel} key={name}>
+                {name === 'markdown' ? 'Markdown' : t('noteEdit')}
+                <textarea className={css.field} readOnly value={text} />
               </label>
-            )}
+            ))}
           </>
         )}
-        {!blocked && (
+        {!blocked &&
+          operation === 'edit' &&
+          initialRuns.length > 0 &&
+          initialRuns.map((run) => (
+            <label className={css.fieldLabel} key={run.offset}>
+              {t('noteEdit')}
+              <textarea
+                className={css.field}
+                rows={Math.max(2, Math.min(8, Math.ceil(run.text.length / 72)))}
+                value={draft?.fields[`format-${run.offset}`] ?? run.text}
+                readOnly={locked}
+                onChange={(event) => {
+                  const fields = { ...(draft?.fields ?? {}) }
+                  if (event.currentTarget.value === run.text) delete fields[`format-${run.offset}`]
+                  else fields[`format-${run.offset}`] = event.currentTarget.value
+                  updateDraft(Object.keys(fields).length ? { version, fields } : undefined)
+                }}
+              />
+            </label>
+          ))}
+        {!blocked && operation !== 'edit' && (
           <label className={css.fieldLabel}>
             Markdown
             <textarea

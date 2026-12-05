@@ -1,8 +1,12 @@
 export const DEFAULT_ANNOTATION_COLOR = '#ffd400'
 
 /**
- * Zotero's default annotation palette, in Zotero's own order. The names are
- * locale keys rather than display text so the picker follows the UI language.
+ * Zotero's default annotation palette, in Zotero's own order. Labels are
+ * locale keys, so the picker follows the UI language. The settings form
+ * imports these presets; `ZOTERO_READER_ANNOTATION_COLOR_DEFAULT` in
+ * `src/constants.ts` is the configuration default for the first preset. This
+ * module stays dependency-free to load inside the self-contained Reader PDF
+ * chunk.
  */
 export const ANNOTATION_PRESET_COLORS = [
   { value: '#ffd400', label: 'annotationColorYellow' },

@@ -124,7 +124,7 @@ it('labels every native annotation type and filters the list by type and color',
     returned: rows.length,
     offset: 0,
     limit: 50,
-    writeEnabled: false,
+    userWriteEnabled: false,
   })
   render(<ReaderTab {...propsOf({ annotations })} />)
 

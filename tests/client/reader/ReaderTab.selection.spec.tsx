@@ -45,7 +45,7 @@ const writableAnnotations = {
   returned: 0,
   offset: 0,
   limit: 50,
-  writeEnabled: true,
+  userWriteEnabled: true,
 }
 
 async function openSelection(excerpt: PdfSelection = selection, face: Partial<ReaderTabFace> = {}) {
