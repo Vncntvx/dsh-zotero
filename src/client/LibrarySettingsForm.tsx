@@ -45,14 +45,6 @@ const LIBRARY_CHOICE_LABELS: Record<string, ZoteroLocaleKey> = {
   clear: 'libraryClearConditions',
   reference: 'libraryReferenceContent',
   referenceAndAbstract: 'libraryAbstractContent',
-  citation: 'libraryCopyCitation',
-  bibliography: 'libraryCopyBibliography',
-  bibtex: 'libraryCopyBibtex',
-  biblatex: 'libraryCopyBiblatex',
-  ris: 'libraryCopyRis',
-  csljson: 'libraryCopyCsljson',
-  csv: 'libraryCopyCsv',
-  itemInfo: 'libraryCopyItemInfo',
 }
 const SECTION_LABELS = {
   abstract: 'libraryMetaAbstract',
@@ -67,7 +59,6 @@ const FIELD_LABELS = {
   urlPdfOpenTarget: 'libraryUrlPdfTarget',
   reopenBehavior: 'libraryReopen',
   scopeChangeBehavior: 'libraryScopeChange',
-  defaultCopyFormat: 'libraryCopyDefault',
   chatInsertContent: 'libraryChatContent',
 } as const
 
@@ -128,7 +119,6 @@ const FIELD_HINTS = {
   urlPdfOpenTarget: 'libraryUrlPdfTargetHint',
   reopenBehavior: 'libraryReopenHint',
   scopeChangeBehavior: 'libraryScopeChangeHint',
-  defaultCopyFormat: 'libraryCopyDefaultHint',
   chatInsertContent: 'libraryChatContentHint',
 } as const
 const GROUP_DESCRIPTIONS = {
@@ -298,13 +288,7 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
           {boolean('allowUrlPdfRead')}
         </>,
       )}
-      {group(
-        'libraryActionSettings',
-        <>
-          {choice('defaultCopyFormat')}
-          {choice('chatInsertContent')}
-        </>,
-      )}
+      {group('libraryActionSettings', choice('chatInsertContent'))}
       {group(
         'journalMetrics',
         <>

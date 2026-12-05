@@ -150,10 +150,7 @@ describe('the more-formats menu', () => {
       await pending.promise
     })
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('TY  - CONF'))
-    expect(
-      screen.getByRole('button', { name: new RegExp(zh.libraryCitationMenu) }).parentElement
-        ?.previousElementSibling?.textContent,
-    ).toBe(zh.libraryCopyRisDone)
+    expect(screen.getByRole('button', { name: zh.libraryCopyRisDone })).toBeTruthy()
   })
 })
 
@@ -370,7 +367,8 @@ it('reports an empty citation and keeps the clipboard unchanged', async () => {
     value: { format: 'citation', citations: [] },
   }))
   mount(exportItem)
-  fireEvent.click(screen.getByRole('button', { name: zh.libraryCopyCitation }))
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryCitationMenu }))
+  fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryCopyCitation }))
   expect(await screen.findByText(zh.libraryCopyCitationEmpty)).toBeTruthy()
   expect(writeText).not.toHaveBeenCalled()
 })
@@ -383,10 +381,10 @@ it('waits for accepted CSL defaults while leaving translator exports available',
       <CitationActions detail={ITEM_DETAIL} exportItem={exportItem} t={mockT} />
     </LibraryPreferencesContext.Provider>,
   )
-  expect(
-    screen.getByRole('button', { name: zh.libraryCopyCitation }).hasAttribute('disabled'),
-  ).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: zh.libraryCitationMenu }))
+  expect(
+    screen.getByRole('menuitem', { name: zh.libraryCopyCitation }).hasAttribute('disabled'),
+  ).toBe(true)
   expect(
     screen.getByRole('menuitem', { name: zh.libraryCopyBibliography }).hasAttribute('disabled'),
   ).toBe(true)

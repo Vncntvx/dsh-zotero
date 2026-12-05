@@ -95,10 +95,6 @@ export const LibraryConfigSchema = Schema.object({
     .default(LIBRARY_DEFAULTS.scopeChangeBehavior)
     .description('切换合集时保留或清除搜索条件。')
     .volatile(),
-  defaultCopyFormat: choices(LIBRARY_CHOICES.defaultCopyFormat)
-    .default(LIBRARY_DEFAULTS.defaultCopyFormat)
-    .description('主复制按钮使用的格式。')
-    .volatile(),
   chatInsertContent: choices(LIBRARY_CHOICES.chatInsertContent)
     .default(LIBRARY_DEFAULTS.chatInsertContent)
     .description('插入对话的条目上下文。')

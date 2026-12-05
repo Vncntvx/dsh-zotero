@@ -5,14 +5,14 @@
 dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的 Schemastery schema 提供默认值，并在加载和保存时校验；无效值会阻止插件加载或该命名空间的配置写入。
 
 - 核心 `zotero` 命名空间：`src/config.ts`，39 个字段，由 `resolveConfig` 执行运行时校验；
-- 文献面板 `library` 命名空间：`src/library/config.ts`，15 个字段；
+- 文献面板 `library` 命名空间：`src/library/config.ts`，14 个字段；
 - 学术检索 `scholarly` 命名空间：`src/scholarly/config.ts`，9 个字段；
 - 文档解析 `enrichment` 命名空间：`src/enrichment/config.ts`，10 个字段。
 - 文档阅读器 `reader` 命名空间：`src/reader/config.ts`，8 个字段。
 
-五组合计 81 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
+五组合计 80 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
 
-设置页直接渲染 48 个 schema 字段和 5 个只写密钥控件，合计 53 个可见控件；其余 33 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
+设置页直接渲染 47 个 schema 字段和 5 个只写密钥控件，合计 52 个可见控件；其余 33 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
 
 ## 设置页标签与可见控件
 
@@ -21,12 +21,12 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 | 标签     | 设置命名空间        | 可见控件数 | 分组与字段                                                                                                                                                                                                                                                                                             |
 | -------- | ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 基础设置 | `zotero`            | 13         | 文献轨迹：`webEnabled`；写入：`writeEnabled`、`writePersistKey`；连接：`baseUrl`、`timeoutMs`；检索与浏览：`maxSearchResults`、`maxBrowseResults`；片段与全文读取：`maxEvidenceChars`、`maxEvidencePassages`、`maxFulltextChars`；后台任务：`enableRunInBackground`、`promoteOnTimeout`；诊断：`debug` |
-| 文献面板 | `library`、`zotero` | 17         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 14 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                           |
+| 文献面板 | `library`、`zotero` | 16         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 13 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                           |
 | 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                      |
 | 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                           |
 | 文档阅读 | `reader`            | 8          | 阅读历史上限：`historyLimit`；是否持久化阅读位置：`persistReadingState`；默认翻译目标语言：`defaultTranslationTarget`；首选翻译方式：`translationEngine`；固定翻译模型：`translationProvider`、`translationModel`；模型翻译并发：`translationConcurrency`；截图默认来源标记：`captureWatermark`        |
 
-可见控件合计 53 个（48 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时提供阅读历史、位置持久化、翻译语言与引擎、固定翻译模型、模型翻译并发和截图默认来源标记设置，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
+可见控件合计 52 个（47 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时提供阅读历史、位置持久化、翻译语言与引擎、固定翻译模型、模型翻译并发和截图默认来源标记设置，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
 
 ### 设置页可见性
 
@@ -99,7 +99,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 - `writeEnabled`、`writePersistKey`、`webEnabled`、`enableRunInBackground`、`promoteOnTimeout` 与 `debug` 必须为布尔值；
 - `provider`、`defaultStyle` 与 `defaultLocale` 必须为非空字符串。
 
-文献面板的 15 项配置按下表中的布尔值、枚举与无重复分区列表在挂载及每次提交时校验；学术检索的 schema 由组件自身校验：`maxResults` 必须是 1–100 的整数；`maxContentChars` 必须是 1,000–50,000 的整数；`enableRunInBackground` 与 `promoteOnTimeout` 必须为布尔值；`foregroundWaitMs` 必须是 1–240,000 的整数；凭据引用名为字符串，空串表示禁用该 key，非空值在每次工具调用前由 `src/scholarly/credentials.ts` 解析为合法环境变量名。
+文献面板的 14 项配置按下表中的布尔值、枚举与无重复分区列表在挂载及每次提交时校验；学术检索的 schema 由组件自身校验：`maxResults` 必须是 1–100 的整数；`maxContentChars` 必须是 1,000–50,000 的整数；`enableRunInBackground` 与 `promoteOnTimeout` 必须为布尔值；`foregroundWaitMs` 必须是 1–240,000 的整数；凭据引用名为字符串，空串表示禁用该 key，非空值在每次工具调用前由 `src/scholarly/credentials.ts` 解析为合法环境变量名。
 
 ## 配置优先级
 
@@ -199,10 +199,9 @@ Core 随插件加载会话产物工具和核心科研技能。挂载 Scholarly �
 | `journalMetricDetailFields` | `["sci", "sciif", "sciUp"]`                                                                                                                   | 详情「信息」区展示的指标。以设置页的固定顺序展示所选官方指标及 `custom` 自定义评级。空数组隐藏这组详情 | 可见   |
 | `reopenBehavior`            | `restore`                                                                                                                                     | `restore` 恢复上次位置；`allItems` 在新建标签页或刷新后从个人库全部条目开始                            | 可见   |
 | `scopeChangeBehavior`       | `preserve`                                                                                                                                    | `preserve` / `clear`；只影响同库合集与全部条目之间的关键词及附加筛选                                   | 可见   |
-| `defaultCopyFormat`         | `citation`                                                                                                                                    | `citation` / `bibliography` / `bibtex` / `biblatex` / `ris` / `csljson` / `csv` / `itemInfo`           | 可见   |
 | `chatInsertContent`         | `reference`                                                                                                                                   | 详情「提问」的内容。`reference` 为条目信息，`referenceAndAbstract` 另附摘要，标记缺失或截断            | 可见   |
 
-两个设置入口均使用暂存、保存、放弃、重置继承值的同一模型。实际面板只消费已保存的配置。修改显示、展开范围和默认动作会即时生效，不重挂载组件；当前条目手动调整过的展开状态优先。复制菜单选择只用于本次操作，不改变默认格式。CSL 样式和语言复用核心 `defaultStyle` / `defaultLocale`，完整编辑控件已移到「文献面板」标签页的「引文默认值」分组，直接在本页保存与重置；该组独立保存，不提交其他标签页未保存的修改。
+两个设置入口共用暂存、保存、放弃和重置继承值的流程。面板读取已保存的配置。显示、展开范围和默认动作会即时生效，无需重挂载；当前条目手动调整的展开状态优先。CSL 样式和语言复用核心 `defaultStyle` / `defaultLocale`，可在「文献面板」标签页的「引文默认值」分组编辑。该组独立保存并支持逐字段重置；保存时只提交本组更改。
 
 浏览位置使用 v3 格式，按浏览器、Zotero 实例 `serverId` 和会话隔离。保存库、范围、关键词、模式、排序、筛选、分页、展开前缀、选中条目、窄屏分区和滚动位置；不保存目录载荷。临时隐藏、切换会话或打开阅读器后返回，保留当前标签页的位置，`allItems` 也不会中途重置。清除会话浏览位置由面板标签菜单触发，与恢复配置继承值分开。存储读取或写入失败会就地显示错误与重置入口。切换库、保存搜索或回收站总是清空关键词与附加筛选，保留检索模式和排序。
 

@@ -102,7 +102,8 @@ it('copies the parent item citation through the Library export permission', asyn
       citationCopy: { read, translate: makeTranslate(en) },
       canExport: true,
     })
-    fireEvent.click(await screen.findByRole('button', { name: en.libraryCopyCitation }))
+    fireEvent.click(await screen.findByRole('button', { name: en.libraryCitationMenu }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en.libraryCopyCitation }))
     await screen.findByRole('button', { name: en.libraryCopyCitationDone })
     const signal = read.mock.calls[0]?.[1] as AbortSignal
     expect(read).toHaveBeenCalledExactlyOnceWith(
@@ -112,8 +113,9 @@ it('copies the parent item citation through the Library export permission', asyn
     expect(writeText).toHaveBeenCalledExactlyOnceWith(citation.text)
     rerender(<ReaderDetails {...props} canExport={false} />)
     expect(signal.aborted).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en.libraryCitationMenu }))
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: en.libraryCopyCitation }).disabled,
+      screen.getByRole<HTMLButtonElement>('menuitem', { name: en.libraryCopyCitation }).disabled,
     ).toBe(true)
   } finally {
     vi.unstubAllGlobals()

@@ -19,16 +19,6 @@ export const LIBRARY_CHOICES = {
   urlPdfOpenTarget: ['sidebar', 'float'],
   reopenBehavior: ['restore', 'allItems'],
   scopeChangeBehavior: ['preserve', 'clear'],
-  defaultCopyFormat: [
-    'citation',
-    'bibliography',
-    'bibtex',
-    'biblatex',
-    'ris',
-    'csljson',
-    'csv',
-    'itemInfo',
-  ],
   chatInsertContent: ['reference', 'referenceAndAbstract'],
 } as const
 type Choices = typeof LIBRARY_CHOICES
@@ -58,7 +48,6 @@ export const LIBRARY_DEFAULTS: LibraryPreferences = Object.freeze({
   journalMetricDetailFields: DEFAULT_JOURNAL_METRIC_DETAIL_FIELDS,
   reopenBehavior: 'restore',
   scopeChangeBehavior: 'preserve',
-  defaultCopyFormat: 'citation',
   chatInsertContent: 'reference',
 })
 export const LIBRARY_PREFERENCE_KEYS = Object.keys(LIBRARY_DEFAULTS) as LibraryPreferenceKey[]

@@ -270,27 +270,24 @@ it('rejects invalid draft values and keeps the accepted runtime snapshot', async
     harness.dispose()
   }
 })
-it('uses the default copy format for the main action and accepted CSL defaults for its override', async () => {
+it('sends accepted CSL defaults with the bibliography menu row', async () => {
   const exportItem = vi.fn(async () => ({
     ok: true as const,
-    value: { format: 'csv' as const, text: 'title\nFlashAttention-2' },
+    value: { format: 'bibliography' as const, text: 'Ng, 2026' },
   }))
   render(
     <LibraryPreferencesContext.Provider
       value={{
-        preferences: { ...LIBRARY_DEFAULTS, defaultCopyFormat: 'csv' },
+        preferences: LIBRARY_DEFAULTS,
         citation: { style: 'apa', locale: 'zh-CN' },
       }}
     >
       <CitationActions detail={ITEM_DETAIL} t={mockT} exportItem={exportItem} />
     </LibraryPreferencesContext.Provider>,
   )
-  fireEvent.click(screen.getByRole('button', { name: zh.libraryCopyCsv }))
-  expect(exportItem).toHaveBeenCalledWith({ refs: [ITEM_DETAIL.ref], format: 'csv' })
-  await act(async () => {})
   fireEvent.click(screen.getByRole('button', { name: zh.libraryCitationMenu }))
   fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryCopyBibliography }))
-  expect(exportItem).toHaveBeenLastCalledWith({
+  expect(exportItem).toHaveBeenCalledWith({
     refs: [ITEM_DETAIL.ref],
     format: 'bibliography',
     style: 'apa',
@@ -339,7 +336,7 @@ it('keeps reset actions beside individual settings without a global reset button
 it.each([
   ['detailExpandedSections', '["notes","notes"]'],
   ['detailExpandedSections', 'null'],
-  ['defaultCopyFormat', '"xml"'],
+  ['reopenBehavior', '"weekly"'],
   ['listDensity', '{invalid'],
 ] as const)('refuses malformed %s draft %s at the staged form boundary', async (field, text) => {
   const harness = settingsHarness()

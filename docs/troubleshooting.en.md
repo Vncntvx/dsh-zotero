@@ -141,7 +141,7 @@ Note: diagnostic records stay in the current process memory and are cleared when
 
 ## 21. Citation copy fails
 
-- Symptom: "Copy citation", "Copy BibTeX", or one entry under "More formats" in the literature panel item inspector action row fails, and the action row shows "Copy failed: <reason>" inline; or the control shows "Formatting…" during the request and no clipboard content arrives.
+- Symptom: copying a format from the "Export citation" menu in the literature panel item inspector fails. The action row shows "Copy failed: <reason>"; during the request, the button shows "Formatting…" and no text reaches the clipboard.
 - Cause: the `zotero/export` endpoint request failed (local API unreachable, timeout, export content over a limit, unsupported ref or format), or the browser refused the clipboard write (insecure context, no clipboard permission).
 - Fix: confirm the Zotero connection is fine (see items 1 and 2), then click that format once more; a single-item copy is not affected by `maxExportRefs`, so if the error points at oversized export content, check `maxExportChars` and `maxExportRefs` in the profile configuration; when the clipboard is unavailable, copy the text from "Copy Zotero link" or "Read PDF" instead. If the failure persists, copy diagnostics as in item 18.
 

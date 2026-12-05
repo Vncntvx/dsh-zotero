@@ -121,8 +121,7 @@ export function CitationActions({
   readonly exportItem: LibraryExportItem | undefined
   readonly t: TranslateNS<'zotero'>
 }) {
-  const { preferences, citation, citationPending } = useLibraryPreferences()
-  const defaultFormat = preferences?.defaultCopyFormat ?? 'citation'
+  const { citation, citationPending } = useLibraryPreferences()
   const [menuOpen, setMenuOpen] = useState(false)
   const [action, setAction] = useState<CopyAction | undefined>(undefined)
   const { phase, error, copy } = useCopyFeedback(detail.ref)
@@ -162,7 +161,7 @@ export function CitationActions({
     })
   }
 
-  let buttonLabel = t(ALL_FORMATS.find((entry) => entry.format === defaultFormat)!.label)
+  let buttonLabel = t('libraryCitationMenu')
   if (action !== undefined) {
     if (phase === 'pending') {
       buttonLabel = t('libraryExportPending')
@@ -183,14 +182,6 @@ export function CitationActions({
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => run(defaultFormat)}
-        disabled={busy || unavailable(defaultFormat)}
-      >
-        {buttonLabel}
-      </Button>
       <Menu
         open={menuOpen}
         portal
@@ -203,11 +194,10 @@ export function CitationActions({
             icon={<IconCopyOutlineRegular size={14} />}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            aria-label={t('libraryCitationMenu')}
             disabled={busy}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span>{t('libraryCitationMenu')}</span>
+            <span>{buttonLabel}</span>
             <IconChevronDownOutlineRegular size={12} />
           </Button>
         }

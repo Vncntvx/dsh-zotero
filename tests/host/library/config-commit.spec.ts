@@ -30,7 +30,6 @@ it('accepts every panel preference through a live entry update', async () => {
     journalMetricDetailFields: ['jci', 'custom'],
     reopenBehavior: 'allItems',
     scopeChangeBehavior: 'clear',
-    defaultCopyFormat: 'csv',
     chatInsertContent: 'referenceAndAbstract',
   } as const
   await entry.update({ config: changes })
