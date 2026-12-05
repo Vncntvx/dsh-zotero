@@ -55,17 +55,19 @@ it('preserves duplicate semantic hits when the scorer reads persisted artifact v
         documentPrefix: '',
         scoringVersion: 'test',
       })
+      const persistentVectors = createPersistentVectorStore(root)
       try {
         const ranker = semanticEvidenceRanker({
           embedder: async () => ({ ...embedder, score }),
           profile: () => rulesOf(),
           vectorCache: cache,
-          persistentVectors: createPersistentVectorStore(root),
+          persistentVectors,
           sink: diagnostics.sink,
         })
         return await ranker.rank({ query: 'bridges', chunks })
       } finally {
         cache.dispose()
+        await persistentVectors.close()
       }
     }
     const first = await rank()

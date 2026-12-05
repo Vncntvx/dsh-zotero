@@ -1,5 +1,5 @@
 /** The maintenance path stages and replaces a real SQLite FTS5 partition. */
-import { lstat, rename, writeFile } from 'node:fs/promises'
+import { lstat, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
@@ -65,6 +65,26 @@ it('recognizes the existing search index after its output directory moves', asyn
       expect(await reopened.status(moved, signal)).toMatchObject({ indexed: 1, total: 1 })
     } finally {
       await reopened.close()
+    }
+  })
+})
+
+it('reports a Worker startup error and reopens the index after the file is replaced', async () => {
+  await withTempDir(async (root) => {
+    const store = new ParsedArtifactStore(join(root, 'artifacts'))
+    const index = indexOf()
+    const path = join(store.root, 'index.db')
+    const signal = new AbortController().signal
+    try {
+      await store.put(CACHE_KEY, ARTIFACT)
+      await writeFile(path, 'not a SQLite database', { mode: 0o600 })
+      await expect(index.status(store, signal)).rejects.toThrow('file is not a database')
+
+      await rm(path)
+      await index.publish(store, CACHE_KEY)
+      expect(await index.status(store, signal)).toMatchObject({ indexed: 1, total: 1 })
+    } finally {
+      await index.close()
     }
   })
 })

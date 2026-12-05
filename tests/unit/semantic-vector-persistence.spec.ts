@@ -30,13 +30,15 @@ it('has a disk hit after cache recreation and recomputes a changed chunk or gene
     )
     const read = async (texts: readonly string[]) => {
       const cache = createVectorCache(identity)
+      const store = createPersistentVectorStore(root)
       try {
         return await cache.embed(texts, 'document', run, undefined, undefined, {
-          store: createPersistentVectorStore(root),
+          store,
           artifacts: texts.map((_, chunkIndex) => [{ artifactId, generation, chunkIndex }]),
         })
       } finally {
         cache.dispose()
+        await store.close()
       }
     }
     const initial = await read(['one', 'two'])
@@ -65,6 +67,7 @@ it('stores one vector per unique text even when it recurs in several chunks', as
         written.push(...keys)
         return backing.write(keys, vectors, signal)
       },
+      close: () => backing.close(),
     }
     const cache = createVectorCache(identity)
     try {
@@ -79,6 +82,7 @@ it('stores one vector per unique text even when it recurs in several chunks', as
       expect(await backing.read(written)).toEqual([result[0]])
     } finally {
       cache.dispose()
+      await backing.close()
     }
   })
 })
@@ -97,6 +101,27 @@ it('keeps one row per artifact for the same text', async () => {
       new Float32Array([1, 0]),
       new Float32Array([0, 1]),
     ])
+    await store.close()
+  })
+})
+
+it('keeps a concurrent vector write readable through the owned database process', async () => {
+  await withTempDir(async (root) => {
+    const store = createPersistentVectorStore(root)
+    const key = `${'a'.repeat(64)}|document|${'b'.repeat(64)}|${'c'.repeat(64)}|${randomUUID()}`
+    const original = new Float32Array([1, 0])
+    const replacement = new Float32Array([0, 1])
+    try {
+      await store.write([key], [original])
+      const [concurrentRead] = await Promise.all([
+        store.read([key]),
+        store.write([key], [replacement]),
+      ])
+      expect([original, replacement]).toContainEqual(concurrentRead[0])
+      expect(await store.read([key])).toEqual([replacement])
+    } finally {
+      await store.close()
+    }
   })
 })
 
@@ -115,5 +140,29 @@ it('rolls back a vector batch when a later association is invalid', async () => 
       controller.signal.reason,
     )
     expect(await store.read([key])).toEqual([undefined])
+    await store.close()
+  })
+})
+
+it('cancels a submitted request, reopens the process and awaits concurrent teardown', async () => {
+  await withTempDir(async (root) => {
+    const store = createPersistentVectorStore(root)
+    try {
+      await store.read([])
+      const controller = new AbortController()
+      const cancelled = expect(store.read([], controller.signal)).rejects.toThrow('ranking ended')
+      await Promise.resolve()
+      controller.abort(new Error('ranking ended'))
+      await cancelled
+      expect(await store.read([])).toEqual([])
+
+      const interrupted = expect(store.read([])).rejects.toThrow('store is closed')
+      await Promise.resolve()
+      await Promise.all([store.close(), store.close()])
+      await interrupted
+      await expect(store.read([])).rejects.toThrow('store is closed')
+    } finally {
+      await store.close()
+    }
   })
 })

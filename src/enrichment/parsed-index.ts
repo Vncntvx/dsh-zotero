@@ -109,7 +109,7 @@ interface IndexProcess {
   readonly process: ChildProcess
   readonly exited: Promise<void>
   readonly stopping: boolean
-  stop(error?: Error, idle?: boolean): void
+  stop(error?: Error, graceful?: 'close' | 'fatal'): void
 }
 
 class IndexConnection {
@@ -152,17 +152,19 @@ class IndexConnection {
       get stopping() {
         return stopping
       },
-      stop(error, idle = false) {
+      stop(error, graceful) {
         failure ??= error
         if (stopping) return
         stopping = true
         child.ref()
         child.channel?.ref()
-        if (idle && child.connected) {
+        if (graceful !== undefined && child.connected) {
           closeDeadline = setTimeout(() => child.kill('SIGKILL'), INDEX_CLOSE_GRACE_MS)
-          child.send({ close: true }, (error) => {
-            if (error !== null) child.kill('SIGKILL')
-          })
+          if (graceful === 'close') {
+            child.send({ close: true }, (error) => {
+              if (error !== null) child.kill('SIGKILL')
+            })
+          }
         } else child.kill('SIGKILL')
       },
     }
@@ -171,7 +173,7 @@ class IndexConnection {
     child.on('message', (reply: IndexWorkerReply | { fatal: string }) => {
       if (stopping) return
       if ('fatal' in reply) {
-        worker.stop(new Error(reply.fatal))
+        worker.stop(new Error(reply.fatal), 'fatal')
         return
       }
       const task = this.pending.get(reply.id)
@@ -231,7 +233,7 @@ class IndexConnection {
   async close(): Promise<void> {
     const worker = this.worker
     if (worker === undefined) return
-    worker.stop(undefined, this.pending.size === 0)
+    worker.stop(undefined, this.pending.size === 0 ? 'close' : undefined)
     // The exit releases native SQLite transactions and file locks before a new connection opens.
     await worker.exited
   }

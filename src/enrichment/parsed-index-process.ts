@@ -30,11 +30,14 @@ process.once('message', (path: string) => {
       if (error !== null) process.exit(1)
     })
   })
-  thread.on('error', (error) => {
+  const onExit = (code: number) => process.exit(closing ? code : 1)
+  thread.once('exit', onExit)
+  thread.once('error', (error) => {
+    // A failed Worker also emits exit; drop the exit handler so the fatal reply can finish sending.
+    thread.off('exit', onExit)
     if (process.connected) send({ fatal: error.message }, () => process.exit(1))
     else process.exit(1)
   })
-  thread.on('exit', (code) => process.exit(closing ? code : 1))
   process.on('message', (request: Request) => {
     if ('close' in request) return close()
     if ('cancel' in request) {

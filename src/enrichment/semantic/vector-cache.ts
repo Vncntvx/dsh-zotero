@@ -177,7 +177,10 @@ function createFlight(): Flight {
  * Create one bounded cache for one model generation. `identity` is frozen: a
  * model switch constructs a new cache rather than mutating this one.
  */
-export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
+export function createVectorCache(
+  identity: VectorCacheIdentity,
+  onPersistenceError?: (operation: 'read' | 'write', error: unknown) => void,
+): VectorCache {
   const identityDigest = vectorCacheIdentityDigestOf(identity)
   const lru = new LRUCache<string, Float32Array>({
     max: VECTOR_CACHE_MAX_ITEMS,
@@ -323,7 +326,10 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
             lookup.map(({ key }) => key),
             signal,
           )
-          .catch(() => [])
+          .catch((error) => {
+            if (!signal?.aborted) onPersistenceError?.('read', error)
+            return []
+          })
         signal?.throwIfAborted()
         if (disposed) throw retired()
         for (const [position, association] of lookup.entries()) {
@@ -377,7 +383,9 @@ export function createVectorCache(identity: VectorCacheIdentity): VectorCache {
             toWrite.map(({ index }) => results[index]!),
             AbortSignal.any(signal === undefined ? [retire.signal] : [retire.signal, signal]),
           )
-          .catch(() => undefined)
+          .catch((error) => {
+            if (!signal?.aborted) onPersistenceError?.('write', error)
+          })
         signal?.throwIfAborted()
         if (disposed) throw retired()
       }

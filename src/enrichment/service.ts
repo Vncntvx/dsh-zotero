@@ -551,6 +551,15 @@ export class EnrichmentService extends TypertRemoteService {
     // an unmount or a switch cannot release either while this request is still
     // ranking.
     const snapshots = new Map<symbol, RankingSnapshot>()
+    const persistentVectorStores = new Map<string, ReturnType<typeof createPersistentVectorStore>>()
+    const persistentVectorStoreOf = (root: string) => {
+      let store = persistentVectorStores.get(root)
+      if (store === undefined) {
+        store = createPersistentVectorStore(root)
+        persistentVectorStores.set(root, store)
+      }
+      return store
+    }
 
     const snapshotOf = (): RankingSnapshot | undefined => {
       const cfg = resolveEnrichmentConfig(this.config)
@@ -582,7 +591,11 @@ export class EnrichmentService extends TypertRemoteService {
       return {
         tier: spec.key,
         target,
-        generation: this.acquireCacheGeneration(digest, identity),
+        generation: this.acquireCacheGeneration(
+          digest,
+          identity,
+          ctx.get('zotero')?.diagnostics?.sink,
+        ),
         loaderScope,
         config: cfg,
       }
@@ -618,7 +631,7 @@ export class EnrichmentService extends TypertRemoteService {
             sink: ctx.get('zotero')?.diagnostics?.sink,
             ...(store === undefined
               ? {}
-              : { persistentVectors: createPersistentVectorStore(store.root) }),
+              : { persistentVectors: persistentVectorStoreOf(store.root) }),
           }).rank(request)
         } catch (error) {
           // A cancelled request keeps its own reason; anything else that the
@@ -682,6 +695,15 @@ export class EnrichmentService extends TypertRemoteService {
       const loader = this.loader
       this.loader = undefined
       if (loader !== undefined) await loader.dispose()
+      const vectorStores = [...persistentVectorStores.values()]
+      persistentVectorStores.clear()
+      const closedVectorStores = await Promise.allSettled(
+        vectorStores.map((store) => store.close()),
+      )
+      for (const outcome of closedVectorStores) {
+        if (outcome.status === 'rejected')
+          ctx.logger?.warn?.(`semantic vector store teardown: ${errorMessageOf(outcome.reason)}`)
+      }
     })
 
     ctx.inject(['zotero', 'tools'], (scoped) => {
@@ -790,12 +812,31 @@ export class EnrichmentService extends TypertRemoteService {
    * The generation a new admission runs against, created on an identity change.
    * The previous one is retired, not disposed: its admitted scopes still read it.
    */
-  private acquireCacheGeneration(digest: string, identity: VectorCacheIdentity): CacheGeneration {
+  private acquireCacheGeneration(
+    digest: string,
+    identity: VectorCacheIdentity,
+    diagnostics?: {
+      warn: (
+        code: string,
+        message: string,
+        details?: Record<string, string | number | boolean>,
+      ) => void
+    },
+  ): CacheGeneration {
     if (this.vectorCache === undefined || this.vectorCache.digest !== digest) {
       const previous = this.vectorCache
       this.vectorCache = {
         digest,
-        cache: createVectorCache(identity),
+        cache: createVectorCache(identity, (operation, error) => {
+          diagnostics?.warn(
+            'semantic.vector-cache-persistence',
+            'Persistent vector cache operation failed',
+            {
+              operation,
+              error: errorMessageOf(error),
+            },
+          )
+        }),
         scopes: 0,
         retiring: false,
       }
