@@ -1,8 +1,10 @@
-/* The one clickable-link language for text-link actions. Mirrors the harness
+/* The one clickable-link language for text-link actions, mirroring the harness
  * clickable-link spec (MarkdownText anchors, WebBlock source links,
  * ProducedFiles file buttons): link-blue at rest, dotted underline with a 3px
  * offset on hover/focus, and a proportional glyph seat. The host has no
- * link-button primitive, so these buttons keep their own geometry here. */
+ * link-button primitive, so these buttons keep their own geometry: 12px and
+ * 11px steps follow their rows, where the host source link uses 14px. Both
+ * declarations are pinned in `tests/fixtures/host-recipes.json`. */
 
 .link,
 .linkDense {

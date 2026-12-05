@@ -69,7 +69,7 @@ it('renders the summary values and hides a non-ready or empty summary', () => {
   expect(screen.queryByText(/Q1/)).toBeNull()
 })
 
-it('renders every selected badge with a rotating palette and no overflow control', () => {
+it('renders every selected badge as a neutral host tag and names an abbreviated metric in its text', () => {
   const { rerender } = render(
     <JournalMetricBadges t={t} result={ready} fields={['sci', 'sciif', 'ajg']} />,
   )
@@ -78,10 +78,21 @@ it('renders every selected badge with a rotating palette and no overflow control
     <JournalMetricBadges t={t} result={ready} fields={['sci', 'sciif', 'ajg', 'cssci', 'pku']} />,
   )
   const group = screen.getByRole('group', { name: en.journalMetrics })
-  const badges = group.querySelectorAll('[data-tone]')
-  expect(badges).toHaveLength(5)
+  const badges = [...group.querySelectorAll('[data-tone]')]
+  expect(badges.map((badge) => badge.getAttribute('data-tone'))).toEqual(Array(5).fill('neutral'))
+  expect(badges.map((badge) => badge.textContent)).toEqual([
+    'JCR quartile JCR Q1',
+    'JCR impact factor IF 5.2',
+    'ABS Academic Journal Guide ABS 4',
+    'CSSCI yes',
+    'PKU Core Journals core',
+  ])
+  for (const badge of badges) {
+    // The seat is the focusable tooltip anchor and carries no description attribute.
+    expect(badge.parentElement?.tabIndex).toBe(0)
+    expect(badge.parentElement?.hasAttribute('aria-description')).toBe(false)
+  }
   expect(screen.queryByRole('button')).toBeNull()
-  expect(new Set([...badges].map((badge) => badge.className)).size).toBe(5)
   rerender(<JournalMetricBadges t={t} result={undefined} fields={['sci']} />)
   expect(screen.queryByRole('group', { name: en.journalMetrics })).toBeNull()
 })

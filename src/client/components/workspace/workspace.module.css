@@ -93,7 +93,7 @@
 
 .statusText {
   flex: none;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }
@@ -511,8 +511,7 @@ textarea.claimControl {
 
 .warning {
   margin: 0;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -733,22 +732,6 @@ textarea.claimControl {
   gap: 4px;
 }
 
-.coverageBarTrack {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-border-l2);
-  overflow: hidden;
-}
-
-.coverageBarFill {
-  height: 100%;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-brand-primary);
-}
-
 .coverageStats {
   display: flex;
   align-items: center;
@@ -962,7 +945,7 @@ textarea.claimControl {
 
 .emptyText {
   margin: 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-tertiary);
 }
 

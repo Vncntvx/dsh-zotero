@@ -22,16 +22,6 @@ import inspector from '../inspector/inspector.module.css'
 
 type T = TranslateNS<'zotero'>
 
-const METRIC_PALETTES = ['blue', 'green', 'amber', 'violet', 'red', 'deepseek'] as const
-const METRIC_PALETTE_CLASSES = [
-  css.journalBadgeBlue,
-  css.journalBadgeGreen,
-  css.journalBadgeAmber,
-  css.journalBadgeViolet,
-  css.journalBadgeRed,
-  css.journalBadgeDeepseek,
-]
-
 export function JournalMetricsSummary({
   t,
   result,
@@ -102,7 +92,7 @@ export function JournalMetricBadges({
       short: label,
       value,
     })),
-  ].map(({ key, label, short, value }, index) => (
+  ].map(({ key, label, short, value }) => (
     <Tooltip
       key={key}
       label={label === value ? value : `${label} · ${value}`}
@@ -110,11 +100,11 @@ export function JournalMetricBadges({
       delayMs={500}
       portal
     >
-      <span className={css.journalBadgeSeat} tabIndex={0} aria-description={label}>
-        <Tag
-          tone="neutral"
-          className={`${css.journalBadge} ${METRIC_PALETTE_CLASSES[index % METRIC_PALETTES.length]}`}
-        >
+      {/* Focusable so a keyboard reader can raise the tooltip the host pins
+          on this non-interactive tag. */}
+      <span className={css.journalBadgeSeat} tabIndex={0}>
+        <Tag tone="neutral" className={css.journalBadge}>
+          {short !== label && <span className={css.journalBadgeLabel}>{label} </span>}
           <span className={css.journalBadgeText}>
             {short === value ? short : `${short} ${value}`}
           </span>

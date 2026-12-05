@@ -83,7 +83,7 @@ tests/                  # 单元测试与端到端测试用例
 | [功能概览](features.md)          | 对话能力、文献轨迹、文献面板、写入与学术检索                 |
 | [研究 SOP 技能](skills.md)       | 18 个专业 SOP 和 5 个复合流程、批处理预算与证据边界          |
 | [工具参考](tools.md)             | 24 个本地工具（9 读 + 15 写）与 7 个学术检索工具             |
-| [配置参考](configuration.md)     | 五个设置命名空间、80 个字段与热更新机制                      |
+| [配置参考](configuration.md)     | 五个设置命名空间、85 个字段与热更新机制                      |
 | [故障排查](troubleshooting.md)   | 常见问题、原因与排查步骤                                     |
 | [文档阅读器](reader.md)          | 文档阅读器组件、文档格式、阅读状态、预算与兼容基线           |
 | [系统架构](architecture.md)      | 数据流、分层职责与设计边界                                   |
@@ -118,7 +118,7 @@ npm run smoke:discovery      # 打包产物 → 临时 profile（无需构建批
 npm run smoke:web-composition # 在 smoke:discovery 之上追加浏览器组合验收
 npm run smoke:reader-document # 在真实浏览器验证 HTML、Markdown 和 TXT 阅读运行时
 npm run release:branch       # 切出可发布的 release 分支（清单驱动）
-npm run release:check        # 发布门禁：格式、README 资产、严格版本钉、测试与 Hook、token、样式、构建、类型、覆盖率、校准、打包
+npm run release:check        # 发布门禁：格式、README 资产、严格版本钉、测试与 Hook、token、宿主配方、样式、构建、类型、覆盖率、校准、打包
 npm run link:local-harness   # 将 @deepseek-ai/dsh-* 依赖链接到 sibling 检出
 npm run dev                  # 监听 Node 端源码并增量编译
 npm run dev:client           # 监听浏览器端源码并增量打包
@@ -126,6 +126,9 @@ npm run lint:hooks           # React Hook 顺序与依赖；告警也拦截发�
 npm run lint:test            # 仅运行测试规范守卫
 npm run style:check          # 客户端样式守卫，对照宿主设计 token 快照
 npm run tokens:write         # 宿主升级后刷新样式 token 快照
+npm run recipes:check        # 宿主配方基线：宿主规则与镜像声明都未漂移，镜像仍与宿主一致
+npm run recipes:write        # pin 升级后按新 pin 重读宿主规则
+npm run recipes:accept       # 有意改动镜像后，重读插件侧取用的属性
 npm run test:watch           # vitest watch 模式
 npm run test:integration     # 对运行在 127.0.0.1:23119 的真实 Zotero 执行只读集成测试
 npm run format               # 执行 Prettier 格式化
@@ -179,6 +182,8 @@ git -C ../deepseek-harness show "dsh-v$pin:packages/client/ui-tool/src/client/to
 客户端 bundle 按上游 `meta.stylesheets` 交接样式，`build-client` 在样式表缺失或改形状时报错。`isSettledTool` 由上游 `@deepseek-ai/dsh-client-ui-chat/client` 公开导出，`resultText` 没有公开入口，两个镜像都在 host 半被复用，因此不能改成值导入。上游实现若有变化（尤其是"空内容 + 错误"的回退、"preparing" 的判定），同步 `tests/client/presenters.spec.ts` 的退化矩阵。
 
 升级时复核客户端注册与渲染器的 `meta.stylesheets` 契约：构建检查 bundle 元数据，浏览器冒烟检查宿主渲染器是否应用设置页样式。凭据由已挂载的 credentials 服务解析，该服务要为已配置的引用提供值。
+
+宿主升级可能改变本仓库镜像的样式配方。基线 pin 与当前 pin 不同、宿主规则或镜像声明发生变化，或镜像与宿主不一致时，`npm run recipes:check` 会失败。升级后先运行 `npm run recipes:write`，按新 pin 重读宿主规则；检查会列出镜像尚未跟上的属性。逐项决定让镜像与宿主保持一致，或在对应镜像的 `differences` 中说明保留差异的原因，再运行 `npm run recipes:accept` 更新镜像基线并确认 `recipes:check` 通过。宿主规则的选择器发生变化时，手动更新 `tests/fixtures/host-recipes.json` 中对应的 `host` 条目。
 
 ## 集成测试
 
@@ -261,7 +266,8 @@ node scripts/semantic-calibration/measure-admission.mjs --embeddings "$TMPDIR/<k
 - **样式 token 来源**：CI 用 lockfile 安装的精确 theme 源码核对 dsw/ds，链接开发用 sibling 的 pin tag；`scripts/style-tokens.mjs` 的 `RUNTIME_SEAMS` 逐项对应当前 pin 的设置、CSS 定义或 `setProperty` 调用，来源表与快照闭合。验证：`tokens:check`（在 `release:check` 中）、`style-tokens.spec.ts`。
 - **客户端平台清单**：`scripts/client-graph-authority.mjs` 在 sibling 在场时用 TypeScript AST 读取 pin tag 的 `PLATFORM_MODULES`，逐项拒绝宿主未提供的 external；无 sibling 的注册表检查由固定输入的门禁测试覆盖。手动 UI 验收复用 `pinnedHarness`/`pinThemeSheets`，记录 DOM、控制台错误与截图。验证：`client-graph-authority` 变异测试、`harness:check`、`smoke-parsed-ui.mjs`。
 - **React Hook 与脚本类型**：客户端源码与浏览器测试执行 `rules-of-hooks` 与 `exhaustive-deps`，任何告警使 `lint:hooks` 失败；Babel 解析 TS/JSX，`.ts` 保持无 JSX 语义；`tsconfig.scripts.json` 以 `checkJs` 检查 `scripts/` 下的全部 `.mjs`；`typecheck:after-build` 在 build 之后运行，覆盖其余五个工程的类型检查。验证：`react-hooks.spec.ts`、`harness-artifacts.spec.ts`、`npm run lint:hooks`、`npm run typecheck`。
-- **样式门禁**：`scripts/shared/css-syntax.mjs` 用 CSSTree 解析规则、声明、选择器与媒体条件；字体字面量必须来自宿主阶梯，颜色包括命名色、现代函数与变量 fallback，hover 与触屏字号条件在相反能力下必须不匹配，减少动态效果须实际把 transition/animation 置 none。验证：`style-syntax.spec.ts`、`npm run style:check`。
+- **样式门禁**：`scripts/shared/css-syntax.mjs` 用 CSSTree 解析规则、声明、选择器与媒体条件；token 引用必须在快照中解析，字体字面量必须来自宿主阶梯（`--dsw-font-*`）或跟随字号轴（`--dsh-content-font-size*`），字重不超过 500，颜色包括命名色、现代函数与变量 fallback，任何声明不得引用 `--dsw-static-*` 色阶，全圆角必须配 `corner-shape: round`，状态色边框 1px、中性边框 0.5px，hover 与触屏字号条件在相反能力下必须不匹配，减少动态效果须实际把 transition/animation 置 none；`src` 下的样式表与客户端脚本不得读写主题呈现器的文档属性（`data-ds-dark-theme`、`data-ds-theme-source`）；传给宿主 `Button` 与本地 `IconButton`、`ContentButton`、`ResponsiveActionButton` 的 `className` 与 `style` 不得承载控件设计（内距、尺寸、底色、颜色、字体、边框、轮廓、阴影）。每个控件都是宿主原语或文字链/reset 按钮、`Tag` 与 `Input` 等其余宿主控件的 `className` 只放布局，这两条由评审执行。验证：`style-guard*.spec.ts`、`control-style-ownership.spec.ts`、`style-syntax.spec.ts`、`npm run style:check`。
+- **宿主配方基线**：文档窗格状态行、可点击文字链与设置警示面板三处宿主处理没有可导入的共享配方，本仓库样式表照其镜像。`tests/fixtures/host-recipes.json` 按 pin 记录宿主规则的完整声明，以及每条镜像规则从宿主取用的属性；`scripts/host-recipes.mjs` 核对基线版本等于 pin、宿主规则与镜像声明都未漂移，并逐属性核对镜像与宿主一致，有意保留的差异登记在镜像的 `differences` 里，登记的差异必须仍然成立。宿主源码取自已安装的 pin 版本 registry 包，或 sibling 的 pin tag；两处都读不到时点名未核对项，不按通过处理。验证：`recipes:check`（在 `release:check` 中）、`host-recipes.spec.ts`。
 - **依赖与运行时身份**：ONNX 1.31.1 的独立锚点来自官方 npm 元数据的 tarball SHA-512，归档通过 SRI 后提取三个资产的 SHA-256；许可证固定摘要。vendored harness 包的版本从不可变 pin tag 读取，锁文件解析必须等于声明地板；每个打包声明中的静态 import/export/import type 必须有 consumer dependency、optionalDependency 或 peer。验证：`vendor-onnxruntime` 篡改反例、`harness-vendor-state`、`published-declarations`、`verify:pack`。
 - **scholarly 融合身份语义**：`src/scholarly/fusion.ts` 按 `identityRelationOf` 裁决候选，优先精确匹配正式 DOI，并保留冲突键的多个候选；身份门、强标识集合或仲裁顺序的任何改动必须同步更新 `tests/scholarly/fusion-bridges.spec.ts` 的正反例。验证：`fusion-bridges.spec.ts`、`fusion.spec.ts`、`fusion-identity.spec.ts`。
 - **过滤搜索首扫**。过滤检索在缓存未命中时扫描候选页。活跃文库和合集范围先使用已验证的附件链接与子项计数，再补查不确定的父键。缺乏可靠元数据的范围即使条目较少，也会读取完整的带版本附件清单。清单更新使用分页版本表，精确补读版本变化和新增的附件。手动刷新可复用经版本校验的 SQLite 快照。使用 `tests/local/search/search-persistence.spec.ts`、`tests/local/search/search-attachment-inventory.spec.ts` 和 `node scripts/measure-search-performance.mjs "$TMPDIR/search-performance.json"` 验证。
@@ -417,7 +423,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；
-5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
+5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`recipes:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
 6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm` 与 `standard_fonts` 资产已内联进 `lib/client.reader-pdf.js`，`readerPdfPackPaths` 逐个核对 chunk、`lib/reader-pdf.LICENSE` 与 `lib/reader-pdf.NOTICE`，缺失任一文件都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
 8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
@@ -445,7 +451,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 发布与 harness 升级的浏览器验收：在完整 `release:check` 之后运行 `npm run smoke:web-composition`，保留临时 profile、浏览器报告和错误日志；保证范围按实际测试的精确 pin 计。
 
-`build:client` 按 UTF-8 字节检查前端包是否超过 800 KiB 上限。CSS Modules 使用相对包根目录的路径生成类名，因此在源码和构建元数据一致时，临时目录与工作区构建的类名和字节数相同。
+`build:client` 按 UTF-8 字节检查前端包是否超过 804 KiB 上限。CSS Modules 使用相对包根目录的路径生成类名，因此在源码和构建元数据一致时，临时目录与工作区构建的类名和字节数相同。
 
 要同时验收从文献面板打开阅读器，在隔离的 Zotero profile 中为一个具名条目导入至少两页的可搜索 PDF。运行 `npm run smoke:web-composition -- --reader-zotero-base-url http://127.0.0.1:24193/api --reader-fixture-title 'Synthetic Reader verification paper'`，填写隔离实例的端口和父条目完整标题。脚本在一次性的 Harness profile 中启用阅读器，经文献面板打开条目，将 PDF 选区及页段加入草稿，并验证关闭阅读器后恢复第 2 页。环回测试模型完成合成对话轮次。脚本重新加载会话后从历史引用打开第 2 页，再停用阅读器并验证原生预览。样本超过隔离 Harness profile 的整文件预览上限时传入 `--reader-native-pdf-limit`。脚本验证阅读器渲染后，原生预览对同一文件返回 `workspace-file/too-large`。用 `shasum -a 256` 计算样本的指纹，将十六进制摘要传给 `--reader-pdf-sha256`，可同时核对持久化指纹及关闭后的 Worker 和画布清理。浏览器验收会输出该样本从点击到画布可见的耗时。
 

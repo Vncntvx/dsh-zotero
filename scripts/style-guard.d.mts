@@ -70,6 +70,15 @@ export declare const FOCUS_ZOOM_GUARD: { readonly query: string; readonly value:
 /** Properties whose literal `#000` is a coverage value rather than a colour. */
 export declare const MASK_PROPERTIES: readonly string[]
 
+/** Namespace of the theme's raw palette steps; feature CSS consumes their `--dsw-alias-*` resolution. */
+export declare const STATIC_PALETTE_PREFIX: string
+
+/** Extensions of the scripts the theme guard reads besides stylesheets. */
+export declare const SCRIPT_EXTENSIONS: readonly string[]
+
+/** The theme presenter's document attributes and their `dataset` spellings; features use resolved aliases or the host theme API. */
+export declare const THEME_ATTRIBUTE: RegExp
+
 /**
  * Blank out comment bodies while preserving every offset.
  * @param css - stylesheet source.
@@ -107,6 +116,9 @@ export declare const bareFontScaleViolations: StyleGuard
 /** Literal colours outside the palette, mask coverage excepted. */
 export declare const literalColorViolations: StyleGuard
 
+/** Declarations that name a `--dsw-static-*` palette step instead of its resolved alias. */
+export declare const staticPaletteViolations: StyleGuard
+
 /** Full-round radii with no paired `corner-shape: round`. */
 export declare const fullRoundRadiusViolations: StyleGuard
 
@@ -128,6 +140,13 @@ export declare const hoverMediaViolations: StyleGuard
 
 /** Classes that animate with no `prefers-reduced-motion` reduction in their sheet. */
 export declare const unreducedMotionViolations: StyleGuard
+
+/**
+ * Uses of the theme presenter's document attributes in one stylesheet or script, comments included.
+ * @param source - one stylesheet or script under the scanned root.
+ * @returns one violation per use, in source order.
+ */
+export declare function themeAttributeViolations(source: StyleSource): StyleViolation[]
 
 /** Maximum font weight feature CSS may use; emphasis comes from size and ink. */
 export declare const FONT_WEIGHT_CEILING: 500
@@ -155,6 +174,13 @@ export declare function styleViolations(
  * @returns the sources, sorted by path.
  */
 export declare function styleSources(base?: string): StyleSource[]
+
+/**
+ * Every stylesheet and script under the scanned root.
+ * @param base - the repository root; defaults to the one the script lives in.
+ * @returns the sources, sorted by path.
+ */
+export declare function themeSources(base?: string): StyleSource[]
 
 /**
  * Format one violation as the CLI prints it.

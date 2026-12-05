@@ -221,7 +221,10 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
   return (
     <>
       {state.invalid && (
-        <p role="alert" className={`${noticeCss.notice} ${noticeCss.noticeError}`}>
+        <p
+          role="alert"
+          className={`${noticeCss.notice} ${noticeCss.noticeForm} ${noticeCss.noticeError}`}
+        >
           {t('libraryInvalidDraft')}
         </p>
       )}

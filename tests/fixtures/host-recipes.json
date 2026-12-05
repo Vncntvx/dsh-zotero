@@ -1,0 +1,191 @@
+{
+  "harness": "0.2.3-alpha.3",
+  "recipes": [
+    {
+      "id": "status-line",
+      "purpose": "Status and notice copy in a reading surface: secondary text one step under the reader's content size at 1.6 leading, the host document pane's inline status line.",
+      "host": [
+        {
+          "component": "ui-sidebar-documentpreview",
+          "path": "src/client/TextPreview.module.css",
+          "selector": ".statusLine",
+          "atRules": [],
+          "declarations": {
+            "display": "flex",
+            "gap": "10px",
+            "align-items": "center",
+            "margin": "0",
+            "padding": "6px 10px",
+            "color": "var(--dsw-alias-label-secondary)",
+            "font-size": "var(--dsh-content-font-size-secondary, 13px)",
+            "line-height": "1.6",
+            "white-space": "normal"
+          }
+        }
+      ],
+      "mirrors": [
+        {
+          "file": "src/client/components/notice.module.css",
+          "selector": ".notice",
+          "atRules": [],
+          "declarations": {
+            "font-size": "var(--dsh-content-font-size-secondary)",
+            "line-height": "1.6"
+          }
+        },
+        {
+          "file": "src/client/components/notice.module.css",
+          "selector": ".noticeLine",
+          "atRules": [],
+          "declarations": {
+            "font-size": "var(--dsh-content-font-size-secondary)",
+            "line-height": "1.6"
+          }
+        },
+        {
+          "file": "src/client/reader/reader.module.css",
+          "selector": ".statusLine",
+          "atRules": [],
+          "declarations": {
+            "padding": "6px 10px",
+            "font-size": "var(--dsh-content-font-size-secondary)",
+            "line-height": "1.6",
+            "color": "var(--dsw-alias-label-secondary)"
+          }
+        },
+        {
+          "file": "src/client/components/library/parsed-document.module.css",
+          "selector": ".passageStatus",
+          "atRules": [],
+          "declarations": {
+            "color": "var(--dsw-alias-label-secondary)",
+            "font-size": "var(--dsh-content-font-size-secondary)",
+            "line-height": "1.6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "clickable-link",
+      "purpose": "Text that acts as a link rather than a button: link colour at weight 500, no underline at rest, a dotted 3px-offset underline on hover and keyboard focus.",
+      "host": [
+        {
+          "component": "ui-primitives",
+          "path": "src/client/WebBlock.module.css",
+          "selector": ".sourceLink",
+          "atRules": [],
+          "declarations": {
+            "color": "var(--dsw-alias-link)",
+            "font-size": "14px",
+            "font-weight": "500",
+            "line-height": "20px",
+            "word-break": "break-word",
+            "text-decoration": "none"
+          }
+        },
+        {
+          "component": "ui-primitives",
+          "path": "src/client/WebBlock.module.css",
+          "selector": ".sourceLink:focus-visible",
+          "atRules": [],
+          "declarations": {
+            "text-decoration": "underline dotted",
+            "text-underline-offset": "3px"
+          }
+        },
+        {
+          "component": "ui-primitives",
+          "path": "src/client/WebBlock.module.css",
+          "selector": ".sourceLink:hover",
+          "atRules": ["@media (hover: hover)"],
+          "declarations": {
+            "text-decoration": "underline dotted",
+            "text-underline-offset": "3px"
+          }
+        }
+      ],
+      "mirrors": [
+        {
+          "file": "src/client/components/link.module.css",
+          "selector": ".link,.linkDense",
+          "atRules": [],
+          "declarations": {
+            "color": "var(--dsw-alias-link)",
+            "text-decoration": "none"
+          }
+        },
+        {
+          "file": "src/client/components/link.module.css",
+          "selector": ".link",
+          "atRules": [],
+          "declarations": {
+            "font-weight": "500"
+          }
+        },
+        {
+          "file": "src/client/components/link.module.css",
+          "selector": ".linkDense",
+          "atRules": [],
+          "declarations": {
+            "font-weight": "500"
+          }
+        },
+        {
+          "file": "src/client/components/link.module.css",
+          "selector": ".link:focus-visible,.linkDense:focus-visible",
+          "atRules": [],
+          "declarations": {
+            "text-decoration": "underline dotted",
+            "text-underline-offset": "3px"
+          }
+        },
+        {
+          "file": "src/client/components/link.module.css",
+          "selector": ".link:hover,.linkDense:hover",
+          "atRules": ["@media (hover: hover)"],
+          "declarations": {
+            "text-decoration": "underline dotted",
+            "text-underline-offset": "3px"
+          }
+        }
+      ]
+    },
+    {
+      "id": "caution",
+      "purpose": "A filled warning panel: warn tint, the large radius, and a 12px inset.",
+      "host": [
+        {
+          "component": "remote-connection",
+          "path": "src/client/RemoteConnectionSection.module.css",
+          "selector": ".caution",
+          "atRules": [],
+          "declarations": {
+            "display": "flex",
+            "align-items": "flex-start",
+            "gap": "8px",
+            "padding": "12px",
+            "border": "0.5px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,transparent)",
+            "border-radius": "var(--dsw-radius-lg)",
+            "background": "var(--dsw-alias-state-warn-tertiary)"
+          }
+        }
+      ],
+      "mirrors": [
+        {
+          "file": "src/client/fields.module.css",
+          "selector": ".warningBox",
+          "atRules": [],
+          "declarations": {
+            "padding": "12px",
+            "border-radius": "var(--dsw-radius-lg)",
+            "border": "1px solid var(--dsw-alias-state-warn-secondary)",
+            "background": "var(--dsw-alias-state-warn-tertiary)"
+          },
+          "differences": {
+            "border": "The host draws a 0.5px color-mix warn stroke. The plugin states a real 1px state border: the host styling reference keeps state-coloured borders at 1px, and the style guard rejects color-mix and hairline state borders."
+          }
+        }
+      ]
+    }
+  ]
+}

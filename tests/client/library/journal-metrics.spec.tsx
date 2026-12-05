@@ -94,12 +94,8 @@ it('updates list and header metrics independently and wraps every selected metri
   expect(within(header).queryAllByRole('button')).toHaveLength(0)
   expect(within(header).getAllByText(/^(JCR Q1|IF 5\.2|CCF B|DUFE A)$/u)).toHaveLength(4)
   expect(
-    [...header.querySelectorAll('[data-tone]')].map((tag) =>
-      ['Blue', 'Green', 'Amber', 'Violet'].find((tone) =>
-        tag.classList.contains(libraryCss[`journalBadge${tone}`]),
-      ),
-    ),
-  ).toEqual(['Blue', 'Green', 'Amber', 'Violet'])
+    [...header.querySelectorAll('[data-tone]')].map((tag) => tag.getAttribute('data-tone')),
+  ).toEqual(['neutral', 'neutral', 'neutral', 'neutral'])
   expect(read).toHaveBeenCalledTimes(2)
   view.unmount()
   source.dispose()

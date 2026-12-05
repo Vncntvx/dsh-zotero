@@ -25,14 +25,12 @@ import {
  *
  * 1. **Token references resolve.** A misspelt or invented token is silently
  *    dropped by the browser, so the declaration does nothing and the element
- *    falls back to the inherited value. `.diagFetchError` shipped
- *    `var(--dsw-alias-label-error)` — a name the theme never defined — and read
- *    as `inherit` for as long as it existed. Every reference is now resolved
- *    against the snapshot in `tests/fixtures/style-tokens.json`.
+ *    falls back to the inherited value. Every reference is resolved against
+ *    the snapshot in `tests/fixtures/style-tokens.json`.
  * 2. **Type is on the ladder.** A literal `font-size`/`line-height` opts out of
- *    the typography scale and, more importantly, out of the user's font-size
- *    axis: the reader who raised their size to 22px found these surfaces
- *    unchanged. The one legitimate literal is the 16px focus-zoom guard,
+ *    the typography scale and out of the user's font-size axis. A unitless
+ *    `line-height` is on the ladder, because it scales with whatever size it is
+ *    paired with. The one legitimate literal is the 16px focus-zoom guard,
  *    which is why the exception is declared rather than the rule widened.
  * 3. **Colour comes from the palette.** A literal hex value cannot follow the
  *    dark palette, the high-contrast palette, or a brand override. The mask
@@ -53,10 +51,17 @@ import {
  * 6. **Hover is capability-gated.** An ungated `:hover` sticks after a tap on
  *    touch hardware, leaving the last-tapped control in its hover dress.
  * 7. **Motion is reducible.** A reader who asked for less motion gets no
- *    transition. The reduction is a hand-written list of class names in a
- *    second rule, which is exactly the kind of list that goes stale: the audit
- *    that produced this guard found eight entries naming rules that no longer
- *    animate, and thirteen classes animating with no entry at all.
+ *    transition. The guard reports animated classes without a matching
+ *    reduced-motion declaration.
+ * 8. **Palette steps stay in the theme.** `--dsw-static-*` is the raw palette
+ *    the theme resolves into `--dsw-alias-*`. A feature that names a step
+ *    pins one palette's value, so the dark and high-contrast palettes and a
+ *    brand override never reach it. Token resolution accepts the name because
+ *    the theme defines it; a dedicated guard is needed. The host's color-token
+ *    spec rejects it the same way.
+ * 9. **The theme presenter owns the palette switch.** Feature styles and
+ *    scripts consume resolved aliases or the host theme API; the presenter
+ *    owns palette changes.
  *
  * The predicates below are exported and driven by `tests/unit/tooling/style-guard` so
  * the guards cannot decay: a parser that stopped matching the form its
@@ -110,6 +115,20 @@ export const FOCUS_ZOOM_GUARD = { query: 'pointer: coarse', value: '16px' }
 
 /** Properties whose literal `#000` is a coverage value rather than a colour. */
 export const MASK_PROPERTIES = ['mask', 'mask-image', '-webkit-mask-image']
+
+/** Namespace of the theme's raw palette steps; feature CSS consumes their `--dsw-alias-*` resolution. */
+export const STATIC_PALETTE_PREFIX = '--dsw-static-'
+
+/** Extensions of the scripts the theme guard reads besides stylesheets. */
+export const SCRIPT_EXTENSIONS = ['.ts', '.tsx']
+
+/**
+ * The theme presenter's document attributes and their `dataset` spellings.
+ * A feature takes the palette through resolved aliases, or reads the active
+ * color scheme through the host's theme API.
+ */
+export const THEME_ATTRIBUTE =
+  /data-ds-dark-theme|data-ds-theme-source|\bdsDarkTheme\b|\bdsThemeSource\b/g
 
 /**
  * Border sides, in the order a shorthand writes them.
@@ -380,7 +399,7 @@ export function bareFontScaleViolations(source) {
         line: lineOf(css, rule.at),
         selector: rule.selector,
         detail: `${property}: ${value} is off the typography ladder`,
-        fix: "use a --dsw-font-* step (it carries the reader's font-size axis)",
+        fix: "use a --dsw-font-* step for fixed UI text, or --dsh-content-font-size* for text that follows the reader's content size",
       })
     }
   }
@@ -413,6 +432,31 @@ export function literalColorViolations(source) {
         selector: rule.selector,
         detail: `${property}: ${value} states a literal colour (${literals.join(', ')})`,
         fix: 'use a --dsw-alias-* colour; mask coverage is the only literal the platform allows',
+      })
+    }
+  }
+  return violations
+}
+
+/**
+ * Violations of the palette contract: a declaration that names a static
+ * palette step. Token resolution accepts the name because the theme defines
+ * it; this guard keeps feature CSS on the resolved aliases.
+ * @param {StyleSource} source - one stylesheet.
+ * @returns {StyleViolation[]} the violations, empty when every colour comes through an alias.
+ */
+export function staticPaletteViolations(source) {
+  const css = stripComments(source.css)
+  const violations = []
+  for (const rule of rulesOf(css)) {
+    for (const { property, value } of declarationsOf(rule.body)) {
+      if (!value.includes(STATIC_PALETTE_PREFIX)) continue
+      violations.push({
+        file: source.file,
+        line: lineOf(css, rule.at),
+        selector: rule.selector,
+        detail: `${property}: ${value} names a static palette step`,
+        fix: 'use the --dsw-alias-* token that resolves it, or a host Tag tone; a feature defines no colour of its own',
       })
     }
   }
@@ -631,12 +675,8 @@ export function hoverMediaViolations(source) {
  * has to stop animating it when the reader asked for less motion.
  *
  * The reduction is a hand-written list of class names in a second rule, so it
- * rots in exactly the way the audit found: a rule is deleted or renamed and the
- * list keeps naming the class, or a new transition is added and the list never
- * hears about it. Twelve classes were animating with no reduction at all. The
- * host does not hold this line consistently (64 of its sheets declare a
- * transition, 40 reduce it); this repository does, because a list nobody checks
- * is a list that is wrong.
+ * can drift as styles change. This guard reports animated classes without an
+ * effective reduced-motion declaration.
  * @param {StyleSource} source - one stylesheet.
  * @returns {StyleViolation[]} the violations, empty when every animated class is reduced.
  */
@@ -703,6 +743,26 @@ export function unreducedMotionViolations(source) {
   return violations
 }
 
+/**
+ * Finds stylesheet or script references to the theme presenter's document
+ * attribute. The scan includes comments so examples do not teach this pattern.
+ * @param {StyleSource} source - one stylesheet or script under the scanned root.
+ * @returns {StyleViolation[]} one violation per use, in source order.
+ */
+export function themeAttributeViolations(source) {
+  const violations = []
+  for (const match of source.css.matchAll(THEME_ATTRIBUTE)) {
+    violations.push({
+      file: source.file,
+      line: lineOf(source.css, match.index ?? 0),
+      selector: '',
+      detail: `${match[0]} is the theme presenter's document attribute`,
+      fix: 'let --dsw-alias-* tokens follow the palette, or read the active color scheme through the host useTheme standard prop',
+    })
+  }
+  return violations
+}
+
 /** Maximum font weight feature CSS may use; emphasis comes from size and ink. */
 export const FONT_WEIGHT_CEILING = 500
 
@@ -759,6 +819,7 @@ export const STYLE_GUARDS = [
   bareFontScaleViolations,
   fontWeightViolations,
   literalColorViolations,
+  staticPaletteViolations,
   fullRoundRadiusViolations,
   stateBorderViolations,
   neutralBorderViolations,
@@ -783,17 +844,19 @@ export function styleViolations(sources, palette) {
 }
 
 /**
- * Every stylesheet under the scanned root.
- * @param {string} [base] - the repository root; defaults to the one this script lives in.
+ * Every file under the scanned root with one of the extensions, as a source
+ * the guards read.
+ * @param {string} base - the repository root.
+ * @param {readonly string[]} extensions - the file extensions to read.
  * @returns {StyleSource[]} the sources, sorted by path.
  */
-export function styleSources(base = root) {
+function sourcesWithExtensions(base, extensions) {
   /** @param {string} dir @returns {string[]} */
   const walk = (dir) =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) return walk(path)
-      return entry.name.endsWith(STYLE_EXTENSION) ? [path] : []
+      return extensions.some((extension) => entry.name.endsWith(extension)) ? [path] : []
     })
   return walk(join(base, STYLE_ROOT))
     .sort()
@@ -801,6 +864,25 @@ export function styleSources(base = root) {
       file: relative(base, path).split('\\').join('/'),
       css: readFileSync(path, 'utf8'),
     }))
+}
+
+/**
+ * Every stylesheet under the scanned root.
+ * @param {string} [base] - the repository root; defaults to the one this script lives in.
+ * @returns {StyleSource[]} the sources, sorted by path.
+ */
+export function styleSources(base = root) {
+  return sourcesWithExtensions(base, [STYLE_EXTENSION])
+}
+
+/**
+ * Every stylesheet and script under the scanned root, for the guard that
+ * reads both.
+ * @param {string} [base] - the repository root; defaults to the one this script lives in.
+ * @returns {StyleSource[]} the sources, sorted by path.
+ */
+export function themeSources(base = root) {
+  return sourcesWithExtensions(base, [STYLE_EXTENSION, ...SCRIPT_EXTENSIONS])
 }
 
 /**
@@ -829,6 +911,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }))
   const violations = [
     ...styleViolations(styleSources(), palette),
+    ...themeSources().flatMap(themeAttributeViolations),
     ...controlStyleViolations(code, styleSources()),
   ]
   if (violations.length > 0) {

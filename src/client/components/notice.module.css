@@ -1,13 +1,16 @@
 /**
  * Shared inline notice geometry.
  *
- * A notice follows the host settings-card voice: one 13px/20px line of
- * secondary text. The slot reserves that line; long errors wrap inside.
+ * A notice follows the host document pane's status line: secondary text one
+ * step under the reader's content size at 1.6 leading (host
+ * `TextPreview.module.css` `.statusLine`), growing and shrinking with that
+ * setting. The slot reserves the line; long errors wrap inside. Settings
+ * forms keep their fixed type through `.noticeForm`. Both mirrored
+ * declarations are pinned in `tests/fixtures/host-recipes.json`.
  */
 .notice {
   margin: 0;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
 }
 
@@ -17,9 +20,14 @@
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
+}
+
+/* A notice inside a settings form uses the form's fixed step, matching how
+ * the host sizes notices in its own settings forms. */
+.noticeForm {
+  font: var(--dsw-font-xs-13);
 }
 
 .noticeLine > svg,

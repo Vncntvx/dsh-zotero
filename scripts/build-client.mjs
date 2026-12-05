@@ -100,12 +100,11 @@ export const parsedDocumentPackPaths = [
 /**
  * The client bundle's byte ceiling: the whole browser half ships as one file
  * the host loads on every boot, so its growth is a real startup and install
- * cost. The GFM/math image safety pass adds about 88 KB to the former 660 KB
- * bundle; 800 KiB leaves about 9% headroom over the measured 750 KB result.
- * A bundle above the ceiling fails the build. Raise the ceiling only with a
- * measured reason.
+ * cost. The panel's direct tag and collection controls bring the measured
+ * bundle to 821,586 bytes; 804 KiB leaves 1,710 bytes of headroom. A bundle
+ * above the ceiling fails the build. Raise it only with a measured reason.
  */
-export const MAX_CLIENT_BUNDLE_BYTES = 800 * 1024
+export const MAX_CLIENT_BUNDLE_BYTES = 804 * 1024
 
 /** The package version the bundle carries; `unknown` on an unreadable value. */
 function buildVersionOf() {

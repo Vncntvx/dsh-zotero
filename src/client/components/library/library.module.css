@@ -155,7 +155,7 @@
 }
 
 .statusText {
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   font-weight: 500;
   white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
@@ -216,7 +216,7 @@
 
 .offlineText {
   margin: 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -392,8 +392,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -401,8 +400,7 @@
  * the filter row, kept on its own line so a narrow toolbar still wraps. */
 .filterYearInvalid {
   flex-basis: 100%;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -667,8 +665,7 @@
 
 .treeError {
   margin: 0;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-state-error-primary);
   overflow-wrap: anywhere;
 }
@@ -1033,7 +1030,7 @@
 
 .emptyStateTitle {
   margin: 0;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -1057,64 +1054,20 @@
   max-width: 100%;
 }
 
-.journalBadgeBlue[data-tone='neutral'] {
-  background: var(--dsw-static-blue-50);
-  color: var(--dsw-static-blue-800);
-}
-
-.journalBadgeGreen[data-tone='neutral'] {
-  background: var(--dsw-static-green-100);
-  color: var(--dsw-static-green-900);
-}
-
-.journalBadgeAmber[data-tone='neutral'] {
-  background: var(--dsw-static-amber-100);
-  color: var(--dsw-static-amber-900);
-}
-
-.journalBadgeViolet[data-tone='neutral'] {
-  background: var(--dsw-static-neutral-bluish-100);
-  color: var(--dsw-static-violet-600);
-}
-
-.journalBadgeRed[data-tone='neutral'] {
-  background: var(--dsw-static-red-100);
-  color: var(--dsw-static-red-900);
-}
-
-.journalBadgeDeepseek[data-tone='neutral'] {
-  background: var(--dsw-static-deepseek-50);
-  color: var(--dsw-static-deepseek-800);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeBlue[data-tone='neutral'] {
-  background: var(--dsw-static-blue-950);
-  color: var(--dsw-static-blue-100);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeGreen[data-tone='neutral'] {
-  background: var(--dsw-static-green-900);
-  color: var(--dsw-static-green-100);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeAmber[data-tone='neutral'] {
-  background: var(--dsw-static-amber-900);
-  color: var(--dsw-static-amber-100);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeViolet[data-tone='neutral'] {
-  background: var(--dsw-static-neutral-bluish-800);
-  color: var(--dsw-static-violet-400);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeRed[data-tone='neutral'] {
-  background: var(--dsw-static-red-900);
-  color: var(--dsw-static-red-100);
-}
-
-:global(body[data-ds-dark-theme]) .journalBadgeDeepseek[data-tone='neutral'] {
-  background: var(--dsw-static-deepseek-900);
-  color: var(--dsw-static-deepseek-100);
+/* Metric badges use the host `Tag` in its neutral tone: a metric is a neutral
+ * fact, and that tone's palette carries through every theme. Abbreviated
+ * badges (IF, JCR) also render the full metric name here, visually hidden,
+ * for readers who cannot see the tooltip. */
+.journalBadgeLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .journalBadgeText {
