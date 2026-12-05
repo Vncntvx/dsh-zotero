@@ -100,6 +100,159 @@ describe('standalone research SOP output contracts', () => {
         ],
       }),
     ).toContain('Unknown profile')
+    const fields = complete.changes[0]!.row.fields
+    for (const [limit, value] of [
+      ['searchLimit', 101],
+      ['readLimit', 501],
+      ['searchLimit', 1.5],
+    ] as const) {
+      expect(
+        index.validate({
+          ...complete,
+          changes: [{ ...complete.changes[0]!, row: row({ ...fields, [limit]: value }) }],
+        }),
+      ).toContain('searchLimit must be 1–100 and readLimit must be 1–500')
+    }
+    expect(
+      index.validate({
+        ...complete,
+        changes: [{ ...complete.changes[0]!, row: row({ ...fields, discipline: ' ' }) }],
+      }),
+    ).toContain('discipline must be a non-empty string')
+  })
+
+  it('qualifies method parameters against observed steps and explicit availability', () => {
+    const index = new ResearchIndex()
+    index.addSource({
+      id: 'method:0',
+      callId: 'read-call',
+      ref: '10.1000/example',
+      kind: 'fulltext',
+      text: 'The mixture was held at 20 °C.',
+      locator: 'Methods, paragraph 1',
+    })
+    const validate = (fields: Parameters<typeof row>[0], sources = false) =>
+      index.validateRows(
+        submission({
+          kind: 'MethodProtocol',
+          stage: 'zotero-method-reconstruction',
+          changes: [
+            {
+              op: 'upsert',
+              rowId: 'temperature',
+              row: row(fields, {
+                origin: 'user',
+                ...(sources ? { sources: [{ sourceId: 'method:0' }] } : {}),
+              }),
+            },
+          ],
+        }),
+      )
+    expect(validate({ order: 1 })).toContain('requires a procedure or parameter')
+    expect(validate({ procedure: 'Hold the mixture' })).toContain(
+      'requires its observed step order',
+    )
+    const parameter = { order: 1, parameter: 'temperature' }
+    expect(validate(parameter)).toContain('requires an explicit availability state')
+    expect(validate({ ...parameter, availability: 'reported', value: 20 })).toContain(
+      'requires a value and source',
+    )
+    expect(validate({ ...parameter, availability: 'not-reported', value: 20 })).toContain(
+      'cannot contain a value',
+    )
+    expect(validate({ ...parameter, availability: 'not-reported' })).toBeUndefined()
+    expect(validate({ ...parameter, availability: 'reported', value: 20 }, true)).toBeUndefined()
+  })
+
+  it('requires a located supporting passage for an inferred claim', () => {
+    const index = new ResearchIndex()
+    const source = {
+      id: 'claim:0',
+      callId: 'read-call',
+      ref: '10.1000/example',
+      kind: 'fulltext' as const,
+      text: 'The treatment and control converged by day six.',
+    }
+    index.addSource(source)
+    index.addSource({ ...source, id: 'claim:1', locator: 'Figure 2' })
+    const validate = (sourceId: string) =>
+      index.validateRows(
+        submission({
+          kind: 'ClaimEvidenceMap',
+          stage: 'zotero-scientific-qa',
+          changes: [
+            {
+              op: 'upsert',
+              rowId: 'claim',
+              row: row(
+                { claimId: 'claim', claim: 'The initial effect appears transient.' },
+                { origin: 'agent-inference', sources: [{ sourceId }] },
+              ),
+            },
+          ],
+        }),
+      )
+    expect(validate('claim:0')).toContain('requires located supporting or limiting text')
+    expect(validate('claim:1')).toBeUndefined()
+  })
+
+  it('accepts citation and registry findings only with observations of the right kind', () => {
+    const index = new ResearchIndex()
+    for (const kind of ['check', 'citation', 'fulltext'] as const)
+      index.addSource({
+        id: kind,
+        kind,
+        callId: 'lookup',
+        ref: '10.1000/example',
+        text: 'Observed finding.',
+      })
+    const validate = (
+      kind: 'LiteratureSet' | 'AuditReport',
+      stage: string,
+      fields: Parameters<typeof row>[0],
+      sourceId?: string,
+      origin: 'system-observation' | 'user' = 'system-observation',
+    ) =>
+      index.validateRows(
+        submission({
+          kind,
+          stage,
+          changes: [
+            {
+              op: 'upsert',
+              rowId: 'finding',
+              row: row(fields, { origin, ...(sourceId ? { sources: [{ sourceId }] } : {}) }),
+            },
+          ],
+        }),
+      )
+    const edge = { ref: '10.1000/example', targetRef: '10.1000/other', direction: 'related' }
+    expect(validate('LiteratureSet', 'zotero-citation-lineage', edge, 'check')).toContain(
+      'requires an observed direction and citation source',
+    )
+    expect(
+      validate('LiteratureSet', 'zotero-citation-lineage', edge, 'citation', 'user'),
+    ).toContain('requires system-observation origin')
+    expect(validate('LiteratureSet', 'zotero-citation-lineage', edge, 'citation')).toBeUndefined()
+    const registry = {
+      inputId: 'paper',
+      verdict: 'CHECK',
+      checkedAt: 'today',
+      registry: 'Crossref',
+    }
+    expect(validate('AuditReport', 'zotero-publication-integrity', registry)).toContain(
+      'requires a registry verdict and its observed check source',
+    )
+    expect(
+      validate('AuditReport', 'zotero-publication-integrity', registry, 'check'),
+    ).toBeUndefined()
+    const audit = { subjectId: 'claim', verdict: 'supported', reason: 'Matches the abstract' }
+    expect(
+      validate('AuditReport', 'zotero-manuscript-reference-audit', audit, 'citation'),
+    ).toContain('requires a verdict, reason and observed text')
+    expect(
+      validate('AuditReport', 'zotero-manuscript-reference-audit', audit, 'fulltext'),
+    ).toBeUndefined()
   })
 
   it('matches search manifests to observed calls and rejects guessed measurement values', () => {

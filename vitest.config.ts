@@ -146,12 +146,14 @@ export const coverageThresholds = {
   // The Reader rebuild then landed the capture, annotation and context-menu
   // chrome after that calibration, diluting the global average again.
   // Before: 96.2 / 92.6 / 96.8. After (measured): 95.88 / 92.08 / 96.75.
-  // A clean-install run can miss the model installer's defensive
-  // directory-existence branch that a warm run hits by timing; keep the ratchet
-  // just under both readings (91.89 clean, 91.90 warm).
+  // `autoAttachSubprocess` collects v8 coverage from Vitest-owned child
+  // processes, so the same deterministic installation tests contribute on
+  // clean and warm runs.
   // Research Workflows added the stages, evidence validation and history paths
   // covered by the named gate above. Prior floors were 95.7 / 91.85 / 96.6 / 96.9.
-  // The expanded suite measured 95.62 / 91.64 / 96.63 / 97.29.
+  // The expanded suite measured 95.62 / 91.64 / 96.63 / 97.29. The current
+  // floors remain locked below those measurements until a complete clean run
+  // establishes a stable recalibration.
   statements: 95.55,
   branches: 91.55,
   functions: 96.6,

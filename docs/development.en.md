@@ -134,7 +134,7 @@ npm run format:check         # Check code formatting
 
 `prepare` (triggered by `npm install`) builds `lib/` from source; `prepublishOnly` runs `release:check` before a publish can go out.
 
-The parsed reader's snapshots, file reads and Worker behavior are covered by `tests/host/enrichment-read-*`, `enrichment-artifact-*` and `enrichment-archive-worker`; browser resource ownership, complete document publication and interactions are covered by `tests/client/library/parsed-document-*` and `parsed-resource-composition`. `verify:pack` executes the emitted JS Worker from an actual npm tarball. After building, run `node scripts/smoke-parsed-ui.mjs` to check real components in Chromium across light/dark and narrow/wide layouts, selection menus and complete refreshes; remote responses are controlled. `node scripts/measure-parsed-archive.mjs` compares Host event-loop delay for synchronous and Worker extraction of the same synthetic archive containing 128 MiB of figures, writing `/tmp/dsh-zotero-archive-performance.json`. Neither check calls Zotero or MinerU; live uploads still require separate acceptance.
+The parsed reader's snapshots, file reads and Worker behavior are covered by `tests/host/enrichment-read-*`, `enrichment-artifact-*` and `enrichment-archive-worker`; browser resource ownership, complete document publication and interactions are covered by `tests/client/library/parsed-document-*` and `parsed-resource-composition`. `verify:pack` executes the emitted JS Worker from an actual npm tarball. After building, run `node scripts/smoke-parsed-ui.mjs` to check real components in Chromium across light/dark and narrow/wide layouts, selection menus and complete refreshes; remote responses are controlled. Point `TMPDIR` at a dedicated external scratch directory before running `node scripts/measure-parsed-archive.mjs`; it compares Host event-loop delay for synchronous and Worker extraction of the same synthetic archive containing 128 MiB of figures, writing `$TMPDIR/dsh-zotero-archive-performance.json`. Neither check calls Zotero or MinerU; live uploads still require separate acceptance.
 
 Note: this repository is usually developed next to `deepseek-harness` as a sibling directory. Type declarations are read from the upstream build artifacts through symlinks. When upstream code changes, build upstream first to synchronize the declaration files.
 
@@ -235,12 +235,15 @@ These are checks on the same regression set, not external annotation, real PDF e
 
 Re-measure through this complete workflow. Encoding is explicit manual model execution; the other steps read local data:
 
-```sh
+In fish, point `TMPDIR` at an existing, non-symlink external scratch directory first; the benchmark scripts write only under that directory.
+
+```fish
+set -gx TMPDIR /path/to/external-scratch
 npm run build
 npm run assets:semantic -- --model=<key> --dir=<model-root>
-node scripts/semantic-calibration/prepare-admission.mjs > /tmp/admission-input.json
-node scripts/semantic-calibration/encode-admission.mjs --request /tmp/admission-input.json --model <key> --dir <model-root> --out /tmp/<key>-vectors.json
-node scripts/semantic-calibration/measure-admission.mjs --embeddings /tmp/<key>-vectors.json > /tmp/<key>-report.json
+node scripts/semantic-calibration/prepare-admission.mjs > "$TMPDIR/admission-input.json"
+node scripts/semantic-calibration/encode-admission.mjs --request "$TMPDIR/admission-input.json" --model <key> --dir <model-root> --out "$TMPDIR/<key>-vectors.json"
+node scripts/semantic-calibration/measure-admission.mjs --embeddings "$TMPDIR/<key>-vectors.json" > "$TMPDIR/<key>-report.json"
 ```
 
 The encoder creates its output exclusively; choose a new path for each rerun. Measurement reports include explicit floor/margin proposals and their support limits. Review the per-case evidence before changing policies and updating archived vectors/reports. The logistic threshold from `fit.mjs` does not generate cosine floors. `self-check.mjs` and `validate.mjs` still verify the separate offline fitting protocol.
@@ -261,15 +264,16 @@ Local builds generate source maps and `lib/.build-state.json` for debugging and 
 - **Style gate**: `scripts/shared/css-syntax.mjs` parses rules, declarations, selectors, and media conditions with CSSTree; font literals must come from the host ladder, colours include named colours, modern functions, and variable fallbacks, hover and touch type-size conditions must not match under the opposite capability, and reduced motion must actually set transition/animation to none. Verified by `style-syntax.spec.ts` and `npm run style:check`.
 - **Dependency and runtime identity**: ONNX 1.31.1's independent anchor is the tarball SHA-512 from official npm metadata; after the archive passes SRI, the three assets' SHA-256 values are extracted, and the license digest is fixed. Vendored harness versions come from the immutable pin tag and the lockfile resolution must equal the declared floor; every static import/export/import type in a packaged declaration needs a consumer dependency, optionalDependency, or peer. Verified by `vendor-onnxruntime` tampering cases, `harness-vendor-state`, `published-declarations`, and `verify:pack`.
 - **Scholarly fusion identity semantics**: `src/scholarly/fusion.ts` uses `identityRelationOf` to evaluate candidates, prefers exact published DOI matches, and keeps multiple candidates for conflicting keys; any change to the identity gate, the strong-identifier set, or the arbitration order must update `tests/scholarly/fusion-bridges.spec.ts` cases in the same change. Verified by `fusion-bridges.spec.ts`, `fusion.spec.ts`, and `fusion-identity.spec.ts`.
-- **Filtered-search first scan**. Filtered searches scan candidate pages on a cache miss. Active-library and collection scopes use validated attachment links and child counts, then fetch attachments for uncertain parent keys. Scopes without sufficient evidence use the full versioned attachment inventory even in small libraries. Inventory updates page through the version listing and fetch new and changed attachments by key. Manual refreshes can reuse revision-verified SQLite snapshots. Verify with `tests/local/search/search-persistence.spec.ts`, `tests/local/search/search-attachment-inventory.spec.ts`, and `node scripts/measure-search-performance.mjs /Volumes/Work/tmp/search-performance.json`.
+- **Filtered-search first scan**. Filtered searches scan candidate pages on a cache miss. Active-library and collection scopes use validated attachment links and child counts, then fetch attachments for uncertain parent keys. Scopes without sufficient evidence use the full versioned attachment inventory even in small libraries. Inventory updates page through the version listing and fetch new and changed attachments by key. Manual refreshes can reuse revision-verified SQLite snapshots. Verify with `tests/local/search/search-persistence.spec.ts`, `tests/local/search/search-attachment-inventory.spec.ts`, and `node scripts/measure-search-performance.mjs "$TMPDIR/search-performance.json"`.
 - **Hot-path measurement archive** (2026-11-21, Node 24, production sources loaded directly, scripts in the review workspace): `normalizeForSearch` 0.61µs per call (30k mixed-corpus calls); semantic admission `admittedIndexes` 7.2µs at n=500, 45.8µs at n=4096 ordered / 88.3µs unordered; the inline result arm (`estimateContent` O(1) density heuristic plus `jsonBytes` single-pass encoding) stays under 0.5ms per tool call at the default 64KiB budget. None of these often-suspected hotspots is a bottleneck; re-measure before optimizing.
 
 ## Local Debugging
 
 ### Full Plugin Debugging (with Web UI)
 
-```sh
-export DSH_HOME=$(mktemp -d /tmp/dsh-zotero-dev-XXXX)
+```fish
+set -gx DSH_HOME "$TMPDIR/dsh-zotero-dev"
+mkdir -p -m 700 "$DSH_HOME"
 cp ~/.dsh/.credentials.yaml "$DSH_HOME/"   # seeds write credentials only; see the note after the block
 chmod 600 "$DSH_HOME/.credentials.yaml"
 npm run build

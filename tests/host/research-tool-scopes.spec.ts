@@ -169,6 +169,42 @@ describe('research tool scopes', () => {
         ],
       })
       expect(revised.isError).toBe(false)
+      const revisedRevision = (revised.value as { result: { revision: string } }).result.revision
+      const amended = await call(owner, {
+        ...record('custom', 'custom'),
+        parents: [revisedRevision],
+        changes: [
+          {
+            op: 'upsert',
+            rowId: 'protocol',
+            row: {
+              fields: {
+                question: 'Which conditions matter across study sites?',
+                scope: 'The supplied literature',
+                workflow: 'custom',
+              },
+            },
+          },
+        ],
+      })
+      expect(amended.isError).toBe(false)
+      expect(
+        await call(reader, {
+          action: 'guide',
+          sop: 'zotero-research-workflow',
+          protocol: 'custom',
+          scope: 'workspace',
+        }),
+      ).toMatchObject({
+        value: {
+          result: {
+            stages: [
+              expect.objectContaining({ id: 'read' }),
+              expect.objectContaining({ id: 'audit' }),
+            ],
+          },
+        },
+      })
       const workspaceArtifacts = await call(reader, {
         action: 'list',
         target: 'artifacts',

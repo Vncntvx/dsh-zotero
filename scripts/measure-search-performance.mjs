@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { cp, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { performance } from 'node:perf_hooks'
@@ -23,13 +23,10 @@ import { cosineSimilarity } from '../lib/enrichment/semantic/tensor.js'
 import { JournalMetricsCache } from '../lib/library/journal-metrics-cache.js'
 import { mapWithConcurrency } from '../lib/concurrency.js'
 
-const scratch = '/Volumes/Work/tmp'
-const mount = dirname(scratch)
-const [volume, parent] = await Promise.all([stat(mount), stat(dirname(mount))])
-assert(
-  volume.dev !== parent.dev && (await realpath(scratch)) === scratch,
-  'Mount /Volumes/Work first',
-)
+const scratch = resolve(process.env.TMPDIR ?? '')
+assert(scratch !== resolve('.'), 'Set TMPDIR to a dedicated external scratch directory')
+assert((await realpath(scratch)) === scratch, 'TMPDIR must be a canonical directory, not a symlink')
+assert((await stat(scratch)).isDirectory(), 'TMPDIR must be a directory')
 const [, , ...args] = process.argv
 const reopenedProcess = args[0] === '--reopen-local'
 const walkOnly = args[0] === '--filtered-walk'
@@ -39,9 +36,16 @@ assert(
   'Pass an output path and optionally a baseline lib directory',
 )
 const output = resolve(outputName)
+const relativeOutput = relative(scratch, output)
 assert(
-  (await realpath(dirname(output))).startsWith(scratch + '/'),
-  'Choose an output directory under /Volumes/Work/tmp',
+  !isAbsolute(relativeOutput) &&
+    relativeOutput !== '..' &&
+    !relativeOutput.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`),
+  'Choose an output path under TMPDIR',
+)
+assert(
+  (await realpath(dirname(output))) === dirname(output),
+  'Output directory must be canonical and must already exist',
 )
 const temp = reopenedProcess
   ? dirname(output)

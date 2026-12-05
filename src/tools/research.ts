@@ -164,13 +164,12 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
           type: 'string',
           required: true,
           enum: ['guide', 'list', 'read', 'record', 'promote', 'import'],
-          description: 'Operation.',
         },
         sop: { type: 'string', description: 'Skill name.' },
         profile: {
           type: 'string',
           enum: RESEARCH_DOMAIN_PROFILES,
-          description: 'Research profile; protocol fields may add discipline-specific context.',
+          description: 'Overrides the profile saved in the protocol.',
         },
         scope: {
           type: 'string',
@@ -182,10 +181,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
           enum: ['session', 'workspace', 'profile'],
           description: 'Copy source scope.',
         },
-        protocol: {
-          type: 'string',
-          description: 'Protocol ID.',
-        },
+        protocol: { type: 'string', description: 'ResearchQuestion ID.' },
         activate: { type: 'boolean', description: 'Activate protocol.' },
         ref: { type: 'string', description: 'Reference filter.' },
         sourceKind: { type: 'string', description: 'Evidence kind filter.' },
@@ -200,12 +196,11 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
         kind: {
           type: 'string',
           enum: researchKind.options,
-          description: 'Artifact kind.',
         },
         status: { type: 'string', description: 'Status filter.' },
-        cursor: { type: 'string', description: 'Page cursor.' },
+        cursor: { type: 'string' },
         limit: { type: 'integer', description: 'Page size.' },
-        artifactId: { type: 'string', description: 'Artifact ID.' },
+        artifactId: { type: 'string' },
         parents: {
           type: 'array',
           items: { type: 'string' },

@@ -17,5 +17,5 @@
     "scripts/fetch-semantic-model.d.mts",
     "vitest.config.ts"
   ],
-  "exclude": ["src/client", "tests/client", "tests/host/library-feed-transport.spec.ts"]
+  "exclude": ["src/client", "tests/client", "tests/host/**/*.cross-host.spec.ts"]
 }

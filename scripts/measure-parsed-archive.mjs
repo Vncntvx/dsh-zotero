@@ -1,17 +1,21 @@
 /** Compare Host event-loop delay for the same valid 128 MiB figure archive. */
 import { performance } from 'node:perf_hooks'
 import { mkdir, realpath, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { zipSync } from 'fflate'
 import { ArchiveProcessor } from '../lib/enrichment/archive-worker.js'
 import { extractParsedFiles } from '../lib/enrichment/zip.js'
 
-const mount = '/Volumes/Work'
-const scratch = join(mount, 'tmp')
-const [volume, parent] = await Promise.all([stat(mount), stat(dirname(mount))])
-if (volume.dev === parent.dev || (await realpath(scratch)) !== scratch)
-  throw new Error('Mount /Volumes/Work and check its tmp directory before running the benchmark.')
+const scratch = resolve(process.env.TMPDIR ?? '')
+if (
+  scratch === resolve('.') ||
+  (await realpath(scratch)) !== scratch ||
+  !(await stat(scratch)).isDirectory()
+)
+  throw new Error(
+    'Set TMPDIR to a canonical external scratch directory before running the benchmark.',
+  )
 const args = process.argv.slice(2)
 if (args.length !== 0 && (args.length !== 2 || args[0] !== '--output' || !args[1]))
   throw new Error('Usage: node scripts/measure-parsed-archive.mjs [--output <path>]')
@@ -27,11 +31,15 @@ if (outputPath === undefined) {
     break
   }
 }
-if (outputPath === undefined)
-  throw new Error('Set TMPDIR to /Volumes/Work/tmp or pass --output <path>.')
+if (outputPath === undefined) throw new Error('Set TMPDIR or pass --output <path>.')
 const output = resolve(outputPath)
-if (!output.startsWith(scratch + '/'))
-  throw new Error('Pass --output with a path under /Volumes/Work/tmp.')
+const relativeOutput = relative(scratch, output)
+if (
+  isAbsolute(relativeOutput) ||
+  relativeOutput === '..' ||
+  relativeOutput.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
+)
+  throw new Error('Pass --output with a path under TMPDIR.')
 let ancestor = dirname(output)
 for (;;) {
   const actual = await realpath(ancestor).catch((error) => {

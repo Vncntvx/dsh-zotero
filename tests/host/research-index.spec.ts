@@ -78,6 +78,12 @@ describe('research index validation', () => {
     sourceIndex.restore(question, [], [], 'origin-session', 1, 'session')
     sourceIndex.restore(evidence, [], [], 'origin-session', 2, 'session')
     sourceIndex.restore(orphan, [], [], 'origin-session', 3, 'session')
+    const revised = {
+      ...evidence,
+      parents: [evidence.revision],
+      revision: hash(24),
+    }
+    sourceIndex.restore(revised, [], [], 'origin-session', 4, 'session')
 
     target.mergeArtifacts(sourceIndex, 'workspace')
 
@@ -88,6 +94,8 @@ describe('research index validation', () => {
         .sort(),
     ).toEqual(['evidence', 'question'])
     expect(target.get('evidence')?.rows.get('finding')?.sources).toEqual([{ sourceId: 'read:0' }])
+    expect(target.get('evidence')?.commit.revision).toBe(revised.revision)
+    expect(target.get('evidence', evidence.revision)).toBeDefined()
     expect(target.source('read:0', 'origin-session')?.text).toBe('Observed passage')
     expect(target.originSessionId('question')).toBe('origin-session')
     expect(target.summaries().every(({ scope }) => scope === 'workspace')).toBe(true)

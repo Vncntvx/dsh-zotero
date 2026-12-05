@@ -3,6 +3,6 @@
   "compilerOptions": {
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"]
   },
-  "include": ["tests/host/library-feed-transport.spec.ts"],
+  "include": ["tests/host/**/*.cross-host.spec.ts"],
   "exclude": []
 }
