@@ -55,6 +55,30 @@ function commit(
 }
 
 describe('durable research artifacts', () => {
+  it('serializes concurrent revision sequence allocation within a durable scope', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
+    const ctx = await storageContext()
+    const store = new ResearchStore(ctx)
+    const index = new ResearchIndex()
+    const first = commit('first', 'EvidenceSet', revision(40), [
+      { op: 'upsert', rowId: 'row', row: { fields: { claim: 'first' } } },
+    ])
+    const second = commit('second', 'EvidenceSet', revision(41), [
+      { op: 'upsert', rowId: 'row', row: { fields: { claim: 'second' } } },
+    ])
+    index.restore(first, [], [], 'session', 0, 'workspace')
+    index.restore(second, [], [], 'session', 1, 'workspace')
+
+    await Promise.all([
+      store.save('workspace', 'workspace-id', 'session', first, index),
+      store.save('workspace', 'workspace-id', 'session', second, index),
+    ])
+
+    const stored = await store.load('workspace', 'workspace-id')
+    expect(stored.size).toBe(2)
+    await store.close()
+  })
+
   it.each(['source', 'search', 'commit'] as const)(
     'retries a failed %s record write without exposing an incomplete artifact',
     async (failedKind) => {

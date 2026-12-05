@@ -48,6 +48,15 @@ const storedRecord = z.discriminatedUnion('kind', [
     value: researchSearchAttempt,
   }),
 ])
+const storedBatch = z.strictObject({
+  version: z.literal(1),
+  scope: scopeSchema,
+  scopeId: z.string().min(1).max(256),
+  kind: z.literal('copy-batch'),
+  id: z.string().min(1).max(512),
+  hash: z.hash('sha256'),
+  records: z.array(storedRecord),
+})
 const headState = z.strictObject({
   version: z.literal(1),
   scope: scopeSchema,
@@ -57,16 +66,18 @@ const headState = z.strictObject({
 })
 const researchDomain = defineDomain({
   name: 'zotero_research_artifacts',
-  version: 1,
+  version: 2,
   layout: 'per-record',
   invalidRecords: 'backup-and-skip',
   tables: {
     records: domainTable(storedRecord),
+    batches: domainTable(storedBatch),
     // Retained in the v1 domain shape for existing profiles. Heads are rebuilt from the record log.
     heads: domainTable(headState),
   },
 })
 type ResearchDomain = Domain<typeof researchDomain>
+type StoredResearchRecord = z.infer<typeof storedRecord>
 
 function key(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
@@ -95,7 +106,75 @@ function recordKey(
   return key(scope, scopeId, kind, id)
 }
 
+function storedRecordsForCommit(
+  scope: DurableResearchScope,
+  scopeId: string,
+  sessionId: string,
+  commit: ResearchCommit,
+  index: ResearchIndex,
+  seq: number,
+): StoredResearchRecord[] {
+  const records: StoredResearchRecord[] = []
+  const rows = rowsFor(commit, index)
+  const sourceIds = new Set(
+    rows.flatMap((row) => row.sources?.map(({ sourceId }) => sourceId) ?? []),
+  )
+  const callIds = new Set<string>()
+  for (const sourceId of sourceIds) {
+    const source = index.source(sourceId, index.originSessionId(commit.artifactId) ?? sessionId)
+    if (source) {
+      callIds.add(source.callId)
+      const value = { ...source, originSessionId: source.originSessionId ?? sessionId }
+      records.push({
+        version: 1,
+        scope,
+        scopeId,
+        kind: 'source',
+        id: source.id,
+        hash: contentHash(value),
+        value,
+      })
+    }
+  }
+  for (const row of rows)
+    if (commit.kind === 'SearchManifest' && typeof row.fields['callId'] === 'string')
+      callIds.add(row.fields['callId'])
+  for (const callId of callIds) {
+    const attempt = index.searches.get(callId)
+    if (attempt) {
+      const value = { ...attempt, sessionId: attempt.sessionId ?? sessionId }
+      records.push({
+        version: 1,
+        scope,
+        scopeId,
+        kind: 'search',
+        id: attempt.id,
+        hash: contentHash(value),
+        value,
+      })
+    }
+  }
+  const id = `${commit.artifactId}:${commit.revision}`
+  records.push({
+    version: 1,
+    scope,
+    scopeId,
+    kind: 'commit',
+    id,
+    originSessionId: sessionId,
+    seq,
+    hash: contentHash(commit),
+    value: commit,
+  })
+  return records
+}
+
+function recordIdentity(record: StoredResearchRecord): string {
+  return `${record.kind}:${record.id}`
+}
+
 export class ResearchStore {
+  private writes: Promise<void> = Promise.resolve()
   private facility?: unknown
   private opening?: Promise<ResearchDomain>
   private readonly domains = new Set<Promise<ResearchDomain>>()
@@ -133,10 +212,34 @@ export class ResearchStore {
   }
 
   async load(scope: DurableResearchScope, scopeId: string): Promise<ResearchIndex> {
-    const records = (await this.domain()).table('records')
-    const owned = [...records.entries()]
-      .map(([, record]) => record)
-      .filter((record) => record.scope === scope && record.scopeId === scopeId)
+    const domain = await this.domain()
+    const records = domain.table('records')
+    const batches = domain.table('batches')
+    const ownedBatches = [...batches.entries()]
+      .map(([, batch]) => batch)
+      .filter((batch) => batch.scope === scope && batch.scopeId === scopeId)
+    if (ownedBatches.some((batch) => batch.hash !== contentHash(batch.records)))
+      throw new ToolContextUnavailableError(
+        'Stored research copy batch hash does not match its records.',
+      )
+    const unique = new Map<string, StoredResearchRecord>()
+    for (const record of [
+      ...[...records.entries()].map(([, record]) => record),
+      ...ownedBatches.flatMap((batch) => batch.records),
+    ]) {
+      if (record.scope !== scope || record.scopeId !== scopeId) continue
+      const identity = recordIdentity(record)
+      const previous = unique.get(identity)
+      if (
+        previous !== undefined &&
+        (previous.hash !== record.hash || stableJson(previous.value) !== stableJson(record.value))
+      )
+        throw new ToolContextUnavailableError(
+          'Stored research records conflict across copy batches.',
+        )
+      unique.set(identity, record)
+    }
+    const owned = [...unique.values()]
     if (owned.some((record) => record.hash !== contentHash(record.value)))
       throw new ToolContextUnavailableError('Stored research record hash does not match its value.')
     const sources = owned.flatMap((record) =>
@@ -183,74 +286,53 @@ export class ResearchStore {
     commit: ResearchCommit,
     index: ResearchIndex,
   ): Promise<void> {
+    const writing = this.writes.then(() =>
+      this.saveUnlocked(scope, scopeId, sessionId, commit, index),
+    )
+    this.writes = writing.then(
+      () => {},
+      () => {},
+    )
+    await writing
+  }
+
+  private async saveUnlocked(
+    scope: DurableResearchScope,
+    scopeId: string,
+    sessionId: string,
+    commit: ResearchCommit,
+    index: ResearchIndex,
+  ): Promise<void> {
     const domain = await this.domain()
     const records = domain.table('records')
-    const putIfAbsent = async (id: string, value: Parameters<typeof records.put>[1]) => {
-      const existing = records.get(id)
+    const batches = domain.table('batches')
+    const stored = [
+      ...[...records.entries()].map(([, record]) => record),
+      ...[...batches.entries()].flatMap(([, batch]) => batch.records),
+    ].filter((record) => record.scope === scope && record.scopeId === scopeId)
+    const existingById = new Map(stored.map((record) => [recordIdentity(record), record]))
+    const putIfAbsent = async (record: StoredResearchRecord) => {
+      const identity = recordIdentity(record)
+      const existing = existingById.get(identity)
       if (existing !== undefined) {
-        if (existing.hash !== value.hash || stableJson(existing.value) !== stableJson(value.value))
+        if (
+          existing.hash !== record.hash ||
+          stableJson(existing.value) !== stableJson(record.value)
+        )
           throw new ToolContextUnavailableError('Research record ID conflicts with stored content.')
         return
       }
-      await records.put(id, value)
+      await records.put(recordKey(scope, scopeId, record.kind, record.id), record)
+      existingById.set(identity, record)
     }
-    const rows = rowsFor(commit, index)
-    const existingCommits = [...records.entries()].flatMap(([, record]) =>
-      record.kind === 'commit' && record.scope === scope && record.scopeId === scopeId
-        ? [record]
-        : [],
-    )
+    const existingCommits = stored.flatMap((record) => (record.kind === 'commit' ? [record] : []))
     const nextSeq = Math.max(-1, ...existingCommits.map((record) => record.seq)) + 1
-    const sourceIds = new Set(
-      rows.flatMap((row) => row.sources?.map(({ sourceId }) => sourceId) ?? []),
-    )
-    const callIds = new Set<string>()
     // Persist dependencies first and the revision last. The record log is authoritative, so no
     // post-commit head-marker write can fail after a revision has become visible.
-    for (const sourceId of sourceIds) {
-      const source = index.source(sourceId, index.originSessionId(commit.artifactId) ?? sessionId)
-      if (source) {
-        callIds.add(source.callId)
-        await putIfAbsent(recordKey(scope, scopeId, 'source', source.id), {
-          version: 1,
-          scope,
-          scopeId,
-          kind: 'source',
-          id: source.id,
-          hash: contentHash({ ...source, originSessionId: source.originSessionId ?? sessionId }),
-          value: { ...source, originSessionId: source.originSessionId ?? sessionId },
-        })
-      }
-    }
-    for (const row of rows)
-      if (commit.kind === 'SearchManifest' && typeof row.fields['callId'] === 'string')
-        callIds.add(row.fields['callId'])
-    for (const callId of callIds) {
-      const attempt = index.searches.get(callId)
-      if (attempt)
-        await putIfAbsent(recordKey(scope, scopeId, 'search', attempt.id), {
-          version: 1,
-          scope,
-          scopeId,
-          kind: 'search',
-          id: attempt.id,
-          hash: contentHash({ ...attempt, sessionId: attempt.sessionId ?? sessionId }),
-          value: { ...attempt, sessionId: attempt.sessionId ?? sessionId },
-        })
-    }
-    const commitId = `${commit.artifactId}:${commit.revision}`
-    const stored = recordKey(scope, scopeId, 'commit', commitId)
-    await putIfAbsent(stored, {
-      version: 1,
-      scope,
-      scopeId,
-      kind: 'commit',
-      id: commitId,
-      originSessionId: sessionId,
-      seq: nextSeq,
-      hash: contentHash(commit),
-      value: commit,
-    })
+    const saved = storedRecordsForCommit(scope, scopeId, sessionId, commit, index, nextSeq)
+    for (const record of saved.filter(({ kind }) => kind !== 'commit')) await putIfAbsent(record)
+    const committed = saved.find(({ kind }) => kind === 'commit')
+    if (committed) await putIfAbsent(committed)
   }
 
   async copyArtifact(
@@ -264,6 +346,31 @@ export class ResearchStore {
     const target = sourceIndex.get(artifactId, revision)
     if (target === undefined)
       throw new ToolContextUnavailableError('Research artifact was not found.')
+    const writing = this.writes.then(() =>
+      this.copyArtifactUnlocked(
+        destinationScope,
+        destinationId,
+        sessionId,
+        artifactId,
+        target.commit,
+        sourceIndex,
+      ),
+    )
+    this.writes = writing.then(
+      () => {},
+      () => {},
+    )
+    return await writing
+  }
+
+  private async copyArtifactUnlocked(
+    destinationScope: DurableResearchScope,
+    destinationId: string,
+    sessionId: string,
+    artifactId: string,
+    targetCommit: ResearchCommit,
+    sourceIndex: ResearchIndex,
+  ): Promise<ResearchCommit> {
     const commits: ResearchCommit[] = []
     const visited = new Set<string>()
     const visit = (id: string, rev: string): void => {
@@ -277,16 +384,64 @@ export class ResearchStore {
       for (const input of snapshot.commit.inputs) visit(input.artifactId, input.revision)
       commits.push(snapshot.commit)
     }
-    visit(artifactId, target.commit.revision)
-    for (const commit of commits)
-      await this.save(
+    visit(artifactId, targetCommit.revision)
+    const domain = await this.domain()
+    const directRecords = domain.table('records')
+    const batches = domain.table('batches')
+    const existing = [
+      ...[...directRecords.entries()].map(([, record]) => record),
+      ...[...batches.entries()].flatMap(([, batch]) => batch.records),
+    ].filter((record) => record.scope === destinationScope && record.scopeId === destinationId)
+    const existingById = new Map(existing.map((record) => [recordIdentity(record), record]))
+    const nextSeq =
+      Math.max(
+        -1,
+        ...existing.flatMap((record) => (record.kind === 'commit' ? [record.seq] : [])),
+      ) + 1
+    let commitSeq = nextSeq
+    const copyRecords = new Map<string, StoredResearchRecord>()
+    for (const commit of commits) {
+      const origin = sourceIndex.originSessionId(commit.artifactId) ?? sessionId
+      for (const record of storedRecordsForCommit(
         destinationScope,
         destinationId,
-        sourceIndex.originSessionId(commit.artifactId) ?? sessionId,
+        origin,
         commit,
         sourceIndex,
-      )
-    return target.commit
+        commitSeq,
+      )) {
+        const identity = recordIdentity(record)
+        const prior = existingById.get(identity) ?? copyRecords.get(identity)
+        if (prior !== undefined) {
+          if (prior.hash !== record.hash || stableJson(prior.value) !== stableJson(record.value))
+            throw new ToolContextUnavailableError('Research copy conflicts with stored content.')
+          continue
+        }
+        copyRecords.set(identity, record)
+        if (record.kind === 'commit') commitSeq++
+      }
+    }
+    const records = [...copyRecords.values()]
+    if (records.length > 0) {
+      const id = `${artifactId}:${targetCommit.revision}`
+      const batch = {
+        version: 1 as const,
+        scope: destinationScope,
+        scopeId: destinationId,
+        kind: 'copy-batch' as const,
+        id,
+        hash: contentHash(records),
+        records,
+      }
+      const batchKey = key(destinationScope, destinationId, 'batch', id)
+      const stored = batches.get(batchKey)
+      if (stored !== undefined && stored.hash !== batch.hash)
+        throw new ToolContextUnavailableError(
+          'Research copy batch ID conflicts with stored content.',
+        )
+      if (stored === undefined) await batches.put(batchKey, batch)
+    }
+    return targetCommit
   }
 }
 
