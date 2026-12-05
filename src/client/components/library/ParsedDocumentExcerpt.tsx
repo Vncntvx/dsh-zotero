@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -31,6 +31,7 @@ interface Props {
   readonly language: string
   readonly inputActions?: InputActions
   readonly translate?: ReaderTabFace['translate']
+  readonly notify?: ReaderTabFace['notify']
   readonly onClose: () => void
 }
 
@@ -43,17 +44,20 @@ export function ParsedDocumentExcerpt({
   language,
   inputActions,
   translate,
+  notify,
   onClose,
 }: Props) {
-  const [notice, setNotice] = useState<'quoteBatchAdded' | 'quoteInsertFailed'>()
   const cache = useRef(new Map<string, string>())
   const dictionary = /^zh(?:-|$)/iu.test(language) ? readerZh : readerEn
-  const t: TranslateNS<'zoteroReader'> = (key, params) =>
-    (
-      dictionary[key as keyof typeof readerEn] ??
-      readerEn[key as keyof typeof readerEn] ??
-      key
-    ).replace(/\{(\w+)\}/gu, (whole, name: string) => String(params?.[name] ?? whole))
+  const t = useCallback<TranslateNS<'zoteroReader'>>(
+    (key, params) =>
+      (
+        dictionary[key as keyof typeof readerEn] ??
+        readerEn[key as keyof typeof readerEn] ??
+        key
+      ).replace(/\{(\w+)\}/gu, (whole, name: string) => String(params?.[name] ?? whole)),
+    [dictionary],
+  )
   const text = excerpt.truncated ? `${excerpt.text}\n\n${t('quoteBatchTruncated')}` : excerpt.text
   const quote = (result?: ReaderTranslationResult) => {
     if (!inputActions || !excerpt.textRange || excerpt.signal.aborted) return false
@@ -77,8 +81,10 @@ export function ParsedDocumentExcerpt({
       title,
       body,
     })
-    if (inserted) inputActions.persistDraft()
-    setNotice(inserted ? 'quoteBatchAdded' : 'quoteInsertFailed')
+    if (inserted) {
+      inputActions.persistDraft()
+      notify?.(t('quoteBatchAdded'), 'success')
+    }
     return inserted
   }
   return (
@@ -91,7 +97,16 @@ export function ParsedDocumentExcerpt({
           text={text}
           region={excerpt.region}
           tabSignal={excerpt.signal}
-          onQuote={inputActions && excerpt.textRange && (() => quote())}
+          notify={notify}
+          onQuote={
+            inputActions &&
+            excerpt.textRange &&
+            (() => {
+              const inserted = quote()
+              if (!inserted) notify?.(t('quoteInsertFailed'))
+              return inserted
+            })
+          }
           onClose={onClose}
         />
       ) : (
@@ -99,6 +114,7 @@ export function ParsedDocumentExcerpt({
           t={t}
           text={excerpt.text}
           tabSignal={excerpt.signal}
+          notify={notify}
           cache={cache.current}
           modelTranslation={
             translate && ((text, target, signal) => translate({ sessionId, text, target }, signal))
@@ -108,7 +124,6 @@ export function ParsedDocumentExcerpt({
         />
       )}
       {!excerpt.textRange && <p role="status">{t('documentCitationMissing')}</p>}
-      {notice && <p role="status">{t(notice)}</p>}
     </>
   )
 }

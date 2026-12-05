@@ -139,7 +139,8 @@ describe('ReaderTab session identity', () => {
       code: 'ZOTERO_WRITE_CONFLICT',
       message: 'Conflict',
     })
-    render(<ReaderTab {...propsOf({ annotations, updateAnnotation })} />)
+    const props = propsOf({ annotations, updateAnnotation })
+    render(<ReaderTab {...props} />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: readerZh.annotations }))
     fireEvent.click(screen.getByRole('button', { name: readerZh.annotationEdit }))
@@ -162,7 +163,7 @@ describe('ReaderTab session identity', () => {
       expect.any(AbortSignal),
     )
     expect(annotations).toHaveBeenCalledTimes(2)
-    expect(screen.getByText(readerZh.annotationConflict)).toBeTruthy()
+    expect(props.notify).toHaveBeenLastCalledWith(readerZh.annotationConflict, undefined)
     expect(screen.getByText('current comment')).toBeTruthy()
   })
 
@@ -286,7 +287,8 @@ describe('ReaderTab session identity', () => {
       kind: 'applied',
       message: 'Deleted',
     })
-    render(<ReaderTab {...propsOf({ annotations, deleteAnnotation })} />)
+    const props = propsOf({ annotations, deleteAnnotation })
+    render(<ReaderTab {...props} />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: readerZh.annotations }))
     fireEvent.click(screen.getByRole('button', { name: readerZh.annotationDelete }))
@@ -301,7 +303,7 @@ describe('ReaderTab session identity', () => {
       expect.any(AbortSignal),
     )
     expect(screen.queryByText('Extra mark')).toBeNull()
-    expect(screen.getByText('Deleted')).toBeTruthy()
+    expect(props.notify).toHaveBeenLastCalledWith('Deleted', 'success')
   })
 
   it('cancels an annotation edit on Escape and keeps the row on a native dropdown', async () => {

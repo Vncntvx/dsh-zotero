@@ -28,6 +28,7 @@ it('quotes a truncated translation in the active language with its text lane', a
   const translate = vi.fn().mockResolvedValue('选中的段落')
   const insertQuote = vi.fn().mockReturnValue(true)
   const actions = input(insertQuote)
+  const notify = vi.fn()
   render(
     <ParsedDocumentExcerpt
       excerpt={excerpt({
@@ -41,6 +42,7 @@ it('quotes a truncated translation in the active language with its text lane', a
       language="zh-CN"
       inputActions={actions}
       translate={translate}
+      notify={notify}
       onClose={vi.fn()}
     />,
   )
@@ -67,11 +69,12 @@ it('quotes a truncated translation in the active language with its text lane', a
   expect(
     (actions as { persistDraft: ReturnType<typeof vi.fn> }).persistDraft,
   ).toHaveBeenCalledOnce()
-  expect(screen.getByText(readerZh.quoteBatchAdded)).toBeTruthy()
+  expect(notify).toHaveBeenCalledExactlyOnceWith(readerZh.quoteBatchAdded, 'success')
 })
 
 it('reports a refused quote without persisting a draft', async () => {
   const actions = input(vi.fn().mockReturnValue(false))
+  const notify = vi.fn()
   render(
     <ParsedDocumentExcerpt
       excerpt={excerpt()}
@@ -80,6 +83,7 @@ it('reports a refused quote without persisting a draft', async () => {
       fingerprint="sha256:version"
       language="en"
       inputActions={actions}
+      notify={notify}
       translate={vi.fn().mockResolvedValue('Translated')}
       onClose={vi.fn()}
     />,
@@ -87,7 +91,7 @@ it('reports a refused quote without persisting a draft', async () => {
   fireEvent.click(screen.getByRole('button', { name: readerEn.translationModel }))
   await screen.findByText('Translated')
   fireEvent.click(screen.getByRole('button', { name: readerEn.translationQuote }))
-  expect(screen.getByText(readerEn.quoteInsertFailed)).toBeTruthy()
+  expect(notify).toHaveBeenCalledExactlyOnceWith(readerEn.quoteFailed)
   expect(
     (actions as { persistDraft: ReturnType<typeof vi.fn> }).persistDraft,
   ).not.toHaveBeenCalled()
@@ -96,6 +100,7 @@ it('reports a refused quote without persisting a draft', async () => {
 it('refuses a quote once the excerpt lifetime is aborted', async () => {
   const controller = new AbortController()
   const insertQuote = vi.fn()
+  const notify = vi.fn()
   render(
     <ParsedDocumentExcerpt
       excerpt={excerpt({ signal: controller.signal })}
@@ -104,6 +109,7 @@ it('refuses a quote once the excerpt lifetime is aborted', async () => {
       fingerprint="sha256:version"
       language="en"
       inputActions={input(insertQuote)}
+      notify={notify}
       translate={vi.fn().mockResolvedValue('Translated')}
       onClose={vi.fn()}
     />,
@@ -112,7 +118,7 @@ it('refuses a quote once the excerpt lifetime is aborted', async () => {
   await screen.findByText('Translated')
   controller.abort()
   fireEvent.click(screen.getByRole('button', { name: readerEn.translationQuote }))
-  expect(screen.getByText(readerEn.quoteFailed)).toBeTruthy()
+  expect(notify).toHaveBeenCalledExactlyOnceWith(readerEn.quoteFailed)
   expect(insertQuote).not.toHaveBeenCalled()
 })
 

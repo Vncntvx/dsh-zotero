@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { fireEvent } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { vi } from 'vitest'
 import type { ReaderTab, ReaderTabFace } from '../../../../src/client/reader/ReaderTab.tsx'
@@ -17,6 +17,14 @@ export const SESSION = 'session-1'
 export const REF = 'zotero://user/0/attachment/ABCD1234'
 const SIGNAL = new AbortController().signal
 export const t = makeTranslate(readerZh)
+
+/** Open the toolbar issue dialog. */
+export async function openReaderIssues(): Promise<HTMLElement> {
+  const button = document.querySelector<HTMLElement>('[data-reader-issues]')
+  if (button === null) throw new Error('No reader issues button')
+  fireEvent.click(button)
+  return screen.findByRole('dialog')
+}
 
 /** A mount Pdf runtime stub: enough controls for the effect to finish loading. */
 export function pdfRuntime(

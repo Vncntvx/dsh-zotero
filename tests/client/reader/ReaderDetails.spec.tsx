@@ -54,7 +54,7 @@ it('labels sibling text and office attachments with short format badges', async 
 
 it('quotes the Zotero item abstract with its ref and reported truncation', async () => {
   const inputActions = { insertQuote: vi.fn().mockReturnValue(true), persistDraft: vi.fn() }
-  mount({
+  const { notify } = mount({
     inputActions,
     details: vi.fn().mockResolvedValue({ ...details, abstractTruncated: true }),
   })
@@ -65,7 +65,7 @@ it('quotes the Zotero item abstract with its ref and reported truncation', async
     { label: readerEn.detailsAbstract, title: details.title, body },
   )
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
-  expect(screen.getByText(readerEn.abstractQuoteAdded)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.abstractQuoteAdded, 'success')
 })
 
 it('reports a details read failure and retries the same request', async () => {
@@ -83,10 +83,10 @@ it('reports a details read failure and retries the same request', async () => {
 
 it('keeps a prepared abstract citation visible when Composer refuses it', async () => {
   const inputActions = { insertQuote: vi.fn().mockReturnValue(false), persistDraft: vi.fn() }
-  mount({ inputActions })
+  const { notify } = mount({ inputActions })
 
   fireEvent.click(await screen.findByRole('button', { name: readerEn.quoteAbstract }))
-  expect(screen.getByText(readerEn.quoteInsertFailed)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.quoteInsertFailed)
   expect(inputActions.persistDraft).not.toHaveBeenCalled()
 })
 
@@ -172,7 +172,7 @@ it('refreshes the note list from the start after deleting a later-page note', as
     })
   const readNote = vi.fn().mockResolvedValue({ ...later, title: later.text, version: 9 })
   const writeNote = vi.fn().mockResolvedValue({ kind: 'applied', message: 'Deleted in Zotero' })
-  mount({ details: read, readNote, writeNote })
+  const { notify } = mount({ details: read, readNote, writeNote })
 
   fireEvent.click(await screen.findByRole('button', { name: readerEn.moreNotes }))
   fireEvent.click(
@@ -185,7 +185,7 @@ it('refreshes the note list from the start after deleting a later-page note', as
     within(confirmation).getByRole('button', { name: readerEn.annotationDeleteConfirm }),
   )
 
-  await screen.findByText('Deleted in Zotero')
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith('Deleted in Zotero', 'success'))
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     { operation: 'delete', ref: later.ref, sessionId: 'reader-session', expectedVersion: 9 },
     expect.any(AbortSignal),

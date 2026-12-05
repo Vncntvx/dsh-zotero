@@ -148,12 +148,12 @@ it('shows browser language-model download progress', async () => {
   fireEvent.change(screen.getByLabelText(readerEn.translationSource), { target: { value: 'fr' } })
   fireEvent.change(screen.getByLabelText(readerEn.translationTarget), { target: { value: 'en' } })
   fireEvent.click(screen.getByRole('button', { name: readerEn.translate }))
-  const progress = await screen.findByRole('progressbar')
-  expect(progress.getAttribute('value')).toBe('42')
+  const progress = t('translationDownloadProgress', { percent: 42 })
+  expect((await screen.findByText(progress)).closest('[role="status"]')).not.toBeNull()
   expect(timeout).toHaveBeenCalledWith(5 * 60_000)
   translation.resolve('An experiment')
   await screen.findByText('An experiment')
-  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(screen.queryByText(progress)).toBeNull()
 })
 
 it('aborts an outstanding translation when the panel closes', () => {
@@ -228,6 +228,7 @@ it('rejects an empty model response and lets the user retry and review a complet
   const translate = vi.fn().mockResolvedValueOnce('  ').mockResolvedValueOnce('An experiment')
   const onQuote = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
   const onClose = vi.fn()
+  const notify = vi.fn()
   render(
     <ReaderTranslation
       t={t}
@@ -235,20 +236,21 @@ it('rejects an empty model response and lets the user retry and review a complet
       tabSignal={new AbortController().signal}
       cache={new Map()}
       onClose={onClose}
+      notify={notify}
       onQuote={onQuote}
       modelTranslation={translate}
     />,
   )
   const model = screen.getByRole('button', { name: readerEn.translationModel })
   fireEvent.click(model)
-  await screen.findByText(readerEn.translationFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.translationFailed))
   expect(screen.queryByRole('button', { name: readerEn.translationQuote })).toBeNull()
 
   fireEvent.click(model)
   await screen.findByText('An experiment')
   const quote = screen.getByRole('button', { name: readerEn.translationQuote })
   fireEvent.click(quote)
-  expect(screen.getByText(readerEn.quoteFailed)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.quoteFailed)
   expect(onClose).not.toHaveBeenCalled()
   fireEvent.click(quote)
   expect(onClose).toHaveBeenCalledOnce()
@@ -298,6 +300,7 @@ it('reports a failed copy and omits quote/model actions when the reader provides
       destroy: vi.fn(),
     }),
   })
+  const notify = vi.fn()
   render(
     <ReaderTranslation
       t={t}
@@ -305,6 +308,7 @@ it('reports a failed copy and omits quote/model actions when the reader provides
       tabSignal={new AbortController().signal}
       cache={new Map()}
       onClose={vi.fn()}
+      notify={notify}
     />,
   )
   fireEvent.change(screen.getByLabelText(readerEn.translationSource), { target: { value: 'fr' } })
@@ -316,7 +320,7 @@ it('reports a failed copy and omits quote/model actions when the reader provides
     fireEvent.click(screen.getByRole('button', { name: readerEn.translationCopy }))
     expect(writeText).toHaveBeenCalledExactlyOnceWith('An experiment')
     await act(async () => write.reject(new DOMException('blocked', 'NotAllowedError')))
-    expect(screen.getByRole('alert').textContent).toBe(readerEn.translationCopyFailed)
+    expect(notify).toHaveBeenLastCalledWith(readerEn.translationCopyFailed)
   } finally {
     if (execCommand) Object.defineProperty(document, 'execCommand', execCommand)
     else Reflect.deleteProperty(document, 'execCommand')

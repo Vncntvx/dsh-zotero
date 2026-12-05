@@ -364,7 +364,7 @@ export function EnrichmentSettingsForm({
         </div>
         <div className={css.fields}>
           {modeValue === 'pro' && !state.mineruToken.configured && (
-            <div className={fieldCss.warningBox} role="alert">
+            <div className={fieldCss.warningBox} role="status">
               <div className={fieldCss.warningHead}>
                 <Tag tone="warning">{t('enrichmentTokenMissingTag')}</Tag>
                 <span className={fieldCss.warningTitle}>{t('enrichmentTokenMissingTitle')}</span>
@@ -450,7 +450,7 @@ export function EnrichmentSettingsForm({
           />
 
           {isSemanticSearchEnabled && !state.semanticModelState?.ready && (
-            <div className={fieldCss.warningBox} role="alert">
+            <div className={fieldCss.warningBox} role="status">
               <div className={fieldCss.warningHead}>
                 <Tag tone="warning">{t('semanticModelNotReadyWarningTag')}</Tag>
                 <span className={fieldCss.warningTitle}>

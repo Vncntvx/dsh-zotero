@@ -17,6 +17,7 @@ afterEach(() => {
 
 function open(region?: Parameters<typeof ReaderExcerptCapture>[0]['region'], authors?: string) {
   const owner = new AbortController()
+  const notify = vi.fn()
   const canvas = {
     fillRect: vi.fn(),
     fillText: vi.fn(),
@@ -38,10 +39,11 @@ function open(region?: Parameters<typeof ReaderExcerptCapture>[0]['region'], aut
       text="Source excerpt"
       region={region}
       tabSignal={owner.signal}
+      notify={notify}
       onClose={() => view.unmount()}
     />,
   )
-  return { owner, canvas, encode, create }
+  return { owner, canvas, encode, create, notify }
 }
 
 it('falls back to text when the selected layout cannot be decoded', async () => {
@@ -94,11 +96,11 @@ it('leaves a downloadable PNG available when the browser refuses clipboard acces
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { write } } }))
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  const { create } = open()
+  const { create, notify } = open()
   const copy = await screen.findByRole('button', { name: readerEn.captureCopyImage })
   expect(write).not.toHaveBeenCalled()
   fireEvent.click(copy)
-  await screen.findByText(readerEn.copyFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copyFailed, undefined))
   fireEvent.click(screen.getByRole('button', { name: readerEn.captureSave }))
   expect(click).toHaveBeenCalledOnce()
   const link = click.mock.contexts[0] as HTMLAnchorElement
@@ -111,9 +113,9 @@ it('leaves a downloadable PNG available when the browser refuses clipboard acces
 })
 
 it('reports an encoding refusal without making an empty image available to quote or copy', async () => {
-  const { encode, create } = open()
+  const { encode, create, notify } = open()
   encode.mockImplementation((callback) => callback(null))
-  await screen.findByText(readerEn.captureFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.captureFailed))
   expect(screen.queryByRole('img')).toBeNull()
   expect(screen.queryByRole('button', { name: readerEn.captureSave })).toBeNull()
   expect(create).not.toHaveBeenCalled()

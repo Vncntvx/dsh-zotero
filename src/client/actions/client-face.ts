@@ -33,6 +33,8 @@ export interface ZoteroSurfaceNotice {
   readonly seq: number
   readonly text: string
   readonly tone?: 'success'
+  /** Full-opacity hold before the fade; longer copy gets more reading time. */
+  readonly holdMs?: number
 }
 
 /** The shared browser face: Remote calls and the protocol notice. */
@@ -55,7 +57,7 @@ export interface ZoteroClientFace {
   /** Current transient notice a panel raised; null while none shows. */
   readonly surfaceNotice: HostObservable<ZoteroSurfaceNotice | null>
   /** Raise one transient notice in the shell overlay, outside any panel. */
-  readonly notifySurface: (text: string, tone?: 'success') => void
+  readonly notifySurface: (text: string, tone?: 'success', holdMs?: number) => void
   /** Clear the shown surface notice. */
   readonly dismissSurfaceNotice: () => void
 }
@@ -99,9 +101,14 @@ export function createZoteroClientFace(ctx: Context): ZoteroClientFace {
       protocolNotice.set(null)
     },
     surfaceNotice,
-    notifySurface: (text, tone) => {
+    notifySurface: (text, tone, holdMs) => {
       surfaceSeq += 1
-      surfaceNotice.set({ seq: surfaceSeq, text, ...(tone === undefined ? {} : { tone }) })
+      surfaceNotice.set({
+        seq: surfaceSeq,
+        text,
+        ...(tone === undefined ? {} : { tone }),
+        ...(holdMs === undefined ? {} : { holdMs }),
+      })
     },
     dismissSurfaceNotice: () => {
       surfaceNotice.set(null)

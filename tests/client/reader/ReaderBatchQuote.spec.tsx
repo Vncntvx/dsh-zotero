@@ -32,6 +32,7 @@ function annotation(index: number, text: string) {
 function mount(entries: readonly ReturnType<typeof annotation>[]) {
   const insertQuote = vi.fn<(draft: string) => boolean>(() => true)
   const persistDraft = vi.fn()
+  const notify = vi.fn()
   render(
     <ReaderBatchQuote
       t={t}
@@ -40,24 +41,25 @@ function mount(entries: readonly ReturnType<typeof annotation>[]) {
       pageCount={2}
       entries={entries}
       inputActions={{ insertQuote, persistDraft }}
+      notify={notify}
       tabSignal={new AbortController().signal}
     />,
   )
   fireEvent.click(screen.getByText(readerEn.quoteAnnotationBatch))
-  return { insertQuote, persistDraft }
+  return { insertQuote, persistDraft, notify }
 }
 
 it('quotes only the selected annotations and downgrades an unavailable page to a document anchor', () => {
   const excerpt = { ...annotation(0, 'First mark'), comment: 'Compare this with the control' }
   const missing = annotation(3, 'Page removed')
-  const { insertQuote, persistDraft } = mount([excerpt, annotation(1, ''), missing])
+  const { insertQuote, persistDraft, notify } = mount([excerpt, annotation(1, ''), missing])
   const choices = screen.getAllByRole('checkbox')
   expect(choices).toHaveLength(2)
   for (const choice of choices) fireEvent.click(choice)
   const add = screen.getByRole('button', { name: readerEn.quoteAddDraft })
   insertQuote.mockReturnValueOnce(false)
   fireEvent.click(add)
-  expect(screen.getByText(readerEn.quoteInsertFailed)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.quoteInsertFailed)
   expect(persistDraft).not.toHaveBeenCalled()
   fireEvent.click(add)
   const [draft] = insertQuote.mock.lastCall!
@@ -81,7 +83,7 @@ it('quotes only the selected annotations and downgrades an unavailable page to a
     citation,
   ])
   expect(persistDraft).toHaveBeenCalledOnce()
-  expect(screen.getByText(readerEn.quoteBatchAdded)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.quoteBatchAdded, 'success')
 })
 
 it('offers the next annotation again when the user deselects one at the eight-entry limit', () => {

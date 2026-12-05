@@ -197,14 +197,17 @@ it('keeps a versioned annotation edit available when approval requires an active
     { code: ZOTERO_WRITE_APPROVAL_UNAVAILABLE },
   )
   const updateAnnotation = vi.fn<ReaderTabFace['updateAnnotation']>().mockRejectedValueOnce(refusal)
-  render(<ReaderTab {...propsOf({ annotations, updateAnnotation })} />)
+  const props = propsOf({ annotations, updateAnnotation })
+  render(<ReaderTab {...props} />)
   fireEvent.click(await screen.findByRole('button', { name: t('annotations') }))
   fireEvent.click(await screen.findByRole('button', { name: t('annotationEdit') }))
   const comment = screen.getByRole<HTMLTextAreaElement>('textbox', { name: t('annotationComment') })
   fireEvent.change(comment, { target: { value: 'Keep this editable comment' } })
   const save = screen.getByRole<HTMLButtonElement>('button', { name: t('annotationSave') })
   fireEvent.click(save)
-  await screen.findByText(t('writeApprovalUnavailable'))
+  await vi.waitFor(() =>
+    expect(props.notify).toHaveBeenLastCalledWith(t('writeApprovalUnavailable')),
+  )
   expect(comment.value).toBe('Keep this editable comment')
   expect(save.matches(':disabled')).toBe(false)
   expect(annotations).toHaveBeenCalledOnce()
@@ -232,12 +235,13 @@ it('reconciles an unverified deletion by refreshing the annotation list without 
     kind: 'committed-unverified',
     message,
   })
-  render(<ReaderTab {...propsOf({ annotations, deleteAnnotation })} />)
+  const props = propsOf({ annotations, deleteAnnotation })
+  render(<ReaderTab {...props} />)
   fireEvent.click(await screen.findByRole('button', { name: t('annotations') }))
   fireEvent.click(await screen.findByRole('button', { name: t('annotationDelete') }))
   fireEvent.click(screen.getByRole('button', { name: t('annotationDeleteConfirm') }))
 
-  expect((await screen.findByText(message)).getAttribute('role')).toBe('status')
+  await vi.waitFor(() => expect(props.notify).toHaveBeenLastCalledWith(message, undefined))
   await waitFor(() => expect(screen.queryByText(row.text)).toBeNull())
   expect(screen.queryByRole('button', { name: t('annotationDeleteConfirm') })).toBeNull()
   expect(deleteAnnotation).toHaveBeenCalledExactlyOnceWith(

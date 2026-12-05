@@ -203,7 +203,7 @@
   white-space: normal;
 }
 
-/* A refused insertion surfaces where the host shows change notices. */
+/* An inline banner at the host's change-notice seat; the base style reports errors. */
 .banner {
   flex: 0 0 auto;
   margin: 0;
@@ -213,6 +213,11 @@
   background: var(--dsw-alias-bg-layer-2);
   border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   overflow-wrap: anywhere;
+}
+
+/* Advisory copy keeps the secondary label voice. */
+.bannerWarning {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .body {

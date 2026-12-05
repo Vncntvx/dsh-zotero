@@ -1484,7 +1484,7 @@ function ReaderDocument({
         <Modal
           open
           onClose={passwordRequest.cancel}
-          title={t('passwordRequired')}
+          title={t('passwordUnlock')}
           closeLabel={t('readerIssuesClose')}
         >
           <form

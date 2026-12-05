@@ -40,6 +40,7 @@ export function mount(overrides: Partial<Parameters<typeof ReaderDetails>[0]> = 
     resolve: vi.fn<Parameters<typeof ReaderDetails>[0]['resolve']>(),
     switchingDisabled: false,
     onSwitch: vi.fn(),
+    notify: vi.fn(),
     ...overrides,
   }
   const view = render(<ReaderDetails {...props} />)

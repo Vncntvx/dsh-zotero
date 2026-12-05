@@ -72,7 +72,7 @@ it('retries a failed note read and keeps the note available for a refused quote'
       items: [{ ref, text: 'Retry note', truncated: false }],
     },
   })
-  mount({ details: detailsRead, readNote: read, inputActions: input })
+  const { notify } = mount({ details: detailsRead, readNote: read, inputActions: input })
   fireEvent.click(
     await screen.findByRole('button', { name: readerEn.noteOpen, description: 'Retry note' }),
   )
@@ -81,7 +81,7 @@ it('retries a failed note read and keeps the note available for a refused quote'
   fireEvent.click(screen.getByRole('button', { name: readerEn.retry }))
   const article = await screen.findByRole('article', { name: 'Retry note' })
   fireEvent.click(within(article).getByRole('button', { name: readerEn.quote }))
-  expect(screen.getByText(readerEn.noteQuoteFailed)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.noteQuoteFailed, undefined)
   expect(input.persistDraft).not.toHaveBeenCalled()
   expect(read).toHaveBeenCalledTimes(2)
 })
@@ -181,14 +181,14 @@ it('opens the note editor straight from the row edit action', async () => {
 it('creates a linked note from the details panel and refreshes the list after approval', async () => {
   const writeNote = vi.fn().mockResolvedValue({ kind: 'applied', message: 'Saved the new note' })
   const detailsRead = vi.fn().mockResolvedValue({ ...details, noteWriteEnabled: true })
-  mount({ details: detailsRead, writeNote })
+  const { notify } = mount({ details: detailsRead, writeNote })
   fireEvent.click(await screen.findByRole('button', { name: readerEn.noteCreate }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
     target: { value: 'A **result**.' },
   })
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
   await screen.findByRole('heading', { name: details.title })
-  expect(screen.getByText('Saved the new note')).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith('Saved the new note', 'success')
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     {
       operation: 'create',
@@ -211,7 +211,7 @@ it('requires an explicit confirmation before deleting a note, then refreshes the
   })
   const readNote = vi.fn().mockResolvedValue(note)
   const writeNote = vi.fn().mockResolvedValue({ kind: 'applied', message: 'Deleted note' })
-  mount({ details: detailsRead, readNote, writeNote })
+  const { notify } = mount({ details: detailsRead, readNote, writeNote })
   fireEvent.click(
     await screen.findByRole('button', { name: readerEn.noteOpen, description: note.text }),
   )
@@ -222,7 +222,7 @@ it('requires an explicit confirmation before deleting a note, then refreshes the
     within(confirmation).getByRole('button', { name: readerEn.annotationDeleteConfirm }),
   )
   await screen.findByRole('heading', { name: details.title })
-  expect(screen.getByText('Deleted note')).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith('Deleted note', 'success')
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     {
       operation: 'delete',

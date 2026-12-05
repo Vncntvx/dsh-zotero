@@ -6,7 +6,7 @@ import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { mountPdf, PdfPasswordRequest } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
-import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
+import { openReaderIssues, pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
 afterEach(() => cleanup())
 
@@ -140,10 +140,12 @@ it('retries only the failed PDF page and keeps navigation available after anothe
       t('pageRenderFailed', { page: 2, message: 'Temporary render failure' }),
     ),
   ).toBeTruthy()
+  await openReaderIssues()
   fireEvent.click(screen.getByRole('button', { name: readerZh.retry }))
   expect(
     await screen.findByText(t('pageRenderFailed', { page: 2, message: 'Canvas creation failed' })),
   ).toBeTruthy()
+  await openReaderIssues()
   fireEvent.click(screen.getByRole('button', { name: readerZh.retry }))
   expect(screen.queryByRole('button', { name: readerZh.retry })).toBeNull()
   expect(runtime.controls.retryPage.mock.calls).toEqual([[2], [2]])

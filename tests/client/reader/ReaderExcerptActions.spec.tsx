@@ -32,6 +32,7 @@ afterEach(cleanup)
 function open(text: string, onQuote = vi.fn(() => true)) {
   const body = createRef<HTMLDivElement>()
   const owner = new AbortController()
+  const notify = vi.fn()
   const menu = menuService()
   const view = render(
     <>
@@ -44,11 +45,12 @@ function open(text: string, onQuote = vi.fn(() => true)) {
         title="Research note"
         tabSignal={owner.signal}
         onQuote={onQuote}
+        notify={notify}
         contextMenus={menu.contextMenus}
       />
     </>,
   )
-  return { body, onQuote, owner, view, menu }
+  return { body, onQuote, owner, view, menu, notify }
 }
 
 function select(node: Node, start = 0, end = node.textContent!.length) {
@@ -62,7 +64,7 @@ function select(node: Node, start = 0, end = node.textContent!.length) {
 }
 
 it('copies and cites the selected UTF-16 range', async () => {
-  const { onQuote, menu } = open('A 𝒳 result')
+  const { onQuote, menu, notify } = open('A 𝒳 result')
   const source = screen.getByText('A 𝒳 result')
   select(source, 2, 4)
 
@@ -74,7 +76,7 @@ it('copies and cites the selected UTF-16 range', async () => {
       .run?.()
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
-  await screen.findByText(readerEn.copied)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copied, 'success'))
   expect(writeClipboard).toHaveBeenCalledExactlyOnceWith('𝒳')
 
   fireEvent.contextMenu(source, { clientX: 1, clientY: 1 })
@@ -87,7 +89,9 @@ it('copies and cites the selected UTF-16 range', async () => {
     undefined,
     undefined,
   )
-  expect(await screen.findByText(readerEn.quoteBatchAdded)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.quoteBatchAdded, 'success'),
+  )
 })
 
 it('ignores collapsed and out-of-document selections', () => {
@@ -116,7 +120,7 @@ it('ignores collapsed and out-of-document selections', () => {
 
 it('signals shortened excerpts and reports when Composer refuses a citation', async () => {
   const onQuote = vi.fn(() => false)
-  const { menu } = open('x'.repeat(ZOTERO_READER_TRANSLATION_SOURCE_CHARS + 10), onQuote)
+  const { menu, notify } = open('x'.repeat(ZOTERO_READER_TRANSLATION_SOURCE_CHARS + 10), onQuote)
   const source = screen.getByText('x'.repeat(ZOTERO_READER_TRANSLATION_SOURCE_CHARS + 10))
   select(source, 0, ZOTERO_READER_TRANSLATION_SOURCE_CHARS + 10)
   fireEvent.contextMenu(source)
@@ -136,7 +140,9 @@ it('signals shortened excerpts and reports when Composer refuses a citation', as
     undefined,
     undefined,
   )
-  expect(await screen.findByText(readerEn.quoteInsertFailed)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.quoteInsertFailed, undefined),
+  )
 })
 
 it('captures the selected rendered layout and quotes it as a screenshot source', async () => {
@@ -168,7 +174,7 @@ it('captures the selected rendered layout and quotes it as a screenshot source',
     },
   )
   const onQuote = vi.fn(() => true)
-  const { body, menu } = open('Selected layout', onQuote)
+  const { body, menu, notify } = open('Selected layout', onQuote)
   const source = screen.getByText('Selected layout')
   select(source)
   expect(excerptRegion(body.current!, document.getSelection()!.getRangeAt(0))).toBeDefined()
@@ -188,7 +194,9 @@ it('captures the selected rendered layout and quotes it as a screenshot source',
     undefined,
     true,
   )
-  expect(await screen.findByText(readerEn.quoteBatchAdded)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.quoteBatchAdded, 'success'),
+  )
 })
 
 it('discards clipboard feedback after the Reader tab is aborted', async () => {
@@ -209,7 +217,7 @@ it('discards clipboard feedback after the Reader tab is aborted', async () => {
 
 it('reports a refused clipboard write and ignores blank or aborted selections', async () => {
   writeClipboard.mockResolvedValueOnce(false)
-  const { owner, menu } = open('Selection')
+  const { owner, menu, notify } = open('Selection')
   const source = screen.getByText('Selection')
   select(source, 0, 9)
   fireEvent.contextMenu(source, { clientX: 1, clientY: 1 })
@@ -217,7 +225,7 @@ it('reports a refused clipboard write and ignores blank or aborted selections', 
     .actions()
     .find(({ id }) => id === 'copy')!
     .run?.()
-  expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copyFailed))
 
   menu.open.mockClear()
   const blank = screen.getByText('Selection').parentElement!
@@ -256,7 +264,7 @@ it('opens the selection menu on Shift+F10, keeping the captured range for its ac
 
 it('reports a rejected clipboard write', async () => {
   writeClipboard.mockRejectedValueOnce(new Error('denied'))
-  const { menu } = open('Rejected selection')
+  const { menu, notify } = open('Rejected selection')
   const source = screen.getByText('Rejected selection')
   select(source, 0, 18)
   fireEvent.contextMenu(source, { clientX: 1, clientY: 1 })
@@ -264,5 +272,5 @@ it('reports a rejected clipboard write', async () => {
     .actions()
     .find(({ id }) => id === 'copy')!
     .run?.()
-  expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copyFailed))
 })

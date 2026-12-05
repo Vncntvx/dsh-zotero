@@ -64,11 +64,16 @@ it('reports a failed search and allows a new query through the same Reader contr
       disconnect() {}
     },
   )
+  const notify = vi.fn()
+  const search = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Search failed'))
+    .mockResolvedValue({
+      count: 1,
+      offsets: new Uint32Array([8]),
+    })
   vi.spyOn(textDocument, 'createTextSearch').mockReturnValue({
-    search: vi.fn().mockRejectedValueOnce(new Error('Search failed')).mockResolvedValue({
-      count: 0,
-      offsets: new Uint32Array(),
-    }),
+    search,
     dispose: vi.fn(),
   })
   render(
@@ -79,15 +84,19 @@ it('reports a failed search and allows a new query through the same Reader contr
       sessionId={propsOf().sessionId}
       tabSignal={new AbortController().signal}
       read={documentRead()}
+      notify={notify}
     />,
   )
   await screen.findByText('Methods text')
   fireEvent.click(screen.getByRole('button', { name: readerEn.documentFind }))
   const input = screen.getByRole('searchbox', { name: readerEn.documentFind })
   fireEvent.change(input, { target: { value: 'Methods' } })
-  expect((await screen.findByRole('alert')).textContent).toBe(readerEn.documentFindFailed)
-  await act(async () => fireEvent.change(input, { target: { value: 'Different text' } }))
-  await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.documentFindFailed))
+  fireEvent.change(input, { target: { value: 'text' } })
+  await screen.findByText(t('findResults', { current: 1, total: 1 }))
+  expect(search).toHaveBeenCalledTimes(2)
+  expect(search).toHaveBeenLastCalledWith('text', expect.any(AbortSignal))
+  expect(notify).toHaveBeenCalledExactlyOnceWith(readerEn.documentFindFailed)
   fireEvent.keyDown(input, { key: 'Escape' })
   expect(screen.queryByRole('searchbox')).toBeNull()
 })

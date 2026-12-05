@@ -4,6 +4,7 @@ import {
   IconCloseOutlineRegular,
   IconEllipsisOutlineMedium,
   Menu,
+  Pill,
   Tooltip,
   useModalLayer,
   type MenuEntry,
@@ -490,15 +491,14 @@ export function ReaderCapture({
               {t(pending ? 'capturePending' : 'captureInstructions')}
             </span>
             <span className={css.captureBarActions}>
-              <Button
-                size="sm"
-                variant="outline"
+              <Pill
+                active={includeSource}
                 disabled={pending}
                 aria-pressed={includeSource}
                 onClick={() => setIncludeSource(!includeSource)}
               >
                 {t('captureIncludeSource')}
-              </Button>
+              </Pill>
               <Button
                 size="sm"
                 variant="outline"

@@ -20,9 +20,16 @@ it('keeps the current PDF open when the sibling attachment cannot be read', asyn
     ...details,
     attachments: { offset: 0, limit: 2, total: 2, returned: 2, items: [current, translated] },
   })
-  const { onSwitch } = mount({ details: read, resolve: vi.fn().mockRejectedValue(new Error()) })
+  const { onSwitch, notify, t } = mount({
+    details: read,
+    resolve: vi.fn().mockRejectedValue(new Error()),
+  })
   fireEvent.click(await screen.findByRole('button', { name: translated.title }))
-  expect((await screen.findByRole('alert')).textContent).toContain(translated.title)
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(
+      t('attachmentSwitchFailed', { title: translated.title }),
+    ),
+  )
   expect(onSwitch).not.toHaveBeenCalled()
 })
 

@@ -236,6 +236,7 @@ export function ReaderDetails({
           editOnOpen={editNote}
           inputActions={inputActions}
           contextMenus={contextMenus}
+          notify={notify}
         />
       </aside>
     )

@@ -511,7 +511,8 @@ textarea.claimControl {
 
 .warning {
   margin: 0;
-  font: var(--dsw-font-xxs-12);
+  font: var(--dsw-font-xs-13);
+  line-height: 1.6;
   color: var(--dsw-alias-state-error-primary);
 }
 

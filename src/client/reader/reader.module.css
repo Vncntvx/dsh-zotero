@@ -603,6 +603,19 @@
   overflow-wrap: anywhere;
 }
 
+/* Visually hidden live region for the toolbar issues. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* The toolbar issue dialog: one row per active condition. */
 .issueList {
   display: flex;
@@ -781,16 +794,6 @@
 .toolbar button[aria-expanded='true'],
 .floatBar button[aria-pressed='true'] {
   background: var(--dsw-alias-interactive-bg-active);
-  color: var(--dsw-alias-label-primary);
-}
-
-/* An engaged chip in the capture bar takes the host's selected-chip dress
- * (Pill.active): the ghost-active tint plus a 1px inset ring. There is no
- * check mark — dsh marks selection with the chip's own fill, not a glyph. */
-.captureBar button[aria-expanded='true'],
-.captureBar button[aria-pressed='true'] {
-  background: var(--dsw-alias-button-ghost-active-fill);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-button-ghost-active-border);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -1013,6 +1016,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.quoteRangeInput {
+  width: 100%;
 }
 
 .quoteScopeField {

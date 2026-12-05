@@ -1,11 +1,16 @@
 /**
  * Names attachments for the Library panel and Reader. The served content type
- * determines the host `FileTypeIcon` kind and trailing badge because a Zotero
- * title such as "markdown" or "Full Text PDF" often has no usable extension.
+ * sets the badge and the kinds the Reader opens; the filename supplies the
+ * host `FileTypeIcon` kind and a short label for other formats. A Zotero title
+ * such as "markdown" or "Full Text PDF" often carries no usable extension.
  * @module dsh-zotero/client/components/inspector/attachment-kind
  */
 
-import { fileExtension, type FileTypeKind } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  classifyFileType,
+  fileExtension,
+  type FileTypeKind,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PDF_CONTENT_TYPE } from '../../../media-types.ts'
 import { attachmentTextFormat } from '../../attachment-format.ts'
 
@@ -51,5 +56,5 @@ export function fileTypeKindFor(contentType: string, filename: string): FileType
   if (type === PDF_CONTENT_TYPE) return 'pdf'
   const format = attachmentTextFormat(type, filename)
   if (format === 'html' || format === 'markdown') return format
-  return 'other'
+  return classifyFileType(filename)
 }

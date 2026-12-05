@@ -13,6 +13,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   Button,
+  Input,
   IconCloseOutlineRegular,
   MenuSurface,
   Tag,
@@ -615,8 +616,8 @@ export function ReaderQuote({
           <div className={css.quoteFields}>
             <label className={css.fieldLabel}>
               {t('quoteFirstCharacter')}
-              <input
-                className={css.field}
+              <Input
+                className={css.quoteRangeInput}
                 type="number"
                 min={1}
                 max={preview.text.length}
@@ -626,8 +627,8 @@ export function ReaderQuote({
             </label>
             <label className={css.fieldLabel}>
               {t('quoteLastCharacter')}
-              <input
-                className={css.field}
+              <Input
+                className={css.quoteRangeInput}
                 type="number"
                 min={1}
                 max={preview.text.length}

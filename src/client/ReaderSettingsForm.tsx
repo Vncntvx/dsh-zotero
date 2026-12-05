@@ -158,7 +158,7 @@ export function ReaderSettingsForm({
           onReset={() => actions.resetField('translationConcurrency')}
         />
         {state.translationRoute.invalid && (
-          <p role="alert" className={css.groupNote}>
+          <p role="alert" className={css.groupError}>
             {t('readerTranslationRoutePair')}
           </p>
         )}

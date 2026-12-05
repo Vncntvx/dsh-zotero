@@ -4,6 +4,7 @@
  */
 
 import { asRecord, asString, detachUtf16, isObjectKey } from './json.js'
+import { clipUtf16Prefix } from './utf16.js'
 import type { SupportedLocalLibrary } from './types.js'
 
 export interface NormalizeContext {
@@ -69,9 +70,7 @@ export function itemTitleOf(data: Record<string, unknown> | undefined, itemType:
 
 export function truncateText(text: string, max: number): { text: string; truncated: boolean } {
   if (text.length <= max) return { text, truncated: false }
-  let end = max
-  if (end > 0 && /[\uD800-\uDBFF]/.test(text[end - 1]!) && /[\uDC00-\uDFFF]/.test(text[end]!)) end--
   // The cut detaches the excerpt so a previewed abstract or note in tool
   // meta does not pin the full field it came from.
-  return { text: detachUtf16(text.slice(0, end)), truncated: true }
+  return { text: detachUtf16(clipUtf16Prefix(text, max)), truncated: true }
 }

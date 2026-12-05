@@ -32,6 +32,14 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* Validation failures use the host notice voice. */
+.groupError {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+  line-height: 1.6;
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .fields {
   display: flex;
   flex-direction: column;

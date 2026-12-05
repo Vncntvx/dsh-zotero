@@ -50,6 +50,8 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly contextMenus?: ReaderTabFace['contextMenus']
   /** Transient host notice for a confirmed write. */
   readonly notify?: (text: string, tone?: 'success') => void
+  /** Register the tab refresh command; returns its disposer. */
+  readonly bindRefresh?: (refresh: () => void) => (() => void) | undefined
 }
 
 export function ReaderNote({
@@ -69,22 +71,26 @@ export function ReaderNote({
   inputActions,
   contextMenus,
   notify,
+  bindRefresh,
 }: ReaderNoteProps) {
   const [note, setNote] = useState<ZoteroReaderNoteView>()
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [notice, setNotice] = useState<{
-    seq: number
-    kind: 'noteQuoteAdded' | 'noteQuoteFailed'
-  }>()
-  const noticeSeq = useRef(0)
   const showNotice = (kind: 'noteQuoteAdded' | 'noteQuoteFailed') => {
-    noticeSeq.current += 1
-    setNotice({ seq: noticeSeq.current, kind })
+    notify?.(t(kind), kind === 'noteQuoteAdded' ? 'success' : undefined)
   }
   const [saved, setSaved] = useState<string>()
   const [mutation, setMutation] = useState<'edit' | 'delete' | undefined>(
     editOnOpen ? 'edit' : undefined,
+  )
+  useEffect(
+    () =>
+      bindRefresh?.(() => {
+        setMutation(undefined)
+        setNote(undefined)
+        setAttempt((previous) => previous + 1)
+      }),
+    [bindRefresh],
   )
   const noteRoot = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -301,14 +307,6 @@ export function ReaderNote({
           text={saved}
           tone="success"
           onDone={() => setSaved(undefined)}
-        />
-      )}
-      {notice && (
-        <Toast
-          key={`note-quote-${String(notice.seq)}`}
-          text={t(notice.kind)}
-          tone={notice.kind === 'noteQuoteAdded' ? 'success' : undefined}
-          onDone={() => setNotice(undefined)}
         />
       )}
       {write && mutation === 'delete' && note.version !== undefined && (

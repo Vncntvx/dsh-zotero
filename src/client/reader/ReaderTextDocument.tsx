@@ -797,6 +797,7 @@ export function ReaderTextDocument({
                 canExport={canExport}
                 inputActions={inputActions}
                 contextMenus={contextMenus}
+                notify={notify}
               />
             )}
             {panel === 'recent' && history && (
@@ -808,6 +809,7 @@ export function ReaderTextDocument({
                 visits={history.visits}
                 readTitle={readTitle}
                 rememberTitles={history.rememberTitles}
+                notify={notify}
               />
             )}
           </ReaderPanel>

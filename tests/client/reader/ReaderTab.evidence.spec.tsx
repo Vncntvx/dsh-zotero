@@ -5,7 +5,7 @@ import { ReaderTab } from '../../../src/client/reader/ReaderTab.tsx'
 import type { PdfEvidenceLocation } from '../../../src/client/reader/pdf-runtime.ts'
 import type { PdfEvidenceQuote } from '../../../src/reader/evidence.ts'
 import { deferred } from '../../helpers/sync.ts'
-import { pdfRuntime, propsOf, t } from './support/reader-tab.ts'
+import { openReaderIssues, pdfRuntime, propsOf, t } from './support/reader-tab.ts'
 
 afterEach(() => cleanup())
 
@@ -72,6 +72,8 @@ it('cancels the search when the reader dismisses progress', async () => {
   runtime.controls.locateEvidence.mockReturnValue(request.promise)
   render(<ReaderTab {...propsForEvidence(runtime)(quote, 1)} />)
 
+  await screen.findByText(t('evidenceLocating'))
+  await openReaderIssues()
   fireEvent.click(await screen.findByRole('button', { name: t('cancel') }))
   expect(runtime.controls.locateEvidence.mock.calls[0]![1].aborted).toBe(true)
   await act(async () => request.resolve({ kind: 'incomplete' }))

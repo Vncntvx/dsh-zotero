@@ -104,6 +104,7 @@ it('inserts the selected attachment text with its exact fingerprint and UTF-16 o
   const text = 'An 𝒳 result'
   const insertQuote = vi.fn<(draft: string) => boolean>().mockReturnValue(true)
   const persistDraft = vi.fn()
+  const notify = vi.fn()
   render(
     <ReaderTextDocument
       t={t}
@@ -113,6 +114,7 @@ it('inserts the selected attachment text with its exact fingerprint and UTF-16 o
       tabSignal={new AbortController().signal}
       read={documentRead(text)}
       inputActions={{ insertQuote, persistDraft }}
+      notify={notify}
       contextMenus={menu.contextMenus}
     />,
   )
@@ -135,7 +137,7 @@ it('inserts the selected attachment text with its exact fingerprint and UTF-16 o
     textRange: { start: 3, end: 5 },
   })
   expect(persistDraft).toHaveBeenCalledOnce()
-  expect(await screen.findByText(readerEn.quoteBatchAdded)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.quoteBatchAdded, 'success')
 })
 
 it('restores attachment scroll and pane state, preserving one drawer on resize', async () => {

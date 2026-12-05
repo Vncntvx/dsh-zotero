@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ReaderNote } from '../../../src/client/reader/ReaderNote.tsx'
+import type { ZoteroReaderNoteView } from '../../../src/contract.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
@@ -15,6 +16,72 @@ afterEach(() => {
 const noteRef = 'zotero://group/42/item/NOTE0001?server=reader-instance'
 const imageRef = 'zotero://group/42/attachment/PNG00001?server=reader-instance'
 const sessionId = 'reader-session' as SessionId
+
+it.each([
+  [true, 'noteQuoteAdded', 'success'],
+  [false, 'noteQuoteFailed', undefined],
+] as const)(
+  'sends note quote feedback through the host notice channel',
+  async (inserted, key, tone) => {
+    const note: ZoteroReaderNoteView = {
+      ref: noteRef,
+      title: 'Research note',
+      text: 'A note passage',
+      truncated: false,
+    }
+    const notify = vi.fn()
+    const inputActions = { insertQuote: vi.fn().mockReturnValue(inserted), persistDraft: vi.fn() }
+    render(
+      <ReaderNote
+        t={makeTranslate(readerEn)}
+        refString={noteRef}
+        sessionId={sessionId}
+        tabSignal={new AbortController().signal}
+        read={vi.fn().mockResolvedValue(note)}
+        inputActions={inputActions}
+        notify={notify}
+        onDeleted={vi.fn()}
+      />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: readerEn.quote }))
+    expect(notify).toHaveBeenCalledWith(readerEn[key], tone)
+    expect(inputActions.insertQuote).toHaveBeenCalledOnce()
+    expect(screen.queryByText(readerEn[key])).toBeNull()
+  },
+)
+
+it('refreshes the note through the tab command and releases the command on unmount', async () => {
+  const note: ZoteroReaderNoteView = {
+    ref: noteRef,
+    title: 'Research note',
+    text: 'A note passage',
+    truncated: false,
+  }
+  let refresh: (() => void) | undefined
+  const dispose = vi.fn()
+  const bindRefresh = (callback: () => void) => {
+    refresh = callback
+    return dispose
+  }
+  const read = vi.fn().mockResolvedValue(note)
+  const view = render(
+    <ReaderNote
+      t={makeTranslate(readerEn)}
+      refString={noteRef}
+      sessionId={sessionId}
+      tabSignal={new AbortController().signal}
+      read={read}
+      bindRefresh={bindRefresh}
+      onDeleted={vi.fn()}
+    />,
+  )
+  await screen.findByText('A note passage')
+  act(() => refresh?.())
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  await screen.findByText('A note passage')
+  view.unmount()
+  expect(dispose).toHaveBeenCalledOnce()
+})
 
 function noteWithImages(readImage: NonNullable<Parameters<typeof ReaderNote>[0]['readImage']>) {
   const createObjectURL = vi.fn().mockReturnValue('blob:reader-fixture')

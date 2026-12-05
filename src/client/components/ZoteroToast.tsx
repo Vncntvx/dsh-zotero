@@ -64,11 +64,13 @@ type ZoteroSurfaceToastProps = PropsRuntime<'shell.overlay'> &
 export function ZoteroSurfaceToast({ useToast, dismiss }: ZoteroSurfaceToastProps): ReactNode {
   const notice = useToast((current) => current)
   if (notice === null) return null
+  const holdMs = notice.holdMs ?? Math.min(8_000, Math.max(3_000, notice.text.length * 80))
   return (
     <Toast
       key={`zotero-surface-${String(notice.seq)}`}
       text={notice.text}
       tone={notice.tone}
+      holdMs={holdMs}
       onDone={dismiss}
     />
   )

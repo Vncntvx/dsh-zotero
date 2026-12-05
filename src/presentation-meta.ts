@@ -14,6 +14,7 @@
 import type { ZoteroExportItem } from './types.js'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { asJsonValue, detachUtf16 } from './json.js'
+import { clipUtf16Prefix } from './utf16.js'
 import { formatCreatorsList } from './creators.js'
 import { isEvidenceSource, type EvidenceItem } from './evidence-item.js'
 import type {
@@ -235,7 +236,7 @@ interface ZoteroExportPresentationMeta {
  * excerpt from its parent so a preview in `tool/result` meta does not pin the
  * full field it came from. */
 function truncateChars(text: string, cap: number): string {
-  return text.length <= cap ? text : detachUtf16(text.slice(0, cap))
+  return text.length <= cap ? text : detachUtf16(clipUtf16Prefix(text, cap))
 }
 
 /** Distinct sources in first-seen order. */
@@ -398,13 +399,13 @@ export function projectGetMeta(value: GetProjectionInput): ZoteroGetPresentation
     ...(value.location ? { location: value.location } : {}),
     ...(value.bestAttachment?.location ? { resolvedAttachment: value.bestAttachment } : {}),
     ...projectBibliographicFacts(value),
-    ...(value.itemType === undefined ? {} : { itemType: value.itemType }),
-    ...(value.ref === undefined ? {} : { ref: value.ref }),
+    itemType: value.itemType,
+    ref: value.ref,
     ...(value.abstract === undefined
       ? {}
       : {
           researchAbstract: {
-            text: value.abstract.slice(0, 1200),
+            text: truncateChars(value.abstract, 1200),
             truncated: value.abstractTruncated || value.abstract.length > 1200,
           },
         }),
@@ -416,7 +417,7 @@ export function projectGetMeta(value: GetProjectionInput): ZoteroGetPresentation
       : {
           bestAttachment: {
             contentType: value.bestAttachment.contentType,
-            ...(value.bestAttachment.ref === undefined ? {} : { ref: value.bestAttachment.ref }),
+            ref: value.bestAttachment.ref,
           },
         }),
     notesPreview: value.notes === undefined ? [] : childPreviews(value.notes.items),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReaderCapture } from '../../../src/client/reader/ReaderCapture.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { attachmentRef, itemRef } from '../../helpers/server/keys.ts'
@@ -26,6 +26,16 @@ const image = {
   textIncomplete: false,
 }
 
+beforeEach(() => {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static override createObjectURL = () => 'blob:reader-capture'
+      static override revokeObjectURL = vi.fn()
+    },
+  )
+})
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -40,6 +50,7 @@ function prepare(
   defaultIncludeSource = false,
 ) {
   const controller = new AbortController()
+  const notify = vi.fn()
   const onClose = vi.fn()
   const view = render(
     <ReaderCapture
@@ -50,6 +61,7 @@ function prepare(
       inputActions={inputActions}
       locateInParsed={locateInParsed}
       readParsedText={readParsedText}
+      notify={notify}
       onClose={onClose}
       tabSignal={controller.signal}
     />,
@@ -68,7 +80,7 @@ function prepare(
     })
     fireEvent.pointerUp(overlay, { pointerId: 4, clientX: 0, clientY: 40 })
   }
-  return { ...view, drag, onClose, frame, overlay }
+  return { ...view, drag, onClose, frame, overlay, notify }
 }
 it('clamps a backward drag to the page area and releases the confirmed preview on close', async () => {
   const create = vi.fn(() => 'blob:reader-capture')
@@ -173,18 +185,11 @@ it('aborts a cached text read when the capture closes', async () => {
   await act(async () => work.resolve({ text: 'Late OCR', incomplete: false }))
 })
 it('reports empty and failed cached text reads and permits retrying', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const read = vi
     .fn<NonNullable<Parameters<typeof ReaderCapture>[0]['readParsedText']>>()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('cache unavailable'))
-  const { drag } = prepare(
+  const { drag, notify } = prepare(
     vi.fn().mockResolvedValue({ ...image, text: '', textIncomplete: true }),
     undefined,
     undefined,
@@ -193,22 +198,15 @@ it('reports empty and failed cached text reads and permits retrying', async () =
   drag()
   const action = await screen.findByRole('button', { name: readerEn.captureExtractParsed })
   fireEvent.click(action)
-  await screen.findByText(readerEn.captureParsedEmpty)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.captureParsedEmpty))
   fireEvent.click(action)
-  await screen.findByText(readerEn.captureParsedFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.captureParsedFailed))
   expect(read).toHaveBeenCalledTimes(2)
 })
 it('puts the region text and qualified source record in a draft for review', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const input = { insertQuote: vi.fn().mockReturnValue(true), persistDraft: vi.fn() }
   const capture = vi.fn().mockResolvedValue(image)
-  const { drag } = prepare(capture, input)
+  const { drag, notify } = prepare(capture, input)
   fireEvent.click(screen.getByRole('button', { name: readerEn.captureIncludeSource }))
   drag()
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureQuote }))
@@ -221,33 +219,19 @@ it('puts the region text and qualified source record in a draft for review', asy
     pages: image.regions,
   })
   expect(input.persistDraft).toHaveBeenCalledOnce()
-  expect(screen.getByText(readerEn.captureQuoteAdded)).toBeTruthy()
+  expect(notify).toHaveBeenLastCalledWith(readerEn.captureQuoteAdded, 'success')
 })
 
 it('keeps the capture open when the composer rejects a quote', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const input = { insertQuote: vi.fn().mockReturnValue(false), persistDraft: vi.fn() }
-  const { drag } = prepare(vi.fn().mockResolvedValue(image), input)
+  const { drag, notify } = prepare(vi.fn().mockResolvedValue(image), input)
   drag()
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureQuote }))
-  expect(await screen.findByText(readerEn.captureQuoteFailed)).toBeTruthy()
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.captureQuoteFailed))
   expect(input.persistDraft).not.toHaveBeenCalled()
 })
 
 it('copies the preview PNG only after the user requests it', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const createItem = vi.fn()
   vi.stubGlobal(
     'ClipboardItem',
@@ -259,37 +243,36 @@ it('copies the preview PNG only after the user requests it', async () => {
   )
   const write = vi.fn(async () => undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { write } } }))
-  const { drag } = prepare(vi.fn().mockResolvedValue(image))
+  const { drag, notify } = prepare(vi.fn().mockResolvedValue(image))
   drag()
   const copy = await screen.findByRole('button', { name: readerEn.captureCopyImage })
   expect(write).not.toHaveBeenCalled()
   fireEvent.click(copy)
   expect(createItem).toHaveBeenCalledExactlyOnceWith({ 'image/png': image.png })
   expect(write).toHaveBeenCalledOnce()
-  expect(await screen.findByText(readerEn.captureImageCopied)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.captureImageCopied, 'success'),
+  )
 })
 
 it('copies the qualified region record and readable text through separate actions', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
-  const { drag } = prepare(vi.fn().mockResolvedValue(image))
+  const { drag, notify } = prepare(vi.fn().mockResolvedValue(image))
   drag()
   fireEvent.click(await captureAction(readerEn.captureCopySource))
-  expect(await screen.findByText(readerEn.captureSourceCopied)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.captureSourceCopied, 'success'),
+  )
   expect(JSON.parse(writeText.mock.calls[0]![0])).toEqual({
     ...source,
     sourceType: 'screenshot',
     pages: image.regions,
   })
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopyText }))
-  expect(await screen.findByText(readerEn.captureTextCopied)).toBeTruthy()
+  await vi.waitFor(() =>
+    expect(notify).toHaveBeenLastCalledWith(readerEn.captureTextCopied, 'success'),
+  )
   expect(writeText.mock.calls[1]).toEqual([image.text])
 })
 
@@ -317,10 +300,10 @@ it('keeps an image-only preview downloadable after clipboard access is denied', 
   ) {
     download(this.download, this.href, this.isConnected)
   })
-  const { drag } = prepare(vi.fn().mockResolvedValue({ ...image, text: '' }))
+  const { drag, notify } = prepare(vi.fn().mockResolvedValue({ ...image, text: '' }))
   drag()
   fireEvent.click(await screen.findByRole('button', { name: readerEn.captureCopyImage }))
-  expect(await screen.findByText(readerEn.copyFailed)).toBeTruthy()
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copyFailed, undefined))
   const save = await captureAction(readerEn.captureSave)
   expect(screen.queryByRole('button', { name: readerEn.captureCopyText })).toBeNull()
   fireEvent.click(save)
@@ -337,18 +320,11 @@ it('keeps an image-only preview downloadable after clipboard access is denied', 
 })
 
 it('ignores a cancelled drag and allows a new screenshot after a failed render', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const capture = vi
     .fn()
     .mockRejectedValueOnce(new Error('Canvas was recycled'))
     .mockResolvedValueOnce(image)
-  const { drag, overlay } = prepare(capture)
+  const { drag, overlay, notify } = prepare(capture)
   fireEvent.pointerDown(overlay, {
     pointerId: 4,
     isPrimary: true,
@@ -362,33 +338,26 @@ it('ignores a cancelled drag and allows a new screenshot after a failed render',
   expect(capture).not.toHaveBeenCalled()
 
   drag()
-  await screen.findByText(readerEn.captureFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.captureFailed))
   drag()
   await screen.findByRole('img', { name: readerEn.capturePreview })
-  expect(screen.queryByText(readerEn.captureFailed)).toBeNull()
+  expect(notify).toHaveBeenCalledExactlyOnceWith(readerEn.captureFailed)
 })
 
 it('uses exact geometry and withholds incomplete region text when opening a cached parse', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static override createObjectURL = () => 'blob:reader-capture'
-      static override revokeObjectURL = vi.fn()
-    },
-  )
   const locate = vi
     .fn<NonNullable<Parameters<typeof ReaderCapture>[0]['locateInParsed']>>()
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(true)
   const capture = vi.fn().mockResolvedValue({ ...image, textIncomplete: true })
-  const { drag, onClose } = prepare(capture, undefined, locate)
+  const { drag, onClose, notify } = prepare(capture, undefined, locate)
   drag()
   expect(await screen.findByText(readerEn.captureTextIncomplete)).toBeTruthy()
   fireEvent.click(await captureAction(readerEn.locateInParsed))
-  await screen.findByText(readerEn.parsedOpenFailed)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.parsedOpenFailed))
   fireEvent.click(await captureAction(readerEn.locateInParsed))
-  await screen.findByText(readerEn.parsedMissing)
+  await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.parsedMissing))
   expect(onClose).not.toHaveBeenCalled()
 
   const open = await captureAction(readerEn.locateInParsed)

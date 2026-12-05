@@ -1,7 +1,7 @@
 /**
  * The reader's toolbar notice affordance: a warning button that opens the
- * active issues in a host dialog. The document pane itself carries no notice
- * text; transient outcomes leave through the shell toast lane.
+ * active issues in a host dialog, with the same conditions mirrored to
+ * assistive technology. Transient outcomes leave through the shell toast lane.
  * @module dsh-zotero/client/reader/ReaderIssues
  */
 
@@ -47,8 +47,15 @@ export function ReaderIssues({
   const summary = t('readerIssues', { count: issues.length })
   return (
     <>
+      {/* Announce the active conditions without opening the dialog. */}
+      <ul className={css.srOnly} role="status" aria-live="polite">
+        {issues.map((issue, index) => (
+          <li key={`${issue.text}:${String(index)}`}>{issue.text}</li>
+        ))}
+      </ul>
       <Tooltip label={summary} side="bottom" delayMs={400}>
         <IconButton
+          data-reader-issues=""
           icon={<IconWarningTriangleOutlineRegular size={14} />}
           aria-label={summary}
           aria-haspopup="dialog"

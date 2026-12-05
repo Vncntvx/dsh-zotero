@@ -1,13 +1,31 @@
 /**
  * Shared inline notice geometry.
  *
- * A notice is a single 18px line of 12px copy. The slot reserves that line;
- * long errors wrap inside the container.
+ * A notice follows the host settings-card voice: one 13px/20px line of
+ * secondary text. The slot reserves that line; long errors wrap inside.
  */
 .notice {
   margin: 0;
-  font: var(--dsw-font-xxs-12);
+  font: var(--dsw-font-xs-13);
+  line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+/* Indicator seat for a notice that leads with a StateDot. */
+.noticeLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.noticeLine > svg,
+.noticeLine > span[data-state] {
+  flex: none;
+  margin-top: 4px;
 }
 
 .noticeError {
@@ -20,7 +38,7 @@
 
 /* Reserved row for a notice that appears above a control. */
 .noticeSlot {
-  min-height: 18px;
+  min-height: 20px;
   display: flex;
   align-items: flex-start;
 }

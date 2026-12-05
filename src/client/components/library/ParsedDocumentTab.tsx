@@ -1356,7 +1356,7 @@ function ParsedDocumentView(
           </p>
         )}
       {document && modelAccess && translationPreferences.invalidRoute && (
-        <p role="alert" className={css.banner}>
+        <p role="status" className={`${css.banner} ${css.bannerWarning}`}>
           {t('readerTranslationRoutePair')}
         </p>
       )}
@@ -1406,6 +1406,7 @@ function ParsedDocumentView(
               language={props.locale.getSnapshot().active}
               inputActions={inputActions}
               translate={translate}
+              notify={notify}
               onClose={() => setExcerpt(undefined)}
             />
           </ReaderTranslationPreferencesContext.Provider>

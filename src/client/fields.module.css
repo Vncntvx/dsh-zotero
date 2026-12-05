@@ -89,12 +89,13 @@
   color: var(--dsw-alias-state-warn-label);
 }
 
+/* The host caution recipe for a filled warning: hairline warn border, large radius, warn tint. */
 .warningBox {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--dsw-radius-lg);
   border: 1px solid var(--dsw-alias-state-warn-secondary);
   background: var(--dsw-alias-state-warn-tertiary);
   margin-top: 4px;
@@ -116,7 +117,7 @@
 
 .warningText {
   margin: 0;
-  font: var(--dsw-font-xxs-12);
+  font: var(--dsw-font-xs-13);
   color: var(--dsw-alias-label-secondary);
 }
 

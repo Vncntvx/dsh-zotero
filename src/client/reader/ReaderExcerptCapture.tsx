@@ -254,7 +254,7 @@ export function ReaderExcerptCapture({
       owner.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [readCitation, tabSignal, text, title, omitted, region])
+  }, [readCitation, tabSignal, text, title, omitted, region, notify, t])
   return (
     <section
       ref={surface}
