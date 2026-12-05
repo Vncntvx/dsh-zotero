@@ -20,6 +20,7 @@ import {
   itemJson,
   SECOND_COLLECTION_KEY,
   SERVER_ID,
+  serveItemRead,
   startWriteDomainMock,
   writeDeps,
   expectApplied,
@@ -37,6 +38,19 @@ afterEach(async () => {
 })
 
 describe('updateItemCollections', () => {
+  it('rejects a stale caller-observed item version before patching membership', async () => {
+    serveItemRead(mock, {})
+    const { deps } = writeDeps(mock)
+    await expect(
+      updateItemCollections(deps, {
+        item: ITEM_REF,
+        expectedVersion: 9,
+        add: ['方法论'],
+      }),
+    ).rejects.toMatchObject({ code: ZOTERO_WRITE_CONFLICT, message: WRITE_CONFLICT_MESSAGE })
+    expect(mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
+  })
+
   it('refuses a collection ref claiming another Zotero instance', async () => {
     const { deps } = writeDeps(mock)
     await expect(

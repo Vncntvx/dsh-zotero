@@ -136,7 +136,7 @@ function field(
         key={key}
         label={t(key)}
         hint={t(`${key}Hint`)}
-        risk={key === 'writeEnabled' ? writeRiskCopy(t) : undefined}
+        risk={key === 'writeEnabled' || key === 'userWriteEnabled' ? writeRiskCopy(t) : undefined}
         {...shared}
       />
     )

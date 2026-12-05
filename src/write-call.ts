@@ -3,34 +3,31 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ZoteroWriteRisk } from './types.js'
 
 /**
- * Who is asking for one write, and the plan the user reviews.
+ * Carries the origin, execution context, and optional review plan for one write.
  *
- * The gate lives at the `ctx.zotero` seam, so a write cannot reach the domain
- * without a call like this: the service runs the session approval policy
- * (`ctx.approval.request`, where `never` auto-rejects) and then asks the user
- * with {@link ZoteroWriteCall.plan} on every write, and fails closed when no
- * channel can answer. `plan` is the caller's deterministic markdown, so what
- * the user approves is exactly what the service passes on. `exec` is
- * structurally the fields the asks need (agent, signal, tool name, call id),
- * so a tool's `ToolRunContext` satisfies it directly and a test can build one.
+ * The gate lives at the `ctx.zotero` seam. Agent-initiated writes use the
+ * session approval policy (`ctx.approval.request`, where `never` auto-rejects)
+ * and plan review; owner-submitted UI writes use host-derived authority.
+ * `plan` is the deterministic markdown shown for agent-initiated review. `exec`
+ * carries the signal and tool identity; agent approval and audit also use its
+ * agent and optional call ID.
  *
- * The approval request carries `toolName`/`callId` so the audit pair links to
- * the already-logged tool call. The plan-review intent deliberately carries
- * **no `callId`**: that field names a logged invocation whose arguments hold
- * the reviewed plan, and a write tool's arguments hold the note body or the
- * tag list, so naming the call would send the client's plan panel after a
- * document that does not exist.
+ * Agent approval requests carry `toolName`/`callId` to link the audit pair to
+ * the logged tool call. Plan-review intents leave `callId` unset: that field
+ * points to a logged invocation whose arguments hold the reviewed plan, while a
+ * write tool's arguments hold the note body or tag list.
  */
 export interface ZoteroWriteCall {
-  /** The asking tool run: agent routes the asks, signal cancels them, name/callId audit the approval. */
+  /** Omitted for an agent tool run; `owner-submitted` writes carry host-derived authority. */
+  readonly source?: 'agent-approved' | 'owner-submitted'
+  /** Execution context; agent approval and audit use its agent, name, and optional call ID. */
   readonly exec: Pick<ToolRunContext, 'agent' | 'signal' | 'name'> &
     Partial<Pick<ToolRunContext, 'callId'>>
-  /** The plan markdown the user reviews; it must describe exactly this request. */
+  /** The markdown shown for agent-initiated plan review. */
   readonly plan: string
   /**
-   * The blast radius the approval prompt states. Only deletions set it: a
-   * destructive write must not open with the same sentence an additive one
-   * uses, because the first prompt is read without the plan detail.
+   * Risk label for agent approval prompts. Only deletions set it: a destructive
+   * write needs a distinct opening sentence before the plan details.
    */
   readonly risk?: ZoteroWriteRisk
 }

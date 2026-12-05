@@ -75,7 +75,7 @@ function serveCatalog(mock: MockZotero): void {
       { key: 'COLL1234', version: 3, data: { key: 'COLL1234', name: '方法论' } },
       { key: COLLECTION_KEY, version: 4, data: { key: COLLECTION_KEY, name: 'Second' } },
     ],
-    { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7' },
+    { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7', 'Total-Results': '2' },
   )
   // The sibling-name check pages the top level with an honest total.
   serveJson(
@@ -166,13 +166,13 @@ describe('zotero_delete_collection', () => {
     serveCatalog(lane.mock)
     // The item-count preview: a search scoped to the collection.
     serveJson(lane.mock, `/api/users/0/collections/${COLLECTION_KEY}/items/top`, [searchHit()], {
-      'Last-Modified-Version': '1',
+      'Last-Modified-Version': '30',
       'Total-Results': '1',
       'Zotero-Server-ID': SERVER_ID,
     })
     // The child-collection preview: the browse under this parent.
     serveJson(lane.mock, `/api/users/0/collections/${COLLECTION_KEY}/collections`, [], {
-      'Last-Modified-Version': '1',
+      'Last-Modified-Version': '30',
       'Total-Results': '0',
       'Zotero-Server-ID': SERVER_ID,
     })
@@ -188,8 +188,11 @@ describe('zotero_delete_collection', () => {
         }),
       ),
     )
-    lane.mock.route('DELETE', `/api/users/0/collections/${COLLECTION_KEY}`, (_req, res, helpers) =>
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '31' }, ''),
+    lane.mock.route(
+      'DELETE',
+      `/api/users/0/collections?collectionKey=${COLLECTION_KEY}`,
+      (_req, res, helpers) =>
+        helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '31' }, ''),
     )
     const result = expectValue(
       await lane.runTool('zotero_delete_collection', {
@@ -207,12 +210,11 @@ describe('zotero_delete_collection', () => {
     })
     const plan = lastPlan(lane)
     expect(plan).toContain('- Items in this collection: 1 (they stay in the library')
-    expect(plan).toContain(
-      '- Descendant collections: 0 (all levels; the whole subtree is deleted with the parent)',
-    )
+    expect(plan).toContain('- Descendant collections: 0 exact targets')
+    expect(plan).toContain('- Exact descendants: none')
     expect(plan).toContain('cannot be undone')
     const deleted = lane.mock.requests.find((request) => request.method === 'DELETE')
-    expect(deleted?.headers['if-unmodified-since-version']).toBe('30')
+    expect(deleted?.headers['if-unmodified-since-version']).toBe('7')
   })
 
   it('leaves the preview counts unknown when the preview reads fail', async () => {
@@ -230,8 +232,16 @@ describe('zotero_delete_collection', () => {
         }),
       ),
     )
-    lane.mock.route('DELETE', `/api/users/0/collections/${COLLECTION_KEY}`, (_req, res, helpers) =>
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '31' }, ''),
+    serveJson(lane.mock, `/api/users/0/collections/${COLLECTION_KEY}/collections`, [], {
+      'Last-Modified-Version': '30',
+      'Total-Results': '0',
+      'Zotero-Server-ID': SERVER_ID,
+    })
+    lane.mock.route(
+      'DELETE',
+      `/api/users/0/collections?collectionKey=${COLLECTION_KEY}`,
+      (_req, res, helpers) =>
+        helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '31' }, ''),
     )
     const result = expectValue(
       await lane.runTool('zotero_delete_collection', { collection: 'Second' }),
@@ -239,7 +249,7 @@ describe('zotero_delete_collection', () => {
     )
     expect(result.value).toMatchObject({ kind: 'deleted', key: COLLECTION_KEY })
     expect(lastPlan(lane)).toContain('- Items in this collection: unknown')
-    expect(lastPlan(lane)).toContain('- Descendant collections: unknown')
+    expect(lastPlan(lane)).toContain('- Descendant collections: 0 exact targets')
   })
 })
 

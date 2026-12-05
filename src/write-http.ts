@@ -101,6 +101,8 @@ export interface ZoteroWriteHttpClientOptions {
    * by side.
    */
   readonly gate: ConcurrencyGate
+  /** Prevent an already-authorized request from using a superseded config. */
+  readonly isCurrent?: () => boolean
   /** Diagnostics sink for write attempts and outcomes; absent means silently unobserved. */
   readonly sink?: DiagnosticSink
 }
@@ -411,6 +413,12 @@ export class ZoteroWriteHttpClient {
       // timeout rather than a false commit-unknown outcome.
       if (opts.signal?.aborted || d.signal.aborted) {
         throwIfAbortedOrTimedOut(d.signal, opts.signal, deadlineMs)
+      }
+      if (this.options.isCurrent !== undefined && !this.options.isCurrent()) {
+        throw new ZoteroError(
+          'Zotero write configuration changed before the request was sent. Review the operation again.',
+          ZOTERO_WRITE_CONFLICT,
+        )
       }
       let response: Response
       try {

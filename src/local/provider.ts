@@ -101,7 +101,7 @@ import {
 } from './write-item-lists.js'
 import { batchItems as batchItemsDomain } from './write-batch.js'
 import { preflightWrite as preflightWriteDomain } from './write-preflight.js'
-import type { ZoteroWritePreflight } from '../types.js'
+import type { ZoteroWritePreflight, ZoteroWritePreflightResult } from '../types.js'
 import type { SupportedLocalLibrary } from '../types.js'
 import {
   createCollection as createCollectionDomain,
@@ -785,8 +785,11 @@ export class LocalApiProvider implements ZoteroProvider {
     return createCollectionDomain(this.writeDeps(), request, signal)
   }
 
-  async preflightWrite(request: ZoteroWritePreflight, signal?: AbortSignal): Promise<void> {
-    await preflightWriteDomain(this.writeDeps(), request, signal)
+  async preflightWrite(
+    request: ZoteroWritePreflight,
+    signal?: AbortSignal,
+  ): Promise<ZoteroWritePreflightResult> {
+    return await preflightWriteDomain(this.writeDeps(), request, signal)
   }
 
   /**

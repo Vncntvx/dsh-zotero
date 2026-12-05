@@ -25,6 +25,7 @@ export const TRANSPORT_CONFIG_KEYS: ReadonlySet<keyof ResolvedConfig> = new Set(
   'maxInFlightRequests',
   'writeAuthorizeDeadlineMs',
   'writeEnabled',
+  'userWriteEnabled',
 ])
 
 export function touchesTransport(paths: readonly (readonly string[])[]): boolean {

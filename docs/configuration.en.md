@@ -4,7 +4,7 @@
 
 dsh-zotero organizes configuration into five settings namespaces. Each namespace gets its defaults from an independent Schemastery schema and is validated when loaded and saved; an invalid value blocks plugin loading or that namespace's configuration write.
 
-- Core `zotero` namespace: `src/config.ts`, 39 fields, runtime validation by `resolveConfig`;
+- Core `zotero` namespace: `src/config.ts`, 40 fields, runtime validation by `resolveConfig`;
 - Literature panel `library` namespace: `src/library/config.ts`, 14 fields;
 - Scholarly search `scholarly` namespace: `src/scholarly/config.ts`, 9 fields;
 - Document parsing `enrichment` namespace: `src/enrichment/config.ts`, 10 fields.
@@ -38,7 +38,7 @@ The visible controls total 52 (47 schema fields + 5 write-only secret controls).
 
 `webEnabled` sits under "General → Literature trail", and the toggle is named "Show literature trail"; it decides whether the literature trail tab appears at the top of the conversation. The literature panel also needs the `dsh-zotero/library` component row to be composed and this component's `rightSidebarEnabled` to be on, as described below in "Literature panel component configuration".
 
-## Core fields (`zotero`, 39)
+## Core fields (`zotero`, 40)
 
 | Field                      | Default                      | Description                                                                                                                                                                                                                                | Settings page     |
 | -------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
@@ -71,6 +71,7 @@ The visible controls total 52 (47 schema fields + 5 write-only secret controls).
 | `defaultStyle`             | `apa`                        | CSL citation style (must be built into Zotero); used by `citation` and `bibliography`, shared by tool exports and literature panel citation copying                                                                                        | Visible (Library) |
 | `defaultLocale`            | `en-US`                      | CSL citation locale; used by `citation` and `bibliography`, shared by tool exports and literature panel citation copying                                                                                                                   | Visible (Library) |
 | `writeEnabled`             | `false`                      | Whether to register and enable personal library write tools                                                                                                                                                                                | Visible           |
+| `userWriteEnabled`         | `false`                      | Whether the host owner can save changes from the literature panel and Reader without an active conversation                                                                                                                                | Visible           |
 | `writePersistKey`          | `true`                       | Whether Always-Allow write keys are stored in the host credentials manager; a stored grant can be revoked from the settings page's Writing group                                                                                           | Visible           |
 | `writeFieldMaxChars`       | `16384`                      | Character cap for other write fields; requests also have a 1 MiB body cap                                                                                                                                                                  | Config file only  |
 | `writeNoteMaxChars`        | `65536`                      | Character cap for one research note body                                                                                                                                                                                                   | Config file only  |

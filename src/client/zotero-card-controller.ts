@@ -75,6 +75,7 @@ type FieldSpec = VisibleFieldSpec | HiddenFieldSpec
 const FIELD_SPECS = [
   { key: 'webEnabled', kind: 'boolean', group: 'groupWeb', hidden: false },
   { key: 'writeEnabled', kind: 'boolean', group: 'groupWrite', hidden: false },
+  { key: 'userWriteEnabled', kind: 'boolean', group: 'groupWrite', hidden: false },
   { key: 'writePersistKey', kind: 'boolean', group: 'groupWrite', hidden: false },
   { key: 'baseUrl', kind: 'text', group: 'groupConnection', hidden: false },
   { key: 'timeoutMs', kind: 'number', group: 'groupConnection', hidden: false },

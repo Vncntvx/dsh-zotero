@@ -87,6 +87,7 @@ import {
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   ZOTERO_CAPABILITY_UNAVAILABLE,
+  ZOTERO_WRITE_CONFLICT,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_NOT_COMPOSED_MESSAGE,
   ZOTERO_PROVIDER_UNAVAILABLE,
@@ -745,16 +746,18 @@ export class ZoteroService extends Service {
       sink: this.diagnostics.sink,
     })
     const writeEnabled = config.writeEnabled
-    const writer = writeEnabled
-      ? new ZoteroWriteHttpClient({
-          baseUrl: config.baseUrl,
-          timeoutMs: config.timeoutMs,
-          maxResponseBytes: config.maxResponseBytes,
-          authorizeDeadlineMs: config.writeAuthorizeDeadlineMs,
-          gate: this.writeGate,
-          sink: this.diagnostics.sink,
-        })
-      : undefined
+    const writer =
+      writeEnabled || config.userWriteEnabled
+        ? new ZoteroWriteHttpClient({
+            baseUrl: config.baseUrl,
+            timeoutMs: config.timeoutMs,
+            maxResponseBytes: config.maxResponseBytes,
+            authorizeDeadlineMs: config.writeAuthorizeDeadlineMs,
+            gate: this.writeGate,
+            sink: this.diagnostics.sink,
+            isCurrent: () => this.config === config,
+          })
+        : undefined
     const authorizer =
       writer === undefined
         ? undefined
@@ -885,7 +888,7 @@ export class ZoteroService extends Service {
       )
       this.lastProbeConnected = status.connected
     }
-    return status
+    return { ...status, userWriteEnabled: this.config.userWriteEnabled }
   }
 
   /**
@@ -1207,8 +1210,8 @@ export class ZoteroService extends Service {
   }
 
   /**
-   * Shared dispatch for personal library write operations: capability check,
-   * provider method presence assertion, user approval gate, and execution.
+   * Shared dispatch for personal library writes: capability and provider
+   * checks, agent approval when applicable, and execution.
    */
   private async dispatchWrite<M extends ZoteroWriteMethod>(
     call: ZoteroWriteCall,
@@ -1217,15 +1220,71 @@ export class ZoteroService extends Service {
     preflight?: ZoteroWritePreflight,
     beforeCommit?: (signal: AbortSignal) => Promise<void>,
   ): Promise<Awaited<ReturnType<NonNullable<ZoteroProvider[M]>>> | ZoteroWriteDeclined> {
+    // Pin the resolved configuration used to prepare and approve this write;
+    // the getter returns a new object after any config invalidation.
+    const plannedConfig = this.config
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
     // Method presence before the plan card: a provider that cannot serve the
     // write must not spend the user's approval on a call that cannot run.
     const method = this.requireMethod(provider, methodName)
-    assertWritePayload(request, this.config.writeFieldMaxChars, this.config.writeNoteMaxChars)
-    if (preflight !== undefined)
-      await this.requireMethod(provider, 'preflightWrite')(preflight, call.exec.signal)
-    const approval = await this.approveWrite(call)
+    assertWritePayload(request, plannedConfig.writeFieldMaxChars, plannedConfig.writeNoteMaxChars)
+    if (call.source === 'owner-submitted' && this.ctx.invocation?.peer.principal.kind !== 'owner')
+      throw new ZoteroError(
+        'Direct Zotero writes require an owner Remote invocation.',
+        ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
+      )
+    let executionRequest = request
+    let approvalCall = call
+    if (preflight !== undefined) {
+      const checked = await this.requireMethod(provider, 'preflightWrite')(
+        preflight,
+        call.exec.signal,
+      )
+      if (checked?.kind === 'collection-delete') {
+        const target = checked.target
+        executionRequest = { ...request, approvedTarget: target } as typeof request
+        approvalCall = {
+          ...call,
+          plan: [
+            ...call.plan
+              .split('\n')
+              .filter((line) => !line.startsWith('- Descendant collections:')),
+            `- Resolved target: ${target.ref}`,
+            `- Zotero instance: ${target.serverId}`,
+            `- Target version: ${target.version}`,
+            `- Library version: ${target.libraryVersion}`,
+            `- Descendant collections: ${target.descendants.length} exact targets`,
+            `- Exact descendants: ${
+              target.descendants.length === 0
+                ? 'none'
+                : target.descendants
+                    .map(({ ref, version }) => `${ref} (version ${version})`)
+                    .join(', ')
+            }`,
+          ].join('\n'),
+        }
+      } else if (checked?.kind === 'note-update') {
+        executionRequest = {
+          ...request,
+          item: parseRef(checked.target.ref),
+          approvedVersion: checked.target.version,
+        } as typeof request
+        approvalCall = {
+          ...call,
+          plan: [
+            call.plan,
+            `- Resolved note target: ${checked.target.ref}`,
+            `- Zotero instance: ${checked.target.serverId}`,
+            `- Approved note version: ${checked.target.version}`,
+          ].join('\n'),
+        }
+      }
+    }
+    const approval =
+      call.source === 'owner-submitted'
+        ? { approved: true as const }
+        : await this.approveWrite(approvalCall)
     if (!approval.approved)
       return {
         kind: 'declined',
@@ -1235,10 +1294,25 @@ export class ZoteroService extends Service {
       req: Parameters<NonNullable<ZoteroProvider[M]>>[0],
       signal?: AbortSignal,
     ) => Promise<Awaited<ReturnType<NonNullable<ZoteroProvider[M]>>>>
+    const approvedProvider = provider
     return await runWriteOperation(this.writeOperationGate, call.exec.signal, (signal) =>
       (async () => {
+        if (this.config !== plannedConfig || this.resolveProvider() !== approvedProvider)
+          throw new ZoteroError(
+            'Zotero write configuration changed before the write was sent. Review the operation again.',
+            ZOTERO_WRITE_CONFLICT,
+          )
+        if (
+          call.source === 'owner-submitted'
+            ? !this.config.userWriteEnabled
+            : !this.config.writeEnabled
+        )
+          throw new ZoteroError(
+            'Zotero writes were disabled before the operation was sent.',
+            ZOTERO_CAPABILITY_UNAVAILABLE,
+          )
         await beforeCommit?.(signal)
-        return await invoke(request, signal)
+        return await invoke(executionRequest, signal)
       })(),
     )
   }
@@ -1247,12 +1321,12 @@ export class ZoteroService extends Service {
    * Create a note item, either standalone or attached to an existing item.
    *
    * Write boundary: personal library only (`zotero://user/0/...`); capability
-   * answers before any network; the plan-review the user approves happens
-   * here, at the seam, so no caller can skip it.
+   * checks run before network access, and agent-initiated writes receive plan
+   * review at this seam.
    * @param request - the markdown body, optional parent, collections, tags, and sources.
    * @param call - the asking write call: its plan and its tool run.
    * @returns the created note's ref, version, and the saved collections/tags/relations,
-   *   or `declined` when the user did not approve the plan.
+   *   or `declined` when the agent-initiated plan was declined.
    */
   async createNote(
     request: ZoteroCreateNoteRequest,
@@ -1339,7 +1413,10 @@ export class ZoteroService extends Service {
     request: ZoteroDeleteCollectionRequest,
     call: ZoteroWriteCall,
   ): Promise<ZoteroDeleteCollectionOutcome | ZoteroWriteDeclined> {
-    return await this.dispatchWrite(call, 'deleteCollection', request)
+    return await this.dispatchWrite(call, 'deleteCollection', request, {
+      operation: 'deleteCollection',
+      request,
+    })
   }
 
   /**

@@ -204,6 +204,27 @@ describe('batchItems domain operations', () => {
 
     // 1. Create handler
     mock.route('POST', '/api/users/0/items', (_req, _res, helpers) => {
+      const submitted = JSON.parse(mock.requests.at(-1)?.body ?? '[]') as Record<string, unknown>[]
+      if (typeof submitted[0]?.key === 'string') {
+        const key = submitted[0].key as string
+        helpers.json(
+          {
+            successful: {
+              '0': itemJson(key, 12, {
+                ...submitted[0],
+                key,
+                version: 12,
+                itemType: 'journalArticle',
+              }),
+            },
+            success: { '0': key },
+            unchanged: {},
+            failed: {},
+          },
+          batchHeaders(12),
+        )
+        return
+      }
       helpers.raw(
         200,
         batchHeaders(11),

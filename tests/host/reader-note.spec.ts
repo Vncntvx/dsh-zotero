@@ -51,7 +51,7 @@ beforeEach(async () => {
   allows.mockReset().mockReturnValue(true)
   resetApprovalStub()
   host = await setupHostLane(
-    { writeEnabled: true },
+    { writeEnabled: true, userWriteEnabled: true },
     {
       compose: async (ctx) => {
         await ctx.plugin(ReaderAccess)

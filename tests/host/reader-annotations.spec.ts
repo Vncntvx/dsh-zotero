@@ -29,7 +29,7 @@ let host: HostLane
 beforeEach(async () => {
   allows.mockReset().mockReturnValue(true)
   host = await setupHostLane(
-    { writeEnabled: true },
+    { userWriteEnabled: true },
     { compose: async (ctx) => void (await ctx.plugin(ReaderAccess)) },
   )
   await host.ctx.plugin(ReaderService)
@@ -37,11 +37,11 @@ beforeEach(async () => {
 afterEach(async () => await host?.teardown())
 
 it.each([
-  { library: PERSONAL_LIBRARY, writeEnabled: true },
-  { library: GROUP_LIBRARY, writeEnabled: false },
+  { library: PERSONAL_LIBRARY, userWriteEnabled: true },
+  { library: GROUP_LIBRARY, userWriteEnabled: false },
 ])(
   'serves a page of native annotations in the $library.type library',
-  async ({ library, writeEnabled }) => {
+  async ({ library, userWriteEnabled }) => {
     const ref = `${refOf('attachment', ATTACHMENT_KEY, library)}?server=${SERVER_ID}`
     const path = `${apiPath(library)}/items/${ATTACHMENT_KEY}`
     const annotation = annotationRow({
@@ -63,7 +63,7 @@ it.each([
     )
 
     expect(result).toMatchObject({
-      writeEnabled,
+      userWriteEnabled,
       offset: 2,
       limit: 1,
       total: 4,

@@ -422,6 +422,7 @@ export function itemViewOf(detail: ZoteroItemDetail): ZoteroItemDetailView {
     detail.bestAttachment === undefined ? undefined : attachmentRowOf(detail.bestAttachment)
   return {
     ref: detail.ref,
+    ...(detail.version !== undefined ? { version: detail.version } : {}),
     itemType: detail.itemType,
     title: detail.title,
     creators: detail.creators.map((creator) => ({

@@ -3,7 +3,13 @@
  * @module dsh-zotero/local/write-item-lists
  */
 
-import { WRITE_LIST_SELECTION_MESSAGE, ZOTERO_INVALID_ARGUMENT, ZoteroError } from '../errors.js'
+import {
+  WRITE_CONFLICT_MESSAGE,
+  WRITE_LIST_SELECTION_MESSAGE,
+  ZOTERO_INVALID_ARGUMENT,
+  ZOTERO_WRITE_CONFLICT,
+  ZoteroError,
+} from '../errors.js'
 import { requireWritableRef } from '../refs.js'
 import type {
   ZoteroUpdateItemCollectionsRequest,
@@ -44,6 +50,8 @@ export async function updateItemTags(
     signal,
     tagState,
     async ({ snapshot, serverId, resultRef, send }) => {
+      if (request.expectedVersion !== undefined && request.expectedVersion !== snapshot.version)
+        throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
       const { merged, added, removed, changed } = mergeTagList(snapshot.tags, remove, add)
       if (!changed) {
         return {
@@ -105,6 +113,8 @@ export async function updateItemCollections(
     signal,
     collectionState,
     async ({ snapshot, serverId: effectiveServerId, resultRef, send }) => {
+      if (request.expectedVersion !== undefined && request.expectedVersion !== snapshot.version)
+        throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
       const { merged, added, removed, changed } = mergeList(
         snapshot.collectionKeys,
         removeKeys,

@@ -70,6 +70,43 @@ function requireReaderAccess(
   })
 }
 
+/** Owner Remote invocations write directly; the plan is unused without a review card. */
+function ownerWriteCall(ctx: Context, signal: AbortSignal, name: string) {
+  if (
+    ctx.invocation?.peer.principal.kind !== 'owner' ||
+    !requireZoteroService(ctx, signal).config.userWriteEnabled
+  )
+    throw new RemoteError('remote-access/denied', 'Direct Zotero writes are unavailable.', {
+      action: `zotero/${name}`,
+      reason: 'no-allow',
+    })
+  return {
+    exec: { agent: undefined as never, signal, name },
+    plan: '',
+    source: 'owner-submitted' as const,
+  }
+}
+
+/** Resolve the write authority: owner submissions write directly, agent sessions need approval. */
+async function readerWriteAuthorization(
+  ctx: Context,
+  sessionId: string,
+  action:
+    | 'zotero/readerWriteNote'
+    | 'zotero/readerUpdateAnnotation'
+    | 'zotero/readerCreateAnnotations'
+    | 'zotero/readerDeleteAnnotation',
+  signal: AbortSignal,
+) {
+  const service = requireZoteroService(ctx, signal)
+  if (ctx.invocation?.peer.principal.kind === 'owner') {
+    ownerWriteCall(ctx, signal, action.slice('zotero/'.length))
+    return { service, agent: undefined as never, direct: true }
+  }
+  const { agent } = await requireZoteroWriteSession(ctx, sessionId, action, signal)
+  return { service, agent, direct: false }
+}
+
 async function verifyReaderPdfIdentity(
   reader: Pick<ReaderService, 'readerPdfDigest'>,
   sessionId: SessionId,
@@ -193,7 +230,8 @@ export class ReaderService extends TypertRemoteService {
         )
       const view = (item: Awaited<ReturnType<typeof readParent>>) => ({
         ...itemViewOf(item),
-        ...(core.config.writeEnabled === true && attachmentRef.library.type === 'user'
+        ...((core.config.writeEnabled || core.config.userWriteEnabled) &&
+        attachmentRef.library.type === 'user'
           ? { noteWriteEnabled: true }
           : {}),
       })
@@ -278,7 +316,7 @@ export class ReaderService extends TypertRemoteService {
         throw new ZoteroError('The target item is not a Zotero note.', ZOTERO_INVALID_ARGUMENT)
       const text = note.noteBody?.text ?? ''
       const runs =
-        core.config.writeEnabled &&
+        core.config.userWriteEnabled &&
         item.library.type === 'user' &&
         item.library.id === 0 &&
         note.version !== undefined &&
@@ -319,12 +357,12 @@ export class ReaderService extends TypertRemoteService {
   ): Promise<ZoteroLibraryWriteResultView> {
     return await domainCall<ZoteroLibraryWriteResultView>(async () => {
       const { sessionId, ref, operation } = request
-      const { agent, service } = await requireZoteroWriteSession(
-        this.ctx,
-        sessionId,
-        'zotero/readerWriteNote',
-        signal,
-      )
+      const direct = this.ctx.invocation?.peer.principal.kind === 'owner'
+      const service = requireZoteroService(this.ctx, signal)
+      const authorization = direct
+        ? ownerWriteCall(this.ctx, signal, 'readerWriteNote')
+        : await requireZoteroWriteSession(this.ctx, sessionId, 'zotero/readerWriteNote', signal)
+      const agent = 'agent' in authorization ? authorization.agent : (undefined as never)
       const item = requireWritableRef(parseSupportedRef(ref, ['item']), ['item'])
       const exec = { agent, signal, name: `zotero_reader_${operation}_note` }
       try {
@@ -334,6 +372,7 @@ export class ReaderService extends TypertRemoteService {
                 { parentItem: item, markdown: requireNonBlank('markdown', request.markdown) },
                 {
                   exec,
+                  ...(direct ? { source: 'owner-submitted' as const } : {}),
                   plan: [
                     '**Create a linked Zotero note**',
                     WRITE_PLAN_LIBRARY_LINE,
@@ -354,6 +393,7 @@ export class ReaderService extends TypertRemoteService {
                 },
                 {
                   exec,
+                  ...(direct ? { source: 'owner-submitted' as const } : {}),
                   ...(operation === 'delete' ? { risk: 'irreversible-delete' as const } : {}),
                   plan: [
                     operation === 'delete'
@@ -390,14 +430,24 @@ export class ReaderService extends TypertRemoteService {
                 },
               )
         if (result.kind === 'declined')
-          return { kind: 'declined', message: 'Note write was declined.' }
+          return { kind: 'declined', operation, ref, message: 'Note write was declined.' }
         if (result.kind === 'committed-unverified')
           return {
             kind: 'committed-unverified',
+            operation,
+            ...(result.ref ? { ref: result.ref } : { ref }),
+            ...(result.key ? { key: result.key } : {}),
+            ...(result.serverId ? { serverId: result.serverId } : {}),
             message: `Check the note in Zotero before submitting another write. ${result.ref ?? ref}`,
           }
         return {
           kind: 'applied',
+          operation,
+          ref: result.ref,
+          ...('key' in result && typeof result.key === 'string' ? { key: result.key } : {}),
+          ...('serverId' in result && typeof result.serverId === 'string'
+            ? { serverId: result.serverId }
+            : {}),
           message: `${operation === 'delete' ? 'Deleted' : 'Saved'} ${result.ref}.`,
         }
       } catch (error) {
@@ -405,7 +455,7 @@ export class ReaderService extends TypertRemoteService {
           error instanceof ZoteroError &&
           (error.code === ZOTERO_WRITE_CONFLICT || error.code === ZOTERO_NOT_FOUND)
         )
-          return { kind: 'failed', code: error.code, message: error.message }
+          return { kind: 'failed', operation, ref, code: error.code, message: error.message }
         throw error
       }
     })
@@ -435,8 +485,8 @@ export class ReaderService extends TypertRemoteService {
         throw new ZoteroError('Zotero returned an unexpected child listing.', ZOTERO_UNEXPECTED)
       return {
         ...result.page,
-        writeEnabled:
-          core.config.writeEnabled === true && ref.library.type === 'user' && ref.library.id === 0,
+        userWriteEnabled:
+          core.config.userWriteEnabled && ref.library.type === 'user' && ref.library.id === 0,
       }
     })
   }
@@ -445,9 +495,56 @@ export class ReaderService extends TypertRemoteService {
     { sessionId, ...args }: ZoteroReaderUpdateAnnotationRequest,
     signal: AbortSignal,
   ): Promise<ZoteroLibraryWriteResultView> {
-    return await domainCall(() => {
-      requireWritableRef(parseSupportedRef(args.ref, ['annotation']), ['annotation'])
-      return executeZoteroSessionWrite(
+    return await domainCall(async () => {
+      const annotation = requireWritableRef(parseSupportedRef(args.ref, ['annotation']), [
+        'annotation',
+      ])
+      if (this.ctx.invocation?.peer.principal.kind === 'owner') {
+        const { service } = await readerWriteAuthorization(
+          this.ctx,
+          sessionId,
+          'zotero/readerUpdateAnnotation',
+          signal,
+        )
+        const result = await service.updateItem(
+          {
+            item: annotation,
+            expectedVersion: args.expectedVersion,
+            set: args.set,
+            ...(args.tagChanges ? { tagChanges: args.tagChanges } : {}),
+          },
+          {
+            exec: { agent: undefined as never, signal, name: 'zotero_reader_update_annotation' },
+            plan: '',
+            source: 'owner-submitted',
+          },
+        )
+        if (result.kind === 'declined')
+          return {
+            kind: 'declined',
+            operation: 'updateAnnotation',
+            ref: args.ref,
+            message: 'Annotation update was declined.',
+          }
+        if (result.kind === 'committed-unverified')
+          return {
+            kind: 'committed-unverified',
+            operation: 'updateAnnotation',
+            ref: result.ref ?? args.ref,
+            ...(result.serverId ? { serverId: result.serverId } : {}),
+            message: `Check ${result.ref ?? args.ref} in Zotero before another write.`,
+          }
+        return {
+          kind: 'applied',
+          operation: 'updateAnnotation',
+          ref: result.ref,
+          ...('serverId' in result && typeof result.serverId === 'string'
+            ? { serverId: result.serverId }
+            : {}),
+          message: `Saved ${result.ref}.`,
+        }
+      }
+      const result = await executeZoteroSessionWrite(
         this.ctx,
         sessionId,
         'zotero/readerUpdateAnnotation',
@@ -455,6 +552,7 @@ export class ReaderService extends TypertRemoteService {
         args,
         signal,
       )
+      return { ...result, operation: 'updateAnnotation', ref: args.ref }
     })
   }
 
@@ -463,7 +561,7 @@ export class ReaderService extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroReaderCreateAnnotationsView> {
     return await domainCall<ZoteroReaderCreateAnnotationsView>(async () => {
-      const { agent, service } = await requireZoteroWriteSession(
+      const { agent, service, direct } = await readerWriteAuthorization(
         this.ctx,
         sessionId,
         'zotero/readerCreateAnnotations',
@@ -474,6 +572,7 @@ export class ReaderService extends TypertRemoteService {
         { ...input, attachment },
         {
           exec: { agent, signal, name: 'zotero_reader_create_annotations' },
+          ...(direct ? { source: 'owner-submitted' as const } : {}),
           plan: [
             `**Create ${input.pages.length} PDF ${input.type} annotations**`,
             WRITE_PLAN_LIBRARY_LINE,
@@ -489,8 +588,19 @@ export class ReaderService extends TypertRemoteService {
             ),
           ].join('\n'),
         },
-        async (writeSignal) =>
-          verifyReaderPdfIdentity(this, SessionId(sessionId), file, writeSignal),
+        async (writeSignal) => {
+          const resolved = await service.resolveAttachment(ref, writeSignal)
+          if (
+            resolved.kind !== 'file' ||
+            resolved.path !== file.absolutePath ||
+            resolved.ref !== formatRef(attachment)
+          )
+            throw new ZoteroError(
+              'The selected PDF does not match the target Zotero attachment.',
+              ZOTERO_FILE_UNREADABLE,
+            )
+          await verifyReaderPdfIdentity(this, SessionId(sessionId), file, writeSignal)
+        },
       )
       if ('kind' in result) return { kind: 'declined' }
       return {
@@ -516,7 +626,7 @@ export class ReaderService extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroLibraryWriteResultView> {
     return await domainCall<ZoteroLibraryWriteResultView>(async () => {
-      const { agent, service } = await requireZoteroWriteSession(
+      const { agent, service, direct } = await readerWriteAuthorization(
         this.ctx,
         sessionId,
         'zotero/readerDeleteAnnotation',
@@ -528,6 +638,7 @@ export class ReaderService extends TypertRemoteService {
           { annotation, expectedVersion },
           {
             exec: { agent, signal, name: 'zotero_reader_delete_annotation' },
+            ...(direct ? { source: 'owner-submitted' as const } : {}),
             risk: 'irreversible-delete',
             plan: [
               '**Permanently delete a Zotero PDF annotation**',
@@ -538,19 +649,41 @@ export class ReaderService extends TypertRemoteService {
           },
         )
         if (result.kind === 'declined')
-          return { kind: 'declined', message: 'Annotation deletion was declined.' }
+          return {
+            kind: 'declined',
+            operation: 'deleteAnnotation',
+            ref,
+            message: 'Annotation deletion was declined.',
+          }
         if (result.kind === 'committed-unverified')
           return {
             kind: 'committed-unverified',
+            operation: 'deleteAnnotation',
+            ref: result.ref ?? ref,
+            ...(result.serverId ? { serverId: result.serverId } : {}),
             message: `Deletion may have committed. Check the annotation in Zotero before submitting another write. ${result.ref ?? ref}`,
           }
-        return { kind: 'applied', message: `Deleted ${result.ref}.` }
+        return {
+          kind: 'applied',
+          operation: 'deleteAnnotation',
+          ref: result.ref,
+          ...('serverId' in result && typeof result.serverId === 'string'
+            ? { serverId: result.serverId }
+            : {}),
+          message: `Deleted ${result.ref}.`,
+        }
       } catch (error) {
         if (
           error instanceof ZoteroError &&
           (error.code === ZOTERO_WRITE_CONFLICT || error.code === ZOTERO_NOT_FOUND)
         )
-          return { kind: 'failed', code: error.code, message: error.message }
+          return {
+            kind: 'failed',
+            operation: 'deleteAnnotation',
+            ref,
+            code: error.code,
+            message: error.message,
+          }
         throw error
       }
     })

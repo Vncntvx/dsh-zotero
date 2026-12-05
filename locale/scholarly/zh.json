@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-zotero/scholarly",
-    "description": "学术检索：在对话中查找本地库之外的文献。跨 arXiv、PubMed、Crossref、Semantic Scholar 等 7 个索引检索并融合结果，可阅读开放获取全文、追踪引文网络、核验引用与参考文献；存入个人库需开启写入并经会话审批。默认关闭；启用即授权访问白名单索引与开放获取全文。"
+    "description": "学术检索：在对话中查找本地库之外的文献。跨 arXiv、PubMed、Crossref、Semantic Scholar 等 7 个索引检索并融合结果，可阅读开放获取全文、追踪引文网络、核验引用与参考文献；存入个人库需开启写入并经会话审批。启用即授权访问白名单索引与开放获取全文。"
   }
 }

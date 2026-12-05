@@ -49,6 +49,7 @@ const FIELD_KEYS: readonly (FieldKey | CitationFieldKey)[] = [
 const VISIBLE_FIELDS: readonly FieldKey[] = [
   'webEnabled',
   'writeEnabled',
+  'userWriteEnabled',
   'writePersistKey',
   'baseUrl',
   'timeoutMs',

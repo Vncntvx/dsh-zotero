@@ -70,6 +70,7 @@ function toStatusView(
     ...(status.schemaVersion === undefined ? {} : { schemaVersion: status.schemaVersion }),
     ...(status.zoteroVersion === undefined ? {} : { zoteroVersion: status.zoteroVersion }),
     ...(status.write === undefined ? {} : { write: status.write }),
+    ...(status.userWriteEnabled === undefined ? {} : { userWriteEnabled: status.userWriteEnabled }),
     ...(status.diagnosis === undefined || status.diagnosis === ZOTERO_DIAGNOSIS_OK
       ? {}
       : { diagnosis: status.diagnosis }),

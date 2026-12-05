@@ -1,18 +1,5 @@
 import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
-/**
- * The write gate lives at the `ctx.zotero` seam, not in a tool.
- *
- * The write tools are only one door into the write domain; the service
- * method is the other, and a spec that goes through a tool can never show
- * whether the seam itself gates. These cases call `ctx.zotero` directly, with
- * no tool in the path, and pin the whole settlement map: the
- * session approval policy runs first (`never` auto-rejects, and every request
- * is audited), then the plan the user sees is exactly the caller's, a
- * non-approve answer writes nothing and contacts nothing, a missing channel
- * fails closed, and the capability gate answers before the plan so a disabled
- * write never bothers the user.
- * @module tests/host/write/write-gate
- */
+/** The service write seam's approval, capability, and owner-principal gates. */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -42,11 +29,8 @@ import {
 
 const NEW_KEY = 'GATENOTE'
 
-/** The selected labels per ask, consumed in order; empty means "Apply". */
 const script: string[][] = []
-/** Every plan-review ask the seam made, in order. */
 const asks: AskUserQuestionRequest[] = []
-/** When true, the stub approval service is not composed. */
 let noApprovalService = false
 
 /**
@@ -171,8 +155,6 @@ describe('the write gate at the service seam', () => {
     expect(result).toMatchObject({ kind: 'applied', key: NEW_KEY, libraryVersion: 7 })
     expect(asks).toHaveLength(1)
     expect(asks[0]?.questions[0]?.detail).toBe(plan)
-    // The intent carries no `callId` on purpose: the reviewed text is the
-    // question's own detail, not a plan document behind a logged call.
     expect(asks[0]?.questions[0]?.intent).toEqual({ kind: 'plan-review', approve: 'Apply' })
     expect(itemWrites(lane.mock)).toHaveLength(1)
   })
@@ -185,8 +167,6 @@ describe('the write gate at the service seam', () => {
     const result = await lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- plan'))
 
     expect(result).toEqual({ kind: 'declined' })
-    // Declining is settled by the approval channel alone: no identity probe,
-    // no authorize dialog, no write.
     expect(lane.mock.requests).toHaveLength(0)
   })
 
@@ -201,10 +181,20 @@ describe('the write gate at the service seam', () => {
     expect(lane.mock.requests).toHaveLength(0)
   })
 
+  it('rejects a claimed owner submission without an owner Remote principal', async () => {
+    const lane = await bootLane({ userWriteEnabled: true })
+    const call = { ...callOf('- direct owner write'), source: 'owner-submitted' as const }
+
+    await zoteroError(
+      lane.ctx.zotero.createNote({ markdown: 'x' }, call),
+      ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
+    )
+    expect(asks).toHaveLength(0)
+    expect(approvalAsks).toHaveLength(0)
+    expect(lane.mock.requests).toHaveLength(0)
+  })
+
   it('asks on every write, and a stale writeConfirm: false entry cannot opt out', async () => {
-    // The confirmation is not configurable: the schema no longer carries the
-    // field, so an entry that still spells it is simply ignored and the user
-    // is asked as always.
     const legacy = { writeEnabled: true, writeConfirm: false } as unknown as Options
     const lane = await bootLane(legacy)
     serveWrites(lane.mock)
@@ -224,7 +214,6 @@ describe('the write gate at the service seam', () => {
       lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- plan')),
       ZOTERO_CAPABILITY_UNAVAILABLE,
     )
-    // A write that cannot run must never ask the user to approve it.
     expect(asks).toHaveLength(0)
     expect(lane.mock.requests).toHaveLength(0)
   })
@@ -247,7 +236,31 @@ describe('the write gate at the service seam', () => {
       }),
     )
     const collection = 'zotero://user/0/collection/COLL1234'
-    // One plan string per seam method, answered with Cancel in order.
+    lane.mock.route('GET', '/api/users/0/collections/COLL1234', (_req, _res, helpers) =>
+      helpers.json(
+        { key: 'COLL1234', version: 7, data: { key: 'COLL1234', name: 'Field notes' } },
+        { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7' },
+      ),
+    )
+    lane.mock.route('GET', '/api/users/0/collections/COLL1234/collections', (_req, _res, helpers) =>
+      helpers.json([], {
+        'Zotero-Server-ID': SERVER_ID,
+        'Last-Modified-Version': '7',
+        'Total-Results': '0',
+      }),
+    )
+    lane.mock.route('GET', '/api/users/0/collections', (_req, _res, helpers) =>
+      helpers.json(
+        [
+          {
+            key: 'COLL1234',
+            version: 7,
+            data: { key: 'COLL1234', version: 7, name: 'Field notes' },
+          },
+        ],
+        { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7', 'Total-Results': '1' },
+      ),
+    )
     const plans = [
       '- tags plan',
       '- collections plan',
@@ -295,8 +308,17 @@ describe('the write gate at the service seam', () => {
     ]
 
     expect(results).toEqual(plans.map(() => ({ kind: 'declined' })))
-    expect(asks.map((ask) => ask.questions[0]?.detail)).toEqual(plans)
-    // Read-only preflight is allowed; a declined plan cannot obtain a grant or mutate.
+    const details = asks.map((ask) => ask.questions[0]?.detail)
+    expect(details[0]).toBe(plans[0])
+    expect(details[1]).toBe(plans[1])
+    expect(details[2]).toBe(plans[2])
+    expect(details[3]).toContain(
+      `${plans[3]}\n- Resolved target: ${collection}?server=${SERVER_ID}`,
+    )
+    expect(details[3]).toContain('- Target version: 7')
+    expect(details[3]).toContain('- Library version: 7')
+    expect(details[3]).toContain('- Exact descendants: none')
+    expect(details.slice(4)).toEqual(plans.slice(4))
     expect(lane.mock.requests.every((request) => request.method === 'GET')).toBe(true)
   })
 })
@@ -313,7 +335,6 @@ describe('the session approval policy gate', () => {
     expect(approvalAsks).toHaveLength(1)
     expect(approvalAsks[0]?.toolName).toBe('zotero_create_note')
     expect(approvalAsks[0]?.reason).toBe('Zotero library write: zotero_create_note')
-    // Policy rejection is decided before the plan card exists.
     expect(asks).toHaveLength(0)
     expect(lane.mock.requests).toHaveLength(0)
   })
@@ -376,9 +397,6 @@ describe('the session approval policy gate', () => {
   })
 
   it('reports a cancelled permission ask as the harness abort, not a decline', async () => {
-    // The official approval vocabulary produces 'cancelled' only by aborting
-    // the request's signal, and the official consumer upgrades it to the
-    // harness abort: a withdrawn request is not a user "no".
     const lane = await bootLane({ writeEnabled: true })
     serveWrites(lane.mock)
     setApprovalOutcome('cancelled')

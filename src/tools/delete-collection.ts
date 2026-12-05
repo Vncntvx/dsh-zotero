@@ -1,10 +1,9 @@
 import { assertWritePayload } from '../write-bounds.js'
 /**
  * The `zotero_delete_collection` tool: delete a collection by ref or exact
- * name. The plan card carries the blast radius first (item and subcollection
- * counts read before approval); the delete itself carries the library version
- * of its preceding read, so a concurrent write fails it. Entries keep their
- * items; child collections go with the parent.
+ * name. The plan card carries an item count and the exact host-resolved
+ * collection subtree before approval. Entries keep their items; descendants
+ * go with the parent.
  * @module dsh-zotero/tools/delete-collection
  */
 
@@ -20,7 +19,6 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import { defineZoteroTool as defineTool } from '../define-tool.js'
 import { isRefString } from '../refs.js'
-import { ZoteroError, ZOTERO_UNEXPECTED } from '../errors.js'
 import { runPreview } from './degradable.js'
 import { renderDeclined } from './present.js'
 import {
@@ -93,21 +91,18 @@ function buildRequest(args: DeleteCollectionArgs): ZoteroDeleteCollectionRequest
 }
 
 /**
- * Read the blast radius before the plan card: the item count via the
- * collection search scope and the child-collection count via the collections
- * browse. Best-effort only where it is genuinely inconclusive: a target that
- * does not exist or a name that matches several collections leaves the count
- * unknown, and the domain reports the miss after approval. Every other failure
- * (a timeout, a transport fault, a protocol change) is rethrown, and a caller
- * cancellation reaches the harness as `TOOL_ABORTED` instead of being folded
- * into a plan (see {@link runPreview}).
+ * Read the collection item count before the plan card. A missing target or an
+ * ambiguous name leaves this count unknown; the write preflight still requires
+ * an exact target. Other failures (a timeout, transport fault, or protocol
+ * change) are rethrown, and a caller cancellation reaches the harness as
+ * `TOOL_ABORTED` (see {@link runPreview}).
  */
 async function fetchItemPreview(
   service: ZoteroService,
   refOrName: string,
   signal: AbortSignal | undefined,
 ): Promise<{ total?: number; ref?: string }> {
-  return await runPreview<{ total?: number; ref?: string }>(signal, {}, async () => {
+  return await runPreview<{ total?: number }>(signal, {}, async () => {
     const searched = await service.search(
       {
         mode: 'metadata',
@@ -118,54 +113,10 @@ async function fetchItemPreview(
         limit: 1,
       },
       signal,
-      // The preview reads the count and the resolved ref only.
+      // The preview needs only the count.
       { includeSupplemental: false },
     )
-    return {
-      total: searched.total,
-      ref: searched.scope.kind === 'collection' ? searched.scope.ref : undefined,
-    }
-  })
-}
-
-async function fetchChildPreview(
-  service: ZoteroService,
-  parentRef: string,
-  signal: AbortSignal | undefined,
-): Promise<number | undefined> {
-  return await runPreview(signal, undefined, async () => {
-    const pending = [parentRef]
-    const seen = new Set([parentRef])
-    for (let index = 0; index < pending.length; index++) {
-      let offset = 0
-      while (true) {
-        signal?.throwIfAborted()
-        const page = await service.browse(
-          { kind: 'collections', parentRef: pending[index]!, offset, limit: 1 },
-          signal,
-        )
-        if (page.items.length === 0) {
-          if (offset < page.total)
-            throw new ZoteroError(
-              'Cannot verify the collection subtree: an expected descendant page was empty. Refresh the library and retry the preview.',
-              ZOTERO_UNEXPECTED,
-            )
-          break
-        }
-        for (const row of page.items) {
-          if (!('ref' in row) || typeof row.ref !== 'string' || seen.has(row.ref))
-            throw new ZoteroError(
-              'Cannot verify the collection subtree: a descendant was duplicated or invalid. Check the collection hierarchy before deleting it.',
-              ZOTERO_UNEXPECTED,
-            )
-          seen.add(row.ref)
-          pending.push(row.ref)
-        }
-        offset += page.items.length
-        if (offset >= page.total) break
-      }
-    }
-    return seen.size - 1
+    return { total: searched.total }
   })
 }
 
@@ -173,30 +124,9 @@ async function previewDeleteCollection(
   service: ZoteroService,
   collection: string,
   signal: AbortSignal | undefined,
-): Promise<{ itemTotal?: number; childTotal?: number }> {
-  const target = collection.trim()
-  const directRef = isRefString(target) ? target : undefined
-  let itemTotal: number | undefined
-  let childTotal: number | undefined
-
-  if (directRef !== undefined) {
-    const [itemRes, childRes] = await Promise.all([
-      fetchItemPreview(service, directRef, signal),
-      fetchChildPreview(service, directRef, signal),
-    ])
-    itemTotal = itemRes.total
-    childTotal = childRes
-  } else {
-    const itemRes = await fetchItemPreview(service, target, signal)
-    itemTotal = itemRes.total
-    if (itemRes.ref !== undefined) {
-      childTotal = await fetchChildPreview(service, itemRes.ref, signal)
-    }
-  }
-  return {
-    ...(itemTotal !== undefined ? { itemTotal } : {}),
-    ...(childTotal !== undefined ? { childTotal } : {}),
-  }
+): Promise<{ itemTotal?: number }> {
+  const itemRes = await fetchItemPreview(service, collection.trim(), signal)
+  return itemRes.total === undefined ? {} : { itemTotal: itemRes.total }
 }
 
 export function renderDeleteCollection(

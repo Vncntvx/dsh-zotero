@@ -36,6 +36,7 @@ import type {
   ZoteroExportFormat,
   ZoteroSortField,
   ZoteroNoteTextEdit,
+  ZoteroUpdatableItemField,
 } from './types.js'
 import type { SourceWorkspace } from './sources/model.js'
 import type { SourceFilter } from './sources/filters.js'
@@ -198,6 +199,8 @@ export interface ZoteroStatusView {
   readonly zoteroVersion?: string
   /** The write state; absent when the serving provider wires no write capability. */
   readonly write?: { readonly enabled: boolean; readonly authorized: boolean }
+  /** Whether direct owner submissions from Reader and Literature panel are enabled. */
+  readonly userWriteEnabled?: boolean
   /**
    * What the probe wants explained, localized by the client. Present only when
    * there is something to explain: a connected probe carries none. The
@@ -1360,7 +1363,7 @@ export type ZoteroReaderAnnotationsRequest = Pick<
 > & { readonly sessionId: string }
 
 export interface ZoteroReaderAnnotationsView extends ZoteroChildRowsView<ZoteroAnnotationRowView> {
-  readonly writeEnabled: boolean
+  readonly userWriteEnabled: boolean
 }
 
 export type ZoteroReaderDetailsRequest = Pick<
@@ -1491,6 +1494,8 @@ export interface ZoteroChildRowsView<T> {
 /** The panel's item detail: the domain's normalized record with the panel's include set applied. */
 export interface ZoteroItemDetailView {
   readonly ref: string
+  /** Local Zotero object version used to fence panel edits. */
+  readonly version?: number
   readonly itemType: string
   readonly title: string
   readonly creators: readonly ZoteroCreatorView[]
@@ -1645,8 +1650,57 @@ export interface ZoteroLibraryWriteResultView {
   readonly kind: 'applied' | 'restored' | 'partial' | 'declined' | 'committed-unverified' | 'failed'
   readonly message: string
   readonly code?: string
+  readonly operation?:
+    | 'create'
+    | 'edit'
+    | 'replace'
+    | 'delete'
+    | 'update'
+    | 'createAnnotations'
+    | 'updateAnnotation'
+    | 'deleteAnnotation'
+  readonly ref?: string
+  readonly key?: string
+  readonly serverId?: string
 }
 export const ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryWriteResultView'
+
+/** Owner-submitted scalar metadata edit from the Literature panel. */
+export interface ZoteroLibraryWriteItemRequestView {
+  readonly ref: string
+  readonly expectedVersion: number
+  readonly set: Partial<Readonly<Record<ZoteroUpdatableItemField, string>>>
+}
+export const ZOTERO_LIBRARY_WRITE_ITEM_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryWriteItemRequestView'
+
+/** Owner-submitted tag changes for one item. Add/remove are exact tag operations. */
+export interface ZoteroLibraryWriteItemTagsRequestView {
+  readonly ref: string
+  readonly expectedVersion: number
+  readonly add?: readonly string[]
+  readonly remove?: readonly string[]
+}
+export const ZOTERO_LIBRARY_WRITE_ITEM_TAGS_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryWriteItemTagsRequestView'
+
+/** Owner-submitted collection membership changes for one item. */
+export interface ZoteroLibraryWriteItemCollectionsRequestView {
+  readonly ref: string
+  readonly expectedVersion: number
+  readonly add?: readonly string[]
+  readonly remove?: readonly string[]
+}
+export const ZOTERO_LIBRARY_WRITE_ITEM_COLLECTIONS_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryWriteItemCollectionsRequestView'
+
+/** Owner-submitted linked note creation from the Literature panel. */
+export interface ZoteroLibraryWriteNoteRequestView {
+  readonly ref: string
+  readonly markdown: string
+}
+export const ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryWriteNoteRequestView'
 /**
  * Build one library invocation descriptor: every panel endpoint takes a single
  * named `request` object, so only the id and method differ between them.
@@ -1752,6 +1806,43 @@ export function zoteroLibraryExportInvocation(
     param,
     result,
   )
+}
+
+/** The panel's owner-submitted scalar item edit. */
+export function zoteroLibraryWriteItemInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/writeItem', 'writeItem', param, result)
+}
+
+/** The panel's owner-submitted tag edit. */
+export function zoteroLibraryWriteItemTagsInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/writeItemTags', 'writeItemTags', param, result)
+}
+
+/** The panel's owner-submitted collection membership edit. */
+export function zoteroLibraryWriteItemCollectionsInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation(
+    'dsh-zotero#zotero/writeItemCollections',
+    'writeItemCollections',
+    param,
+    result,
+  )
+}
+
+/** Owner-submitted linked note creation from the Literature panel. */
+export function zoteroLibraryWriteNoteInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/writeNote', 'writeNote', param, result)
 }
 
 export interface ZoteroCollectionPathRequestView {
@@ -2017,6 +2108,22 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: ZoteroLibraryExportRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroLibraryExportResultView>>
+  writeItem: (
+    request: ZoteroLibraryWriteItemRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  writeItemTags: (
+    request: ZoteroLibraryWriteItemTagsRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  writeItemCollections: (
+    request: ZoteroLibraryWriteItemCollectionsRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  writeNote: (
+    request: ZoteroLibraryWriteNoteRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
 }
 
 export type ZoteroRemoteEndpointMap = {

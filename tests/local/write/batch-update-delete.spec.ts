@@ -52,19 +52,25 @@ describe('batchItems update and delete', () => {
       version: 4,
     })
 
-    let patchBody: Record<string, unknown> | undefined
-    mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, _res, helpers) => {
-      patchBody = JSON.parse(mock.requests[mock.requests.length - 1]?.body ?? '{}') as Record<
+    let batchBody: Record<string, unknown>[] | undefined
+    mock.route('POST', '/api/users/0/items', (_req, _res, helpers) => {
+      batchBody = JSON.parse(mock.requests[mock.requests.length - 1]?.body ?? '[]') as Record<
         string,
         unknown
-      >
-      helpers.raw(
-        204,
+      >[]
+      helpers.json(
         {
-          'Last-Modified-Version': '5',
-          'Zotero-Server-ID': SERVER_ID,
+          successful: {
+            '0': itemJson(ITEM_KEY, 5, {
+              tags: [{ tag: 'new-tag' }],
+              collections: [SECOND_COLLECTION_KEY],
+            }),
+          },
+          success: { '0': ITEM_KEY },
+          unchanged: {},
+          failed: {},
         },
-        '',
+        batchHeaders(5),
       )
     })
 
@@ -93,9 +99,9 @@ describe('batchItems update and delete', () => {
     expect(result.updated[0]?.addedTags).toEqual(['new-tag'])
     expect(result.updated[0]?.removedTags).toEqual(['old-tag'])
     expect(result.libraryVersion).toBe(5)
-    expect(patchBody).toBeDefined()
-    expect(patchBody?.tags).toEqual([{ tag: 'new-tag' }])
-    expect(patchBody?.collections).toEqual([SECOND_COLLECTION_KEY])
+    expect(batchBody).toHaveLength(1)
+    expect(batchBody?.[0]?.tags).toEqual([{ tag: 'new-tag' }])
+    expect(batchBody?.[0]?.collections).toEqual([SECOND_COLLECTION_KEY])
     expect(result.updated[0]?.addedCollections).toEqual([
       `zotero://user/0/collection/${SECOND_COLLECTION_KEY}?server=${SERVER_ID}`,
     ])
@@ -136,8 +142,8 @@ describe('batchItems update and delete', () => {
       data: { itemType: 'journalArticle', tags: [] },
       version: 4,
     })
-    mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, _res, helpers) =>
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID }, ''),
+    mock.route('POST', '/api/users/0/items', (_req, _res, helpers) =>
+      helpers.json({ successful: {}, success: {}, unchanged: {}, failed: {} }, batchHeaders(5)),
     )
     const result = await batchItems(deps, { update: [{ ref: ITEM_REF, addTags: ['new'] }] })
     expect(result.updated).toEqual([])
@@ -145,7 +151,11 @@ describe('batchItems update and delete', () => {
     expect(result.unverified).toMatchObject([
       { op: 'update', reason: 'receipt-unknown', retryable: false, ref: expect.any(String) },
     ])
-    expect(mock.requests.filter((request) => request.method === 'PATCH')).toHaveLength(1)
+    expect(
+      mock.requests.filter(
+        (request) => request.method === 'POST' && request.pathname === '/api/users/0/items',
+      ),
+    ).toHaveLength(1)
   })
 
   it('executes batch item deletions sequentially with version preconditions', async () => {

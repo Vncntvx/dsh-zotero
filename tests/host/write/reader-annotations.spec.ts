@@ -82,6 +82,13 @@ async function boot() {
   )
   await lane.ctx.plugin(ReaderService, {})
   vi.spyOn(lane.ctx.reader, 'readerPdfDigest').mockResolvedValue(input.file.fingerprint)
+  vi.spyOn(lane.ctx.zotero, 'resolveAttachment').mockResolvedValue({
+    ref: input.ref,
+    kind: 'file',
+    path: input.file.absolutePath,
+    title: 'paper.pdf',
+    contentType: 'application/pdf',
+  })
   return lane
 }
 

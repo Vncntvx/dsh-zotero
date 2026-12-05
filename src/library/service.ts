@@ -34,7 +34,7 @@ import type {
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
-import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { isOwnConfigFiber } from '../service-lifecycle.js'
 import {
   domainCall,
@@ -71,11 +71,17 @@ import {
   type ZoteroLibraryChildPageRequestView,
   type ZoteroLibraryExportRequestView,
   type ZoteroLibraryExportResultView,
+  type ZoteroLibraryWriteItemRequestView,
+  type ZoteroLibraryWriteItemTagsRequestView,
+  type ZoteroLibraryWriteItemCollectionsRequestView,
+  type ZoteroLibraryWriteNoteRequestView,
+  type ZoteroLibraryWriteResultView,
   type ZoteroLibraryItemRequestView,
   type ZoteroLibrarySearchRequestView,
   type ZoteroSearchResultView,
 } from '../contract.js'
 import { LibraryConfigSchema, resolveLibraryConfig, type LibraryConfig } from './config.js'
+import { parseSupportedRef, requireWritableRef } from '../refs.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -246,6 +252,248 @@ export class ZoteroLibraryService extends TypertRemoteService {
       if (!(await this.pdfFiles.release(zoteroReleaseUrlPdfSchema.parse(request).lease)))
         this.ctx.logger.debug('pdf.release.unknown-lease')
       return { released: true }
+    })
+  }
+
+  /** Apply an explicit, version-bound scalar edit submitted by the panel owner. */
+  async writeItem(
+    request: ZoteroLibraryWriteItemRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/writeItem', reason: 'no-allow' },
+        )
+      const target = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).updateItem(
+        {
+          item: target,
+          expectedVersion: request.expectedVersion,
+          set: request.set,
+        },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_update_item',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Update Zotero item fields**',
+            `- Target: ${request.ref}`,
+            `- Version: ${request.expectedVersion}`,
+            ...Object.entries(request.set).map(([field, value]) => `- ${field}: ${value}`),
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'update',
+          ref: request.ref,
+          message: 'Edit declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'update',
+          ref: result.ref ?? request.ref,
+          ...(result.key ? { key: result.key } : {}),
+          ...(result.serverId ? { serverId: result.serverId } : {}),
+          message: `Verify ${result.ref ?? request.ref} in Zotero before submitting another edit.`,
+        }
+      return {
+        kind: 'applied',
+        operation: 'update',
+        ref: result.ref,
+        serverId: result.serverId,
+        message: `Updated ${result.ref}.`,
+      }
+    })
+  }
+
+  /** Apply explicit tag additions or removals from the owner-facing panel. */
+  async writeItemTags(
+    request: ZoteroLibraryWriteItemTagsRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/writeItemTags', reason: 'no-allow' },
+        )
+      const target = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).updateItemTags(
+        {
+          item: target,
+          expectedVersion: request.expectedVersion,
+          ...(request.add === undefined ? {} : { add: [...request.add] }),
+          ...(request.remove === undefined ? {} : { remove: [...request.remove] }),
+        },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_update_item_tags',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Update Zotero item tags**',
+            `- Target: ${request.ref}`,
+            ...(request.add ?? []).map((tag) => `- Add tag: ${tag}`),
+            ...(request.remove ?? []).map((tag) => `- Remove tag: ${tag}`),
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'update',
+          ref: request.ref,
+          message: 'Tag edit declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'update',
+          ref: result.ref ?? request.ref,
+          ...(result.key ? { key: result.key } : {}),
+          ...(result.serverId ? { serverId: result.serverId } : {}),
+          message: `Verify ${result.ref ?? request.ref} in Zotero before submitting another edit.`,
+        }
+      return {
+        kind: 'applied',
+        operation: 'update',
+        ref: result.ref,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: result.unchanged
+          ? 'Tags were already up to date.'
+          : `Updated tags on ${result.ref}.`,
+      }
+    })
+  }
+
+  /** Apply owner-submitted membership changes using exact collection refs. */
+  async writeItemCollections(
+    request: ZoteroLibraryWriteItemCollectionsRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/writeItemCollections', reason: 'no-allow' },
+        )
+      const target = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).updateItemCollections(
+        {
+          item: target,
+          expectedVersion: request.expectedVersion,
+          ...(request.add === undefined ? {} : { add: [...request.add] }),
+          ...(request.remove === undefined ? {} : { remove: [...request.remove] }),
+        },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_update_item_collections',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Update Zotero item collection membership**',
+            `- Item: ${request.ref}`,
+            ...(request.add ?? []).map((ref) => `- Add to: ${ref}`),
+            ...(request.remove ?? []).map((ref) => `- Remove from: ${ref}`),
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'update',
+          ref: request.ref,
+          message: 'Collection membership edit declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'update',
+          ref: result.ref ?? request.ref,
+          ...(result.key ? { key: result.key } : {}),
+          ...(result.serverId ? { serverId: result.serverId } : {}),
+          message: `Verify ${result.ref ?? request.ref} in Zotero before submitting another edit.`,
+        }
+      return {
+        kind: 'applied',
+        operation: 'update',
+        ref: result.ref,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: result.unchanged
+          ? 'Collection membership was already up to date.'
+          : `Updated collection membership on ${result.ref}.`,
+      }
+    })
+  }
+
+  /** Create a linked note from an explicit owner action in the Literature panel. */
+  async writeNote(
+    request: ZoteroLibraryWriteNoteRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/writeNote', reason: 'no-allow' },
+        )
+      const parentItem = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).createNote(
+        { parentItem, markdown: request.markdown },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_create_note',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Create a linked Zotero note**',
+            `- Parent: ${request.ref}`,
+            `- Markdown: ${request.markdown.trim()}`,
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'create',
+          ref: request.ref,
+          message: 'Note creation declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'create',
+          ...(result.ref ? { ref: result.ref } : {}),
+          ...(result.key ? { key: result.key } : {}),
+          ...(result.serverId ? { serverId: result.serverId } : {}),
+          message: `Note creation may have committed. Check Zotero before submitting another note.`,
+        }
+      return {
+        kind: 'applied',
+        operation: 'create',
+        ref: result.ref,
+        ...(result.key ? { key: result.key } : {}),
+        ...(result.serverId ? { serverId: result.serverId } : {}),
+        message: `Created ${result.ref}.`,
+      }
     })
   }
 

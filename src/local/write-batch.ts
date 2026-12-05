@@ -200,7 +200,6 @@ async function runBatchUpdates(
     index: number
     entry: KeyedItemUpdate
     receipt: ZoteroBatchUpdateItemResult
-    send: () => Promise<{ libraryVersion: number }>
   }[] = []
   for (const [index, update] of checkedUpdates.entries()) {
     signal?.throwIfAborted()
@@ -216,7 +215,7 @@ async function runBatchUpdates(
         update.ref,
         signal,
         readUpdateState,
-        async ({ snapshot, serverId: effectiveServerId, resultRef, send }) => {
+        async ({ snapshot, serverId: effectiveServerId, resultRef }) => {
           let tagsChanged = false
           let nextTags = snapshot.tags
           let addedTags: string[] = []
@@ -265,7 +264,6 @@ async function runBatchUpdates(
           pending.push({
             index,
             entry: { key: update.ref.key, version: snapshot.version, fields: patchBody },
-            send: () => send(patchBody),
             receipt: {
               ref: resultRef,
               version: snapshot.version,
@@ -298,14 +296,8 @@ async function runBatchUpdates(
   }
   if (pending.length === 0) return lastLibraryVersion
   try {
-    // One changed object needs no batch envelope; multiple independent objects
-    // use Zotero's native keyed POST under one single-use authorization.
-    if (pending.length === 1) {
-      const only = pending[0]!
-      const saved = await only.send()
-      updated.push({ ...only.receipt, version: saved.libraryVersion })
-      return saved.libraryVersion
-    }
+    // Use keyed receipts at every batch size so one-item and multi-item
+    // writes prove the same identity, version, and submitted fields.
     const batch = await writeKeyedItems(
       deps,
       pending.map((entry) => entry.entry),

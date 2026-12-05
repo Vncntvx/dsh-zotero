@@ -52,6 +52,9 @@ import type {
   ZoteroRemoteContract,
   ZoteroStatusView,
   ZoteroUrlPdfView,
+  ZoteroLibraryWriteNoteRequestView,
+  ZoteroLibraryWriteItemRequestView,
+  ZoteroLibraryWriteResultView,
 } from '../../../contract.ts'
 import type { ZoteroLocaleKey } from '../../locales.ts'
 import { ZoteroSurfaceBoundary } from '../ZoteroSurfaceBoundary.tsx'
@@ -105,6 +108,21 @@ export interface ZoteroLibraryPanelFace extends LibraryPanelWireFace {
     signal: AbortSignal,
   ) => Promise<RemoteResult<ZoteroUrlPdfView>>
   readonly releaseUrlPdf?: (lease: string) => Promise<void>
+  readonly writeNote?: (
+    request: ZoteroLibraryWriteNoteRequestView,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  readonly writeItem?: (
+    request: ZoteroLibraryWriteItemRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  readonly writeItemTags?: (
+    request: import('../../../contract.ts').ZoteroLibraryWriteItemTagsRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  readonly writeItemCollections?: (
+    request: import('../../../contract.ts').ZoteroLibraryWriteItemCollectionsRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly forgetPdf?: (address: string) => void
   readonly trackPdf?: (address: string, lease: string, ref: string) => void
   readonly preferenceSource?: LibraryPreferenceSource
@@ -871,6 +889,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
               >
                 <LibraryInspector
                   t={t}
+                  sessionId={props.sessionId}
                   inspector={feed.inspector}
                   inputActions={inputActions}
                   locale={props.locale}
@@ -884,6 +903,17 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                       ? (ref, title, signal) => openReaderNote(props.sessionId, ref, title, signal)
                       : undefined
                   }
+                  writeNote={props.writeNote}
+                  writeItem={props.writeItem}
+                  writeItemTags={props.writeItemTags}
+                  writeItemCollections={props.writeItemCollections}
+                  collectionTarget={
+                    feed.selection.kind === 'collection'
+                      ? { ref: feed.selection.ref, name: feed.selection.name }
+                      : undefined
+                  }
+                  allowWrites={feed.selection.kind !== 'trash'}
+                  userWriteEnabled={probeState.data?.userWriteEnabled}
                   parsePdf={parseSurface.openAttachment}
                   openFile={openFile}
                   openAttachment={openAttachment}

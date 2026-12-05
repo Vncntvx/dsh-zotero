@@ -20,6 +20,7 @@ import { deferred } from '../../helpers/sync.js'
 import { ApprovingQuestions, resetApprovalStub, StubApproval } from '../../helpers/approval-stub.js'
 import { SERVER_ID } from '../../helpers/server/keys.js'
 import { itemJson } from '../../helpers/write-domain-fixtures.js'
+import { ZOTERO_WRITE_CONFLICT } from '../../../src/errors.js'
 
 const ITEM_PATH = '/api/users/0/items/ABCD1234'
 const ITEM = { library: { type: 'user', id: 0 }, kind: 'item', key: 'ABCD1234' } as const
@@ -79,6 +80,37 @@ async function boot(): Promise<HostLane> {
 }
 
 describe('the write gate across a transport rebuild', () => {
+  it('rechecks the approved provider after configuration changes during plan review', async () => {
+    lane = await boot()
+    const questions = lane.ctx.get('userQuestions') as unknown as ApprovingQuestions
+    const ask = questions.ask.bind(questions)
+    questions.ask = async (request) => {
+      await commitLive(lane!, { writeEnabled: false })
+      return await ask(request)
+    }
+
+    await expect(
+      lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- create note')),
+    ).rejects.toMatchObject({ code: ZOTERO_WRITE_CONFLICT })
+    expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
+  })
+
+  it('rejects a plan when configuration changes and returns to its original values during review', async () => {
+    lane = await boot()
+    const questions = lane.ctx.get('userQuestions') as unknown as ApprovingQuestions
+    const ask = questions.ask.bind(questions)
+    questions.ask = async (request) => {
+      await commitLive(lane!, { writeEnabled: false })
+      await commitLive(lane!, { writeEnabled: true })
+      return await ask(request)
+    }
+
+    await expect(
+      lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- create note')),
+    ).rejects.toMatchObject({ code: ZOTERO_WRITE_CONFLICT })
+    expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
+  })
+
   it('serializes writes through one gate while a rebuild swaps the client', async () => {
     lane = await boot()
     const firstPatch = deferred<void>()

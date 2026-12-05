@@ -66,6 +66,14 @@ describe('child item write preconditions', () => {
     })
   })
 
+  it('refuses to replace a note whose approved version has changed', async () => {
+    const deps = child('note', { tags: undefined })
+    await expect(
+      updateNote(deps, { item: ITEM_REF, markdown: 'stale plan', approvedVersion: 9 }),
+    ).rejects.toMatchObject({ code: 'ZOTERO_WRITE_CONFLICT' })
+    expect(mock.requests.filter((request) => request.method === 'PATCH')).toHaveLength(0)
+  })
+
   it('returns an unverified receipt for a note PATCH without a version', async () => {
     const deps = child('note', { tags: undefined }, false)
     await expect(updateNote(deps, { item: ITEM_REF, markdown: 'updated' })).resolves.toMatchObject({
@@ -100,6 +108,25 @@ describe('child item write preconditions', () => {
 
   it('accepts tag-only batch updates on children', async () => {
     const deps = child()
+    mock.route('POST', '/api/users/0/items', (_req, _res, h) =>
+      h.json(
+        {
+          successful: {
+            '0': itemJson(ITEM_KEY, 11, {
+              itemType: 'note',
+              tags: [
+                { tag: 'existing', type: 1 },
+                { tag: 'new', type: 0 },
+              ],
+            }),
+          },
+          success: { '0': ITEM_KEY },
+          unchanged: {},
+          failed: {},
+        },
+        batchHeaders(11),
+      ),
+    )
     const result = await batchItems(deps, { update: [{ ref: ITEM_REF, addTags: ['new'] }] })
     expect(result.failed).toEqual([])
     expect(result.updated).toMatchObject([{ addedTags: ['new'], addedCollections: [] }])

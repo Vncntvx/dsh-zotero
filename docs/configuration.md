@@ -4,7 +4,7 @@
 
 dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的 Schemastery schema 提供默认值，并在加载和保存时校验；无效值会阻止插件加载或该命名空间的配置写入。
 
-- 核心 `zotero` 命名空间：`src/config.ts`，39 个字段，由 `resolveConfig` 执行运行时校验；
+- 核心 `zotero` 命名空间：`src/config.ts`，40 个字段，由 `resolveConfig` 执行运行时校验；
 - 文献面板 `library` 命名空间：`src/library/config.ts`，14 个字段；
 - 学术检索 `scholarly` 命名空间：`src/scholarly/config.ts`，9 个字段；
 - 文档解析 `enrichment` 命名空间：`src/enrichment/config.ts`，10 个字段。
@@ -38,7 +38,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 
 `webEnabled` 位于「基础设置 → 文献轨迹」，开关名为「显示文献轨迹」；它决定会话顶部的文献轨迹标签页是否出现。文献面板还需要 `dsh-zotero/library` 组件行已组合、且本组件的 `rightSidebarEnabled` 开启，见下文《文献面板组件配置》。
 
-## 核心字段（`zotero`，39 个）
+## 核心字段（`zotero`，40 个）
 
 | 字段                       | 默认值                       | 说明                                                                                                                                                                                  | 设置页           |
 | -------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -71,6 +71,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 | `defaultStyle`             | `apa`                        | CSL 引用样式（需 Zotero 内置）；用于 `citation` 与 `bibliography`，工具导出与文献面板复制引用共用                                                                                     | 可见（文献面板） |
 | `defaultLocale`            | `en-US`                      | CSL 引用语言；用于 `citation` 与 `bibliography`，工具导出与文献面板复制引用共用                                                                                                       | 可见（文献面板） |
 | `writeEnabled`             | `false`                      | 是否注册并启用个人库写入工具                                                                                                                                                          | 可见             |
+| `userWriteEnabled`         | `false`                      | 是否允许宿主所有者在没有活动对话时直接通过文献面板和阅读器保存修改                                                                                                                    | 可见             |
 | `writePersistKey`          | `true`                       | 是否将 Always-Allow 写入密钥保存到宿主凭据管理器；已保存的授权可在设置页「写入」分组撤销                                                                                              | 可见             |
 | `writeFieldMaxChars`       | `16384`                      | 其他写入字段字符上限；请求体另受 1 MiB 上限约束                                                                                                                                       | 仅配置文件       |
 | `writeNoteMaxChars`        | `65536`                      | 单条研究笔记正文字符上限                                                                                                                                                              | 仅配置文件       |

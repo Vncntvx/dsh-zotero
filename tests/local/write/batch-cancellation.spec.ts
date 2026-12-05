@@ -210,6 +210,6 @@ describe('batch create cancellation', () => {
     expect(error).toBeInstanceOf(ZoteroWriteCommitUnknownError)
     const message = (error as ZoteroWriteCommitUnknownError).message
     expect(message).toContain('Failed operations:')
-    expect(message).toContain('ZOTERO_WRITE_CONFLICT')
+    expect(message).toContain('ZOTERO_NOT_FOUND')
   })
 })

@@ -111,6 +111,7 @@ export interface ZoteroStatus {
    * a capability: the gate still answers every write.
    */
   write?: { enabled: boolean; authorized: boolean }
+  userWriteEnabled?: boolean
   diagnosis: string
 }
 
@@ -1189,6 +1190,8 @@ export interface ZoteroCreateNoteResult {
 export interface ZoteroUpdateNoteRequest {
   item: ZoteroObjectRef
   markdown: string
+  /** Host-owned baseline captured before approval. */
+  approvedVersion?: number
 }
 
 export interface ZoteroNoteTextFormatting {
@@ -1259,6 +1262,8 @@ export interface ZoteroWriteCommittedUnverified {
 export interface ZoteroUpdateItemTagsRequest {
   /** The item whose tags change. */
   item: ZoteroObjectRef
+  /** Optional item version observed while a user reviewed these list changes. */
+  expectedVersion?: number
   /** Tags to add; merged with what the item already carries. */
   add?: string[]
   /** Tags to remove; matched exactly. */
@@ -1286,6 +1291,8 @@ export interface ZoteroUpdateItemTagsResult {
 export interface ZoteroUpdateItemCollectionsRequest {
   /** The item whose membership changes. */
   item: ZoteroObjectRef
+  /** Optional item version observed while a user reviewed these list changes. */
+  expectedVersion?: number
   /** Collections to join, as refs or exact names. */
   add?: string[]
   /** Collections to leave, as refs or exact names. */
@@ -1333,6 +1340,16 @@ export interface ZoteroCreateCollectionResult {
 export interface ZoteroDeleteCollectionRequest {
   /** The collection to delete, as a ref or an exact name. */
   collection: string
+  /** Host-owned preview captured before agent approval. */
+  approvedTarget?: ZoteroDeleteCollectionTarget
+}
+
+export interface ZoteroDeleteCollectionTarget {
+  readonly ref: string
+  readonly serverId: string
+  readonly version: number
+  readonly libraryVersion: number
+  readonly descendants: readonly { readonly ref: string; readonly version: number }[]
 }
 
 export interface ZoteroDeleteCollectionResult {
@@ -1665,10 +1682,22 @@ export type ZoteroCreateAnnotationsResult = Pick<
 export type ZoteroWritePreflight =
   | { readonly operation: 'createCollection'; readonly request: ZoteroCreateCollectionRequest }
   | { readonly operation: 'updateNote'; readonly request: ZoteroUpdateNoteRequest }
+  | { readonly operation: 'deleteCollection'; readonly request: ZoteroDeleteCollectionRequest }
   | {
       readonly operation: 'updateItemCollections'
       readonly request: ZoteroUpdateItemCollectionsRequest
     }
+
+export type ZoteroWritePreflightResult =
+  | {
+      readonly kind: 'collection-delete'
+      readonly target: ZoteroDeleteCollectionTarget
+    }
+  | {
+      readonly kind: 'note-update'
+      readonly target: { readonly ref: string; readonly serverId: string; readonly version: number }
+    }
+  | void
 
 /**
  * The storage side of the `ctx.zotero` seam. Providers declare which
@@ -1692,7 +1721,10 @@ export interface ZoteroProvider {
    */
   status(signal?: AbortSignal): Promise<ZoteroStatus>
   /** Read-only validation; never obtains a write grant or dispatches a mutation. */
-  preflightWrite?(request: ZoteroWritePreflight, signal?: AbortSignal): Promise<void>
+  preflightWrite?(
+    request: ZoteroWritePreflight,
+    signal?: AbortSignal,
+  ): Promise<ZoteroWritePreflightResult>
   /**
    * Discover candidates in the requested scope.
    * @param request - scope, mode, filters, sort, and pagination.

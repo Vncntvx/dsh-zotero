@@ -740,6 +740,11 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
       ctx.remote.zotero.releaseUrlPdf({ lease }).then((result) => {
         if (!result.ok) throw result.error
       }),
+    writeNote: (request) => ctx.remote.zotero.writeNote(request),
+    writeItem: (request, signal) => ctx.remote.zotero.writeItem(request, signal),
+    writeItemTags: (request, signal) => ctx.remote.zotero.writeItemTags(request, signal),
+    writeItemCollections: (request, signal) =>
+      ctx.remote.zotero.writeItemCollections(request, signal),
     trackPdf: pdfReaders.track,
     forgetPdf: pdfReaders.forget,
     bindRefresh,

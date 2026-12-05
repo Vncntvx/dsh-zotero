@@ -170,6 +170,8 @@ export async function updateNote(
       if (snapshot.itemType !== 'note') {
         throw new ZoteroError('The target item is not a Zotero note.', ZOTERO_INVALID_ARGUMENT)
       }
+      if (request.approvedVersion !== undefined && snapshot.version !== request.approvedVersion)
+        throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
       let libraryVersion: number
       try {
         ;({ libraryVersion } = await send({ note: markdownToNoteHtml(markdown) }))

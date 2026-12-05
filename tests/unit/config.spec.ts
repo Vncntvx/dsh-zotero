@@ -42,6 +42,7 @@ describe('resolveConfig', () => {
       defaultStyle: 'apa',
       defaultLocale: 'en-US',
       writeEnabled: false,
+      userWriteEnabled: false,
       writePersistKey: true,
       writeNoteMaxChars: 65_536,
       writeFieldMaxChars: 16_384,

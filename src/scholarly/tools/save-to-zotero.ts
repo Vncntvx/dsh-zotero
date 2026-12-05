@@ -133,9 +133,13 @@ export function createScholarlySaveToZoteroTool(host: ScholarlyToolHost): ToolDe
       const planLines = [
         '**Save scholarly result to Zotero**',
         WRITE_PLAN_LIBRARY_LINE,
+        `- Item type: ${planValue(request.itemType)}`,
         `- Title: ${planValue(request.title)}`,
+        `- URL: ${request.url === undefined ? '(none)' : planValue(request.url)}`,
+        `- Date: ${request.date === undefined ? '(none)' : planValue(request.date)}`,
         `- DOI: ${request.doi === undefined ? '(none)' : planValue(request.doi)}`,
-        `- Authors: ${creators.length}`,
+        `- Publication title: ${request.publicationTitle === undefined ? '(none)' : planValue(request.publicationTitle)}`,
+        `- Authors: ${creators.map((creator) => planValue(creator.name ?? [creator.firstName, creator.lastName].filter(Boolean).join(' '))).join(', ') || '(none)'}`,
       ]
       if (abstract !== undefined && abstract !== '') {
         planLines.push('- Complete abstract:', planBlock(abstract))

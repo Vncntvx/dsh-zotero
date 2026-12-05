@@ -111,7 +111,7 @@ describe('scholarly_save_to_zotero', () => {
     ])
     // The plan names the reviewed facts a reader checks before approving.
     expect(stub.plans[0]).toContain('- Title: Attention Is All You Need')
-    expect(stub.plans[0]).toContain('- Authors: 2')
+    expect(stub.plans[0]).toContain('- Authors: Ashish Vaswani, Plato')
     expect(stub.plans[0]).toContain('- Complete abstract:')
     expect(stub.plans[0]).toContain('The dominant sequence transduction models…')
     expect(stub.plans[0]).toContain('- Tags: attention')
@@ -162,7 +162,7 @@ describe('scholarly_save_to_zotero', () => {
     await toolWith(stub.service).execute({ title: 'Bare' }, EXEC_CONTEXT as never)
     expect(stub.requests).toEqual([{ itemType: 'journalArticle', title: 'Bare' }])
     expect(stub.plans[0]).toContain('- DOI: (none)')
-    expect(stub.plans[0]).toContain('- Authors: 0')
+    expect(stub.plans[0]).toContain('- Authors: (none)')
     expect(stub.plans[0]).toContain('- Tags: (none)')
     expect(stub.plans[0]).toContain('- Collections: (none)')
   })

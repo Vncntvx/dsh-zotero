@@ -7,16 +7,14 @@
 .listNote {
   margin: 0;
   padding: 12px 4px;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-tertiary);
   text-align: center;
 }
 
 .listError {
   margin: 0;
-  font: var(--dsw-font-xs-13);
-  line-height: 1.6;
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-state-error-primary);
   overflow-wrap: anywhere;
 }
@@ -97,6 +95,38 @@
 
 .inspectorActions button {
   white-space: nowrap;
+}
+
+.noteComposer {
+  display: grid;
+  gap: 8px;
+  margin-block: 10px;
+}
+
+.noteComposerLabel {
+  display: grid;
+  gap: 4px;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.noteComposerInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88px;
+  padding: 6px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+  resize: vertical;
+}
+
+.noteComposerActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .journalBadges {

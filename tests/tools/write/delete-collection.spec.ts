@@ -75,16 +75,14 @@ describe('zotero_delete_collection preview', () => {
     lane.mock.route('GET', '/api/users/0/collections/ABCD1234/items/top', (_req, res, helpers) =>
       helpers.raw(404, { 'Content-Type': 'text/plain' }, 'Not found'),
     )
-    lane.mock.route('GET', '/api/users/0/collections/ABCD1234/collections', (_req, res, helpers) =>
+    lane.mock.route('GET', '/api/users/0/collections', (_req, res, helpers) =>
       helpers.raw(404, { 'Content-Type': 'text/plain' }, 'Not found'),
     )
     const result = await lane.runTool('zotero_delete_collection', {
       collection: COLLECTION_REF,
     })
     expect(result.isError).toBe(true)
-    expect((result.content[0] as { text: string }).text).toContain(
-      WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
-    )
+    expect(JSON.stringify(result)).toContain('ZOTERO_NOT_FOUND')
     expect(deletes(lane.mock.requests)).toHaveLength(0)
   })
 
@@ -99,7 +97,7 @@ describe('zotero_delete_collection preview', () => {
         headers,
       ),
     )
-    lane.mock.route('GET', '/api/users/0/collections/ABCD1234/collections', (_req, res, helpers) =>
+    lane.mock.route('GET', '/api/users/0/collections', (_req, res, helpers) =>
       helpers.raw(500, { 'Content-Type': 'text/plain' }, 'boom'),
     )
     const result = await lane.runTool('zotero_delete_collection', {
@@ -117,17 +115,15 @@ describe('zotero_delete_collection preview', () => {
     lane.mock.route('GET', '/api/users/0/collections', (_req, res, helpers) => {
       helpers.json(
         [
-          { key: 'COLL1111', data: { name: 'My Target' } },
-          { key: 'COLL2222', data: { name: 'My Target' } },
+          { key: 'COLL1111', version: 1, data: { key: 'COLL1111', version: 1, name: 'My Target' } },
+          { key: 'COLL2222', version: 1, data: { key: 'COLL2222', version: 1, name: 'My Target' } },
         ],
         { 'Last-Modified-Version': '1', 'Total-Results': '2', 'Zotero-Server-ID': SERVER_ID },
       )
     })
     const result = await lane.runTool('zotero_delete_collection', { collection: 'My Target' })
     expect(result.isError).toBe(true)
-    expect((result.content[0] as { text: string }).text).toContain(
-      WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
-    )
+    expect(JSON.stringify(result)).toContain('ZOTERO_SCOPE_AMBIGUOUS')
     expect(deletes(lane.mock.requests)).toHaveLength(0)
   })
 
@@ -238,11 +234,35 @@ describe('zotero_delete_collection preview', () => {
       return { answers: [] }
     })
     lane.mock.route('GET', '/api/users/0/collections', (_req, res, helpers) => {
-      helpers.json([{ key: 'COLL9999', data: { name: 'My Target' } }], {
-        'Last-Modified-Version': '1',
-        'Total-Results': '1',
-        'Zotero-Server-ID': SERVER_ID,
-      })
+      helpers.json(
+        [
+          {
+            key: 'COLL9999',
+            version: 10,
+            data: { key: 'COLL9999', version: 10, name: 'My Target' },
+          },
+          {
+            key: 'SUB11111',
+            version: 1,
+            data: { key: 'SUB11111', version: 1, name: 'Sub 1', parentCollection: 'COLL9999' },
+          },
+          {
+            key: 'SUB22222',
+            version: 1,
+            data: { key: 'SUB22222', version: 1, name: 'Sub 2', parentCollection: 'COLL9999' },
+          },
+          {
+            key: 'GRAND001',
+            version: 1,
+            data: { key: 'GRAND001', version: 1, name: 'Grandchild', parentCollection: 'SUB11111' },
+          },
+        ],
+        {
+          'Last-Modified-Version': '1',
+          'Total-Results': '4',
+          'Zotero-Server-ID': SERVER_ID,
+        },
+      )
     })
     lane.mock.route('GET', '/api/users/0/collections/COLL9999/items/top', (_req, res, helpers) => {
       helpers.json(
@@ -292,18 +312,30 @@ describe('zotero_delete_collection preview', () => {
         },
       )
     }
+    for (const key of ['SUB11111', 'SUB22222', 'GRAND001']) {
+      lane.mock.route('GET', `/api/users/0/collections/${key}`, (_req, _res, helpers) =>
+        helpers.json(
+          { key, version: 1, data: { key, name: key } },
+          { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '1' },
+        ),
+      )
+    }
     lane.mock.route('GET', '/api/users/0/collections/COLL9999', (_req, res, helpers) => {
       helpers.json(
         { key: 'COLL9999', version: 10, data: { key: 'COLL9999', name: 'My Target' } },
         {
           'Zotero-Server-ID': SERVER_ID,
-          'Last-Modified-Version': '10',
+          'Last-Modified-Version': '1',
         },
       )
     })
-    lane.mock.route('DELETE', '/api/users/0/collections/COLL9999', (_req, res, helpers) => {
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, '')
-    })
+    lane.mock.route(
+      'DELETE',
+      '/api/users/0/collections?collectionKey=COLL9999',
+      (_req, res, helpers) => {
+        helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, '')
+      },
+    )
 
     const result = await lane.runTool('zotero_delete_collection', { collection: 'My Target' })
     expect(result.isError, JSON.stringify(result)).toBe(false)
@@ -312,9 +344,11 @@ describe('zotero_delete_collection preview', () => {
     expect(scripted.asks).toHaveLength(1)
     const plan = scripted.asks[0]?.questions[0]?.detail
     expect(plan).toContain('- Items in this collection: 5')
-    expect(plan).toContain(
-      '- Descendant collections: 3 (all levels; the whole subtree is deleted with the parent)',
-    )
+    expect(plan).toContain('- Descendant collections: 3 exact targets')
+    expect(plan).toContain('COLL9999?server=')
+    expect(plan).toContain('SUB11111?server=')
+    expect(plan).toContain('SUB22222?server=')
+    expect(plan).toContain('GRAND001?server=')
   })
 })
 

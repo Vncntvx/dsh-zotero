@@ -49,6 +49,7 @@ describe('the zotero status endpoint', () => {
     // the row the user just refreshed.
     expect(status).toEqual(
       statusView({
+        userWriteEnabled: false,
         endpoint: new URL(lane.mock.baseUrl).host,
         apiVersion: '3',
         schemaVersion: '37',

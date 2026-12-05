@@ -30,8 +30,24 @@ afterEach(async () => {
 it('reports the updated ref when cancellation lands during the delete phase', async () => {
   grantAuthorize(mock)
   serveItemRead(mock, { data: { tags: [], collections: [] }, version: 10 })
-  mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, _res, helpers) => {
-    helpers.raw(204, batchHeaders(11), '')
+  mock.route('POST', '/api/users/0/items', (_req, _res, helpers) => {
+    const entries = JSON.parse(mock.requests.at(-1)?.body ?? '[]') as Record<string, unknown>[]
+    helpers.json(
+      {
+        successful: {
+          '0': itemJson(ITEM_KEY, 11, {
+            ...entries[0],
+            key: ITEM_KEY,
+            version: 11,
+            itemType: 'journalArticle',
+          }),
+        },
+        success: { '0': ITEM_KEY },
+        unchanged: {},
+        failed: {},
+      },
+      batchHeaders(11),
+    )
   })
   const controller = new AbortController()
   mock.route('GET', `/api/users/0/items/${SOURCE_REF.key}`, (_req, res, helpers) => {

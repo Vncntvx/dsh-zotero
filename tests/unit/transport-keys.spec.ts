@@ -16,6 +16,7 @@ describe('TRANSPORT_CONFIG_KEYS', () => {
       'maxInFlightRequests',
       'maxResponseBytes',
       'timeoutMs',
+      'userWriteEnabled',
       'writeAuthorizeDeadlineMs',
       'writeEnabled',
     ])

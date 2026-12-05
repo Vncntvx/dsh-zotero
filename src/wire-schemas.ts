@@ -137,6 +137,10 @@ import {
   ZOTERO_LIBRARY_SEARCH_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_SEARCH_RESULT_TYPE_SYMBOL,
   ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_WRITE_ITEM_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_WRITE_ITEM_TAGS_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_WRITE_ITEM_COLLECTIONS_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_PARAM_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_RESULT_TYPE_SYMBOL,
   ZOTERO_REF_PARAM_TYPE_SYMBOL,
@@ -152,6 +156,10 @@ import {
   zoteroLibraryExportInvocation,
   zoteroLibraryItemInvocation,
   zoteroLibrarySearchInvocation,
+  zoteroLibraryWriteItemInvocation,
+  zoteroLibraryWriteItemTagsInvocation,
+  zoteroLibraryWriteItemCollectionsInvocation,
+  zoteroLibraryWriteNoteInvocation,
   zoteroOpenProtocolInvocation,
   zoteroReportClientErrorInvocation,
   zoteroResolveAttachmentInvocation,
@@ -173,6 +181,7 @@ import {
   ZOTERO_SOURCE_WORKSPACE_MAX_ITEM_ROWS,
   ZOTERO_EXPORT_FORMATS,
   ZOTERO_SORT_FIELDS,
+  ZOTERO_UPDATABLE_ITEM_FIELDS,
   ZOTERO_ITEMIZED_EXPORT_FORMATS,
   ZOTERO_YEAR_MAX,
   ZOTERO_YEAR_MIN,
@@ -240,6 +249,7 @@ export const zoteroStatusSchema = lazySchema(() =>
       schemaVersion: z.string().optional(),
       zoteroVersion: z.string().optional(),
       write: z.object({ enabled: z.boolean(), authorized: z.boolean() }).strict().optional(),
+      userWriteEnabled: z.boolean().optional(),
       // Optional on the wire because a connected probe has nothing to diagnose;
       // the host-internal `ZoteroStatus` keeps the total field with the
       // `ZOTERO_DIAGNOSIS_OK` sentinel, which the wire producer strips.
@@ -797,7 +807,7 @@ const zoteroReaderAnnotationsRequestSchema = lazySchema(() =>
 const zoteroReaderAnnotationsResultSchema = lazySchema(() =>
   childRowsSchema(zoteroAnnotationRowSchema)
     .unwrap()
-    .extend({ writeEnabled: z.boolean() })
+    .extend({ userWriteEnabled: z.boolean() })
     .readonly(),
 ) satisfies z.ZodType<Contract.ZoteroReaderAnnotationsView>
 
@@ -1023,6 +1033,7 @@ const zoteroItemDetailSchema = lazySchema(() =>
   z
     .object({
       ref: z.string(),
+      version: z.number().int().nonnegative().optional(),
       itemType: z.string(),
       title: z.string(),
       creators: z
@@ -1158,10 +1169,85 @@ const zoteroLibraryWriteResultSchema = lazySchema(() =>
       ]),
       message: z.string(),
       code: z.string().optional(),
+      operation: z
+        .enum([
+          'create',
+          'edit',
+          'replace',
+          'delete',
+          'update',
+          'createAnnotations',
+          'updateAnnotation',
+          'deleteAnnotation',
+        ])
+        .optional(),
+      ref: z.string().optional(),
+      key: z.string().optional(),
+      serverId: z.string().optional(),
     })
     .strict()
     .readonly(),
 ) satisfies z.ZodType<Contract.ZoteroLibraryWriteResultView>
+
+const zoteroLibraryWriteItemRequestSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      expectedVersion: z.number().int().nonnegative(),
+      set: z
+        .object(
+          Object.fromEntries(
+            ZOTERO_UPDATABLE_ITEM_FIELDS.map((field) => [field, z.string().optional()]),
+          ),
+        )
+        .strict()
+        .refine((fields) => Object.values(fields).some((value) => value !== undefined), {
+          message: 'At least one item field must be set.',
+        }),
+    })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryWriteItemRequestView>
+
+const zoteroLibraryWriteItemTagsRequestSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      expectedVersion: z.number().int().nonnegative(),
+      add: z.array(z.string()).optional(),
+      remove: z.array(z.string()).optional(),
+    })
+    .strict()
+    .refine((request) => (request.add?.length ?? 0) + (request.remove?.length ?? 0) > 0, {
+      message: 'At least one tag must be added or removed.',
+    })
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryWriteItemTagsRequestView>
+
+const zoteroLibraryWriteItemCollectionsRequestSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      expectedVersion: z.number().int().nonnegative(),
+      add: z.array(z.string().min(1)).optional(),
+      remove: z.array(z.string().min(1)).optional(),
+    })
+    .strict()
+    .refine((request) => (request.add?.length ?? 0) + (request.remove?.length ?? 0) > 0, {
+      message: 'At least one collection must be added or removed.',
+    })
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryWriteItemCollectionsRequestView>
+
+const zoteroLibraryWriteNoteRequestSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      markdown: z.string().trim().min(1),
+    })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryWriteNoteRequestView>
 
 const zoteroCollectionPathRequestSchema = lazySchema(() =>
   z
@@ -2124,6 +2210,24 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     strictCodec(ZOTERO_LIBRARY_CHILD_PAGE_REQUEST_TYPE_SYMBOL, zoteroLibraryChildPageRequestSchema),
     strictCodec(ZOTERO_LIBRARY_CHILD_PAGE_RESULT_TYPE_SYMBOL, zoteroChildPageSchema),
   ),
+  writeItem: zoteroLibraryWriteItemInvocation(
+    strictCodec(ZOTERO_LIBRARY_WRITE_ITEM_REQUEST_TYPE_SYMBOL, zoteroLibraryWriteItemRequestSchema),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  writeItemTags: zoteroLibraryWriteItemTagsInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_WRITE_ITEM_TAGS_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryWriteItemTagsRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  writeItemCollections: zoteroLibraryWriteItemCollectionsInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_WRITE_ITEM_COLLECTIONS_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryWriteItemCollectionsRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
   readerAnnotations: zoteroReaderInvocation(
     'readerAnnotations',
     strictCodec('dsh-zotero#ZoteroReaderAnnotationsRequest', zoteroReaderAnnotationsRequestSchema),
@@ -2149,6 +2253,10 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
       'dsh-zotero#ZoteroReaderTitle',
       lazySchema(() => z.string().max(500)),
     ),
+  ),
+  writeNote: zoteroLibraryWriteNoteInvocation(
+    strictCodec(ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL, zoteroLibraryWriteNoteRequestSchema),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
   ),
   readerPdfDigest: zoteroReaderInvocation(
     'readerPdfDigest',

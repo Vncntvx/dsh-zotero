@@ -48,6 +48,16 @@ function serveItem(data: Record<string, unknown>): void {
 }
 
 describe('updateItemTags', () => {
+  it('rejects a stale caller-observed item version before acquiring a write key', async () => {
+    serveItem({ tags: [] })
+    const { deps } = writeDeps(mock)
+    await expect(
+      updateItemTags(deps, { item: ITEM_REF, expectedVersion: 9, add: ['new'] }),
+    ).rejects.toMatchObject({ code: ZOTERO_WRITE_CONFLICT, message: WRITE_CONFLICT_MESSAGE })
+    expect(mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
+    expect(mock.requests.some((request) => request.method === 'POST')).toBe(false)
+  })
+
   it('refuses a qualified item ref from another Zotero instance before reading it', async () => {
     const stale = parseRef(`zotero://user/0/item/${ITEM_KEY}?server=OTHER1234`)
     const { deps } = writeDeps(mock)

@@ -150,11 +150,11 @@ export async function patchTrashNodes(
       )
       options.progress.libraryVersion = libraryVersion
     } catch (error) {
-      if (signal?.aborted) throw error
       if (error instanceof ZoteroWriteCommitUnknownError) {
         options.onCommitUnknown?.(node)
         throw error
       }
+      if (signal?.aborted) throw error
       if (error instanceof ZoteroError && error.code === ZOTERO_WRITE_UNAUTHORIZED) throw error
       if (!(error instanceof ZoteroError)) throw error
       if (failure === undefined) failure = error

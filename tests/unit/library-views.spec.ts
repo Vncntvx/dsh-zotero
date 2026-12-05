@@ -521,7 +521,6 @@ describe('itemViewOf', () => {
         ],
       },
       relations: [{ predicate: 'dc:relation', targetUri: 'u' }],
-      version: 5,
       serverId: 'S1',
     }
     const view: ZoteroItemDetailView = itemViewOf(detail)

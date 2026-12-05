@@ -99,6 +99,8 @@ export interface Config {
    * is an explicit opt-in, and the capability stays absent until it is.
    */
   writeEnabled?: Volatile<boolean>
+  /** Allow the host owner to submit writes from the library panel and Reader. */
+  userWriteEnabled?: Volatile<boolean>
   /**
    * Whether an Always-Allow grant from Zotero's authorization dialog is
    * persisted into the host credentials store (bound to the Zotero instance
@@ -182,6 +184,7 @@ export const Config = Schema.object({
   defaultStyle: Schema.string().default('apa').volatile(),
   defaultLocale: Schema.string().default('en-US').volatile(),
   writeEnabled: Schema.boolean().default(false).volatile(),
+  userWriteEnabled: Schema.boolean().default(false).volatile(),
   writePersistKey: Schema.boolean().default(true).volatile(),
   writeNoteMaxChars: Schema.number().default(65_536).step(1).min(1).volatile(),
   writeFieldMaxChars: Schema.number().default(16_384).step(1).min(1).volatile(),
@@ -229,6 +232,7 @@ export interface ResolvedConfig {
   readonly defaultStyle: string
   readonly defaultLocale: string
   readonly writeEnabled: boolean
+  readonly userWriteEnabled: boolean
   readonly writePersistKey: boolean
   readonly writeNoteMaxChars: number
   readonly writeFieldMaxChars: number
@@ -396,6 +400,7 @@ function assertResolvedConfig(plain: Record<string, unknown>): ResolvedConfig {
   assertNonEmpty('defaultStyle', plain.defaultStyle)
   assertNonEmpty('defaultLocale', plain.defaultLocale)
   assertBoolean('writeEnabled', plain.writeEnabled)
+  assertBoolean('userWriteEnabled', plain.userWriteEnabled)
   assertBoolean('writePersistKey', plain.writePersistKey)
   assertBoolean('webEnabled', plain.webEnabled)
   assertBoolean('enableRunInBackground', plain.enableRunInBackground)
