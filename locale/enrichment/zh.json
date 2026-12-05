@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-zotero/enrichment",
+    "description": "文档解析与语义检索：用户主动提交指定的 Zotero PDF 附件或公开 PDF 链接后，MinerU 把对应文档解析为 Markdown。解析结果存在本地，后续检索可复用；语义排序在本机运行，模型可在设置中下载。默认关闭；启用即授权向 MinerU 发送文档。"
+  }
+}
