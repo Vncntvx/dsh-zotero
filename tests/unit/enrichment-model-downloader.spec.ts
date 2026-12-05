@@ -1,20 +1,17 @@
-/**
- * The per-service download manager: status reconciliation, start/force/cancel,
- * manifest commit, and dispose ownership. The catalog module is mocked to a
- * tiny two-file spec so a download runs in milliseconds against a temp
- * directory with a scripted fetch; the real digests are pinned in the
- * production catalog and exercised by `assets:semantic:verify`.
+/** The per-service download manager's status, start, force, cancel and dispose behavior.
+ * A mocked catalog keeps installs local. Production digests use `assets:semantic:verify`.
  * @module tests/unit/enrichment-model-downloader
  */
 
 import { createHash } from 'node:crypto'
-import { lstat, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { lstat, mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModelDownloadManager } from '../../src/enrichment/model-downloader.ts'
 import { hostSafePathDeps } from '../../src/enrichment/safe-directory-path.ts'
 import { deferred } from '../helpers/sync.ts'
+import { activeModelDir, activeModelJson } from '../helpers/semantic-model-bundle.ts'
 import type { FetchLike } from '../../src/enrichment/model-download-client.ts'
 
 vi.mock('../../src/enrichment-model-catalog.js', async (importOriginal) => {
@@ -141,8 +138,11 @@ describe('ModelDownloadManager', () => {
     const after = await awaitReady(manager, root).then(() => manager.status('balanced', root))
     expect(after.ready).toBe(true)
     expect(after.percent).toBe(100)
-    // The manifest is the catalog's own record, written last.
-    const manifest = JSON.parse(await readFile(join(root, 'tiny', 'manifest.json'), 'utf8'))
+    const manifest = (await activeModelJson(root, 'tiny', 'manifest.json')) as {
+      schema: number
+      pooling: string
+      files: Record<string, { sha256: string }>
+    }
     expect(manifest.schema).toBe(2)
     expect(manifest.pooling).toBe('mean')
     expect(manifest.files['config.json'].sha256).toBe(
@@ -325,7 +325,7 @@ describe('ModelDownloadManager', () => {
     await manager.start({ model: 'balanced', modelDir: root })
     await awaitReady(manager, root)
     expect((await manager.verify('balanced', root)).ready).toBe(true)
-    await rm(join(root, 'tiny', 'config.json'))
+    await rm(join(await activeModelDir(root, 'tiny'), 'config.json'))
     expect((await manager.verify('balanced', root)).ready).toBe(false)
   }, 15_000)
 
@@ -405,10 +405,8 @@ describe('ModelDownloadManager', () => {
     const manager = managerOf()
     const nested = join(root, 'nested')
     const status = await manager.status('balanced', nested)
-    // The resolver returns the canonical candidate, so assert the suffix only.
-    expect(status.path.endsWith(join('nested', 'tiny'))).toBe(true)
+    expect(status.path.endsWith(join('nested', 'tiny', 'releases', 'r-not-installed'))).toBe(true)
     expect(status.ready).toBe(false)
-    // WP4/D3: a status query must not create the root or a draft directory.
     await expect(stat(nested)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
@@ -417,6 +415,8 @@ describe('ModelDownloadManager', () => {
     const manager = managerOf()
     const nested = join(root, 'nested')
     await manager.start({ model: 'balanced', modelDir: nested })
+    await awaitReady(manager, nested)
+    await manager.dispose()
     expect((await stat(nested)).isDirectory()).toBe(true)
   })
 

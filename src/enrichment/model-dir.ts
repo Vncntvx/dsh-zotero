@@ -14,6 +14,7 @@ import { dshHomePath, expandHomePath } from '@deepseek-ai/dsh-home-paths'
 import { ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED } from '../errors.js'
 import { isSemanticModelKey, semanticModelOf } from '../enrichment-model-catalog.js'
 import { resolveSafeDirectory, type SafeDirectoryDeps } from './safe-directory.js'
+import { activeModelReleaseOf, releaseDirOf } from './model-active.js'
 
 /**
  * Resolve the root directory for semantic models on disk.
@@ -48,6 +49,18 @@ export function resolveSemanticModelDir(modelKey: string, configuredDir?: string
  * @throws {ZoteroError} `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED` for an unsafe path.
  */
 export async function resolveSemanticModelDirSafe(
+  physicalKey: string,
+  configuredDir: string | undefined,
+  deps?: SafeDirectoryDeps,
+): Promise<string> {
+  const physicalDir = await resolveSemanticModelPhysicalDirSafe(physicalKey, configuredDir, deps)
+  const release = await activeModelReleaseOf(physicalDir)
+  return release === undefined
+    ? join(physicalDir, 'releases', 'r-not-installed')
+    : releaseDirOf(physicalDir, release)
+}
+
+export async function resolveSemanticModelPhysicalDirSafe(
   physicalKey: string,
   configuredDir: string | undefined,
   deps?: SafeDirectoryDeps,

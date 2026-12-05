@@ -54,7 +54,7 @@ describe('model bundle removal', () => {
 
     const result = await managerOf().remove(tinyModel.key, root, new AbortController().signal)
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 3 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 4 })
     expect(
       await lstat(join(dir, 'manifest.json')).then(
         () => true,
@@ -141,7 +141,7 @@ describe('model bundle removal', () => {
 
     const result = await managerOf().remove(tinyModel.key, root)
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 3 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 4 })
     expect(await readFile(sentinel, 'utf8')).toBe('sentinel')
   })
 
@@ -152,7 +152,7 @@ describe('model bundle removal', () => {
 
     const result = await managerOf().remove(tinyModel.key, root)
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 2 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 3 })
   })
 
   it('removes pinned files when the commit marker is already gone', async () => {
@@ -162,7 +162,7 @@ describe('model bundle removal', () => {
 
     const result = await managerOf().remove(tinyModel.key, root)
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 2 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 3 })
   })
 
   it('refuses an unknown model and a closed manager', async () => {
@@ -223,7 +223,7 @@ describe('model bundle removal', () => {
 
     const result = await managerOf().remove(tinyModel.key, root)
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 2 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 3 })
   })
 
   it('refuses a pinned path that is a directory', async () => {
@@ -247,9 +247,15 @@ describe('model bundle removal', () => {
   it('prunes nested catalog directories after removing their files', async () => {
     const root = await tempRoot()
     const dir = join(root, 'nested-model')
-    await mkdir(join(dir, 'a/b'), { recursive: true })
-    await writeFile(join(dir, 'a/b/c.bin'), 'c')
-    await writeFile(join(dir, 'a/d.bin'), 'd')
+    const release = join(dir, 'releases', `r-${'2'.repeat(32)}`)
+    await mkdir(join(release, 'a/b'), { recursive: true })
+    await writeFile(join(release, 'a/b/c.bin'), 'c')
+    await writeFile(join(release, 'a/d.bin'), 'd')
+    await writeFile(join(release, 'manifest.json'), '{}')
+    await writeFile(
+      join(dir, 'active.json'),
+      JSON.stringify({ version: 1, release: `r-${'2'.repeat(32)}` }),
+    )
     const pin = (text: string) => ({
       bytes: Buffer.byteLength(text),
       sha256: createHash('sha256').update(text).digest('hex'),
@@ -264,9 +270,9 @@ describe('model bundle removal', () => {
       },
     })
 
-    expect(result).toMatchObject({ removed: true, removedFiles: 2 })
+    expect(result).toMatchObject({ removed: true, removedFiles: 4 })
     expect(
-      await lstat(dir).then(
+      await lstat(release).then(
         () => true,
         () => false,
       ),

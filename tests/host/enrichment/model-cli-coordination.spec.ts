@@ -16,6 +16,13 @@ async function world() {
   return { root, dir: join(root, tinyModel.physicalKey) }
 }
 
+async function activeDirOf(physicalDir: string): Promise<string> {
+  const pointer = JSON.parse(await readFile(join(physicalDir, 'active.json'), 'utf8')) as {
+    release: string
+  }
+  return join(physicalDir, 'releases', pointer.release)
+}
+
 function start(root: string, options?: Parameters<typeof startModelCli>[1]) {
   const cli = startModelCli(root, options)
   processes.push(cli)
@@ -109,8 +116,9 @@ describe('CLI installation writer coordination', () => {
       owner.release(admission)
       const ownerExit = await owner.done
       expect(ownerExit, ownerExit.stderr).toMatchObject({ code: 0, signal: null })
-      await expectCommitted(dir)
-      const before = await identities(dir)
+      const activeDir = await activeDirOf(dir)
+      await expectCommitted(activeDir)
+      const before = await identities(activeDir)
       const acquired = await contender.wait('lock-acquired')
       expect(owner.events.filter((event) => event.kind === 'http-admission')).toHaveLength(
         tinyModel.files.length,
@@ -120,9 +128,9 @@ describe('CLI installation writer coordination', () => {
       const contenderExit = await contender.done
       expect(contenderExit, contenderExit.stderr).toMatchObject({ code: 0, signal: null })
       expect(contender.events.filter((event) => event.kind === 'http-admission')).toEqual([])
-      expect(await identities(dir)).toEqual(before)
+      expect(await identities(await activeDirOf(dir))).toEqual(before)
       expect(await readFile(sentinel, 'utf8')).toBe('keep me')
-      await expectCommitted(dir)
+      await expectCommitted(await activeDirOf(dir))
     } finally {
       owner.releaseAll()
       contender.releaseAll()
@@ -148,7 +156,7 @@ describe('CLI installation writer coordination', () => {
       owner.release(admission)
       const finished = await owner.done
       expect(finished, finished.stderr).toMatchObject({ code: 0, signal: null })
-      await expectCommitted(dir)
+      await expectCommitted(await activeDirOf(dir))
     } finally {
       owner.releaseAll()
       contender.releaseAll()
@@ -171,7 +179,7 @@ describe('CLI cancellation and manifest publication', () => {
       expect(cli.signal(signal)).toBe(true)
       const result = await cli.done
       expect(await readFile(sentinel, 'utf8')).toBe('keep me')
-      await expect(stat(join(dir, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(stat(join(dir, 'active.json'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(cli.events.filter((event) => event.kind === 'http-admission')).toHaveLength(1)
       expectDispatcherReleased(cli)
       expect(result.signal, result.stderr).toBeNull()
@@ -200,7 +208,7 @@ describe('CLI cancellation and manifest publication', () => {
     if (observed !== undefined) cli.release(window)
     const result = await cli.done
 
-    await expect(stat(join(dir, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(stat(join(dir, 'active.json'))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(cli.events.some((event) => event.kind === 'manifest-published')).toBe(false)
     expectDispatcherReleased(cli)
     expect(result.signal, result.stderr).toBeNull()
@@ -243,7 +251,9 @@ describe('CLI cancellation and manifest publication', () => {
     expect(result, result.stderr).toMatchObject({ code: 0, signal: null })
     expect(await readFile(sentinel, 'utf8')).toBe('untouched commit sentinel')
     // The installer must not unlink a path it did not exclusively create.
-    if (link.startsWith(dir + '/')) expect((await lstat(link)).isSymbolicLink()).toBe(true)
-    await expectCommitted(dir)
+    const activeDir = await activeDirOf(dir)
+    if (link.startsWith(dir + '/'))
+      expect((await lstat(join(activeDir, 'manifest.json.tmp'))).isSymbolicLink()).toBe(true)
+    await expectCommitted(activeDir)
   })
 })

@@ -9,7 +9,7 @@
  * @module dsh-zotero/enrichment/model-removal
  */
 
-import { realpath, rmdir, unlink } from 'node:fs/promises'
+import { lstat, readdir, realpath, rmdir, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -51,33 +51,7 @@ function unsafe(reason: string): never {
   throw new ModelRemovalError(`The model removal path is unsafe: ${reason}`)
 }
 
-function isMissingOrNotEmpty(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code
-  return code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EEXIST'
-}
-
-/** Every parent of a pinned path must be a real directory, never a symlink. */
-async function parentsAreDirectories(
-  dir: string,
-  relativePath: string,
-  signal: AbortSignal | undefined,
-): Promise<boolean> {
-  const segments = relativePath.split('/')
-  for (let depth = 1; depth < segments.length; depth += 1) {
-    signal?.throwIfAborted()
-    const path = join(dir, ...segments.slice(0, depth))
-    const info = await lstatOrUndefined(path)
-    if (info === undefined) return false
-    if (info.isSymbolicLink() || !info.isDirectory()) unsafe(`${path} is not a real directory`)
-  }
-  return true
-}
-
-async function removeEntry(
-  path: string,
-  signal: AbortSignal | undefined,
-): Promise<{ removed: boolean; bytes: number }> {
-  signal?.throwIfAborted()
+async function removeEntry(path: string): Promise<{ removed: boolean; bytes: number }> {
   const info = await lstatOrUndefined(path)
   if (info === undefined) return { removed: false, bytes: 0 }
   if (info.isSymbolicLink()) {
@@ -89,32 +63,73 @@ async function removeEntry(
   return { removed: true, bytes: info.size }
 }
 
-async function pruneEmptyDirectories(
-  dir: string,
-  relativeDirectories: readonly string[],
+async function requireRealParents(dir: string, relativePath: string): Promise<void> {
+  const segments = relativePath.split('/')
+  for (let depth = 1; depth < segments.length; depth++) {
+    const path = join(dir, ...segments.slice(0, depth))
+    const info = await lstatOrUndefined(path)
+    if (info !== undefined && (info.isSymbolicLink() || !info.isDirectory()))
+      unsafe(`${path} is not a real directory`)
+  }
+}
+
+async function removePinnedFiles(
+  releaseDir: string,
+  files: readonly string[],
   signal: AbortSignal | undefined,
-): Promise<void> {
-  for (const relativePath of relativeDirectories) {
+): Promise<{ files: number; bytes: number }> {
+  let removedFiles = 0
+  let removedBytes = 0
+  for (const relativePath of [MANIFEST_PATH, ...files]) {
     signal?.throwIfAborted()
-    const path = join(dir, relativePath)
+    if (relativePath !== MANIFEST_PATH) await requireRealParents(releaseDir, relativePath)
+    const removed = await removeEntry(join(releaseDir, relativePath))
+    if (removed.removed) {
+      removedFiles++
+      removedBytes += removed.bytes
+    }
+  }
+  const directories = new Set<string>()
+  for (const relativePath of files) {
+    const segments = relativePath.split('/')
+    for (let depth = 1; depth < segments.length; depth++)
+      directories.add(segments.slice(0, depth).join('/'))
+  }
+  for (const relativePath of [...directories].sort(
+    (left, right) => right.split('/').length - left.split('/').length,
+  )) {
+    const path = join(releaseDir, relativePath)
     const info = await lstatOrUndefined(path)
     if (info === undefined) continue
     if (info.isSymbolicLink() || !info.isDirectory()) unsafe(`${path} is not a real directory`)
     try {
       await rmdir(path)
     } catch (error) {
-      if (!isMissingOrNotEmpty(error)) throw error
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
     }
   }
   try {
-    await rmdir(dir)
+    await rmdir(releaseDir)
   } catch (error) {
-    if (!isMissingOrNotEmpty(error)) throw error
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
+  }
+  return { files: removedFiles, bytes: removedBytes }
+}
+
+async function validatePinnedFiles(releaseDir: string, files: readonly string[]): Promise<void> {
+  for (const relativePath of files) {
+    await requireRealParents(releaseDir, relativePath)
+    const path = join(releaseDir, relativePath)
+    const info = await lstatOrUndefined(path)
+    if (info !== undefined && !info.isSymbolicLink() && !info.isFile())
+      unsafe(`${path} is not a regular file`)
   }
 }
 
 /**
- * Delete the marker and every pinned file, preserving unknown files.
+ * Delete the active pointer and immutable release directories.
  * @param options - the bundle directory, its catalog record, and an abort signal.
  * @returns what was removed; a missing root or bundle is a successful no-op.
  */
@@ -163,35 +178,41 @@ export async function removeModelBundle(
 
       let removedFiles = 0
       let removedBytes = 0
-      // The marker goes first so an interrupted removal cannot look ready.
-      const marker = await removeEntry(join(canonicalDir, MANIFEST_PATH), signal)
-      if (marker.removed) {
-        removedFiles += 1
-        removedBytes += marker.bytes
-      }
-
       const pinned = Object.keys(options.expected.files).map(safeModelRelativePath)
-      for (const relativePath of pinned) {
-        signal?.throwIfAborted()
-        if (!(await parentsAreDirectories(canonicalDir, relativePath, signal))) continue
-        const removed = await removeEntry(join(canonicalDir, relativePath), signal)
-        if (removed.removed) {
-          removedFiles += 1
-          removedBytes += removed.bytes
+      const pointerPath = join(canonicalDir, 'active.json')
+      const pointer = await lstatOrUndefined(pointerPath)
+      if (pointer !== undefined && (pointer.isSymbolicLink() || !pointer.isFile()))
+        unsafe(`${pointerPath} is not a file`)
+      const releasesPath = join(canonicalDir, 'releases')
+      const releasesInfo = await lstatOrUndefined(releasesPath)
+      const releaseDirs: string[] = []
+      if (releasesInfo !== undefined) {
+        if (releasesInfo.isSymbolicLink() || !releasesInfo.isDirectory())
+          unsafe(`${releasesPath} is not a real directory`)
+        if (resolve(await realpath(releasesPath)) !== releasesPath)
+          unsafe(`${releasesPath} is not canonical`)
+        for (const name of await readdir(releasesPath)) {
+          if (!/^r-[0-9a-f]{32}$/.test(name)) continue
+          signal?.throwIfAborted()
+          const releaseDir = join(releasesPath, name)
+          const info = await lstat(releaseDir)
+          if (info.isSymbolicLink() || !info.isDirectory())
+            unsafe(`${releaseDir} is not a real release directory`)
+          await validatePinnedFiles(releaseDir, pinned)
+          releaseDirs.push(releaseDir)
         }
       }
-
-      const directories = new Set<string>()
-      for (const relativePath of pinned) {
-        const segments = relativePath.split('/')
-        for (let depth = 1; depth < segments.length; depth += 1)
-          directories.add(segments.slice(0, depth).join('/'))
+      if (pointer !== undefined) {
+        await unlink(pointerPath)
+        removedFiles += 1
+        removedBytes += pointer.size
       }
-      await pruneEmptyDirectories(
-        canonicalDir,
-        [...directories].sort((left, right) => right.split('/').length - left.split('/').length),
-        signal,
-      )
+      for (const releaseDir of releaseDirs) {
+        signal?.throwIfAborted()
+        const totals = await removePinnedFiles(releaseDir, pinned, signal)
+        removedFiles += totals.files
+        removedBytes += totals.bytes
+      }
       return { removed: removedFiles > 0, removedFiles, removedBytes }
     },
     { waitMs: LOCK_WAIT_MS, ...(signal !== undefined ? { signal } : {}) },

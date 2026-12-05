@@ -283,7 +283,7 @@ describe('model response consumption scope', () => {
       file: tinyModel.files[0]!,
       dir,
       sources: ['hf-mirror', 'huggingface'],
-      stallMs: 20,
+      stallMs: 250,
       deps: { ...modelClient(fetch), dispatcher },
     })
     expect(result.source).toBe('huggingface')

@@ -13,6 +13,7 @@ import { ModelDownloadManager } from '../../../src/enrichment/model-downloader.t
 import { hostSafeDirectoryDeps } from '../../../src/enrichment/safe-directory.ts'
 import { ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED } from '../../../src/errors.ts'
 import {
+  activeModelDir,
   modelClient,
   modelResponse,
   tinyModel,
@@ -138,12 +139,20 @@ describe('model manager cancellation windows', () => {
     const root = await sandbox.root()
     const attempted = deferred<void>()
     control.rmdir = async (path) => {
-      if (!path.includes('-install-')) return
+      if (!/^r-[0-9a-f]{32}$/.test(path.split('/').at(-1) ?? '')) return
       attempted.resolve()
-      throw Object.assign(new Error('staging rmdir denied'), { code: 'EACCES' })
+      throw Object.assign(new Error('old release cleanup denied'), { code: 'EACCES' })
     }
     const manager = sandbox.manager(new ModelDownloadManager({ client: modelClient() }))
     await manager.start({ model: tinyModel.key, modelDir: root })
+    await vi.waitFor(async () => {
+      if (!(await manager.status(tinyModel.key, root)).ready)
+        throw new Error('initial install pending')
+    })
+    const oldPointer = JSON.parse(
+      await readFile(join(root, tinyModel.physicalKey, 'active.json'), 'utf8'),
+    ) as { release: string }
+    await manager.start({ model: tinyModel.key, modelDir: root, force: true })
     await attempted.promise
     await vi.waitFor(
       async () => {
@@ -155,13 +164,14 @@ describe('model manager cancellation windows', () => {
 
     const status = await manager.status(tinyModel.key, root)
     expect(status.ready).toBe(true)
-    expect(await readFile(join(root, tinyModel.physicalKey, 'config.json'), 'utf8')).toBe('alpha')
-    // The failed rmdir left the private stage behind, so the warning describes
-    // a real cleanup failure rather than a second success path.
-    const leftovers = await readdir(root)
-    expect(leftovers.some((name) => name.startsWith(`.${tinyModel.physicalKey}-install-`))).toBe(
-      true,
-    )
+    expect(
+      await readFile(
+        join(await activeModelDir(root, tinyModel.physicalKey), 'config.json'),
+        'utf8',
+      ),
+    ).toBe('alpha')
+    const leftovers = await readdir(join(root, tinyModel.physicalKey, 'releases'))
+    expect(leftovers).toContain(oldPointer.release)
   }, 15_000)
 })
 
@@ -180,7 +190,12 @@ describe('model removal cancellation reasons', () => {
     const manager = sandbox.manager(new ModelDownloadManager({ client: modelClient() }))
 
     await expect(manager.remove(tinyModel.key, root, controller.signal)).rejects.toBe(reason)
-    expect(await readFile(join(root, tinyModel.physicalKey, 'config.json'), 'utf8')).toBe('alpha')
+    expect(
+      await readFile(
+        join(await activeModelDir(root, tinyModel.physicalKey), 'config.json'),
+        'utf8',
+      ),
+    ).toBe('alpha')
   })
 
   it('reports the underlying removal failure when the abort carries no reason', async () => {

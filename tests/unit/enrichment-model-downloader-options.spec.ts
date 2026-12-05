@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModelDownloadManager } from '../../src/enrichment/model-downloader.ts'
 import { ZOTERO_INVALID_ARGUMENT } from '../../src/errors.ts'
 import type { FetchLike } from '../../src/enrichment/model-download-client.ts'
+import { activeModelDir } from '../helpers/semantic-model-bundle.ts'
 
 vi.mock('../../src/enrichment-model-catalog.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/enrichment-model-catalog.js')>()
@@ -160,7 +161,9 @@ describe('ModelDownloadManager admission options', () => {
       })
       expect(started).toMatchObject({ status: 'started', model: 'balanced' })
       await awaitReady(manager, root)
-      expect(await readFile(join(root, 'tiny', 'config.json'), 'utf8')).toBe('alpha')
+      expect(await readFile(join(await activeModelDir(root, 'tiny'), 'config.json'), 'utf8')).toBe(
+        'alpha',
+      )
     } finally {
       await manager.dispose()
     }
@@ -190,8 +193,13 @@ describe('ModelDownloadManager admission options', () => {
       await awaitReady(manager)
       const status = await manager.status('balanced')
       expect(status.ready).toBe(true)
-      expect(status.path.endsWith(join('models', 'tiny'))).toBe(true)
-      expect(await readFile(join(home, 'models', 'tiny', 'config.json'), 'utf8')).toBe('alpha')
+      expect(status.path.endsWith(join('models', 'tiny'))).toBe(false)
+      expect(
+        await readFile(
+          join(await activeModelDir(join(home, 'models'), 'tiny'), 'config.json'),
+          'utf8',
+        ),
+      ).toBe('alpha')
     } finally {
       if (previous === undefined) delete process.env.DSH_HOME
       else process.env.DSH_HOME = previous

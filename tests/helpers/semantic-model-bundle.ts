@@ -1,6 +1,6 @@
 /** Synthetic, tiny model assets shared by host-manager and CLI installer tests. */
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   SemanticModelEntry,
@@ -37,6 +37,19 @@ export const tinyModel: SemanticModelEntry = {
   })),
 }
 
+export async function activeModelDir(root: string, physicalKey: string): Promise<string> {
+  const pointer = JSON.parse(await readFile(join(root, physicalKey, 'active.json'), 'utf8'))
+  return join(root, physicalKey, 'releases', pointer.release)
+}
+
+export async function activeModelJson(
+  root: string,
+  physicalKey: string,
+  file: string,
+): Promise<unknown> {
+  return JSON.parse(await readFile(join(await activeModelDir(root, physicalKey), file), 'utf8'))
+}
+
 /** Independently specified schema-2 commit marker for the synthetic bundle. */
 export function tinyManifest(): SemanticModelManifest {
   return {
@@ -59,12 +72,16 @@ export async function writeTinyBundle(
   root: string,
   marker: unknown = tinyManifest(),
 ): Promise<string> {
-  const dir = join(root, tinyModel.physicalKey)
+  const physicalDir = join(root, tinyModel.physicalKey)
+  const release = `r-${'1'.repeat(32)}`
+  const dir = join(physicalDir, 'releases', release)
   for (const [path, bytes] of Object.entries(modelBytes)) {
     await mkdir(dirname(join(dir, path)), { recursive: true })
     await writeFile(join(dir, path), bytes)
   }
   if (marker !== undefined) await writeFile(join(dir, 'manifest.json'), JSON.stringify(marker))
+  await mkdir(physicalDir, { recursive: true })
+  await writeFile(join(physicalDir, 'active.json'), JSON.stringify({ version: 1, release }))
   return dir
 }
 

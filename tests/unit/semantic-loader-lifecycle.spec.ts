@@ -285,7 +285,9 @@ describe('configured model directory validation', () => {
         dir: `${configuredDir}${sep}qwen3-0.6b`,
         configuredDir,
       })
-      expect(opened).toEqual([join(await realpath(base), 'qwen3-0.6b')])
+      expect(opened).toEqual([
+        join(await realpath(base), 'qwen3-0.6b', 'releases', 'r-not-installed'),
+      ])
       await loader.dispose()
     } finally {
       await rm(base, { recursive: true, force: true })
@@ -305,7 +307,7 @@ describe('configured model directory validation', () => {
       const configuredDir = await realpath(base)
       const requested = {
         spec: tinyModel,
-        dir: join(configuredDir, tinyModel.physicalKey),
+        dir: join(configuredDir, tinyModel.physicalKey, 'releases', 'r-not-installed'),
         configuredDir,
       }
       await loadOnce(loader, requested)

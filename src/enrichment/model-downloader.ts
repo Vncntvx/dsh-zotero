@@ -37,7 +37,7 @@ import {
   ZoteroError,
 } from '../errors.js'
 import { resolveSafeDirectory, type SafeDirectoryDeps } from './safe-directory.js'
-import { resolveSemanticModelDirSafe } from './model-dir.js'
+import { resolveSemanticModelDirSafe, resolveSemanticModelPhysicalDirSafe } from './model-dir.js'
 import { createBundleInspector } from './model-bundle-inspector.js'
 import type { BundleInspection } from './model-installation.js'
 import {
@@ -264,8 +264,14 @@ export class ModelDownloadManager {
     this.removing.add(reservationKey)
     try {
       let dir: string
+      let physicalDir: string
       try {
         dir = await readOnlyDir(spec.physicalKey, modelDir, this.fsDeps)
+        physicalDir = await resolveSemanticModelPhysicalDirSafe(
+          spec.physicalKey,
+          modelDir,
+          this.fsDeps,
+        )
       } catch (error) {
         throw new ZoteroError(
           `Could not resolve the model directory: ${messageOf(error)}`,
@@ -284,7 +290,7 @@ export class ModelDownloadManager {
       let removed: { removed: boolean; removedFiles: number; removedBytes: number }
       try {
         removed = await removeModelBundle({
-          dir,
+          dir: physicalDir,
           expected: manifestOf(spec),
           ...(signal === undefined ? {} : { signal }),
         })
@@ -506,9 +512,10 @@ export class ModelDownloadManager {
       if (physical !== undefined && (physical.isSymbolicLink() || !physical.isDirectory())) {
         throw failed(`the model directory is not a regular directory: ${dir}`)
       }
-      const current = await this.inspect(spec, dir, true)
+      const currentDir = await readOnlyDir(spec.physicalKey, modelDir, this.fsDeps)
+      const current = await this.inspect(spec, currentDir, true)
       if (current.kind === 'ready' && force !== true && !controller.signal.aborted) {
-        onInstalled?.(dir)
+        onInstalled?.(currentDir)
         entry.status = {
           ...entry.status,
           ready: true,
@@ -581,7 +588,7 @@ export class ModelDownloadManager {
         },
       })
       const warning = result.cleanupError === undefined ? undefined : messageOf(result.cleanupError)
-      onInstalled?.(dir)
+      onInstalled?.(result.dir)
       entry.status = {
         ...entry.status,
         ready: true,

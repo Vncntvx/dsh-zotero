@@ -114,6 +114,8 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 产物目录以 `<outputDir>/<sha256>/` 存放 `full.md`、`meta.json`（精准模式另有 `content_list.json`）与 Markdown 引用的 `images/`；`meta.json` 最后写入作为提交标记。源索引 `sources/index.json` 按 canonical source 的 SHA-256 记录最近产物与源戳。产物目录与源索引是两次独立写入，列表必须按 cacheKey 合并两个视图并去重，识别孤儿目录、悬空索引与损坏 meta。
 
+语义模型按物理模型键保存到 `<modelDir>/releases/r-<uuid>/`。安装器在隔离发布目录完成全部下载和摘要校验后，以原子替换 `<modelDir>/active.json` 作为唯一激活提交点；读取器只解析该指针选中的完整发布。强制重装失败保留旧指针，旧发布仅在新发布激活后清理。移除操作在同一模型锁下撤销指针并清理 catalog 管理的发布文件。`tests/unit/enrichment-model-installation.spec.ts` 覆盖旧指针保留与清理结算；`tests/host/enrichment/model-removal-safety.spec.ts` 覆盖移除。
+
 删除必须先独占 generation、中止并等待所有相关解析实际结算，再清掉全部别名键、任务文件、该 generation 的解析收据与内存记录，并先失效绑定该产物的读租约；首个 orphan 尚未创建 `sources/` 时，删除仍须安全建立索引锁目录。完整 canonical URL 只在 host 磁盘与 `meta.json.sourceUrl` 中用于恢复孤儿 target，不进入 identity、回执、wire 结果或显示字段。
 
 产物根必须是当前用户所有、组与其他用户不可写的 POSIX 目录；祖先须归当前用户或 root，或具有 sticky 保护，任何可被其他用户写入的祖先必须有 sticky 保护；新建目录 0700。提交元数据记录 Markdown、可选内容列表与全部图片的 SHA-256，每次读取验证摘要与字节/字符边界；缺少摘要的旧产物显式无效。Windows 不以 POSIX uid/mode 判定 ACL。

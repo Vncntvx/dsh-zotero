@@ -75,6 +75,7 @@ import {
   installModelBundle,
   safeModelRelativePath,
 } from '../../src/enrichment/model-installation.ts'
+import { resolveSemanticModelDirSafe } from '../../src/enrichment/model-dir.ts'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
 const spec = semanticModelOf('balanced')
@@ -99,6 +100,37 @@ afterEach(async () => {
 })
 
 describe('installModelBundle cleanup settlement', () => {
+  it('preserves the active ready release when a forced replacement fails', async () => {
+    const root = await tempRoot()
+    const dir = join(root, spec.physicalKey)
+    const install = (
+      force: boolean,
+      transfer: Parameters<typeof installModelBundle>[0]['transfer'],
+    ) =>
+      installModelBundle({
+        dir,
+        expected: manifestOf(spec),
+        inspector: createBundleInspector(),
+        force,
+        transfer,
+      })
+    await install(false, async (file, stagingDir) => {
+      await writeFile(join(stagingDir, file.path), bytesOf[file.path]!)
+    })
+    const pointer = await readFile(join(dir, 'active.json'), 'utf8')
+    await expect(
+      install(true, async () => {
+        throw new Error('replacement transfer failed')
+      }),
+    ).rejects.toThrow('replacement transfer failed')
+
+    expect(await readFile(join(dir, 'active.json'), 'utf8')).toBe(pointer)
+    const activeDir = await resolveSemanticModelDirSafe(spec.physicalKey, root)
+    expect(
+      (await createBundleInspector().inspect({ dir: activeDir, expected: manifestOf(spec) })).kind,
+    ).toBe('ready')
+  })
+
   it('accepts a directory created by a competing installer after EEXIST', async () => {
     const root = await tempRoot()
     const dir = join(root, spec.physicalKey)
@@ -113,9 +145,10 @@ describe('installModelBundle cleanup settlement', () => {
       },
     })
     expect(result.status).toBe('installed')
-    expect((await createBundleInspector().inspect({ dir, expected: manifestOf(spec) })).kind).toBe(
-      'ready',
-    )
+    const activeDir = await resolveSemanticModelDirSafe(spec.physicalKey, root)
+    expect(
+      (await createBundleInspector().inspect({ dir: activeDir, expected: manifestOf(spec) })).kind,
+    ).toBe('ready')
   })
 
   it('rejects EEXIST when the directory is still missing', async () => {
@@ -164,11 +197,12 @@ describe('installModelBundle cleanup settlement', () => {
     })
     expect(result.status).toBe('installed')
     expect(String(result.cleanupError)).toContain('staging rmdir failed')
+    const activeDir = await resolveSemanticModelDirSafe(spec.physicalKey, root)
     // The publication happened: the marker and the pinned file are both in
     // place, and the bundle inspects as ready.
-    expect(JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8')).schema).toBe(2)
+    expect(JSON.parse(await readFile(join(activeDir, 'manifest.json'), 'utf8')).schema).toBe(2)
     const inspection = await createBundleInspector().inspect({
-      dir,
+      dir: activeDir,
       expected: manifestOf(spec),
     })
     expect(inspection.kind).toBe('ready')
@@ -190,8 +224,9 @@ describe('installModelBundle cleanup settlement', () => {
         },
       }),
     ).rejects.toBeDefined()
+    const activeDir = await resolveSemanticModelDirSafe(spec.physicalKey, root)
     const inspection = await createBundleInspector().inspect({
-      dir,
+      dir: activeDir,
       expected: manifestOf(spec),
     })
     expect(inspection.kind).not.toBe('ready')

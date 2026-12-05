@@ -9,7 +9,7 @@
  * Node's native type stripping.
  * @module dsh-zotero/enrichment/model-installation
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
   lstat,
@@ -22,7 +22,7 @@ import {
   rmdir,
   unlink,
 } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SemanticModelManifest } from '../enrichment-model-catalog.js'
@@ -34,6 +34,7 @@ import {
   unsafeRelativePathReason,
 } from './model-manifest.js'
 import { identityOf, lstatOrUndefined } from './model-fs.js'
+import { activeModelReleaseOf, releaseDirOf } from './model-active.js'
 
 const LOCK_WAIT_MS = 60_000
 
@@ -248,18 +249,6 @@ function parentsOf(relativePath: string): readonly string[] {
   return segments.slice(0, -1).map((_, index) => segments.slice(0, index + 1).join('/'))
 }
 
-async function ensureParents(
-  root: string,
-  relativePath: string,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  let current = root
-  for (const segment of relativePath.split('/').slice(0, -1)) {
-    current = join(current, segment)
-    await assertDirectory(current, true, signal)
-  }
-}
-
 /** Verify the same open file descriptor before and after hashing. */
 async function hashStagedFile(
   path: string,
@@ -370,68 +359,40 @@ async function cleanupStage(stage: string): Promise<void> {
   await remove(stage)
 }
 
-function publicationPathsOf(
-  snapshot: BundleSnapshot,
-  canonicalDir: string,
-  files: ReadonlyMap<string, ModelInstallationFile>,
-): { readonly dir: string; readonly manifest: string; readonly files: Map<string, string> } {
-  const dir = resolve(snapshot.dir)
-  if (dir !== resolve(canonicalDir)) unsafe('the bundle snapshot names another directory')
-  if (snapshot.files.length !== files.size) unsafe('the bundle snapshot has a different file list')
-  const paths = new Map<string, string>()
-  for (const entry of snapshot.files) {
-    const relativePath = safeModelRelativePath(entry.relativePath)
-    if (!files.has(relativePath) || paths.has(relativePath))
-      unsafe(`the bundle snapshot has an unexpected file ${relativePath}`)
-    const path = resolve(entry.path)
-    if (!isAbsolute(entry.path) || !path.startsWith(dir + sep))
-      unsafe(`the bundle snapshot path escapes its directory: ${entry.path}`)
-    paths.set(relativePath, entry.path)
-  }
-  const manifest = snapshot.manifest.path
-  if (
-    !isAbsolute(manifest) ||
-    basename(manifest) !== MANIFEST_PATH ||
-    resolve(dirname(manifest)) !== dir
-  )
-    unsafe('the bundle snapshot manifest is not its commit marker')
-  return { dir, manifest, files: paths }
-}
-
 interface InstallContext {
   readonly options: ModelInstallationOptions
-  readonly target: ModelBundleTarget
   readonly canonicalRoot: string
   readonly canonicalDir: string
-  readonly physicalKey: string
   readonly lockFilename: string
   readonly files: ReadonlyMap<string, ModelInstallationFile>
   readonly markerBytes: Uint8Array
   readonly marker: ModelInstallationFile
   readonly workSignal: AbortSignal
-  readonly stage: { path?: string }
+  readonly stage: { path?: string; release?: string; releasesDir?: string }
 }
 
 async function installUnderLock(context: InstallContext): Promise<MutableResult> {
-  const { options, target, canonicalRoot, canonicalDir, physicalKey, lockFilename } = context
+  const { options, canonicalRoot, canonicalDir, lockFilename } = context
   const signal = options.signal
   check(signal)
   await assertDirectory(canonicalRoot, false, signal)
   await assertModelLockPath(lockFilename, signal)
+  await assertDirectory(canonicalDir, true, signal)
+  const activeRelease = await activeModelReleaseOf(canonicalDir)
+  const activeDir =
+    activeRelease === undefined
+      ? join(canonicalDir, 'releases', 'r-not-installed')
+      : releaseDirOf(canonicalDir, activeRelease)
+  const target: ModelBundleTarget = { dir: activeDir, expected: options.expected }
   if (options.force !== true) {
     const current = await options.inspector.inspect(target, { forceHash: true, signal })
     check(signal)
-    if (current.kind === 'ready') return { status: 'already-ready', dir: canonicalDir }
+    if (current.kind === 'ready') return { status: 'already-ready', dir: activeDir }
   }
-  await assertDirectory(canonicalDir, true, signal)
-  // Nested catalog parents are created only at publication time, inside the
-  // commit critical section. A cancelled or failed attempt never leaves a new
-  // directory behind in the live model tree.
-  const before = await options.inspector.snapshot(target, { signal })
-  check(signal)
-  publicationPathsOf(before, canonicalDir, context.files)
-
-  const stage = await mkdtemp(join(canonicalRoot, `.${physicalKey}-install-`))
+  const releasesDir = join(canonicalDir, 'releases')
+  await assertDirectory(releasesDir, true, signal)
+  context.stage.releasesDir = releasesDir
+  const stage = await mkdtemp(join(releasesDir, '.stage-'))
   context.stage.path = stage
   check(signal)
   await assertDirectory(stage, false, signal)
@@ -459,40 +420,29 @@ async function installUnderLock(context: InstallContext): Promise<MutableResult>
   await verifyStageTree(stage, context.files, true, signal)
   await hashStagedFile(join(stage, MANIFEST_PATH), context.marker, signal)
 
-  await assertDirectory(canonicalRoot, false, signal)
-  await assertDirectory(canonicalDir, true, signal)
-  const publication = await options.inspector.snapshot(target, { signal })
+  const release = `r-${randomUUID().replaceAll('-', '')}`
+  const releaseDir = releaseDirOf(canonicalDir, release)
   check(signal)
-  const paths = publicationPathsOf(publication, canonicalDir, context.files)
-  const oldMarker = await lstatOrUndefined(paths.manifest)
-  if (oldMarker !== undefined) {
-    if (oldMarker.isSymbolicLink() || !oldMarker.isFile())
-      unsafe('the existing commit marker is not a regular file')
-    check(signal)
-    await unlink(paths.manifest)
-  }
-  for (const [relativePath] of context.files) {
-    check(signal)
-    const finalPath = paths.files.get(relativePath)
-    if (finalPath === undefined) unsafe(`the bundle snapshot omits ${relativePath}`)
-    const existing = await lstatOrUndefined(finalPath)
-    if (existing !== undefined && (existing.isSymbolicLink() || !existing.isFile()))
-      unsafe(`the published path is not a regular file: ${finalPath}`)
-    await ensureParents(canonicalDir, relativePath, signal)
-    await rename(join(stage, relativePath), finalPath)
-    // A cross-directory rename can change ctime/inode on some filesystems, so
-    // the publication guarantee is a fresh hash of the final path, not an
-    // inode-identity comparison against the staged file.
-    const published = context.files.get(relativePath)
-    if (published === undefined) unsafe(`the catalog omits ${relativePath}`)
-    await hashStagedFile(finalPath, published, signal)
-  }
-  await assertDirectory(canonicalRoot, false, signal)
-  // The last cancellation check is before the commit. A committed marker wins
-  // over a cancellation that arrives while writeFileAtomic completes.
+  await rename(stage, releaseDir)
+  context.stage.release = release
   check(signal)
-  await writeFileAtomic(paths.manifest, context.markerBytes, { mode: 0o600, dirMode: 0o700 })
-  return { status: 'installed', dir: paths.dir }
+  try {
+    await writeFileAtomic(
+      join(canonicalDir, 'active.json'),
+      JSON.stringify({ version: 1, release }),
+      { mode: 0o600, dirMode: 0o700 },
+    )
+  } catch (error) {
+    if ((await activeModelReleaseOf(canonicalDir)) !== release) throw error
+  }
+  if (activeRelease !== undefined && activeRelease !== release) {
+    try {
+      await cleanupStage(releaseDirOf(canonicalDir, activeRelease))
+    } catch (cleanupError) {
+      return { status: 'installed', dir: releaseDir, cleanupError }
+    }
+  }
+  return { status: 'installed', dir: releaseDir }
 }
 
 /**
@@ -516,15 +466,12 @@ export async function installModelBundle(
   check(signal)
   await assertDirectory(canonicalRoot, false, signal)
   const canonicalDir = join(canonicalRoot, physicalKey)
-  const target: ModelBundleTarget = { dir: canonicalDir, expected: options.expected }
   const lockFilename = join(canonicalRoot, `${physicalKey}.install`)
   const workSignal = signal ?? new AbortController().signal
   const context: InstallContext = {
     options,
-    target,
     canonicalRoot,
     canonicalDir,
-    physicalKey,
     lockFilename,
     files,
     markerBytes,
@@ -536,9 +483,6 @@ export async function installModelBundle(
   let failure: unknown
   let failed = false
   try {
-    const before = await options.inspector.snapshot(target, { signal })
-    check(signal)
-    publicationPathsOf(before, canonicalDir, files)
     let entered = false
     try {
       outcome = await withFileLock(
@@ -563,6 +507,20 @@ export async function installModelBundle(
   try {
     if (context.stage.path !== undefined)
       await (options.cleanup ?? cleanupStage)(context.stage.path)
+    if (
+      failed &&
+      context.stage.release !== undefined &&
+      (await activeModelReleaseOf(canonicalDir)) !== context.stage.release
+    )
+      await cleanupStage(releaseDirOf(canonicalDir, context.stage.release))
+    if (failed && context.stage.releasesDir !== undefined) {
+      try {
+        await rmdir(context.stage.releasesDir)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code !== 'ENOENT' && code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
+      }
+    }
   } catch (error) {
     cleanupError = error
   }

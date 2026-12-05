@@ -5,10 +5,10 @@
  * downloaded on demand rather than bundled. This script fetches a pinned
  * revision of one quantized ONNX model from hf-mirror.com or huggingface.co,
  * verifies each file by byte count and SHA-256, and publishes the bundle through
- * a shared transactional installer: a cross-process writer lock, a private
- * random staging directory, a catalog whitelist, and a commit marker written
- * last. A failed or cancelled attempt does not replace the target or publish a
- * marker.
+ * a shared transactional installer: a cross-process writer lock, an isolated
+ * immutable release directory, and a catalog whitelist. A verified release
+ * becomes active through one atomic pointer replacement. A failed or cancelled
+ * attempt leaves the prior active release selected.
  *
  * The host and CLI share the gated download client, transactional installer,
  * and bundle inspector. Every redirect is checked and direct DNS answers are
@@ -47,12 +47,21 @@ import {
 } from '../lib/enrichment-model-catalog.js'
 import { installModelBundle } from '../lib/enrichment/model-installation.js'
 import { createBundleInspector } from '../lib/enrichment/model-bundle-inspector.js'
+import { activeModelReleaseOf, releaseDirOf } from '../lib/enrichment/model-active.js'
 
 export const defaultModelRoot = dshHomePath('models')
 // Installers address a bundle by its physical key (the directory the runtime
 // and the loader resolve), not the config-facing tier key.
 /** @param {string} key @param {string} [root] */
 const modelDir = (key, root = defaultModelRoot) => join(root, key)
+
+/** @param {string} physicalDir */
+async function activeDirOf(physicalDir) {
+  const release = await activeModelReleaseOf(physicalDir)
+  return release === undefined
+    ? join(physicalDir, 'releases', 'r-not-installed')
+    : releaseDirOf(physicalDir, release)
+}
 
 export const SOURCES = MODEL_SOURCES
 const DEFAULT_ORDER = DEFAULT_SOURCE_ORDER
@@ -165,7 +174,7 @@ async function install(model, options, signal) {
  * @param {import('./fetch-semantic-model.mjs').SemanticFetchOptions} options
  */
 async function verifyOne(model, options) {
-  const dir = modelDir(model.physicalKey, options?.dir)
+  const dir = await activeDirOf(modelDir(model.physicalKey, options?.dir))
   const inspection = await createBundleInspector().inspect(
     { dir, expected: manifestOf(model) },
     { forceHash: true },
@@ -184,7 +193,10 @@ async function verifyInstalled(options) {
   const present = []
   for (const model of SEMANTIC_MODELS) {
     const inspection = await createBundleInspector().inspect(
-      { dir: modelDir(model.physicalKey, options?.dir), expected: manifestOf(model) },
+      {
+        dir: await activeDirOf(modelDir(model.physicalKey, options?.dir)),
+        expected: manifestOf(model),
+      },
       { forceHash: true },
     )
     if (inspection.manifest.kind !== 'missing') present.push(model)
