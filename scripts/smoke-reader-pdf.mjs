@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
+import { collectBrowserErrors } from './shared/browser-smoke.mjs'
 
 function fixturePdf(font = 'Helvetica') {
   const pages = [
@@ -262,32 +263,26 @@ async function verifyFindCloseClearsHighlights(page) {
 
 /** @param {import('playwright').Page} page */
 async function verifyStandardFont(page) {
-  const requested = page.waitForResponse(
-    (response) => response.url().includes('/standard_fonts/') && response.ok(),
-  )
-  await Promise.all([
-    requested,
-    page.evaluate(async (file) => {
-      const { readerRuntime } =
-        /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
-          window
-        )
-      const host = document.querySelector('#reader')
-      if (!(host instanceof HTMLElement) || !readerRuntime) throw new Error('Missing PDF runtime')
-      const signal = AbortSignal.timeout(10_000)
-      const reader = await readerRuntime.mountPdf(
-        host,
-        new TextEncoder().encode(file),
-        signal,
-        () => {},
+  await page.evaluate(async (file) => {
+    const { readerRuntime } =
+      /** @type {Window & { readerRuntime?: typeof import('../src/client/reader/pdf-runtime.ts') }} */ (
+        window
       )
-      try {
-        await reader.readExcerpt(1, 1, signal)
-      } finally {
-        await reader.dispose()
-      }
-    }, fixturePdf('Symbol')),
-  ])
+    const host = document.querySelector('#reader')
+    if (!(host instanceof HTMLElement) || !readerRuntime) throw new Error('Missing PDF runtime')
+    const signal = AbortSignal.timeout(10_000)
+    const reader = await readerRuntime.mountPdf(
+      host,
+      new TextEncoder().encode(file),
+      signal,
+      () => {},
+    )
+    try {
+      await reader.readExcerpt(1, 1, signal)
+    } finally {
+      await reader.dispose()
+    }
+  }, fixturePdf('Symbol'))
 }
 
 /** @param {import('playwright').Page} page */
@@ -633,30 +628,12 @@ try {
     const pathname = new URL(request.url()).pathname
     if (pathname.includes('/assets/vendor/pdfjs-dist/')) pdfAssetRequests.add(pathname)
   })
-  const pageErrors = /** @type {Error[]} */ ([])
-  page.on('pageerror', (error) => pageErrors.push(error))
+  const pageErrors = collectBrowserErrors(page)
   await page.route('https://reader.test/', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: '<!doctype html><div id="reader" style="position:absolute;inset:20px"></div>',
     }),
-  )
-  const pdfAssetRoot = resolve(dirname(bundlePath), 'assets/vendor/pdfjs-dist')
-  await page.route(
-    'https://reader.test/plugins/dsh-zotero/assets/vendor/pdfjs-dist/**',
-    async (route) => {
-      const pathname = new URL(route.request().url()).pathname
-      const assetPath = decodeURIComponent(
-        pathname.slice('/plugins/dsh-zotero/assets/vendor/pdfjs-dist/'.length),
-      )
-      const file = resolve(pdfAssetRoot, assetPath)
-      const fromRoot = relative(pdfAssetRoot, file)
-      if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || fromRoot.startsWith(sep)) {
-        await route.fulfill({ status: 404 })
-        return
-      }
-      await route.fulfill({ path: file })
-    },
   )
   await page.goto('https://reader.test/')
   await page.addScriptTag({
@@ -1202,18 +1179,7 @@ try {
   await verifyFindCloseClearsHighlights(page)
   await verifyJpxWasm(page)
   await verifyStandardFont(page)
-  assert.ok(
-    [...pdfAssetRequests].some((path) => path.endsWith('/cmaps/UniGB-UCS2-H.bcmap')),
-    'The packaged CJK CMap loaded',
-  )
-  assert.ok(
-    [...pdfAssetRequests].some((path) => path.endsWith('/wasm/openjpeg.wasm')),
-    'The packaged JPEG 2000 decoder loaded',
-  )
-  assert.ok(
-    [...pdfAssetRequests].some((path) => path.includes('/standard_fonts/')),
-    'A packaged standard font loaded',
-  )
+  assert.deepEqual([...pdfAssetRequests], [], 'PDF.js resources stay inside the runtime chunk')
   await verifyTextCapture(page, bundlePath)
   assert.deepEqual(pageErrors, [])
   process.stdout.write(`Reader PDF browser smoke passed (${engine} ${browser.version()})\n`)

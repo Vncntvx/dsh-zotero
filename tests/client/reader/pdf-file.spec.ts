@@ -52,7 +52,8 @@ describe('versioned PDF byte windows', () => {
     const { body, read } = source(PDF_RANGE_BYTES + PDF_CHUNK_BYTES)
     const accepted = PDF_RANGE_BYTES / 4
     const gateway = vi.fn(async (offset: number, length: number) => {
-      if (length > accepted) throw { code: 'workspace-file/too-large' }
+      if (length > accepted)
+        throw { code: 'workspace-file/too-large', details: { limit: accepted } }
       return await read(offset, length)
     })
     const signal = new AbortController().signal
@@ -60,7 +61,7 @@ describe('versioned PDF byte windows', () => {
     const tail = await file.read(PDF_CHUNK_BYTES, body.length, signal)
     expect(Buffer.compare(tail, body.slice(PDF_CHUNK_BYTES))).toBe(0)
     await file.read(PDF_CHUNK_BYTES, PDF_CHUNK_BYTES + accepted * 2, signal)
-    expect(gateway.mock.calls.filter(([, length]) => length > accepted)).toHaveLength(2)
+    expect(gateway.mock.calls.filter(([, length]) => length > accepted)).toHaveLength(1)
     for (const [begin, end] of [
       [-1, 1],
       [0.5, 2],
@@ -71,6 +72,24 @@ describe('versioned PDF byte windows', () => {
       await expect(file.read(begin!, end!, signal)).rejects.toThrow(invalid().message)
     }
   })
+
+  it.each([undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '256'])(
+    'does not retry an invalid workspace byte limit %s',
+    async (limit) => {
+      const { read } = source(PDF_RANGE_BYTES + PDF_CHUNK_BYTES)
+      const gateway = vi.fn(async (offset: number, length: number) => {
+        if (offset >= PDF_CHUNK_BYTES && length > PDF_CHUNK_BYTES)
+          throw { code: 'workspace-file/too-large', details: limit === undefined ? {} : { limit } }
+        return await read(offset, length)
+      })
+      const signal = new AbortController().signal
+      const file = await openPdfFile(gateway, signal, invalid, digestFixture)
+      await expect(
+        file.read(PDF_CHUNK_BYTES, PDF_RANGE_BYTES + PDF_CHUNK_BYTES, signal),
+      ).rejects.toMatchObject({ code: 'workspace-file/too-large' })
+      expect(gateway.mock.calls.filter(([, length]) => length > PDF_CHUNK_BYTES)).toHaveLength(1)
+    },
+  )
 
   it.each([
     { absolutePath: 'relative.pdf' },

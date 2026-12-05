@@ -118,7 +118,7 @@ npm run smoke:discovery      # 打包产物 → 临时 profile（无需构建批
 npm run smoke:web-composition # 在 smoke:discovery 之上追加浏览器组合验收
 npm run smoke:reader-document # 在真实浏览器验证 HTML、Markdown 和 TXT 阅读运行时
 npm run release:branch       # 切出可发布的 release 分支（清单驱动）
-npm run release:check        # 发布门禁：格式、版本钉、测试、类型、覆盖率、构建、打包
+npm run release:check        # 发布门禁：格式、README 资产、严格版本钉、测试与 Hook、token、样式、构建、类型、覆盖率、校准、打包
 npm run link:local-harness   # 将 @deepseek-ai/dsh-* 依赖链接到 sibling 检出
 npm run dev                  # 监听 Node 端源码并增量编译
 npm run dev:client           # 监听浏览器端源码并增量打包
@@ -413,8 +413,8 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；
-5. `npm run release:check`：发布门禁，依次运行 `format:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
-6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm`、`standard_fonts` 运行时资产逐个列入打包清单，`package.json#files` 必须包含 `lib/assets/vendor/pdfjs-dist/**/*`，缺失任一文件或只声明目录都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
+5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
+6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm` 与 `standard_fonts` 资产已内联进 `lib/client.reader-pdf.js`，`readerPdfPackPaths` 逐个核对 chunk、`lib/reader-pdf.LICENSE` 与 `lib/reader-pdf.NOTICE`，缺失任一文件都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
 8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
 9. 计数回写：终批提交落地后复跑 `npm test`，把 `docs/development.md` 的「已运行门禁」段更新为当次真实 spec 文件数与测试数。

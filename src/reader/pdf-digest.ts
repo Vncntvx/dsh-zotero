@@ -9,6 +9,14 @@ import { ZOTERO_FILE_UNREADABLE, ZoteroError } from '../errors.js'
 
 const CHUNK_BYTES = 1024 * 1024
 
+function tooLargeLimit(error: unknown) {
+  if (typeof error !== 'object' || error === null || !('details' in error)) return undefined
+  const details = error.details
+  if (typeof details !== 'object' || details === null || !('limit' in details)) return undefined
+  const limit = details.limit
+  return Number.isSafeInteger(limit) && typeof limit === 'number' && limit > 0 ? limit : undefined
+}
+
 export async function readerPdfDigest(
   ctx: Context,
   request: ZoteroReaderPdfDigestRequest,
@@ -52,7 +60,9 @@ export async function readerPdfDigest(
           error.code !== 'workspace-file/too-large'
         )
           throw error
-        chunkBytes = Math.floor(size / 2)
+        const limit = tooLargeLimit(error)
+        if (limit === undefined || size <= limit) throw error
+        chunkBytes = limit
         continue
       }
       lifetime.throwIfAborted()

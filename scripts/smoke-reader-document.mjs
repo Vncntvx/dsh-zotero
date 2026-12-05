@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
 import { clientTestAliasesOf } from './client-test-platform.mjs'
+import { collectBrowserErrors } from './shared/browser-smoke.mjs'
 
 const engineName = process.env.READER_DOCUMENT_BROWSER ?? 'chromium'
 /** @type {Record<string, typeof chromium>} */
@@ -90,10 +91,7 @@ try {
       }),
   })
   const page = await browser.newPage()
-  page.on('pageerror', (error) => console.error(error))
-  page.on('console', (message) => {
-    if (message.type() === 'error') console.error(message.text())
-  })
+  const browserErrors = collectBrowserErrors(page)
   await page.route('https://reader-document.test/', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<main id="host"></main>' }),
   )
@@ -115,7 +113,7 @@ try {
       'Image',
       new AbortController().signal,
     )
-    style.textContent = api.snapshotDocumentCss(attachment.stylesheet)
+    style.textContent = api.snapshotDocumentCss(attachment.stylesheets)
     body.append(attachment.content)
     if (body.querySelector('img, script')) throw new Error('HTML snapshot retained active content')
     const paragraph = body.querySelector('p')
@@ -223,6 +221,7 @@ try {
     return globalWindow.readerDocumentSmoke.documentSelectionRange(documentBody, root)?.toString()
   })
   assert.equal(selection, 'Needle in HTML text')
+  assert.deepEqual(browserErrors, [])
   console.log(`Reader HTML, Markdown and long TXT browser smoke passed (${engineName})`, {
     ...result,
     selection,

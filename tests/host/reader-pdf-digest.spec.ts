@@ -97,8 +97,8 @@ it('hashes the same bytes through the native ranges and performs a final EOF che
       `sha256:${createHash('sha256').update(body).digest('hex')}`,
     )
     expect(ranges.mock.calls.map(([, range]) => range)).toEqual([
-      ...Array.from({ length: 5 }, (_, i) => ({ offset: i * 262_144, length: 262_144 })),
-      { offset: 1_310_720, length: 189_281 },
+      ...Array.from({ length: 3 }, (_, i) => ({ offset: i * 400_000, length: 400_000 })),
+      { offset: 1_200_000, length: 300_001 },
       { offset: body.length, length: 1 },
     ])
   })

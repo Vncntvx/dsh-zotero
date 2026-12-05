@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { pinThemeSheets, pinnedHarness } from './style-tokens.mjs'
 import { clientTestAliasesOf } from './client-test-platform.mjs'
+import { collectBrowserErrors } from './shared/browser-smoke.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const output = process.argv[2] ?? join(tmpdir(), 'dsh-zotero-parsed-ui')
@@ -142,9 +143,7 @@ const results = []
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 300 } })
   page.setDefaultTimeout(10_000)
-  /** @type {string[]} */
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  const errors = collectBrowserErrors(page)
   await page.route('https://parsed-ui.test/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<div id="app" style="height:100vh"></div>' }),
   )

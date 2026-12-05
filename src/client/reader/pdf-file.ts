@@ -13,6 +13,14 @@ export const PDF_RANGE_BYTES = 1024 * 1024
 /** Cross-reference recovery in the pinned PDF.js build uses signed 32-bit offsets. */
 const MAX_FILE_BYTES = 0x7fffffff
 
+function tooLargeLimit(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null || !('details' in error)) return undefined
+  const details = error.details
+  if (typeof details !== 'object' || details === null || !('limit' in details)) return undefined
+  const limit = details.limit
+  return Number.isSafeInteger(limit) && typeof limit === 'number' && limit > 0 ? limit : undefined
+}
+
 export interface PdfFile {
   readonly length: number
   readonly identity: { readonly absolutePath: string; readonly version: string }
@@ -118,14 +126,15 @@ export async function openPdfFile(
         break
       } catch (error) {
         if (
-          length <= 1 ||
           typeof error !== 'object' ||
           error === null ||
           !('code' in error) ||
           error.code !== 'workspace-file/too-large'
         )
           throw error
-        length = Math.max(1, Math.floor(length / 2))
+        const limit = tooLargeLimit(error)
+        if (limit === undefined || length <= limit) throw error
+        length = limit
         rpcLimit = Math.min(rpcLimit, length)
       }
     }

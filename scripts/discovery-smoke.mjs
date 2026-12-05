@@ -912,6 +912,7 @@ async function serveOnce(port) {
  */
 async function verifyBrowser(port, cookie) {
   const { chromium } = await import('playwright')
+  const { collectBrowserErrors } = await import('./shared/browser-smoke.mjs')
   const browser = await chromium.launch({
     headless: true,
     executablePath: process.env.CHROME_EXECUTABLE,
@@ -932,10 +933,8 @@ async function verifyBrowser(port, cookie) {
   ])
   const page = await browserContext.newPage()
   /** @type {string[]} */
-  const pageErrors = []
-  /** @type {string[]} */
   const requests = []
-  page.on('pageerror', (error) => pageErrors.push(error.message))
+  const pageErrors = collectBrowserErrors(page)
   page.on('request', (request) => requests.push(request.url()))
   const assertZoteroStyles = async () => {
     await page.locator('[data-zotero-config-page]').waitFor()

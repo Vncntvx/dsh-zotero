@@ -1,6 +1,6 @@
 /** Build the PDF.js runtime as a Harness package-local browser chunk. */
 import { readdirSync } from 'node:fs'
-import { cp, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
@@ -9,7 +9,7 @@ import * as esbuild from 'esbuild'
 const require = createRequire(import.meta.url)
 const chunk = 'client.reader-pdf.js'
 const pdfjsRoot = dirname(require.resolve('pdfjs-dist/package.json'))
-const PDFJS_ASSET_DIRS = ['cmaps', 'wasm', 'standard_fonts']
+const PDFJS_FALLBACK_MODULES = ['jbig2_nowasm_fallback.js', 'openjpeg_nowasm_fallback.js']
 
 /**
  * Every regular file under a directory, as package-relative file paths.
@@ -28,16 +28,11 @@ function filesUnder(root, dir = root) {
 }
 
 /**
- * Files the Reader PDF chunk adds to the published package. These are files,
- * not directories: `prepare` and `verify-pack` read and compare each path.
+ * Files the Reader PDF chunk adds to the published package. Each entry is an
+ * explicit file that `prepare` and `verify-pack` read and compare.
  */
 export const readerPdfPackPaths = [
   `lib/${chunk}`,
-  ...PDFJS_ASSET_DIRS.flatMap((asset) =>
-    filesUnder(join(pdfjsRoot, asset)).map(
-      (path) => `lib/assets/vendor/pdfjs-dist/${asset}/${path}`,
-    ),
-  ),
   'lib/reader-pdf.LICENSE',
   'lib/reader-pdf.NOTICE',
 ]
@@ -95,11 +90,47 @@ export async function buildReaderPdf(root, pluginId) {
     joinChunks,
     'if(a>=0&&(a+1!==r||(r-n)*this.chunkSize>=1048576)){t.push({beginChunk:n,endChunk:a+1});n=r}',
   )
+  // Inline PDF.js cmaps, standard fonts, and wasm so the packaged chunk needs no asset routes.
+  const binaryAssets = Object.fromEntries(
+    await Promise.all(
+      [
+        ['cMapUrl', 'cmaps'],
+        ['standardFontDataUrl', 'standard_fonts'],
+        ['wasmUrl', 'wasm'],
+      ].map(async ([kind, asset]) => [
+        kind,
+        Object.fromEntries(
+          await Promise.all(
+            filesUnder(join(pdfjs, asset)).map(async (path) => [
+              path,
+              (await readFile(join(pdfjs, asset, path))).toString('base64'),
+            ]),
+          ),
+        ),
+      ]),
+    ),
+  )
+  // The worker resolves its no-wasm fallback modules relative to its own URL;
+  // embed them as data URLs so the chunk stays self-contained.
+  const fallbackUrls = Object.fromEntries(
+    await Promise.all(
+      PDFJS_FALLBACK_MODULES.map(async (filename) => [
+        filename,
+        `data:text/javascript;base64,${(await readFile(join(pdfjs, 'wasm', filename))).toString('base64')}`,
+      ]),
+    ),
+  )
+  const fallbackExpression = '`${WasmImage.#R}${this._noWasmFilename}`'
+  if (workerSource.split(fallbackExpression).length !== 2)
+    throw new Error(
+      'Review the pinned PDF.js fallback-module loading patch before updating pdfjs-dist.',
+    )
+  const inlineWorkerSource = workerSource.replace(
+    fallbackExpression,
+    `({${PDFJS_FALLBACK_MODULES.map((filename) => `${JSON.stringify(filename)}:${JSON.stringify(fallbackUrls[filename])}`).join(',')}})[this._noWasmFilename]`,
+  )
   const output = join(root, 'lib')
   await mkdir(output, { recursive: true })
-  const assetRoot = join(output, 'assets/vendor/pdfjs-dist')
-  for (const asset of PDFJS_ASSET_DIRS)
-    await cp(join(pdfjs, asset), join(assetRoot, asset), { recursive: true })
   const result = await esbuild.build({
     absWorkingDir: root,
     entryPoints: ['src/client/reader/pdf-runtime.ts'],
@@ -125,9 +156,9 @@ export async function buildReaderPdf(root, pluginId) {
               'export const stylesheet = ' +
               JSON.stringify(stylesheet) +
               '\nexport const workerSource = ' +
-              JSON.stringify(workerSource) +
-              '\nexport const assetBase = ' +
-              JSON.stringify(`plugins/${pluginId}/assets/vendor/pdfjs-dist/`),
+              JSON.stringify(inlineWorkerSource) +
+              '\nexport const binaryAssets = ' +
+              JSON.stringify(binaryAssets),
           }))
         },
       },

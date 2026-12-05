@@ -25,7 +25,7 @@ import type {
 } from '../../reader/evidence.ts'
 import { raceWithSignal } from '../../race-signal.ts'
 import { bytesToHex } from '../../sha256-hex.ts'
-import { assetBase, stylesheet, workerSource } from 'reader-pdf-assets'
+import { binaryAssets, stylesheet, workerSource } from 'reader-pdf-assets'
 import { PDF_CHUNK_BYTES, type PdfFile } from './pdf-file.ts'
 import { annotationColorOf } from './annotation-color.ts'
 import { capturePdfRegion } from './pdf-capture.ts'
@@ -40,6 +40,23 @@ import { detectPdfOutline, type PdfOutlineTextPage } from './pdf-outline-detecti
 import { renderedOffset } from './rendered-range.ts'
 
 const MAX_SELECTION_RECTS_PER_PAGE = 1_024
+
+type PdfAssetKind = 'cMapUrl' | 'standardFontDataUrl' | 'wasmUrl'
+type PdfAssetMap = Readonly<Record<PdfAssetKind, Readonly<Record<string, string>>>>
+
+/** Serve PDF.js cmaps, standard fonts, and wasm from assets inlined into the chunk. */
+function createPdfBinaryDataFactory(assets: PdfAssetMap) {
+  return class {
+    fetch({ kind, filename }: { kind: PdfAssetKind; filename: string }): Promise<Uint8Array> {
+      return Promise.resolve().then(() => {
+        const encoded = Object.hasOwn(assets[kind], filename) ? assets[kind][filename] : undefined
+        if (encoded === undefined)
+          throw new Error(`PDF.js asset is not bundled: ${kind}/${filename}`)
+        return Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
+      })
+    }
+  }
+}
 
 type PdfPosition = Pick<ReadingState, 'pageIndex' | 'pageOffset' | 'zoom' | 'fitMode' | 'rotation'>
 
@@ -385,10 +402,8 @@ export async function mountPdf(
             disableStream: true,
           }),
       worker: bridge,
-      cMapUrl: `${assetBase}cmaps/`,
       cMapPacked: true,
-      wasmUrl: `${assetBase}wasm/`,
-      standardFontDataUrl: `${assetBase}standard_fonts/`,
+      BinaryDataFactory: createPdfBinaryDataFactory(binaryAssets as PdfAssetMap),
       enableXfa: false,
       useWorkerFetch: false,
       stopAtErrors: true,
