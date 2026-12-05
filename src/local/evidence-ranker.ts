@@ -29,7 +29,7 @@ import { createHash } from 'node:crypto'
 import { LRUCache } from 'lru-cache'
 import { ZOTERO_RRF_K } from '../constants.js'
 import { requireEvidenceQueryWithinLimit } from '../evidence-query.js'
-import { prepareCorpus, queryTermsOf, rankPrepared, type EvidenceChunk } from '../evidence.js'
+import { prepareCorpus, queryTermsOf, scorePrepared, type EvidenceChunk } from '../evidence.js'
 import type { EvidenceMatchKind } from '../evidence-item.js'
 
 export type { EvidenceMatchKind }
@@ -230,7 +230,7 @@ export function lexicalRouteScores(
   const corpus = corpusOf(chunks)
   const best = new Map<number, number>()
   for (const text of texts) {
-    for (const entry of rankPrepared(text, corpus)) {
+    for (const entry of scorePrepared(text, corpus)) {
       if (entry.score <= 0) continue
       const current = best.get(entry.index)
       if (current === undefined || entry.score > current) best.set(entry.index, entry.score)

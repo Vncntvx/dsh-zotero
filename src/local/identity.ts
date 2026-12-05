@@ -15,8 +15,14 @@
  */
 
 import { ZOTERO_SERVER_ID_HEADER } from '../constants.js'
-import { SERVER_MISMATCH_MESSAGE, ZOTERO_SERVER_MISMATCH, ZoteroError } from '../errors.js'
+import {
+  SERVER_MISMATCH_MESSAGE,
+  ZOTERO_SERVER_MISMATCH,
+  ZOTERO_UNEXPECTED,
+  ZoteroError,
+} from '../errors.js'
 import type { SupportedLocalLibrary } from '../types.js'
+import { asRecord, asString } from '../json.js'
 
 /**
  * Extract the instance id reported by a response header, falling back to a
@@ -30,6 +36,16 @@ export function serverIdFromHeaders(headers: Headers, fallback?: string): string
 /** Normalize the identity at both header and persisted-cursor boundaries. */
 export function normalizedServerId(value: string | null | undefined): string | undefined {
   return value?.trim() || undefined
+}
+
+/** Require a single-object response to identify the key named by its URL. */
+export function assertServedObjectKey(payload: unknown, expectedKey: string, what = 'item'): void {
+  const record = asRecord(payload)
+  if (asString(record?.key) === expectedKey) return
+  throw new ZoteroError(
+    `Zotero returned a different or invalid ${what} than ${expectedKey}.`,
+    ZOTERO_UNEXPECTED,
+  )
 }
 
 /**

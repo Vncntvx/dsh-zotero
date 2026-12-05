@@ -64,7 +64,7 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 工具 schema 的 `default` 只是不参与验证的 JSON 注解，默认值由工具代码应用；互斥组合按参数是否存在校验（省略 retrieve mode 的契约是 evidence）。
 
-原文检索用 BM25（k1=1.2、b=0.75）按条目内片段语料排序；查询侧去掉功能词与重复词项，零分段落不进入词面路线；`EvidenceRanker` 槽在 enrichment 模型启用时换装词面+语义混合排序器，RRF 只用于排序。`search-text.ts` 保持镜像 Zotero 的 `normalizeForSearch`；`includeTrashed` 不出现在检索工具 schema。
+原文检索用 BM25（k1=1.2、b=0.75）按条目内片段语料排序；查询侧去掉功能词与重复词项，零分段落不进入词面路线。混合排序器对查询的每个表述分别在两条路线中评分，再融合词面与语义排名。单次检索的证据排名输入上限为 500,000 个字符；全文输入同时受 `maxFulltextChars` 和该总预算约束。enrichment 模型启用时，`EvidenceRanker` 槽换装词面+语义混合排序器；RRF 用于合并排名。`search-text.ts` 保持镜像 Zotero 的 `normalizeForSearch`；`includeTrashed` 不出现在检索工具 schema。
 
 全文读取先查同源有效 Markdown；未命中时本地读取 Zotero `/fulltext`，学术读取沿已有授权下载 PDF 后抽取文本。`complete=true` 一次返回整篇有界文档或 spill 句柄；窗口链用 `nextStart`/`continuation` 无损续读，来源或代际变化拒绝续读。不存在或源戳变化是正常未命中；权限、I/O、协议损坏明确报告。
 

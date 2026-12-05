@@ -150,4 +150,51 @@ describe('getItem cancellation after the parent read', () => {
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(childSignal?.aborted).toBe(true)
   })
+
+  it('aborts a sibling child listing as soon as one listing fails', async () => {
+    let siblingAbortedBeforeResponse = false
+    const client = {
+      getJson: async (
+        path: string,
+        params: URLSearchParams | undefined,
+        options?: { signal?: AbortSignal },
+      ) => {
+        if (path === `users/0/items/${ITEM_KEY}`)
+          return {
+            json: paperItem({ meta: { numChildren: 1 } }),
+            headers: new Headers(versionHeaders()),
+          }
+        if (params?.get('itemType') !== 'annotation') throw new Error('direct child listing failed')
+        const signal = options?.signal
+        return await new Promise((resolve, reject) => {
+          let settled = false
+          const timer = setTimeout(() => {
+            settled = true
+            resolve({ json: [], headers: new Headers({ 'Total-Results': '0' }) })
+          }, 30)
+          signal?.addEventListener(
+            'abort',
+            () => {
+              siblingAbortedBeforeResponse = !settled
+              clearTimeout(timer)
+              reject(signal.reason)
+            },
+            { once: true },
+          )
+        })
+      },
+    } as unknown as ZoteroHttpClient
+    const directory = new ScopeDirectory(
+      client,
+      () => 30_000,
+      () => 2,
+    )
+    await expect(
+      getItem({ client, limits: PROVIDER_LIMITS }, directory, {
+        ref: parseRef(itemRef()),
+        include: new Set(['notes', 'annotations']),
+      }),
+    ).rejects.toThrow('direct child listing failed')
+    expect(siblingAbortedBeforeResponse).toBe(true)
+  })
 })

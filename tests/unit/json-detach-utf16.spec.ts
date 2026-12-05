@@ -35,6 +35,11 @@ describe('detachUtf16 string semantics', () => {
     expect(detached).toBe('before\uFFFDafter')
   })
 
+  it('keeps a surrogate pair intact across detached-string chunks', () => {
+    const text = `${'a'.repeat(8_191)}𝟘after`
+    expect(detachUtf16(text)).toBe(text)
+  })
+
   it('returns a new empty string for empty input', () => {
     expect(detachUtf16('')).toBe('')
   })

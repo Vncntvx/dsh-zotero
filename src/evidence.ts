@@ -498,6 +498,14 @@ export function rankChunks(query: string, chunks: readonly EvidenceChunk[]): Ran
  * @param corpus - the prepared corpus.
  */
 export function rankPrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
+  return scorePrepared(query, corpus).sort((a, b) => {
+    if (a.score !== b.score) return b.score - a.score
+    return a.index - b.index
+  })
+}
+
+/** Score a prepared corpus without sorting when a caller only needs route values. */
+export function scorePrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
   const queryTokens = queryTermsOf(query)
   const documents = corpus.documents
   const idfMap = new Map<string, number>()
@@ -524,8 +532,5 @@ export function rankPrepared(query: string, corpus: PreparedCorpus): RankedChunk
       score,
     }
   })
-  return ranked.sort((a, b) => {
-    if (a.score !== b.score) return b.score - a.score
-    return a.index - b.index
-  })
+  return ranked
 }

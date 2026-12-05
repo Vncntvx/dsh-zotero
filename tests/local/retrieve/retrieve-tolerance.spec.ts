@@ -142,7 +142,14 @@ describe('retrieve tolerances', () => {
       parentAnnotations: null,
       serverId: null,
     })
-    serveJson(mock, `${apiPath()}/items/${ITEM_KEY}/children`, { key: NOTE_KEY })
+    serveJson(
+      mock,
+      `${apiPath()}/items/${ITEM_KEY}/children`,
+      { key: NOTE_KEY },
+      {
+        'Total-Results': '1',
+      },
+    )
     await zoteroError(
       provider.retrieve(retrieveRequest({ sources: ['note'], passages: 2 })),
       ZOTERO_UNEXPECTED,
@@ -166,12 +173,12 @@ describe('retrieve tolerances', () => {
     expect(result.evidence).toEqual([])
   })
 
-  it('treats a stringless fulltext content as no chunks', async () => {
+  it('reports stringless fulltext content as a protocol error', async () => {
     serveJson(mock, `${apiPath()}/items/${ITEM_KEY}`, RETRIEVE_PARENT)
     serveFulltext(mock, ATTACHMENT_KEY, { content: 42 })
-    const result = await provider.retrieve(retrieveRequest({ sources: ['fulltext'], passages: 2 }))
-    expect(result.evidence).toEqual([])
-    expect(result.coverage).toEqual({ complete: false })
+    await expect(
+      provider.retrieve(retrieveRequest({ sources: ['fulltext'], passages: 2 })),
+    ).rejects.toMatchObject({ code: ZOTERO_UNEXPECTED })
   })
 
   it('degrades an unindexed fulltext response to sourcesSkipped', async () => {

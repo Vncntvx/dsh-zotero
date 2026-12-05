@@ -13,7 +13,7 @@
 import { attachmentTypeMessage } from '../errors.js'
 import type { ZoteroHttpClient } from '../http-client.js'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
+import { assertServedObjectKey, assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { asRecord, asString, isObjectKey } from '../json.js'
 import {
   ZOTERO_UNEXPECTED,
@@ -75,6 +75,8 @@ interface ChildRowNeeds {
   readonly direct: boolean
   /** `/children?itemType=annotation`: annotations under this key. */
   readonly annotations: boolean
+  /** Use bounded windows instead of one potentially oversized response. */
+  readonly paged?: boolean
 }
 
 /**
@@ -159,6 +161,7 @@ export async function getItem(
   )
   const serverId = serverIdFromHeaders(parent.headers, ref.serverId)
   assertServerIdMatches(serverId, ref.serverId)
+  assertServedObjectKey(parent.json, ref.key)
   const data = asRecord(asRecord(parent.json)?.data)
   const itemType = asString(data?.itemType) ?? ''
   if (ref.kind === 'attachment') assertAttachmentTarget(itemType, ref.key)
@@ -214,6 +217,7 @@ export async function getItem(
         { signal: poolSignal, serverId },
       )
       assertServerIdMatches(serverIdFromHeaders(response.headers, serverId), serverId)
+      assertServedObjectKey(response.json, target.key)
       row = response.json
     }
     try {
@@ -335,17 +339,12 @@ export async function getItem(
   else signal?.addEventListener('abort', relayAbort, { once: true })
   let reads: ListingRead[]
   try {
-    const settled = await Promise.allSettled(
-      listings.map((listing) => readListing(listing, pool.signal)),
-    )
-    const rejected = settled.find(
-      (entry): entry is PromiseRejectedResult => entry.status === 'rejected',
-    )
-    if (rejected !== undefined) {
-      pool.abort(rejected.reason)
-      throw rejected.reason
+    try {
+      reads = await Promise.all(listings.map((listing) => readListing(listing, pool.signal)))
+    } catch (error) {
+      pool.abort(error)
+      throw error
     }
-    reads = settled.map((entry) => (entry as PromiseFulfilledResult<ListingRead>).value)
   } finally {
     signal?.removeEventListener('abort', relayAbort)
   }
@@ -416,7 +415,8 @@ export async function getItem(
     // Candidates only when the caller explicitly asks; the ranking is Zotero's
     // own, so it must see every PDF, not just the first page that carried one.
     const candidates = reads.flatMap((read) => read.pdfRows)
-    if (candidates.length === 0 && !request.include.has('attachments')) {
+    if (request.childPages?.attachments !== undefined || candidates.length === 0) {
+      const completeListing: unknown[] = []
       for await (const current of childPages(deps, {
         key: ref.key,
         library,
@@ -424,7 +424,8 @@ export async function getItem(
         kind: 'attachments',
         signal,
       }))
-        candidates.push(...current.rows.filter(isPdfRow))
+        completeListing.push(...current.rows.filter(isPdfRow))
+      candidates.splice(0, candidates.length, ...completeListing)
     }
     const [best] = selectAttachments(candidates, 'pdf')
     if (best === undefined) {
@@ -480,6 +481,7 @@ export async function getChildPage(
     )
     const serverId = serverIdFromHeaders(row.headers, ref.serverId)
     assertServerIdMatches(serverId, ref.serverId)
+    assertServedObjectKey(row.json, ref.key)
     const itemType = asString(asRecord(asRecord(row.json)?.data)?.itemType) ?? ''
     assertAttachmentTarget(itemType, ref.key)
     const fetched = await fetchChildPage(deps, {
@@ -522,6 +524,7 @@ export async function getChildPage(
     )
     const parentServerId = serverIdFromHeaders(parent.headers, ref.serverId)
     assertServerIdMatches(parentServerId, ref.serverId)
+    assertServedObjectKey(parent.json, ref.key)
     serverId = parentServerId ?? serverId
   }
   const ctx: NormalizeContext = { library, serverId }
@@ -573,16 +576,53 @@ export async function loadChildRows(
   signal: AbortSignal | undefined,
   needs: ChildRowNeeds,
 ): Promise<{ readonly rows: readonly unknown[]; readonly directCount?: number }> {
-  const [direct, annotations] = await Promise.all([
-    needs.direct
-      ? fetchDirectChildren(deps, key, library, serverId, signal)
-      : Promise.resolve([] as readonly unknown[]),
-    needs.annotations
-      ? fetchAnnotationChildren(deps, key, library, serverId, signal)
-      : Promise.resolve([] as readonly unknown[]),
-  ])
-  return {
-    rows: annotations.length > 0 ? [...direct, ...annotations] : direct,
-    directCount: needs.direct ? direct.length : undefined,
+  const readPaged = async (
+    kind: 'direct' | 'annotations',
+    poolSignal: AbortSignal,
+  ): Promise<readonly unknown[]> => {
+    const rows: unknown[] = []
+    for await (const page of childPages(deps, {
+      key,
+      library,
+      serverId,
+      kind,
+      signal: poolSignal,
+    }))
+      rows.push(...page.rows)
+    return rows
+  }
+  const pool = new AbortController()
+  const relayAbort = () => pool.abort(signal?.reason)
+  if (signal?.aborted) relayAbort()
+  else signal?.addEventListener('abort', relayAbort, { once: true })
+  try {
+    const pending = [
+      needs.direct
+        ? needs.paged
+          ? readPaged('direct', pool.signal)
+          : fetchDirectChildren(deps, key, library, serverId, pool.signal)
+        : Promise.resolve([] as readonly unknown[]),
+      needs.annotations
+        ? needs.paged
+          ? readPaged('annotations', pool.signal)
+          : fetchAnnotationChildren(deps, key, library, serverId, pool.signal)
+        : Promise.resolve([] as readonly unknown[]),
+    ] as const
+    let direct: readonly unknown[]
+    let annotations: readonly unknown[]
+    try {
+      const rows = await Promise.all(pending)
+      direct = rows[0]
+      annotations = rows[1]
+    } catch (error) {
+      pool.abort(error)
+      throw error
+    }
+    return {
+      rows: annotations.length > 0 ? [...direct, ...annotations] : direct,
+      directCount: needs.direct ? direct.length : undefined,
+    }
+  } finally {
+    signal?.removeEventListener('abort', relayAbort)
   }
 }

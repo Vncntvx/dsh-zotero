@@ -42,8 +42,8 @@ describe('retrieve annotation positions', () => {
     )
     expectRequestLines(harness.mock, [
       '/api/users/0/items/ABCD1234',
-      '/api/users/0/items/ABCD1234/children',
-      '/api/users/0/items/ABCD1234/children?itemType=annotation',
+      '/api/users/0/items/ABCD1234/children?start=0&limit=100',
+      '/api/users/0/items/ABCD1234/children?itemType=annotation&start=0&limit=100',
     ])
     expect(result.evidence).toEqual([
       {

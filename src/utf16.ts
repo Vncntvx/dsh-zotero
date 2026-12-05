@@ -13,9 +13,26 @@
  */
 export function detachUtf16(text: string): string {
   if (text.length === 0) return ''
-  const codeUnits = new Uint16Array(text.length)
-  for (let index = 0; index < text.length; index += 1) codeUnits[index] = text.charCodeAt(index)
-  return new TextDecoder('utf-16le').decode(codeUnits)
+  const parts: string[] = []
+  const chunkSize = 8_192
+  const decoder = new TextDecoder('utf-16le')
+  for (let offset = 0; offset < text.length;) {
+    let end = Math.min(text.length, offset + chunkSize)
+    if (
+      end < text.length &&
+      text.charCodeAt(end - 1) >= 0xd800 &&
+      text.charCodeAt(end - 1) <= 0xdbff &&
+      text.charCodeAt(end) >= 0xdc00 &&
+      text.charCodeAt(end) <= 0xdfff
+    )
+      end -= 1
+    const codeUnits = new Uint16Array(end - offset)
+    for (let index = offset; index < end; index += 1)
+      codeUnits[index - offset] = text.charCodeAt(index)
+    parts.push(decoder.decode(codeUnits))
+    offset = end
+  }
+  return parts.join('')
 }
 
 /**

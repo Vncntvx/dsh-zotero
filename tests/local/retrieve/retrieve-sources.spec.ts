@@ -119,7 +119,7 @@ describe('retrieve source selection', () => {
     )
     expectRequestLines(mock, [
       '/api/users/0/items/ABCD1234',
-      '/api/users/0/items/ABCD1234/children',
+      '/api/users/0/items/ABCD1234/children?start=0&limit=100',
     ])
     expect(result.evidence.map((entry) => entry.source)).toEqual(['note'])
   })

@@ -18,6 +18,7 @@ import {
   ZoteroError,
 } from '../errors.js'
 import { chunkText, tokenize, type EvidenceChunk } from '../evidence.js'
+import { clipUtf16Prefix } from '../utf16.js'
 import { queryTermsAcross } from './evidence-ranker.js'
 import { asRecord, asString } from '../json.js'
 import { selectAttachments, bestAttachmentFromLinks } from '../attachments.js'
@@ -28,7 +29,7 @@ import {
   requireSupportedLocalRef,
   sameLibrary,
 } from '../refs.js'
-import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
+import { assertServedObjectKey, assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import {
   partitionChildren,
   type PartitionedChildren,
@@ -78,6 +79,7 @@ import type { EvidenceMatchKind } from '../evidence-item.js'
 
 /** The order `sourcesSkipped` reports in; stable regardless of the request order. */
 const SOURCE_ORDER: readonly ZoteroEvidenceSource[] = ['annotation', 'note', 'abstract', 'fulltext']
+const MAX_EVIDENCE_RANK_INPUT_CHARS = 500_000
 
 /**
  * Gather ranked evidence for one item: annotations, notes, the abstract,
@@ -336,6 +338,7 @@ async function readMultiAttachmentFulltext(
           sendServerId: false,
         })
         assertServerIdMatches(serverIdFromHeaders(row.headers, serverId), serverId)
+        assertServedObjectKey(row.json, wanted.key)
         const rowData = asRecord(asRecord(row.json)?.data)
         const rowType = asString(rowData?.itemType)
         const parentKey = asString(rowData?.parentItem)
@@ -523,6 +526,15 @@ async function readFulltextMode(
           snapshot === undefined ? undefined : (valid) => (publication = valid),
         )
   signal?.throwIfAborted()
+  // Prove the continuation against the current bounded source before
+  // validating its requested offset. A shorter replacement document should
+  // be reported as a stale chain, not as an unrelated range error.
+  const currentProof =
+    snapshot === undefined && proof !== undefined && previous !== undefined
+      ? fulltextProofOf(document, truncateText(document.text, deps.limits.maxFulltextChars).text)
+      : undefined
+  if (proof !== undefined && currentProof !== undefined)
+    assertFulltextContinuation(currentProof, proof)
   const { read, boundedText } = fulltextWindowOf(
     document,
     request.start,
@@ -534,8 +546,7 @@ async function readFulltextMode(
     snapshot === undefined &&
     ((proof !== undefined && previous !== undefined) || read.isTruncated)
   ) {
-    const current = fulltextProofOf(document, boundedText)
-    if (proof !== undefined && previous !== undefined) assertFulltextContinuation(current, proof)
+    const current = currentProof ?? fulltextProofOf(document, boundedText)
     if (read.isTruncated) nextContinuation = fulltextContinuationOf(current)
   }
   const serverId = document.serverId
@@ -555,6 +566,7 @@ async function readFulltextMode(
   // a handle is the sink's decision (the tool layer prices it against the
   // inline token budget); the domain only decides when the attempt happens.
   const spill = request.start === 0 && read.isTruncated ? deps.spill : undefined
+  signal?.throwIfAborted()
   const spillRef = spill === undefined ? undefined : await spill(boundedText)
   signal?.throwIfAborted()
   if (snapshot !== undefined) {
@@ -597,14 +609,18 @@ async function readFulltextComplete(
   request: ZoteroFulltextRetrieveCompleteRequest,
   signal?: AbortSignal,
 ): Promise<ZoteroFulltextRetrieveResult> {
+  signal?.throwIfAborted()
   const document = await readFulltextDocument(deps, request.source, signal)
+  signal?.throwIfAborted()
   const { read, boundedText } = fulltextWindowOf(
     document,
     0,
     deps.limits.maxFulltextChars,
     deps.limits.maxFulltextChars,
   )
+  signal?.throwIfAborted()
   const spillRef = deps.spill === undefined ? undefined : await deps.spill(boundedText)
+  signal?.throwIfAborted()
   const fulltext: ZoteroFulltextRead = {
     ...read,
     ...(spillRef === undefined ? {} : { text: '', spillRef }),
@@ -636,6 +652,7 @@ async function retrieveWithScope(
   })
   const serverId = serverIdFromHeaders(parent.headers, expected)
   assertServerIdMatches(serverId, expected)
+  assertServedObjectKey(parent.json, ref.key)
   const record = asRecord(parent.json)
   const data = asRecord(record?.data)
   const itemType = asString(data?.itemType) ?? asString(record?.itemType)
@@ -651,6 +668,17 @@ async function retrieveWithScope(
     wantsFulltext &&
     (policy === 'allIndexed' || (policy === 'best' && linkAttachment === undefined))
   const fetchChildren = wantsAnnotations || (wantsNotes && !isNoteItem) || needsChildrenForFulltext
+  const rankingDeps: FulltextDeps = {
+    ...deps,
+    limits: {
+      ...deps.limits,
+      maxFulltextChars: Math.min(deps.limits.maxFulltextChars, MAX_EVIDENCE_RANK_INPUT_CHARS),
+    },
+  }
+  const rankingInputLimit = Math.min(
+    MAX_EVIDENCE_RANK_INPUT_CHARS,
+    (wantsFulltext ? rankingDeps.limits.maxFulltextChars : 0) + deps.limits.maxEvidenceChars,
+  )
   // Children and a linked fulltext are independent once the parent has
   // arrived; start both before awaiting either. The noop handler keeps a
   // fulltext rejection that lands while children are still in flight from
@@ -673,6 +701,7 @@ async function retrieveWithScope(
         // annotations ride their own filtered contract.
         direct: true,
         annotations: wantsAnnotations,
+        paged: true,
       })
     ).rows
   }
@@ -689,7 +718,7 @@ async function retrieveWithScope(
   let fulltext: FulltextPolicyOutcome | undefined
   if (wantsFulltext && policy === 'best') {
     fulltext = await readBestFulltext(
-      deps,
+      rankingDeps,
       ref,
       serverId,
       linkAttachment,
@@ -700,7 +729,7 @@ async function retrieveWithScope(
     )
   } else if (wantsFulltext && policy !== 'best') {
     fulltext = await readMultiAttachmentFulltext(
-      deps,
+      rankingDeps,
       ref,
       serverId,
       prefix,
@@ -721,6 +750,8 @@ async function retrieveWithScope(
     attachments = fulltext.attachments
     passages.push(...fulltext.passages)
   }
+  let rankingInputUsed = passages.reduce((total, passage) => total + passage.text.length, 0)
+  let rankingInputTruncated = false
 
   const partitioned: PartitionedChildren = fetchChildren
     ? partitionChildren(
@@ -737,11 +768,39 @@ async function retrieveWithScope(
   if (wantsAnnotations) {
     if (partitioned.annotations.length === 0) skipped.push('annotation')
     for (const annotation of partitioned.annotations) {
+      const comment = annotation.comment
+      const available = Math.max(0, rankingInputLimit - rankingInputUsed)
+      if (available === 0) {
+        rankingInputTruncated = true
+        break
+      }
+      const separatorChars = comment === undefined ? 0 : 1
+      let textLimit = Math.min(
+        annotation.text.length,
+        comment === undefined
+          ? available
+          : Math.max(0, Math.floor((available - separatorChars) * 0.75)),
+      )
+      let text = clipUtf16Prefix(annotation.text, textLimit)
+      let commentLimit =
+        comment === undefined ? 0 : Math.max(0, available - text.length - separatorChars)
+      if (comment !== undefined && text.length < annotation.text.length) {
+        const spare = Math.max(0, available - text.length - separatorChars - commentLimit)
+        textLimit = Math.min(annotation.text.length, text.length + spare)
+        text = clipUtf16Prefix(annotation.text, textLimit)
+        commentLimit = Math.max(0, available - text.length - separatorChars)
+      }
+      const boundedComment =
+        comment === undefined ? undefined : clipUtf16Prefix(comment, commentLimit)
+      if (text.length < annotation.text.length || boundedComment?.length !== comment?.length)
+        rankingInputTruncated = true
+      if (text === '' && (boundedComment === undefined || boundedComment === '')) continue
+      rankingInputUsed += text.length + (boundedComment?.length ?? 0) + separatorChars
       passages.push({
         source: 'annotation',
         sourceRef: annotation.ref,
-        text: annotation.text,
-        ...(annotation.comment !== undefined ? { comment: annotation.comment } : {}),
+        text,
+        ...(boundedComment !== undefined ? { comment: boundedComment } : {}),
         ...(annotation.pageLabel !== undefined ? { pageLabel: annotation.pageLabel } : {}),
         ...(annotation.position === undefined
           ? {}
@@ -757,9 +816,7 @@ async function retrieveWithScope(
         // right, and a highlight whose words say nothing about it must still
         // be findable by the comment's terms). Both fields rank; the evidence
         // keeps them apart and names the one that matched.
-        ...(annotation.comment === undefined
-          ? {}
-          : { rankText: `${annotation.text}\n${annotation.comment}` }),
+        ...(boundedComment === undefined ? {} : { rankText: `${text}\n${boundedComment}` }),
       })
     }
   }
@@ -772,11 +829,19 @@ async function retrieveWithScope(
     // without child notes cannot provide the source.
     if (!isNoteItem && partitioned.notes.length === 0) skipped.push('note')
     for (const note of noteSources) {
+      const available = Math.max(0, rankingInputLimit - rankingInputUsed)
+      if (available === 0) {
+        rankingInputTruncated = true
+        break
+      }
+      const boundedText = clipUtf16Prefix(note.text, available)
+      if (boundedText.length < note.text.length) rankingInputTruncated = true
       const chunks = chunkText(
-        note.text,
+        boundedText,
         deps.limits.fulltextChunkWords,
-        deps.limits.maxEvidenceChars,
+        Math.max(1, deps.limits.maxEvidenceChars),
       )
+      rankingInputUsed += boundedText.length
       for (const chunk of chunks) {
         passages.push({
           source: 'note',
@@ -792,13 +857,17 @@ async function retrieveWithScope(
   if (request.sources.includes('abstract')) {
     const raw = asString(data?.abstractNote) ?? ''
     if (raw !== '') {
-      const bounded = truncateText(raw, deps.limits.maxEvidenceChars)
-      abstractWasCut = bounded.truncated
-      passages.push({
-        source: 'abstract',
-        sourceRef: refStringFor(ref.library as SupportedLocalLibrary, 'item', ref.key, serverId),
-        text: bounded.text,
-      })
+      const available = Math.max(0, rankingInputLimit - rankingInputUsed)
+      const text = clipUtf16Prefix(raw, available)
+      abstractWasCut = text.length < raw.length
+      if (text !== '') {
+        rankingInputUsed += text.length
+        passages.push({
+          source: 'abstract',
+          sourceRef: refStringFor(ref.library as SupportedLocalLibrary, 'item', ref.key, serverId),
+          text,
+        })
+      }
     } else {
       skipped.push('abstract')
     }
@@ -833,7 +902,8 @@ async function retrieveWithScope(
   const queryTermSet = new Set(queryTerms)
   const evidence: ZoteroEvidence[] = []
   let used = 0
-  let truncated = ranked.length > request.passages || fulltextWasCut || abstractWasCut
+  let truncated =
+    ranked.length > request.passages || fulltextWasCut || abstractWasCut || rankingInputTruncated
   for (const entry of ranked.slice(0, request.passages)) {
     const passage = passages[entry.index]!
     // The budget charges every character the passage puts in front of the

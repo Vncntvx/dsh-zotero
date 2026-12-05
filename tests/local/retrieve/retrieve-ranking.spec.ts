@@ -72,8 +72,8 @@ describe('retrieve ranking', () => {
     const lines = requestLines(mock)
     expect(lines[0]).toBe('/api/users/0/items/ABCD1234')
     expect(lines.slice(1).sort()).toEqual([
-      '/api/users/0/items/ABCD1234/children',
-      '/api/users/0/items/ABCD1234/children?itemType=annotation',
+      '/api/users/0/items/ABCD1234/children?itemType=annotation&start=0&limit=100',
+      '/api/users/0/items/ABCD1234/children?start=0&limit=100',
       '/api/users/0/items/WXYZ6789/fulltext',
     ])
     expect(result.ref).toBe('zotero://user/0/item/ABCD1234?server=S1')
@@ -297,9 +297,9 @@ describe('retrieve ranking', () => {
     const result = await narrow.retrieve(
       retrieveRequest({ sources: ['annotation'], query: 'tiling', passages: 4 }),
     )
-    expect(result.evidence).toEqual([])
-    // The omission is stated, not hidden: the passage matched and was dropped
-    // by the budget.
+    expect(result.evidence).toHaveLength(1)
+    expect(result.evidence[0]?.text.length).toBeLessThanOrEqual(20)
+    expect(result.evidence[0]?.comment).toBe('a comment far')
     expect(result.truncated).toBe(true)
 
     // A comment that fits is returned whole and counted.

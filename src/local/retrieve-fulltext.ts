@@ -367,7 +367,9 @@ export function fulltextProofOf(
     source: fulltextSourceIdentityOf(document),
     artifact: fulltextArtifactIdentityOf(document),
     totalChars: text.length,
-    sha256: createHash('sha256').update(text, 'utf8').digest('hex'),
+    // Hash the actual JavaScript code units. UTF-8 replaces lone surrogates
+    // and would make distinct malformed strings share a continuation proof.
+    sha256: createHash('sha256').update(text, 'utf16le').digest('hex'),
   }
 }
 
@@ -633,7 +635,20 @@ export async function fetchFulltext(
       { signal, serverId, sendServerId: false },
     )
     assertServerIdMatches(serverIdFromHeaders(response.headers, serverId), serverId)
-    return response.json
+    const payload = asRecord(response.json)
+    if (payload === undefined || typeof payload.content !== 'string') {
+      throw new ZoteroError('Zotero returned an invalid full-text payload.', ZOTERO_UNEXPECTED)
+    }
+    for (const field of ['indexedChars', 'totalChars', 'indexedPages', 'totalPages'] as const) {
+      const value = payload[field]
+      if (
+        value !== undefined &&
+        (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+      ) {
+        throw new ZoteroError('Zotero returned invalid full-text coverage.', ZOTERO_UNEXPECTED)
+      }
+    }
+    return payload as unknown as ZoteroFulltextPayload
   } catch (error) {
     if (isNotFoundError(error)) {
       throw new ZoteroError(NO_FULLTEXT_MESSAGE, ZOTERO_NO_FULLTEXT)
