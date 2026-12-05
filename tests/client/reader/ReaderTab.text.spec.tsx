@@ -23,6 +23,7 @@ function open(
   eof = true,
   citation?: import('../../../src/client/reader/historical-citations.ts').HistoricalTextCitation,
   overrides: Partial<ReaderTabFace> = {},
+  bindRefresh?: (commands: { refresh?: () => void }) => (() => void) | undefined,
 ) {
   const readTextAttachment = vi.fn<ReaderTabFace['readTextAttachment']>().mockResolvedValue({
     format,
@@ -53,6 +54,7 @@ function open(
           ...info,
           tab: {
             ...info.tab,
+            actions: { ...info.tab.actions, bindCommands: bindRefresh },
             navigation: { ...info.tab.navigation, params: { textCitation: citation } },
           },
         }
@@ -155,7 +157,7 @@ it('quotes selected plain text using a UTF-16 range without a PDF page', async (
   expect(citationsFromDraft(draft)).toEqual([
     {
       attachmentRef: REF,
-      title: readerZh.title,
+      title: 'Paper',
       documentType: 'text',
       fingerprint: `sha256:${createHash('sha256').update(text).digest('hex')}`,
       textRange: { start: 8, end: 10 },

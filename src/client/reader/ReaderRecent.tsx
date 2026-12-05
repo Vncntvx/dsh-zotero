@@ -9,7 +9,12 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { attachmentKindOf, fileTypeKindFor } from '../components/inspector/attachment-kind.ts'
 import { ContentButton } from '../components/ContentButton.tsx'
 import type { ReaderTabFace } from './reader-face.ts'
-import { sameReadingLibrary, type HistoryEntry, type ReadingVisits } from './reading-history.ts'
+import {
+  readingFormatOf,
+  sameReadingLibrary,
+  type HistoryEntry,
+  type ReadingVisits,
+} from './reading-history.ts'
 import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import css from './reader.module.css'
 
@@ -23,24 +28,15 @@ const AGO_LABELS = {
 const TITLE_BATCH_SIZE = 8
 const TITLE_BACKFILL_LIMIT = 32
 
-/** Map a stored format to the content type used by the library's kind badge. */
-const FORMAT_CONTENT_TYPES = {
-  pdf: 'application/pdf',
-  html: 'text/html',
-  markdown: 'text/markdown',
-  text: 'text/plain',
-} as const
-
 /** Return a visit's host glyph kind and library kind label. */
 function attachmentTypeOf(entry: HistoryEntry): { kind: FileTypeKind; label: string } {
-  // Older visits predate `format`; infer the type from their text position.
-  const format = entry.format ?? (entry.textPosition === undefined ? 'pdf' : undefined)
-  const contentType = format === undefined ? '' : FORMAT_CONTENT_TYPES[format]
+  const format = readingFormatOf(entry)
+  const contentType = format?.contentType ?? ''
   const filename = entry.title ?? ''
   const label = attachmentKindOf(contentType, filename)
   return {
     kind: fileTypeKindFor(contentType, filename),
-    label: label === '' ? 'TXT' : label,
+    label: format?.badge ?? (label === '' ? 'TXT' : label),
   }
 }
 

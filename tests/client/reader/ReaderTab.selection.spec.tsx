@@ -8,6 +8,7 @@ import { deferred } from '../../helpers/sync.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import {
   menuService,
+  openReaderIssues,
   openSelectionMenu,
   pdfRuntime,
   propsOf,
@@ -99,7 +100,7 @@ it('stages a selection question with physical page, folio, and precise location 
     {
       attachmentRef: REF,
       fingerprint: 'fingerprint',
-      title: readerZh.title,
+      title: 'Paper',
       position: { pageIndex: 0, rects: selection.pages[0]!.rects },
     },
   ])
@@ -389,11 +390,10 @@ it('shows the exact ref for a highlight committed without a verified readback', 
   })
   fireEvent.submit(screen.getByRole('form', { name: readerZh.addHighlight }))
 
-  await screen.findByText(t('annotationCreateUnverified', { page: 1 }))
-  fireEvent.click(screen.getByText(readerZh.annotationUnverifiedDetail))
-  expect(
-    screen.getByText(t('annotationUnverifiedRef', { ref })).closest('[data-open]'),
-  ).not.toBeNull()
+  const expectedRef = t('annotationUnverifiedRef', { ref })
+  await screen.findByText(expectedRef, { exact: false })
+  const issues = within(await openReaderIssues())
+  expect(issues.getByText(expectedRef, { exact: false })).toBeTruthy()
   expect(annotations).toHaveBeenCalledTimes(2)
   expect(createAnnotations).toHaveBeenCalledOnce()
 })

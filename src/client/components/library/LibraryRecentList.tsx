@@ -15,7 +15,12 @@ import { refFieldsOf } from '../../../ref-grammar.ts'
 import { useLibraryPreferences, useLibraryScroll } from '../../library-preferences.tsx'
 import preferenceCss from '../../library-settings.module.css'
 import { ContentButton } from '../ContentButton.tsx'
-import { emptyVisits, type HistoryEntry, type ReadingVisits } from '../../reader/reading-history.ts'
+import {
+  emptyVisits,
+  readingFormatOf,
+  type HistoryEntry,
+  type ReadingVisits,
+} from '../../reader/reading-history.ts'
 import css from './library.module.css'
 import inspector from '../inspector/inspector.module.css'
 
@@ -27,29 +32,13 @@ const AGO_KEYS = {
   years: 'parsedManagerAgoYears',
 } as const
 
-/** The kind badge each stored reading format names. */
-const FORMAT_BADGES = {
-  pdf: 'PDF',
-  html: 'HTML',
-  markdown: 'MD',
-  text: 'TXT',
-} as const
-
-type ReadingFormat = keyof typeof FORMAT_BADGES
-
 /** The title backfill limit and its batch size. */
 const TITLE_BACKFILL_LIMIT = 24
 const TITLE_BATCH_SIZE = 8
 
 /**
- * Return the format a visit was read in. Visits saved before `format` existed
- * use their text position: absent means PDF, present means a text document.
+ * Whether a stored visit belongs to the instance and library the panel lists.
  */
-function formatOf(entry: HistoryEntry): ReadingFormat | undefined {
-  return entry.format ?? (entry.textPosition === undefined ? 'pdf' : undefined)
-}
-
-/** Whether a stored visit belongs to the instance and library the panel lists. */
 function inLibrary(
   entry: HistoryEntry,
   library: SupportedLocalLibrary,
@@ -126,24 +115,33 @@ export function LibraryRecentList({
     if (readTitle === undefined) return
     const pending = unresolvedRef.current.slice(0, TITLE_BACKFILL_LIMIT)
     if (pending.length === 0) return
+    const entriesByLookupRef = new Map<string, HistoryEntry[]>()
+    for (const { entry } of pending) {
+      const ref = entry.itemRef ?? entry.attachmentRef
+      entriesByLookupRef.set(ref, [...(entriesByLookupRef.get(ref) ?? []), entry])
+    }
     const controller = new AbortController()
     const load = async () => {
       const resolved = new Map<string, string>()
-      for (let start = 0; start < pending.length; start += TITLE_BATCH_SIZE) {
+      const lookupRefs = [...entriesByLookupRef.keys()]
+      for (let start = 0; start < lookupRefs.length; start += TITLE_BATCH_SIZE) {
         await Promise.allSettled(
-          pending.slice(start, start + TITLE_BATCH_SIZE).map(async ({ entry }) => {
-            const title = await readTitle(entry.itemRef ?? entry.attachmentRef, controller.signal)
-            if (title !== undefined && title !== '') resolved.set(entry.attachmentRef, title)
+          lookupRefs.slice(start, start + TITLE_BATCH_SIZE).map(async (ref) => {
+            const title = await readTitle(ref, controller.signal)
+            if (title !== undefined && title !== '')
+              for (const entry of entriesByLookupRef.get(ref)!)
+                resolved.set(entry.attachmentRef, title)
           }),
         )
         if (controller.signal.aborted) return
       }
       if (resolved.size === 0) return
       setTitles((previous) => new Map([...previous, ...resolved]))
+      visits.rememberTitles?.(resolved)
     }
     void load()
     return () => controller.abort()
-  }, [readTitle, unresolvedKey])
+  }, [readTitle, unresolvedKey, visits])
   const scroll = useLibraryScroll('recent', true)
   // A restored detail payload names the item, not the visit: highlight its
   // newest visit until the reader picks a different one.
@@ -168,8 +166,8 @@ export function LibraryRecentList({
           <ul className={css.listRows}>
             {rows.map(({ entry, ref, title }) => {
               const isSelected = selectedKey === entry.attachmentRef
-              const format = formatOf(entry)
-              const page = format === 'pdf' ? entry.pageIndex + 1 : undefined
+              const format = readingFormatOf(entry)
+              const page = format?.badge === 'PDF' ? entry.pageIndex + 1 : undefined
               const age = relativeTime(entry.lastVisitedAt, Date.now())
               return (
                 <li
@@ -201,9 +199,7 @@ export function LibraryRecentList({
                         {title}
                       </span>
                       <span className={css.itemMeta}>
-                        <span className={css.itemType}>
-                          {format === undefined ? 'TXT' : FORMAT_BADGES[format]}
-                        </span>
+                        <span className={css.itemType}>{format?.badge ?? 'TXT'}</span>
                         {page !== undefined && (
                           <span className={css.recentPage}>{t('libraryRecentPage', { page })}</span>
                         )}

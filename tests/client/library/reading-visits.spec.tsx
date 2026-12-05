@@ -104,6 +104,40 @@ it('resolves a legacy visit to its parent item title', async () => {
   expect(within(list).getByText('第 3 页')).toBeTruthy()
 })
 
+it('persists backfilled titles on the visit so remounts do not reread the item', async () => {
+  const legacy = visit()
+  delete (legacy as { itemTitle?: string }).itemTitle
+  const store = createSnapshotStore<readonly HistoryEntry[]>([legacy])
+  const rememberTitles = vi.fn((titles: ReadonlyMap<string, string>) => {
+    store.set(
+      store.getSnapshot().map((entry) => {
+        const itemTitle = titles.get(entry.attachmentRef)
+        return itemTitle === undefined ? entry : { ...entry, itemTitle }
+      }),
+    )
+  })
+  const readingVisits = {
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
+    rememberTitles,
+  }
+  const item = vi.fn(async () => ({ ok: true as const, value: ITEM_DETAIL }))
+  mountPanel({ item }, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(await within(list).findByText('FlashAttention-2')).toBeTruthy()
+  expect(item).toHaveBeenCalledTimes(1)
+  expect(rememberTitles).toHaveBeenCalledWith(new Map([[legacy.attachmentRef, ITEM_DETAIL.title]]))
+
+  cleanup()
+  mountPanel({ item }, undefined, { readingVisits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(item).toHaveBeenCalledTimes(1)
+})
+
 it('selects one recent visit at a time even when visits share a parent item', async () => {
   const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
     visit(),

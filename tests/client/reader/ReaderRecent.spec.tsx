@@ -49,6 +49,7 @@ function mount(overrides: Partial<Parameters<typeof ReaderRecent>[0]> = {}) {
     resolve: vi.fn<Parameters<typeof ReaderRecent>[0]['resolve']>(),
     switchingDisabled: false,
     onSwitch: vi.fn(),
+    notify: vi.fn(),
     ...overrides,
   }
   const view = render(<ReaderRecent {...props} />)
@@ -173,9 +174,9 @@ it('shows the empty state when the library has no stored visits', () => {
 
 it('reports a recent PDF that cannot be opened and keeps the current document', async () => {
   const visits = createSnapshotStore<readonly HistoryEntry[]>([visit])
-  const { onSwitch } = mount({ visits, resolve: vi.fn().mockRejectedValue(new Error()) })
+  const { onSwitch, notify } = mount({ visits, resolve: vi.fn().mockRejectedValue(new Error()) })
   fireEvent.click(screen.getByRole('button', { name: /Recent paper/ }))
   await act(async () => {})
-  expect((await screen.findByRole('alert')).textContent).toContain('Recent paper')
+  expect(notify).toHaveBeenLastCalledWith(t('attachmentSwitchFailed', { title: 'Recent paper' }))
   expect(onSwitch).not.toHaveBeenCalled()
 })

@@ -67,6 +67,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly contextMenus?: ContextMenus
   /** Reports confirmed actions through a transient host notice. */
   readonly notify?: (text: string, tone?: 'success') => void
+  /** Register the tab refresh command; returns its disposer. */
+  readonly bindRefresh?: (refresh: () => void) => (() => void) | undefined
 }
 
 export function ReaderTextDocument({
@@ -92,12 +94,14 @@ export function ReaderTextDocument({
   inputActions,
   contextMenus,
   notify,
+  bindRefresh,
 }: Props) {
   const [attachment, setAttachment] = useState<Attachment>()
   const [failed, setFailed] = useState<
     'documentReadFailed' | 'documentTooLarge' | 'quoteAttachmentChanged'
   >()
   const [attempt, setAttempt] = useState(0)
+  useEffect(() => bindRefresh?.(() => setAttempt((previous) => previous + 1)), [bindRefresh])
   const [outline, setOutline] = useState<readonly HTMLElement[]>([])
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [outlineLayout, setOutlineLayout] = useState<ReaderPanelLayout>({})

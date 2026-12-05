@@ -31,6 +31,24 @@ const noVisits: readonly HistoryEntry[] = []
 export const emptyVisits: ReadingVisits = {
   getSnapshot: () => noVisits,
   subscribe: () => () => {},
+  rememberTitles: () => {},
+}
+
+const READING_FORMATS = {
+  pdf: { contentType: 'application/pdf', badge: 'PDF' },
+  html: { contentType: 'text/html', badge: 'HTML' },
+  markdown: { contentType: 'text/markdown', badge: 'MD' },
+  text: { contentType: 'text/plain', badge: 'TXT' },
+} as const
+
+/**
+ * Format, content type, and badge for a recent-reading surface. Visits stored
+ * before `format` existed infer PDF from an absent text position; a present
+ * text position leaves the format unknown.
+ */
+export function readingFormatOf(entry: HistoryEntry) {
+  const format = entry.format ?? (entry.textPosition === undefined ? 'pdf' : undefined)
+  return format === undefined ? undefined : READING_FORMATS[format]
 }
 
 export function sameReadingLibrary(left: string, right: string): boolean {

@@ -30,7 +30,12 @@ import { ReaderTabLoader, ReaderTurnCitationLoader } from './load-tab.tsx'
 import { readerShellEn, readerShellZh } from './shell-locales.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import type { ReaderReviews } from './ReaderQuote.tsx'
-import { createReadingHistory, READING_HISTORY_KEY, type HistoryEntry } from './reading-history.ts'
+import {
+  createReadingHistory,
+  READING_HISTORY_KEY,
+  type HistoryEntry,
+  type ReadingVisits,
+} from './reading-history.ts'
 import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import type { LibraryPreferenceSource } from '../library-preferences.tsx'
 import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'
@@ -54,7 +59,13 @@ export function registerReader(
 ) {
   let open: ReaderOpener | undefined
   let openNote: ReaderNoteOpener | undefined
-  const visits = createSnapshotStore<readonly HistoryEntry[]>([])
+  const visitStore = createSnapshotStore<readonly HistoryEntry[]>([])
+  let rememberTitles: (titles: ReadonlyMap<string, string>) => void = () => {}
+  const visits: ReadingVisits = {
+    getSnapshot: visitStore.getSnapshot,
+    subscribe: visitStore.subscribe,
+    rememberTitles: (titles) => rememberTitles(titles),
+  }
   ctx.inject(['remote.workspaceFiles'], (scope) => {
     scope.effect(() =>
       scope.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
@@ -76,8 +87,9 @@ export function registerReader(
               historyLimit: ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
               persistReadingState: ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
             },
-          visits,
+          visitStore,
         )
+        rememberTitles = (titles) => history.rememberTitles?.(titles)
         const stopConfig = config.subscribe(() => {
           history.refresh()
           translationPreferences.set(translationPreferencesOf())
@@ -359,12 +371,14 @@ export function registerReader(
               key: TAB_ID,
               locale: 'zoteroReaderShell',
             },
-            // A restored tab loses its opener params; use the remembered title.
+            // A restored tab loses its opener params; fall back to the
+            // remembered title, then the host's persisted record title.
             (props) => {
               const { tab } = props.useTabInfo()
               return (
                 tab.navigation.params?.title ??
                 readerTabTitle(tab.navigation.address) ??
+                tab.title ??
                 props.t('title')
               )
             },
@@ -578,11 +592,12 @@ export function registerReader(
         )
         return () => {
           active = false
+          rememberTitles = () => {}
           open = undefined
           openNote = undefined
           stopConfig()
           globalThis.removeEventListener?.('storage', refreshStorage)
-          visits.set([])
+          visitStore.set([])
           disposeCitations()
           disposeTitle()
           disposeBody()

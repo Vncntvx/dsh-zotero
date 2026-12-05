@@ -122,6 +122,10 @@ const DEFAULT_TRANSLATION_PREFERENCES = () => DEFAULT_READER_TRANSLATION_PREFERE
 
 export function ReaderTab(props: ReaderTabProps) {
   const { tab } = props.useTabInfo()
+  const bindRefresh = useCallback(
+    (refresh: () => void) => tab.actions.bindCommands?.({ refresh }),
+    [tab.actions],
+  )
   const address = tab.navigation.address
   const target = readerTarget(address)
   const translationPreferences = useSyncExternalStore(
@@ -172,6 +176,7 @@ export function ReaderTab(props: ReaderTabProps) {
             inputActions={props.inputActions}
             contextMenus={props.contextMenus}
             notify={props.notify}
+            bindRefresh={bindRefresh}
             onDeleted={() => tab.actions.close()}
           />
         </div>
@@ -184,7 +189,9 @@ export function ReaderTab(props: ReaderTabProps) {
           key={`${address}:${tab.navigation.revision}`}
           t={props.t}
           refString={target.ref}
-          title={tab.navigation.params?.title ?? readerTabTitle(address) ?? props.t('title')}
+          title={
+            tab.navigation.params?.title ?? readerTabTitle(address) ?? tab.title ?? props.t('title')
+          }
           sessionId={props.sessionId}
           tabSignal={tab.signal}
           citation={tab.navigation.params?.textCitation}
@@ -212,6 +219,7 @@ export function ReaderTab(props: ReaderTabProps) {
           inputActions={props.inputActions}
           contextMenus={props.contextMenus}
           notify={props.notify}
+          bindRefresh={bindRefresh}
         />
       </ReaderTranslationPreferencesContext.Provider>
     )
@@ -269,9 +277,9 @@ function ReaderDocument({
     tab.navigation.params?.expectedFingerprint ??
     targetArtifact?.contentFingerprint ??
     targetQuote?.contentFingerprint
-  // A restored tab loses its opener params; use the remembered title for
-  // captures, citations, and saved visits.
-  const rememberedTitle = readerTabTitle(tab.navigation.address)
+  // A restored tab loses its opener params; the remembered title and the
+  // host's persisted `tab.title` name captures, citations, and saved visits.
+  const rememberedTitle = readerTabTitle(tab.navigation.address) ?? tab.title
   const documentTitle = useRef(tab.navigation.params?.title ?? rememberedTitle)
   const fallbackTitle = useRef(t('title'))
   fallbackTitle.current = t('title')
@@ -380,6 +388,10 @@ function ReaderDocument({
   const readingVisible = useRef(tab.visible && !document.hidden)
   const updateReadingVisibility = useRef<() => void>(() => undefined)
   const [attempt, setAttempt] = useState(0)
+  useEffect(
+    () => tab.actions.bindCommands?.({ refresh: () => setAttempt((previous) => previous + 1) }),
+    [tab.actions],
+  )
   const canOpenZotero = useRemoteAccess('zotero/openProtocol')
   const canReadAnnotations = useRemoteAccess('zotero/readerAnnotations')
   const canReadParsed = useAccess('zotero/documentArtifact')

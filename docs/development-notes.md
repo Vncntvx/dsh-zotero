@@ -247,9 +247,21 @@
 - **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.3`）。
 - **上游特性**：资源型标签经 `sidebarRight.openResourceIn` 携带 `params`；`sidebar.right.pane.tab.title` 标题槽读 `tab.navigation.params` 渲染芯片，布局记录标题只在打开时由 `title(address)` 捕获一次。
 - **上游缺陷**：浏览器刷新后 `TabDomain.sync` 以 `params: undefined` 重建 occurrence（`tab-domain.ts` 的 `hold` 分支），布局记录仍是 `title(address)` 的打开时文本。阅读器标签因此从文件名退回「阅读器」，正文里捕获、引文与阅读记录使用的文档名也一并丢失。
-- **本地补丁**：`src/client/reader/tab-title.ts` 在打开、打开笔记与阅读器内切换附件时按地址记住标题（localStorage `dsh-zotero:reader:tab-titles:v1`，内存缓存，64 条上限）；`registerReader` 的 `title(address)` 与标题槽、`ReaderTab` 的 `documentTitle`、`pdfSource.title` 与文本标题都以记住的标题兜底。
-- **为什么是妥协**：记住的标题在 Zotero 内改名后会过期，直到再次从库里打开该标签；其他窗口的打开不会同步本窗口。其余阅读器参数（`position`、`evidenceQuote`、`artifactEvidence`、`expectedFingerprint`、`textCitation`、`noteVersion`）是导航意图，刷新后标签仍在阅读记录的位置打开同一份文档，只是不再复现那一次跳转与校验。
-- **上游期望**：恢复标签时保留 navigation params，或提供设置/重取标签标题的公共入口（例如恢复时重算 `title(address)`，或 `setTabTitle`）。
+- **本地补丁**：`src/client/reader/tab-title.ts` 在打开、打开笔记与阅读器内切换附件时按地址保留最多 64 个内存标题，供宿主创建首个 `TabRecord` 时调用 `title(address)`；标题槽与正文按 `params.title`、内存标题、`tab.title` 的顺序取名。
+- **为什么是妥协**：内存标题只覆盖创建记录的那次打开，刷新后由宿主持久化的 `TabRecord.title` 恢复名称。其余阅读器参数（`position`、`evidenceQuote`、`artifactEvidence`、`expectedFingerprint`、`textCitation`、`noteVersion`）是导航意图，刷新后标签仍在阅读记录的位置打开同一份文档，只是不再复现那一次跳转与校验。
+- **上游期望**：恢复标签时保留 navigation params，或 `openResourceIn` 让调用方直接提供标签标题，使 `title(address)` 不再依赖本地记忆。
 - **复核触发**：每次 pin 升级后检查 `packages/client/ui-sidebar-right/src/client/tab-domain.ts` 的 `sync`/`hold` 是否仍以 `params: undefined` 重建，以及 `tab-registry.ts` 是否新增恢复钩子。
-- **验证**：`tests/client/reader/tab-title.spec.ts` 覆盖记忆、上限与冷启动恢复；`tests/client/reader/register.title.spec.tsx` 覆盖打开时写入布局标题、恢复后芯片仍显示文档名、未记忆时回退本地化名称。
-- **后续处理**：上游保留 params 或提供标题设置入口后删除 `tab-title.ts`，标题槽改回只读 `params.title`，同步删除 `register.ts`、`ReaderTab.tsx` 的兜底调用与两个 spec。
+- **验证**：`tests/client/reader/tab-title.spec.ts` 覆盖内存记忆及上限；`tests/client/reader/register.title.spec.tsx` 覆盖打开时写入布局标题、恢复后从 `tab.title` 读取芯片与正文标题、未提供标题时回退本地化名称。
+- **后续处理**：上游恢复 params 或提供标题入口后删除 `tab-title.ts` 与两处标题兜底，标题槽只读 `params.title` 或上游标题。
+
+## DN-58：source-ledger 递归校验触发宿主 schema 深度限制
+
+- **上游**：`@deepseek-ai/dsh-session-projection`（pin `0.2.3-alpha.3`）与 `@deepseek-ai/dsh-chunked-list`（pin `0.2.3-alpha.3`）。
+- **上游特性**：source projection 将按序追加的来源 checkpoint 记录作为 chunked-list 链保存并校验。
+- **上游缺陷**：递归组合的 checkpoint schema 在足够长的合法链上触发宿主 schema 嵌套限制，拒绝本可读取的 session projection。
+- **本地补丁**：`src/session-projection/source-ledger.ts` 沿 `previous` 显式迭代逐节点解析与校验链，检查节点形状、前驱引用与环；`tests/host/source-ledger-cache.spec.ts` 覆盖 10 万条 block 链的 schema 回放、畸形前驱和环。
+- **为什么是妥协**：迭代解析保留完整链长与节点校验，但需要本地维护上游链表示的验证规则。
+- **上游期望**：提供不会因合法链长耗尽递归 schema 深度的增量或迭代 checkpoint 校验，并保留相同节点约束。
+- **复核触发**：升级 session projection 或 chunked-list pin，或上游改变 checkpoint schema、链节点和读取 API。
+- **验证**：`tests/host/source-ledger-cache.spec.ts` 验证 10 万条 block 链的回放、畸形前驱和环检测；`npm run harness:check` 核实锁定上游版本。
+- **后续处理**：上游迭代校验覆盖完整链契约后删除本地迭代校验与本条记录，保留回归用例。

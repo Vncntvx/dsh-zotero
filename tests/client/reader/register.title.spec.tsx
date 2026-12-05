@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Reader tab chips: the opener's title while navigation params live, and the
- * remembered title once a browser reload restores the tab without them.
+ * Reader tab chips: the opener's title while navigation params live, the
+ * remembered title while the tab is open, and the host-persisted record title
+ * after a reload restores the tab without params.
  * @module tests/client/reader/register.title
  */
 
@@ -21,6 +22,7 @@ function chip(
   reader: ReturnType<typeof register>,
   address: string,
   params: { title: string } | undefined,
+  title?: string,
 ) {
   const entry = reader.registerSlot.mock.calls.find(
     ([options]) => options?.name === 'sidebar.right.pane.tab.title',
@@ -28,7 +30,7 @@ function chip(
   const Title = entry?.[1] as ComponentType<Record<string, unknown>>
   const { container } = render(
     createElement(Title, {
-      useTabInfo: () => ({ tab: { navigation: { address, params } } }),
+      useTabInfo: () => ({ tab: { title, navigation: { address, params } } }),
       t: (key: string) => key,
     }),
   )
@@ -42,15 +44,16 @@ it('shows the opener title a fresh tab carries', async () => {
   reader.dispose()
 })
 
-it('shows the remembered title for a restored tab whose navigation params are gone', async () => {
+it('shows the host-persisted title for a restored tab whose navigation params are gone', async () => {
   const reader = register()
   await expect(reader.open(SESSION, ATTACHMENT, 'sidebar', SIGNAL)).resolves.toBe(true)
-  expect(chip(reader, ADDRESS, undefined)).toBe(ATTACHMENT.title)
+  expect(chip(reader, ADDRESS, undefined, ATTACHMENT.title)).toBe(ATTACHMENT.title)
   reader.dispose()
 })
 
-it('falls back to the localized name for an address no open remembered', () => {
+it('uses the host title before the localized fallback', () => {
   const reader = register()
+  expect(chip(reader, OTHER, undefined, 'Host title')).toBe('Host title')
   expect(chip(reader, OTHER, undefined)).toBe('title')
   reader.dispose()
 })

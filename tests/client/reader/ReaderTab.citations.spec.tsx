@@ -328,7 +328,7 @@ it('quotes a Zotero annotation with its own ref, comment, and PDF region', async
     {
       attachmentRef: REF,
       fingerprint: 'fingerprint',
-      title: readerZh.title,
+      title: 'Paper',
       position: { pageIndex: 1, rects },
     },
   ])

@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
 /**
- * Reader chip titles remembered per tab address, so a browser reload can
- * restore the document's name the host drops with the tab's navigation params.
+ * Reader titles kept in memory per tab address for the host's open-time
+ * `title(address)` call. A reload clears the map; the host's persisted
+ * `TabRecord.title` restores the name.
  * @module tests/client/reader/tab-title
  */
 
 import { beforeEach, expect, it, vi } from 'vitest'
-import {
-  READER_TAB_TITLES_KEY,
-  readerTabTitle,
-  rememberReaderTabTitle,
-} from '../../../src/client/reader/tab-title.ts'
+import { readerTabTitle, rememberReaderTabTitle } from '../../../src/client/reader/tab-title.ts'
 
 beforeEach(() => {
   globalThis.localStorage.clear()
@@ -20,6 +17,12 @@ it('remembers what an address last showed', () => {
   expect(readerTabTitle('reader://a')).toBeUndefined()
   rememberReaderTabTitle('reader://a', 'A research paper')
   expect(readerTabTitle('reader://a')).toBe('A research paper')
+})
+
+it('keeps the address title in memory without writing a localStorage copy', () => {
+  const write = vi.spyOn(Storage.prototype, 'setItem')
+  rememberReaderTabTitle('reader://a', 'A research paper')
+  expect(write).not.toHaveBeenCalled()
 })
 
 it('keeps one title per address and lets the newest open win', () => {
@@ -44,16 +47,8 @@ it('bounds the map to the most recently opened addresses', () => {
   expect(readerTabTitle('reader://64')).toBe('Paper 64')
 })
 
-it('restores remembered titles from storage on a fresh client load', async () => {
+it('keeps the map bounded to this client lifetime', async () => {
   rememberReaderTabTitle('reader://a', 'A research paper')
-  vi.resetModules()
-  const fresh = await import('../../../src/client/reader/tab-title.ts')
-  expect(fresh.READER_TAB_TITLES_KEY).toBe(READER_TAB_TITLES_KEY)
-  expect(fresh.readerTabTitle('reader://a')).toBe('A research paper')
-})
-
-it('starts from an empty memory when storage cannot be read', async () => {
-  globalThis.localStorage.setItem(READER_TAB_TITLES_KEY, '{not json')
   vi.resetModules()
   const fresh = await import('../../../src/client/reader/tab-title.ts')
   expect(fresh.readerTabTitle('reader://a')).toBeUndefined()
