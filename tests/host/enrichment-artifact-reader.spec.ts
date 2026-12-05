@@ -1,6 +1,6 @@
 /** Ordinary reads can reuse artifacts without acquiring or uploading a document. */
 import { Context } from '@deepseek-ai/cordis'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -147,8 +147,7 @@ describe('the ordinary artifact lookup boundary', () => {
       provenance: { artifactId: keyB, fingerprint: fingerprintB, generation: GENERATION_B },
     })
     expect(head).toHaveBeenCalledTimes(2)
-    const indexBytes = await readFile(join(store.root, 'sources', 'index.json'))
-    expect(JSON.parse(indexBytes.toString('utf8')).sources[sourceKey].cacheKey).toBe(keyB)
+    await expect(store.sourceRecord(sourceKey)).resolves.toMatchObject({ cacheKey: keyB })
   })
 
   it('reads a pro artifact after switching to free', async () => {

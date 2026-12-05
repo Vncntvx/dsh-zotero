@@ -48,7 +48,12 @@ export type IndexOperation =
       stale: readonly IndexedDocument[]
       cancelled: Int32Array
     }
-  | { kind: 'discard'; root: string; artifactId: string }
+  | {
+      kind: 'discard'
+      root: string
+      artifactId: string
+      expected?: { generation: string; digest: string }
+    }
   | {
       kind: 'match'
       partition: string
@@ -268,7 +273,18 @@ function insertDocument(
   }
 }
 
-function discard(db: DatabaseSync, name: string, artifactId: string) {
+function discard(
+  db: DatabaseSync,
+  name: string,
+  artifactId: string,
+  expected?: { generation: string; digest: string },
+) {
+  if (expected !== undefined) {
+    const current = db
+      .prepare(`SELECT generation,digest FROM ${name}_doc WHERE artifactId=?`)
+      .get(artifactId) as { generation: string; digest: string } | undefined
+    if (current?.generation !== expected.generation || current.digest !== expected.digest) return
+  }
   db.prepare(
     `DELETE FROM ${name}_fts WHERE rowid IN (
     SELECT id FROM ${name}_passage WHERE artifactId = ?
@@ -494,7 +510,8 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
       const partitions = db
         .prepare('SELECT name FROM parsed_partitions WHERE name GLOB ?')
         .all(TABLE_PREFIX + operation.root + '*')
-      for (const { name } of partitions) discard(db, String(name), operation.artifactId)
+      for (const { name } of partitions)
+        discard(db, String(name), operation.artifactId, operation.expected)
       dropScopesFor(db, operation.artifactId)
     })
     return

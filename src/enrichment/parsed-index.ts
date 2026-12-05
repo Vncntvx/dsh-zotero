@@ -1,8 +1,9 @@
 /** Foreground reconciliation of committed MinerU artifacts with the derived FTS5 index. */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { LRUCache } from 'lru-cache'
-import { lstat, mkdtemp, open, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
 import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
@@ -369,6 +370,87 @@ export class ParsedIndex {
     }
   }
 
+  private async cleanupDirectory(root: string, create: boolean): Promise<string> {
+    const directory = dirname(await this.path(root, create))
+    const cleanup = join(directory, 'index-cleanup')
+    if (create)
+      await mkdir(cleanup, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') throw error
+      })
+    const info = await lstat(cleanup)
+    if (info.isSymbolicLink() || !info.isDirectory() || (await realpath(cleanup)) !== cleanup)
+      throw new Error('Unsafe parsed index cleanup directory')
+    return cleanup
+  }
+
+  private async queueDiscard(
+    root: string,
+    artifactId: string,
+    expected?: { generation: string; digest: string },
+  ): Promise<string> {
+    if (!/^[a-f0-9]{64}$/.test(artifactId)) throw new Error('Invalid parsed artifact id')
+    const directory = await this.cleanupDirectory(root, true)
+    const path = join(directory, `${artifactId}-${randomUUID()}.json`)
+    const value = { version: 1, artifactId, ...(expected ? { expected } : {}) }
+    await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700 })
+    return path
+  }
+
+  private async retryQueuedDiscards(root: string): Promise<void> {
+    const directory = await this.cleanupDirectory(root, false)
+    const names = (await readdir(directory)).filter((name) =>
+      /^[a-f0-9]{64}-[0-9a-f-]{36}\.json$/.test(name),
+    )
+    const path = await this.existingPath(root)
+    for (const name of names) {
+      const entryPath = join(directory, name)
+      const info = await lstat(entryPath)
+      if (info.isSymbolicLink() || !info.isFile()) continue
+      const value: unknown = JSON.parse(await readFile(entryPath, 'utf8'))
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        !('version' in value) ||
+        value.version !== 1 ||
+        !('artifactId' in value) ||
+        typeof value.artifactId !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(value.artifactId)
+      )
+        throw new Error('Invalid parsed index cleanup record')
+      const artifactId = value.artifactId as string
+      let expected: { generation: string; digest: string } | undefined
+      if ('expected' in value) {
+        if (
+          value.expected === null ||
+          typeof value.expected !== 'object' ||
+          !('generation' in value.expected) ||
+          typeof value.expected.generation !== 'string' ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            value.expected.generation,
+          ) ||
+          !('digest' in value.expected) ||
+          typeof value.expected.digest !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(value.expected.digest)
+        )
+          throw new Error('Invalid parsed index cleanup version')
+        expected = {
+          generation: value.expected.generation,
+          digest: value.expected.digest,
+        }
+      }
+      if (path !== undefined)
+        await this.useDatabase(path, (connection) =>
+          connection.run({
+            kind: 'discard',
+            root: ROOT_PARTITION,
+            artifactId,
+            ...(expected !== undefined ? { expected } : {}),
+          }),
+        )
+      await rm(entryPath, { force: true })
+    }
+  }
+
   private async retireIdle(key: string): Promise<void> {
     const entry = this.databases.get(key)
     if (entry?.users === 0 && (entry.path !== this.latestPath || entry.lane === 'rebuild')) {
@@ -548,12 +630,23 @@ export class ParsedIndex {
     }
   }
 
-  async discard(root: string, artifactId: string): Promise<void> {
+  async discard(
+    root: string,
+    artifactId: string,
+    expected?: { generation: string; digest: string },
+  ): Promise<void> {
+    const queued = await this.queueDiscard(root, artifactId, expected)
     const path = await this.existingPath(root)
-    if (path === undefined) return
-    await this.useDatabase(path, (connection) =>
-      connection.run({ kind: 'discard', root: ROOT_PARTITION, artifactId }),
-    )
+    if (path !== undefined)
+      await this.useDatabase(path, (connection) =>
+        connection.run({
+          kind: 'discard',
+          root: ROOT_PARTITION,
+          artifactId,
+          ...(expected !== undefined ? { expected } : {}),
+        }),
+      )
+    await rm(queued, { force: true })
   }
 
   private pumpSearches(): void {
@@ -657,6 +750,7 @@ export class ParsedIndex {
     return await this.scheduleSearch(key, signal, async (taskSignal) => {
       try {
         const path = await this.path(deps.store.root, true)
+        await this.retryQueuedDiscards(deps.store.root).catch(() => {})
         return await this.useDatabase(
           path,
           (connection) => this.searchActive(deps, request, connection, taskSignal),

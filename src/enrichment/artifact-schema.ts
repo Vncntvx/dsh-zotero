@@ -12,8 +12,8 @@ import {
 
 export const SHA256 = z.string().regex(ZOTERO_ARTIFACT_ID_PATTERN)
 export const PARSE_GENERATION = z.uuid()
-export const SOURCE_INDEX_MAX_BYTES = 16 * 1024 * 1024
-export const SOURCE_INDEX_MAX_ENTRIES = 50_000
+export const SOURCE_TRANSACTION_MAX_BYTES = 16 * 1024 * 1024
+export const SOURCE_ALIAS_MAX_ENTRIES = 50_000
 
 const sourceUrl = z
   .string()
@@ -149,11 +149,6 @@ export type SourceIndexRecord = z.infer<typeof sourceRecordSchema>
 export const sourceIndexSchema = z
   .object({
     version: z.literal(2),
-    sources: z
-      .record(SHA256, sourceRecordSchema)
-      .refine(
-        (records) => Object.keys(records).length <= SOURCE_INDEX_MAX_ENTRIES,
-        'The parsed source index has too many entries',
-      ),
+    sources: z.record(SHA256, sourceRecordSchema),
   })
   .strict()

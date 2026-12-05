@@ -1,5 +1,5 @@
 /** Active parse domain: authorization, mode/credentials, source acquisition and provenance. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ENRICHMENT_CREDENTIAL_REFERENCE_NAMES } from '../../src/credential-names.ts'
 import { parseDocument } from '../../src/enrichment/parse-document.ts'
 import { cacheKeyOf, contentFingerprintOf } from '../../src/enrichment/parse-once.ts'
@@ -189,6 +189,16 @@ describe('parseDocument sources and generations', () => {
     expect(await world.store.sourceRecord(sourceKeyOf(LOCAL.key))).toMatchObject({
       cacheKey: second.cacheKey,
     })
+  })
+
+  it('does not publish an artifact when a newer generation supersedes it before commit', async () => {
+    const world = domain()
+    const isCurrentGeneration = vi.fn(async () => false)
+    await expect(parseDocument(LOCAL, { ...world.deps, isCurrentGeneration })).rejects.toThrow(
+      'The parse generation is no longer current',
+    )
+    expect(isCurrentGeneration).toHaveBeenCalledOnce()
+    expect(await world.store.sourceRecord(sourceKeyOf(LOCAL.key))).toBeUndefined()
   })
 
   it('downloads a public URL through the real source boundary and revalidates with HEAD on retry', async () => {

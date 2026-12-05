@@ -31,7 +31,10 @@ const URL_ARTIFACT = {
   },
 }
 
-function management(fs: ReturnType<typeof memoryFiles>) {
+function management(
+  fs: ReturnType<typeof memoryFiles>,
+  removeSearchIndex?: ArtifactManagementDeps['removeSearchIndex'],
+) {
   const store = new ParsedArtifactStore('/root', fs.deps)
   const persistence = {
     get: vi.fn(async () => undefined),
@@ -51,6 +54,7 @@ function management(fs: ReturnType<typeof memoryFiles>) {
     config: () => ({}) as never,
     persistence: persistence as never,
     jobs: jobs as never,
+    ...(removeSearchIndex !== undefined ? { removeSearchIndex } : {}),
   }
   return { store, persistence, jobs, deps, fs }
 }
@@ -130,6 +134,20 @@ describe('parsed artifact inventory', () => {
     )
     const list = await listParsedDocuments(world.deps, FIRST_PAGE)
     expect(list.total).toBe(0)
+  })
+
+  it('commits artifact deletion when the derived FTS cleanup fails', async () => {
+    const world = management(memoryFiles(), async () => {
+      throw new Error('SQLite temporarily unavailable')
+    })
+    await world.store.put(CACHE_KEY, ARTIFACT)
+
+    await expect(discardParsedDocument(world.deps, CACHE_KEY)).resolves.toEqual({
+      kind: 'discarded',
+      removedAliases: 0,
+      removedReceipts: 2,
+    })
+    expect(await world.store.get(CACHE_KEY)).toBeUndefined()
   })
 
   it('returns missing for an unknown artifact id', async () => {
@@ -319,7 +337,7 @@ describe('parsed artifact inventory', () => {
     expect(metaReads()).toBeGreaterThan(afterFirst)
   })
 
-  it('reads the source index once when combining inventory and alias groups', async () => {
+  it('reads one source transaction snapshot when combining inventory and alias groups', async () => {
     const world = management(memoryFiles())
     await world.store.put(CACHE_KEY, ARTIFACT)
     await world.store.putSources(['c'.repeat(64)], SOURCE_RECORD)
@@ -327,7 +345,9 @@ describe('parsed artifact inventory', () => {
     read.mockClear()
     const result = await listParsedDocuments(world.deps, FIRST_PAGE)
     expect(result.rows).toHaveLength(1)
-    expect(read.mock.calls.filter(([path]) => path.endsWith('/sources/index.json'))).toHaveLength(1)
+    expect(
+      read.mock.calls.filter(([path]) => path.endsWith('/sources/transaction.json')),
+    ).toHaveLength(1)
   })
 
   it('answers directory presence without enumerating the store', async () => {

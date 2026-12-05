@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { ParsedArtifactStore, type ArtifactStoreDeps } from '../../src/enrichment/artifact-store.ts'
-import { SOURCE_INDEX_MAX_BYTES } from '../../src/enrichment/artifact-schema.ts'
+import { SOURCE_TRANSACTION_MAX_BYTES } from '../../src/enrichment/artifact-schema.ts'
 import { sourceKeyOf } from '../../src/enrichment/source-stamp.ts'
 import { deferred } from '../helpers/sync.ts'
 import { memoryFiles, NEXT_GENERATION } from './support/enrichment-parse-domain.ts'
@@ -26,8 +26,52 @@ async function root() {
   return path
 }
 
-describe('atomic source snapshot publication', () => {
-  it('keeps all old pointers visible until the single common rename commits', async () => {
+describe('journaled source publication', () => {
+  it('publishes a new source without reading or rewriting unrelated source records', async () => {
+    const fs = memoryFiles()
+    const store = new ParsedArtifactStore('/root', fs.deps)
+    await store.putSource(SOURCE_KEY, SOURCE_RECORD)
+    vi.mocked(fs.deps.readFile).mockClear()
+    vi.mocked(fs.deps.writeAtomic).mockClear()
+
+    await store.putSource(OTHER, changed)
+
+    const reads = vi.mocked(fs.deps.readFile).mock.calls.map(([path]) => path)
+    const writes = vi.mocked(fs.deps.writeAtomic).mock.calls.map(([path]) => path)
+    expect(reads).not.toContain(`/root/sources/records/${SOURCE_KEY}.json`)
+    expect(writes).not.toContain(`/root/sources/records/${SOURCE_KEY}.json`)
+    expect(writes).toContain(`/root/sources/records/${OTHER}.json`)
+    expect(await store.sourceRecord(SOURCE_KEY)).toEqual(SOURCE_RECORD)
+    expect(await store.sourceRecord(OTHER)).toEqual(changed)
+  })
+
+  it('recovers a journal committed before record application and exposes its batch atomically', async () => {
+    const fs = memoryFiles()
+    const store = new ParsedArtifactStore('/root', fs.deps)
+    await store.putSources([SOURCE_KEY, ALIAS], SOURCE_RECORD)
+    const original = vi.mocked(fs.deps.writeAtomic).getMockImplementation()!
+    vi.mocked(fs.deps.writeAtomic).mockImplementation(async (path, data, signal) => {
+      await original(path, data, signal)
+      if (path === '/root/sources/transaction.json') throw new Error('simulated process loss')
+    })
+
+    await expect(store.putSources([SOURCE_KEY, ALIAS], changed)).rejects.toThrow(
+      'simulated process loss',
+    )
+    const restarted = new ParsedArtifactStore('/root', fs.deps)
+    expect(await restarted.sourceRecord(SOURCE_KEY)).toEqual(changed)
+    expect(await restarted.sourceRecord(ALIAS)).toEqual(changed)
+    expect(await restarted.sourceRecord(OTHER)).toBeUndefined()
+
+    vi.mocked(fs.deps.writeAtomic).mockImplementation(original)
+    await restarted.putSource(OTHER, changed)
+    expect(fs.files.has('/root/sources/transaction.json')).toBe(false)
+    expect(fs.files.get(`/root/sources/records/${SOURCE_KEY}.json`)).toEqual(
+      new TextEncoder().encode(JSON.stringify(changed)),
+    )
+  })
+
+  it('keeps old pointers visible until the batch journal commits', async () => {
     const fs = memoryFiles()
     const store = new ParsedArtifactStore('/root', fs.deps)
     await store.putSources([SOURCE_KEY, ALIAS], SOURCE_RECORD)
@@ -36,7 +80,7 @@ describe('atomic source snapshot publication', () => {
     const release = deferred()
     const rename = vi.mocked(fs.deps.rename).getMockImplementation()!
     vi.mocked(fs.deps.rename).mockImplementation(async (from, to) => {
-      if (to === '/root/sources/index.json') {
+      if (to === '/root/sources/transaction.json') {
         staged.resolve()
         await release.promise
       }
@@ -58,21 +102,21 @@ describe('atomic source snapshot publication', () => {
     }
   })
 
-  it('leaves every alias unchanged when the common rename rejects and a fresh reader restarts', async () => {
+  it('leaves every alias unchanged when the journal rename rejects and a fresh reader restarts', async () => {
     const fs = memoryFiles()
     const store = new ParsedArtifactStore('/root', fs.deps)
     await store.putSources([SOURCE_KEY, ALIAS], SOURCE_RECORD)
-    const previous = fs.files.get('/root/sources/index.json')
+    const previous = fs.files.get('/root/sources/records/' + SOURCE_KEY + '.json')
     vi.mocked(fs.deps.rename).mockRejectedValue(new Error('EIO'))
     await expect(store.putSources([SOURCE_KEY, ALIAS], changed)).rejects.toThrow('EIO')
-    expect(fs.files.get('/root/sources/index.json')).toBe(previous)
+    expect(fs.files.get('/root/sources/records/' + SOURCE_KEY + '.json')).toBe(previous)
     const restarted = new ParsedArtifactStore('/root', fs.deps)
     expect(await restarted.sourceRecord(SOURCE_KEY)).toEqual(SOURCE_RECORD)
     expect(await restarted.sourceRecord(ALIAS)).toEqual(SOURCE_RECORD)
     expect([...fs.files.keys()].some((path) => path.includes('.tmp-'))).toBe(false)
   })
 
-  it('rereads the snapshot after acquiring the shared lock so concurrent stores retain both writes', async () => {
+  it('replays the committed journal under the shared lock so concurrent stores retain both writes', async () => {
     const fs = memoryFiles()
     const first = new ParsedArtifactStore('/root', fs.deps)
     const second = new ParsedArtifactStore('/root', fs.deps)
@@ -118,7 +162,7 @@ describe('atomic source snapshot publication', () => {
     const acquired = deferred()
     const release = deferred()
     const original = fs.deps.withSourceLock!
-    const holder = original('/root/sources/index.json', async () => {
+    const holder = original('/root/sources/transaction.json', async () => {
       acquired.resolve()
       await release.promise
     })
@@ -169,7 +213,7 @@ describe('host source snapshot I/O', () => {
     await store.putSource(SOURCE_KEY, SOURCE_RECORD)
     const held = deferred()
     const release = deferred()
-    const holder = withFileLock(join(path, 'sources', 'index.json'), async () => {
+    const holder = withFileLock(join(path, 'sources', 'transaction.json'), async () => {
       held.resolve()
       await release.promise
     })
@@ -194,9 +238,10 @@ describe('host source snapshot I/O', () => {
   it('rejects a sparse oversized host snapshot through stat before reading its content', async () => {
     const path = await root()
     await mkdir(join(path, 'sources'))
-    const file = join(path, 'sources', 'index.json')
+    await mkdir(join(path, 'sources', 'records'), { recursive: true })
+    const file = join(path, 'sources', 'records', `${SOURCE_KEY}.json`)
     await writeFile(file, '')
-    await truncate(file, SOURCE_INDEX_MAX_BYTES + 1)
+    await truncate(file, SOURCE_TRANSACTION_MAX_BYTES + 1)
     await expect(new ParsedArtifactStore(path).sourceRecord(SOURCE_KEY)).rejects.toThrow(
       /too large/,
     )
@@ -212,12 +257,12 @@ describe('host source snapshot I/O', () => {
     await expect(readFile(join(target, 'index.json'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('refuses a symlinked index without following or replacing its target', async () => {
+  it('refuses a symlinked source record without following or replacing its target', async () => {
     const path = await root()
-    await mkdir(join(path, 'sources'))
+    await mkdir(join(path, 'sources', 'records'), { recursive: true })
     const target = join(path, 'untouched.json')
     await writeFile(target, '{}')
-    await symlink(target, join(path, 'sources', 'index.json'))
+    await symlink(target, join(path, 'sources', 'records', `${SOURCE_KEY}.json`))
     const store = new ParsedArtifactStore(path)
     await expect(store.sourceRecord(SOURCE_KEY)).rejects.toThrow()
     await expect(store.putSource(SOURCE_KEY, SOURCE_RECORD)).rejects.toThrow()
@@ -229,7 +274,7 @@ describe('host source snapshot I/O', () => {
     await mkdir(join(path, 'sources'))
     const target = join(path, 'untouched.lock')
     await writeFile(target, 'private')
-    await symlink(target, join(path, 'sources', 'index.json.lock'))
+    await symlink(target, join(path, 'sources', 'transaction.json.lock'))
     await expect(
       new ParsedArtifactStore(path).putSource(SOURCE_KEY, SOURCE_RECORD),
     ).rejects.toThrow(/regular/)

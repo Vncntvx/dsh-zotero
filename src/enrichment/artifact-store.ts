@@ -21,7 +21,8 @@ import { ConcurrencyGate } from '../concurrency.js'
 import {
   artifactMetaSchema,
   SHA256,
-  SOURCE_INDEX_MAX_BYTES,
+  SOURCE_ALIAS_MAX_ENTRIES,
+  SOURCE_TRANSACTION_MAX_BYTES,
   sourceIndexSchema,
   sourceRecordSchema,
   type SourceIndexRecord,
@@ -222,6 +223,15 @@ const hostDeps: ArtifactStoreDeps = {
 }
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const encoder = new TextEncoder()
+const sourceAliasesSchema = z.array(SHA256).max(SOURCE_ALIAS_MAX_ENTRIES)
+const sourceTransactionSchema = z
+  .object({
+    version: z.literal(1),
+    revision: z.uuid(),
+    records: z.record(SHA256, sourceRecordSchema.nullable()),
+    artifacts: z.record(SHA256, sourceAliasesSchema.nullable()),
+  })
+  .strict()
 /** meta.json read ceiling; the schema's 64 MiB fields far exceed a real meta. */
 const META_JSON_MAX_BYTES = 256 * 1024
 /**
@@ -313,8 +323,28 @@ export class ParsedArtifactStore {
     return join(this.root, 'tasks', `${SHA256.parse(cacheKey)}.json`)
   }
 
-  private indexPath(): string {
-    return join(this.root, 'sources', 'index.json')
+  private sourceRecordsDirectory(): string {
+    return join(this.root, 'sources', 'records')
+  }
+
+  private sourceArtifactsDirectory(): string {
+    return join(this.root, 'sources', 'artifacts')
+  }
+
+  private sourceRecordPath(sourceKey: string): string {
+    return join(this.sourceRecordsDirectory(), `${SHA256.parse(sourceKey)}.json`)
+  }
+
+  private sourceAliasesPath(cacheKey: string): string {
+    return join(this.sourceArtifactsDirectory(), `${SHA256.parse(cacheKey)}.json`)
+  }
+
+  private sourceTransactionPath(): string {
+    return join(this.root, 'sources', 'transaction.json')
+  }
+
+  private sourceRevisionPath(): string {
+    return join(this.root, 'sources', 'revision.json')
   }
 
   private async atomicWrite(
@@ -606,20 +636,121 @@ export class ParsedArtifactStore {
     return { data, mediaType: declared.mediaType }
   }
 
-  private async sourceSnapshot(): Promise<z.infer<typeof sourceIndexSchema>> {
-    let bytes: Uint8Array
+  private async readSourceBytes(path: string): Promise<Uint8Array> {
+    const bytes =
+      this.deps.readSourceIndex !== undefined
+        ? await this.deps.readSourceIndex(path, SOURCE_TRANSACTION_MAX_BYTES)
+        : await this.deps.readFile(path)
+    if (bytes.byteLength > SOURCE_TRANSACTION_MAX_BYTES)
+      throw new Error('The parsed source record is too large')
+    return bytes
+  }
+
+  private async sourceRecordLocked(sourceKey: string): Promise<SourceIndexRecord | undefined> {
     try {
-      bytes =
-        this.deps.readSourceIndex !== undefined
-          ? await this.deps.readSourceIndex(this.indexPath(), SOURCE_INDEX_MAX_BYTES)
-          : await this.deps.readFile(this.indexPath())
+      return sourceRecordSchema.parse(
+        JSON.parse(decoder.decode(await this.readSourceBytes(this.sourceRecordPath(sourceKey)))),
+      )
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 2, sources: {} }
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
       throw error
     }
-    if (bytes.byteLength > SOURCE_INDEX_MAX_BYTES)
-      throw new Error('The parsed source index is too large')
-    return sourceIndexSchema.parse(JSON.parse(decoder.decode(bytes)))
+  }
+
+  private async sourceAliasesLocked(cacheKey: string): Promise<string[]> {
+    try {
+      return sourceAliasesSchema.parse(
+        JSON.parse(decoder.decode(await this.readSourceBytes(this.sourceAliasesPath(cacheKey)))),
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+  }
+
+  private async sourceTransaction(): Promise<z.infer<typeof sourceTransactionSchema> | undefined> {
+    try {
+      return sourceTransactionSchema.parse(
+        JSON.parse(decoder.decode(await this.readSourceBytes(this.sourceTransactionPath()))),
+      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+      throw error
+    }
+  }
+
+  /** A committed journal is replayed before the writer releases its publication lock. */
+  private async replaySourceTransaction(): Promise<void> {
+    const transaction = await this.sourceTransaction()
+    if (transaction === undefined) return
+    await this.deps.mkdir(this.sourceRecordsDirectory())
+    await this.deps.mkdir(this.sourceArtifactsDirectory())
+    for (const [key, record] of Object.entries(transaction.records)) {
+      const path = this.sourceRecordPath(key)
+      if (record === null) await this.deps.rm(path, { recursive: false, force: true })
+      else await this.atomicWrite(path, JSON.stringify(record))
+    }
+    for (const [cacheKey, aliases] of Object.entries(transaction.artifacts)) {
+      const path = this.sourceAliasesPath(cacheKey)
+      if (aliases === null || aliases.length === 0)
+        await this.deps.rm(path, { recursive: false, force: true })
+      else await this.atomicWrite(path, JSON.stringify(aliases))
+    }
+    await this.atomicWrite(
+      this.sourceRevisionPath(),
+      JSON.stringify({ revision: transaction.revision }),
+    )
+    await this.deps.rm(this.sourceTransactionPath(), { recursive: false, force: true })
+  }
+
+  private async commitSourceTransaction(
+    records: Readonly<Record<string, SourceIndexRecord | null>>,
+    artifacts: Readonly<Record<string, readonly string[] | null>>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const transaction = sourceTransactionSchema.parse({
+      version: 1,
+      revision: randomUUID(),
+      records,
+      artifacts,
+    })
+    const bytes = encoder.encode(JSON.stringify(transaction))
+    if (bytes.byteLength > SOURCE_TRANSACTION_MAX_BYTES)
+      throw new Error('The parsed source transaction is too large')
+    signal?.throwIfAborted()
+    await this.atomicWrite(this.sourceTransactionPath(), bytes, signal)
+    await this.replaySourceTransaction()
+  }
+
+  private async sourceSnapshot(): Promise<z.infer<typeof sourceIndexSchema>> {
+    const directory = this.sourceRecordsDirectory()
+    let names: readonly string[]
+    try {
+      if (this.deps.readdir === undefined) await requireRegular(directory, true)
+      names = this.deps.readdir ? await this.deps.readdir(directory) : await readdir(directory)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') names = []
+      else throw error
+    }
+    const sources: Record<string, SourceIndexRecord> = {}
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      const key = SHA256.safeParse(name.slice(0, -5))
+      if (!key.success) continue
+      if (this.deps.readdir === undefined) {
+        const path = join(directory, name)
+        const info = await lstat(path)
+        if (info.isSymbolicLink() || !info.isFile()) continue
+      }
+      const record = await this.sourceRecordLocked(key.data)
+      if (record !== undefined) sources[key.data] = record
+    }
+    const transaction = await this.sourceTransaction()
+    for (const [key, record] of Object.entries(transaction?.records ?? {})) {
+      if (record === null) delete sources[key]
+      else sources[key] = record
+    }
+    return sourceIndexSchema.parse({ version: 2, sources })
   }
 
   /** The whole validated index; management lists from this rather than per-target probes. */
@@ -682,10 +813,12 @@ export class ParsedArtifactStore {
     return await this.fileRevision(join(this.dir(cacheKey), 'full.md'))
   }
 
-  /** Recheck the source mapping only when the index file has changed. */
+  /** Recheck source mappings cheaply after reading a captured source revision. */
   async sourceIndexRevision(): Promise<string | undefined> {
     if (this.deps.readArtifactMeta === undefined) return undefined
-    return await this.fileRevision(this.indexPath())
+    const transaction = await this.sourceTransaction()
+    if (transaction !== undefined) return transaction.revision
+    return await this.fileRevision(this.sourceRevisionPath())
   }
 
   private async fileRevision(path: string): Promise<string | undefined> {
@@ -736,9 +869,7 @@ export class ParsedArtifactStore {
     snapshot?: Awaited<ReturnType<ParsedArtifactStore['snapshot']>>,
   ): Promise<ReadonlyMap<string, ArtifactGroup>> {
     const groups = new Map<string, { record?: SourceIndexRecord; aliases: string[] }>()
-    for (const [key, record] of Object.entries(
-      (snapshot ?? (await this.sourceSnapshot())).sources,
-    )) {
+    for (const [key, record] of Object.entries((snapshot ?? (await this.snapshot())).sources)) {
       const group = groups.get(record.cacheKey) ?? { aliases: [] }
       group.record ??= record
       group.aliases.push(key)
@@ -760,7 +891,7 @@ export class ParsedArtifactStore {
     const generation = this.stableGeneration
     const cached = this.inventoryCache
     if (!fresh && cached !== undefined && cached.generation === generation) return cached.entries
-    const snapshot = provided ?? (await this.sourceSnapshot())
+    const snapshot = provided ?? (await this.snapshot())
     const ids = new Set<string>([
       ...Object.values(snapshot.sources).map((record) => record.cacheKey),
       ...(await this.listArtifactDirectories()),
@@ -842,10 +973,14 @@ export class ParsedArtifactStore {
     })
     try {
       signal?.throwIfAborted()
-      return await (this.deps.withSourceLock ?? withFileLock)(this.indexPath(), operation, {
-        waitMs: 60_000,
-        ...(signal !== undefined ? { signal } : {}),
-      })
+      return await (this.deps.withSourceLock ?? withFileLock)(
+        this.sourceTransactionPath(),
+        operation,
+        {
+          waitMs: 60_000,
+          ...(signal !== undefined ? { signal } : {}),
+        },
+      )
     } finally {
       release()
     }
@@ -859,19 +994,23 @@ export class ParsedArtifactStore {
     const keys = new Set(cacheKeys.map((key) => SHA256.parse(key)))
     if (keys.size === 0) return 0
     signal?.throwIfAborted()
-    const current = await this.sourceSnapshot()
+    await this.replaySourceTransaction()
+    const records: Record<string, SourceIndexRecord | null> = {}
+    const artifacts: Record<string, readonly string[] | null> = {}
     let removed = 0
-    for (const [key, record] of Object.entries(current.sources))
-      if (keys.has(record.cacheKey)) {
-        delete current.sources[key]
-        removed++
+    for (const cacheKey of keys) {
+      const aliases = await this.sourceAliasesLocked(cacheKey)
+      artifacts[cacheKey] = null
+      for (const key of aliases) {
+        const record = await this.sourceRecordLocked(key)
+        if (record?.cacheKey === cacheKey) {
+          records[key] = null
+          removed++
+        }
       }
-    if (removed === 0) return 0
-    const bytes = encoder.encode(JSON.stringify(sourceIndexSchema.parse(current)))
-    if (bytes.byteLength > SOURCE_INDEX_MAX_BYTES)
-      throw new Error('The parsed source index is too large')
-    signal?.throwIfAborted()
-    await this.atomicWrite(this.indexPath(), bytes, signal)
+    }
+    if (Object.keys(artifacts).length === 0) return 0
+    await this.commitSourceTransaction(records, artifacts, signal)
     return removed
   }
 
@@ -891,11 +1030,12 @@ export class ParsedArtifactStore {
     await this.deps.rm(path, { recursive: true, force: true })
   }
 
-  /** One rename commits all primary/verified aliases, retaining unrelated sources. */
+  /** A journal commits all primary and verified aliases without rewriting unrelated sources. */
   async putSources(
     sourceKeys: readonly string[],
     record: SourceIndexRecord,
     signal?: AbortSignal,
+    isCurrentGeneration?: () => Promise<boolean>,
   ): Promise<void> {
     const keys = [...new Set(sourceKeys.map((key) => SHA256.parse(key)))]
     if (keys.length === 0) throw new Error('A source publication requires at least one identity')
@@ -904,14 +1044,30 @@ export class ParsedArtifactStore {
     await this.mutate(() =>
       this.withSourcePublicationLock(async () => {
         signal?.throwIfAborted()
-        const current = await this.sourceSnapshot()
-        for (const key of keys) current.sources[key] = value
-        const snapshot = sourceIndexSchema.parse(current)
-        const bytes = encoder.encode(JSON.stringify(snapshot))
-        if (bytes.byteLength > SOURCE_INDEX_MAX_BYTES)
-          throw new Error('The parsed source index is too large')
-        signal?.throwIfAborted()
-        await this.atomicWrite(this.indexPath(), bytes, signal)
+        if (isCurrentGeneration !== undefined && !(await isCurrentGeneration()))
+          throw new Error('The parse generation is no longer current')
+        await this.replaySourceTransaction()
+        const records: Record<string, SourceIndexRecord | null> = {}
+        const artifactAliases = new Map<string, Set<string>>()
+        const aliasesFor = async (cacheKey: string): Promise<Set<string>> => {
+          const current = artifactAliases.get(cacheKey)
+          if (current !== undefined) return current
+          const aliases = new Set(await this.sourceAliasesLocked(cacheKey))
+          artifactAliases.set(cacheKey, aliases)
+          return aliases
+        }
+        for (const key of keys) {
+          const previous = await this.sourceRecordLocked(key)
+          if (previous !== undefined && previous.cacheKey !== value.cacheKey)
+            (await aliasesFor(previous.cacheKey)).delete(key)
+          const nextAliases = await aliasesFor(value.cacheKey)
+          nextAliases.add(key)
+          records[key] = value
+        }
+        const artifacts = Object.fromEntries(
+          [...artifactAliases].map(([cacheKey, aliases]) => [cacheKey, [...aliases].sort()]),
+        )
+        await this.commitSourceTransaction(records, artifacts, signal)
       }, signal),
     )
   }
@@ -925,8 +1081,11 @@ export class ParsedArtifactStore {
   }
 
   async sourceRecord(sourceKey: string): Promise<SourceIndexRecord | undefined> {
-    SHA256.parse(sourceKey)
-    return (await this.sourceSnapshot()).sources[sourceKey]
+    const key = SHA256.parse(sourceKey)
+    const transaction = await this.sourceTransaction()
+    if (transaction !== undefined && Object.hasOwn(transaction.records, key))
+      return transaction.records[key] ?? undefined
+    return await this.sourceRecordLocked(key)
   }
 
   /**

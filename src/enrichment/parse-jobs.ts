@@ -1,14 +1,13 @@
 import { ArtifactReads, type DisplayArtifactLookup } from './artifact-reads.js'
 import { expandRequestTarget } from './artifact-target.js'
 import type { ParsedArtifactStore, SourceIndexRecord } from './artifact-store.js'
-import { mapWithConcurrency } from '../concurrency.js'
 import { findInCauseChain } from '../cause-chain.js'
 /** Session-owned explicit parsing jobs; the UI observes jobs without owning their lifetime. */
 import type { Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rm } from 'node:fs/promises'
-import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
@@ -129,10 +128,13 @@ type ReceiptState = ZoteroDocumentParseReceiptResultView
 
 /** Only hashes and bounded public receipts cross this durable boundary. */
 export interface ParseJobRecord {
-  readonly version: 1
+  readonly version: 2
   readonly owner: string
   readonly operationId: string
   readonly binding: string
+  readonly sourceId: string
+  readonly targetLabel: string
+  readonly mode: 'free' | 'pro'
   readonly action: 'parse' | 'reparse'
   readonly generation: string
   readonly jobId: string
@@ -151,13 +153,26 @@ export interface ParseJobPersistence {
   deleteByGeneration(config: EnrichmentPreferences, generation: string): Promise<number>
 }
 
+export interface ParseJobRecovery {
+  readonly artifactId: string
+  readonly fingerprint: string
+  readonly format: 'markdown'
+  readonly characterCount: number
+  readonly preview: string
+  readonly pageCount?: number
+  readonly cached: boolean
+}
+
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const recordSchema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(2),
     owner: digest,
     operationId: z.uuid(),
     binding: digest,
+    sourceId: digest,
+    targetLabel: z.string().min(1).max(256),
+    mode: z.enum(['free', 'pro']),
     action: z.enum(['parse', 'reparse']),
     generation: z.uuid(),
     jobId: z.string().min(1).max(256),
@@ -243,6 +258,29 @@ export class DiskParseJobPersistence implements ParseJobPersistence {
     await writeFileAtomic(path, JSON.stringify(value), { mode: 0o600, dirMode: 0o700 })
   }
 
+  private generationDirectory(dir: string, generation: string): string {
+    return join(dir, 'by-generation', z.uuid().parse(generation))
+  }
+
+  private async markGeneration(dir: string, generation: string, key: string): Promise<void> {
+    const generationDir = this.generationDirectory(dir, generation)
+    await mkdir(generationDir, { recursive: true, mode: 0o700 })
+    await writeFileAtomic(join(generationDir, `${key}.json`), '', {
+      mode: 0o600,
+      dirMode: 0o700,
+    })
+  }
+
+  private async underLock<T>(
+    config: EnrichmentPreferences,
+    dir: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    if ((await this.directory(config, false)) !== dir)
+      throw new Error('Parsing receipt directory changed')
+    return await withFileLock(join(dir, 'receipts'), operation, { waitMs: 60_000 })
+  }
+
   async get(
     config: EnrichmentPreferences,
     owner: string,
@@ -257,11 +295,21 @@ export class DiskParseJobPersistence implements ParseJobPersistence {
   }
 
   async put(config: EnrichmentPreferences, record: ParseJobRecord): Promise<void> {
-    await this.write(
-      config,
-      parseDigest(JSON.stringify([record.owner, record.operationId])),
-      recordSchema.parse(record),
-    )
+    const value = recordSchema.parse(record)
+    const dir = await this.directory(config, true)
+    const key = parseDigest(JSON.stringify([value.owner, value.operationId]))
+    await this.underLock(config, dir, async () => {
+      const previous = await this.readAt(dir, key)
+      const oldGeneration =
+        previous === undefined ? undefined : recordSchema.parse(previous).generation
+      if (oldGeneration !== value.generation)
+        await this.markGeneration(dir, value.generation, `job-${key}`)
+      await this.write(config, key, value)
+      if (oldGeneration !== undefined && oldGeneration !== value.generation)
+        await rm(join(this.generationDirectory(dir, oldGeneration), `job-${key}.json`), {
+          force: true,
+        })
+    })
   }
 
   async generation(config: EnrichmentPreferences, source: string): Promise<string | undefined> {
@@ -276,7 +324,22 @@ export class DiskParseJobPersistence implements ParseJobPersistence {
     source: string,
     generation: string,
   ): Promise<void> {
-    await this.write(config, `source-${source}`, { generation: z.uuid().parse(generation) })
+    const nextGeneration = z.uuid().parse(generation)
+    const dir = await this.directory(config, true)
+    const key = `source-${source}`
+    await this.underLock(config, dir, async () => {
+      const previous = await this.readAt(dir, key)
+      const oldGeneration =
+        previous === undefined
+          ? undefined
+          : z.object({ generation: z.uuid() }).strict().parse(previous).generation
+      if (oldGeneration !== nextGeneration) await this.markGeneration(dir, nextGeneration, key)
+      await this.write(config, key, { generation: nextGeneration })
+      if (oldGeneration !== undefined && oldGeneration !== nextGeneration)
+        await rm(join(this.generationDirectory(dir, oldGeneration), `${key}.json`), {
+          force: true,
+        })
+    })
   }
 
   async deleteByGeneration(config: EnrichmentPreferences, generation: string): Promise<number> {
@@ -288,25 +351,44 @@ export class DiskParseJobPersistence implements ParseJobPersistence {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
       throw error
     }
-    // The directory is validated once above; each file's reads run against the
-    // validated path, bounded so a large receipt scan cannot open the host wide.
-    const names = (await readdir(dir)).filter((name) => name.endsWith('.json'))
-    const results = await mapWithConcurrency(names, 4, async (name) => {
-      const path = join(dir, name)
-      const info = await lstat(path)
-      if (info.isSymbolicLink() || !info.isFile()) return false
-      const key = name.slice(0, -5)
-      const value = name.startsWith('source-')
-        ? z
+    return await this.underLock(config, dir, async () => {
+      const generationDir = this.generationDirectory(dir, wanted)
+      let names: string[]
+      try {
+        names = (await readdir(generationDir)).filter((name) => name.endsWith('.json'))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+        throw error
+      }
+      let removed = 0
+      for (const name of names) {
+        const marker = join(generationDir, name)
+        const info = await lstat(marker)
+        if (info.isSymbolicLink() || !info.isFile()) continue
+        const markerKey = name.slice(0, -5)
+        if (markerKey.startsWith('job-')) {
+          const key = markerKey.slice(4)
+          const value = recordSchema.safeParse(await this.readAt(dir, key))
+          if (value.success && value.data.generation === wanted) {
+            await rm(join(dir, `${key}.json`), { force: true })
+            removed++
+          }
+        } else if (markerKey.startsWith('source-')) {
+          const key = markerKey
+          const value = z
             .object({ generation: z.uuid() })
             .strict()
             .safeParse(await this.readAt(dir, key))
-        : recordSchema.safeParse(await this.readAt(dir, key))
-      if (!value.success || value.data.generation !== wanted) return false
-      await rm(path, { force: true })
-      return true
+          if (value.success && value.data.generation === wanted) {
+            await rm(join(dir, `${key}.json`), { force: true })
+            removed++
+          }
+        }
+        await rm(marker, { force: true })
+      }
+      await rm(generationDir, { recursive: true, force: true })
+      return removed
     })
-    return results.filter((removed) => removed).length
   }
 }
 
@@ -314,6 +396,7 @@ export interface ParseJobExecution {
   readonly input: ParseSourceInput
   readonly config: EnrichmentPreferences
   readonly generation: string
+  readonly isCurrentGeneration: () => Promise<boolean>
   readonly signal: AbortSignal
   readonly onProgress: (phase: ParseJobPhase) => void
 }
@@ -345,6 +428,10 @@ export interface EnrichmentParseJobsDeps {
     signal: AbortSignal,
   ) => Promise<Extract<ZoteroDocumentArtifactResultView, { kind: 'probed' }>>
   readonly persistence: ParseJobPersistence
+  readonly recover?: (
+    config: EnrichmentPreferences,
+    record: ParseJobRecord,
+  ) => Promise<ParseJobRecovery | undefined>
 }
 
 interface Operation {
@@ -530,6 +617,32 @@ export class EnrichmentParseJobs {
         reason: 'no-allow',
       },
     )
+  }
+
+  private async recoverCommittedRecord(
+    config: EnrichmentPreferences,
+    record: ParseJobRecord,
+  ): Promise<ParseJobRecord> {
+    if (record.state.kind !== 'pending') return record
+    const recovered = await this.deps.recover?.(config, record)
+    if (recovered === undefined) return record
+    const receipt: ZoteroParseReceiptView = {
+      operationId: record.operationId,
+      generation: record.generation,
+      sourceId: record.sourceId,
+      targetLabel: record.targetLabel,
+      mode: record.mode,
+      cached: recovered.cached,
+      artifactId: recovered.artifactId,
+      fingerprint: recovered.fingerprint,
+      format: recovered.format,
+      characterCount: recovered.characterCount,
+      preview: recovered.preview,
+      ...(recovered.pageCount === undefined ? {} : { pageCount: recovered.pageCount }),
+    }
+    const completed = { ...record, state: { kind: 'completed' as const, receipt } }
+    await this.deps.persistence.put(config, completed)
+    return completed
   }
 
   private config(): EnrichmentPreferences {
@@ -956,7 +1069,7 @@ export class EnrichmentParseJobs {
     revoked: ReadonlySet<string>,
   ): Promise<Operation> {
     const owner = parseDigest(request.sessionId)
-    const saved =
+    let saved =
       retry?.record ?? (await this.deps.persistence.get(config, owner, request.operationId))
     signal.throwIfAborted()
     this.open()
@@ -977,6 +1090,8 @@ export class EnrichmentParseJobs {
         ZOTERO_NOT_FOUND,
       )
     }
+    if (saved !== undefined && retry === undefined)
+      saved = await this.recoverCommittedRecord(config, saved)
     if (saved !== undefined && (request.action !== 'retry' || saved.state.kind === 'completed')) {
       this.assertGenerationAvailable(saved.generation, revoked)
       // A process restart never resumes a task as a side effect of RPC replay.
@@ -1022,10 +1137,13 @@ export class EnrichmentParseJobs {
             if (!controller.signal.aborted) controller.abort(cancelled())
           }
           const record: ParseJobRecord = {
-            version: 1,
+            version: 2,
             owner,
             operationId: request.operationId,
             binding,
+            sourceId: target.sourceId,
+            targetLabel: target.targetLabel,
+            mode: config.mode,
             generation,
             action: saved?.action ?? (request.action === 'reparse' ? 'reparse' : 'parse'),
             jobId: job.id,
@@ -1215,6 +1333,7 @@ export class EnrichmentParseJobs {
         this.open()
         this.generations.set(source, generation)
         await this.deps.persistence.putGeneration(config, source, generation)
+        if (this.generations.get(source) !== generation) throw cancelled()
         controller.signal.throwIfAborted()
         for (const check of [...waiters.values()]) check()
         controller.signal.throwIfAborted()
@@ -1234,6 +1353,9 @@ export class EnrichmentParseJobs {
           input: resolved.input,
           config,
           generation,
+          isCurrentGeneration: async () =>
+            this.generations.get(source) === generation &&
+            (await this.deps.persistence.generation(config, source)) === generation,
           signal: controller.signal,
           onProgress,
         })
@@ -1260,6 +1382,8 @@ export class EnrichmentParseJobs {
         if (this.tails.get(lane) === tail) this.tails.delete(lane)
       })
     entry = { generation, controller, waiters, promise, settled: false }
+    // Reserve the generation at request admission so a newer reparse
+    // supersedes an older in-flight retry before it can publish.
     this.generations.set(source, generation)
     this.shared.set(source, entry)
     this.tails.set(lane, tail)
@@ -1361,7 +1485,7 @@ export class EnrichmentParseJobs {
     this.authorize(sessionId, 'documentParseReceipt', currentCtx)
     const key = parseDigest(JSON.stringify([sessionId, request.operationId]))
     const active = this.operations.get(key)
-    const record =
+    let record =
       active?.record ??
       (await this.deps.persistence.get(this.config(), parseDigest(sessionId), request.operationId))
     signal.throwIfAborted()
@@ -1369,6 +1493,10 @@ export class EnrichmentParseJobs {
     this.authorize(sessionId, 'documentParseReceipt', currentCtx)
     if (record === undefined)
       throw new ZoteroError('No parsing operation belongs to this session.', ZOTERO_NOT_FOUND)
+    if (active === undefined && record.state.kind === 'pending') {
+      record = await this.recoverCommittedRecord(this.config(), record)
+      if (record.state.kind === 'completed') return record.state
+    }
     if (record.state.kind === 'pending' && active === undefined) {
       return {
         kind: 'cancelled',

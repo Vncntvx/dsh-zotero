@@ -38,7 +38,7 @@ describe('generation cache facts', () => {
   it('reports a committed content-cache hit when its source index was lost', async () => {
     const world = domain()
     const first = await parseDocument(LOCAL, world.deps)
-    await world.fs.deps.rm('/parsed/sources/index.json', {
+    await world.fs.deps.rm(`/parsed/sources/records/${sourceKeyOf(LOCAL.key)}.json`, {
       recursive: false,
       force: true,
     })
@@ -63,7 +63,10 @@ describe('generation cache facts', () => {
   ])('rejects a content-cache artifact bound to another $name', async ({ change }) => {
     const world = domain()
     const first = await parseDocument(LOCAL, world.deps)
-    await world.fs.deps.rm('/parsed/sources/index.json', { recursive: false, force: true })
+    await world.fs.deps.rm(`/parsed/sources/records/${sourceKeyOf(LOCAL.key)}.json`, {
+      recursive: false,
+      force: true,
+    })
     await world.fs.deps.writeFile(
       `/parsed/${first.cacheKey}/meta.json`,
       JSON.stringify({ ...first.artifact.meta, ...change }),

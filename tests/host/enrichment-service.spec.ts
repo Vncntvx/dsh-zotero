@@ -212,7 +212,9 @@ describe('EnrichmentService artifact lookup', () => {
     )
     expect(first?.kind).toBe('hit')
     const pathsAfterFirst = readCalls.mock.calls.map(([path]) => path)
-    expect(pathsAfterFirst.filter((path) => path.endsWith('/sources/index.json'))).toHaveLength(1)
+    expect(
+      pathsAfterFirst.filter((path) => path.endsWith('/sources/transaction.json')),
+    ).toHaveLength(1)
     expect(pathsAfterFirst.filter((path) => path.endsWith('/meta.json'))).toHaveLength(1)
     expect(pathsAfterFirst.filter((path) => path.endsWith('/full.md'))).toHaveLength(1)
     readCalls.mockClear()

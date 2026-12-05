@@ -39,7 +39,11 @@ export interface ArtifactManagementDeps {
   readonly config: () => EnrichmentPreferences
   readonly persistence: ParseJobPersistence
   readonly jobs: EnrichmentParseJobs
-  readonly removeSearchIndex?: (root: string, artifactId: string) => Promise<void>
+  readonly removeSearchIndex?: (
+    root: string,
+    artifactId: string,
+    expected?: { generation: string; digest: string },
+  ) => Promise<void>
 }
 
 const ARTIFACT_ID = ZOTERO_ARTIFACT_ID_PATTERN
@@ -176,7 +180,21 @@ export async function discardParsedDocument(
         generation === undefined ? 0 : await deps.persistence.deleteByGeneration(config, generation)
       signal?.throwIfAborted()
       const removedAliases = await store.discardArtifact(artifactId, signal, async () => {
-        await deps.removeSearchIndex?.(store.root, artifactId)
+        try {
+          await deps.removeSearchIndex?.(
+            store.root,
+            artifactId,
+            stored === undefined
+              ? undefined
+              : {
+                  generation: stored.meta.generation,
+                  digest: stored.meta.markdownSha256,
+                },
+          )
+        } catch {
+          // A durable version-bound cleanup entry remains for the next
+          // foreground search if SQLite cannot remove the indexed version.
+        }
       })
       return { kind: 'discarded', removedAliases, removedReceipts }
     }

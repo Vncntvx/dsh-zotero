@@ -102,7 +102,7 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 解析 job 用真实 `ctx.jobs` 承载，按来源、模式与代次共享 `ParseFlight`，各会话只能读取或取消自己的任务。取消同步、幂等发出中止，`done` 在真实清理后落定；关闭界面只释放观察；明确取消、会话关闭或卸载撤销等待者，最后一个等待者离开才中止共享解析。重新解析使用新 generation，完整写入新产物后才原子切换源指针；失败或取消不删除上一份有效产物。
 
-解析回执包含目标身份、代次、模式、缓存或新产物、fingerprint、artifact revision、实际可得页数、字符数与有界预览；错误消息先去除 URL、路径与凭据，再限制为 256 字符。回执不泄露主机路径、签名 URL、token 或正文日志。会话操作回执与 generation 指针位于独立的 `$DSH_HOME/zotero-receipts/parse-jobs/`，不随产物目录变化；上传前后任务记录满 24 小时过期，轮询耗尽清除续挂记录。面板解析 job 的完成通知绕行见 `development-notes.md` 的 DN-1。
+解析回执包含目标身份、代次、模式、缓存或新产物、fingerprint、artifact revision、实际可得页数、字符数与有界预览；错误消息先去除 URL、路径与凭据，再限制为 256 字符。回执不泄露主机路径、签名 URL、token 或正文日志。会话操作回执与 generation 指针位于独立的 `$DSH_HOME/zotero-receipts/parse-jobs/`，不随产物目录变化；代次目录索引收据和来源 generation，删除只枚举目标代次的索引目录，写入与删除由跨进程锁串行；上传前后任务记录满 24 小时过期，轮询耗尽清除续挂记录。面板解析 job 的完成通知绕行见 `development-notes.md` 的 DN-1。
 
 ### 文献轨迹
 
@@ -112,7 +112,7 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 ### 解析产物
 
-产物目录以 `<outputDir>/<sha256>/` 存放 `full.md`、`meta.json`（精准模式另有 `content_list.json`）与 Markdown 引用的 `images/`；`meta.json` 最后写入作为提交标记。源索引 `sources/index.json` 按 canonical source 的 SHA-256 记录最近产物与源戳。产物目录与源索引是两次独立写入，列表必须按 cacheKey 合并两个视图并去重，识别孤儿目录、悬空索引与损坏 meta。
+产物目录以 `<outputDir>/<sha256>/` 存放 `full.md`、`meta.json`（精准模式另有 `content_list.json`）与 Markdown 引用的 `images/`；`meta.json` 最后写入作为提交标记。源映射按 canonical source 的 SHA-256 存在 `sources/records/`，每个 artifact 的别名清单保存在 `sources/artifacts/`。多别名发布先原子写入 `sources/transaction.json`，再幂等应用记录与别名变更，最后更新 revision 并删除 journal。读取将未完成 journal 作为批次覆盖层，确保别名更新整体可见。单条查找只读 journal 和对应 source 文件；每次写入只更新相关 source 记录。管理库存仍合并记录与产物目录以识别孤儿、悬空映射与损坏 meta。`tests/host/enrichment-source-publication.spec.ts` 覆盖 journal 重放、别名原子性和宿主文件锁；`tests/host/enrichment-artifact-store.spec.ts` 覆盖单条来源查找与库存。
 
 语义模型按物理模型键保存到 `<modelDir>/releases/r-<uuid>/`。安装器在隔离发布目录完成全部下载和摘要校验后，以原子替换 `<modelDir>/active.json` 作为唯一激活提交点；读取器只解析该指针选中的完整发布。强制重装失败保留旧指针，旧发布仅在新发布激活后清理。移除操作在同一模型锁下撤销指针并清理 catalog 管理的发布文件。`tests/unit/enrichment-model-installation.spec.ts` 覆盖旧指针保留与清理结算；`tests/host/enrichment/model-removal-safety.spec.ts` 覆盖移除。
 
@@ -126,7 +126,7 @@ ZIP 先验证目录、local header、数据描述符与条目范围一致，再�
 
 活动的 `ParsedArtifactStore` 实例对应一个规范化的输出目录。每次写入尝试都会递增代次并使库存失效，包括失败的写入。所有在途写入结束后代次才稳定。源索引按调用读取，I/O 错误会明确返回。
 
-SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解析输出目录在 `<outputDir>/index.db` 保存独立的 SQLite 数据库。FTS5 分区使用固定名称，可随目录迁移，通过 WAL 事务发布完整代次。解析提交和删除维护索引，库或合集检索会回填已有产物。核验后的库存按稳定发布代次复用。补录提交通过暂存段落表的产物索引定位行，并在同一事务发布新增和删除。候选在排名前按当前 Zotero 实例、有效来源与合集成员资格过滤，返回的偏移量以已校验的 Markdown 为准。受限范围使用独立的文档长度和词频统计，范围外产物不参与排名。单篇证据排序使用内存 BM25 和可选的本地 ONNX，解析索引负责跨文档候选召回。真实 SQLite 的代次、范围及原文区间由 `tests/host/enrichment-parsed-index.spec.ts` 验证。
+SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解析输出目录在 `<outputDir>/index.db` 保存独立的 SQLite 数据库。FTS5 分区使用固定名称，可随目录迁移，通过 WAL 事务发布完整代次。解析提交和删除维护索引，库或合集检索会回填已有产物。产物删除先提交目录、来源指针和任务收据，再清理 FTS；清理请求以产物代次和 Markdown 摘要写入独立的持久队列，FTS 清理失败时删除仍保持已提交，后续前台搜索会重试带版本信息的清理。核验后的库存按稳定发布代次复用。补录提交通过暂存段落表的产物索引定位行，并在同一事务发布新增和删除。候选在排名前按当前 Zotero 实例、有效来源与合集成员资格过滤，返回的偏移量以已校验的 Markdown 为准。受限范围使用独立的文档长度和词频统计，范围外产物不参与排名。单篇证据排序使用内存 BM25 和可选的本地 ONNX，解析索引负责跨文档候选召回。真实 SQLite 的代次、范围及原文区间由 `tests/host/enrichment-parsed-index.spec.ts` 验证。
 
 库与合集检索以当前 Zotero 实例和库修订确认候选成员表的缓存命中。交付前重新批读命中项的附件与父项，校验来源戳和原文摘要，再确认库修订。`tests/local/parsed-search-authority.spec.ts` 验证成员表复用、跨修订失效及命中项重读。
 
@@ -167,6 +167,8 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 ## 并发、资源与隔离
 
 传输层持有跨传输重建的全局在途请求闸门（`maxInFlightRequests`，默认 8）：缩容时已接纳请求先排空，扩容时按顺序释放等待者；响应读取受 `maxResponseBytes` 限制；超时由融合 deadline 与调用方取消信号共同管理。
+
+解析任务收据与 artifact 来源指针分属两个提交，来源指针证明 generation、source 和 artifact ID。进程重启后读取仍为 pending 的收据时，宿主按收据中的来源、generation、解析模式与当前配置的输出目录检查该指针并校验 artifact；若主产物已提交，则原子补写 completed 收据并返回同一 artifact 回执；没有匹配产物时，任务结算为 cancelled。恢复只读已提交产物，不再次请求 MinerU。`tests/host/enrichment-parse-jobs-persistence.spec.ts` 验证收据写入缺口恢复。
 
 解析索引和语义模型的子进程在启动时复用 Harness 的环境变量清理规则。
 

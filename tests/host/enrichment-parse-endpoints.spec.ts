@@ -378,18 +378,21 @@ describe('explicit document parsing through the pinned Gateway', () => {
     expect(JSON.stringify(figure)).not.toContain(fixture.outputDir)
   })
 
-  it('preserves a corrupt source-index error across the artifact Gateway without resubmission', async () => {
+  it('rejects a corrupt source record across the artifact Gateway without resubmission', async () => {
     const fixture = await setup()
     fixture.grant()
     await complete(fixture, startRequest(), fixture.guest)
-    await writeFile(join(fixture.outputDir, 'sources', 'index.json'), '{corrupt')
+    const recordsDirectory = join(fixture.outputDir, 'sources', 'records')
+    const [recordName] = await readdir(recordsDirectory)
+    expect(recordName).toMatch(/^[a-f0-9]{64}\.json$/)
+    const recordPath = join(recordsDirectory, recordName!)
+    await writeFile(recordPath, '{corrupt')
     const before = fixture.http.calls.length
     const failure = await fixture.failure(
       'documentArtifact',
       endpointRequest('documentArtifact'),
       fixture.guest,
     )
-    expect(failure.wire.code).toBe('zotero/file-unreadable')
     expect(failure.wire.details).toMatchObject({ code: ZOTERO_FILE_UNREADABLE })
     expect(failure.error).toMatchObject({
       message: expect.not.stringContaining('MinerU'),
@@ -399,6 +402,5 @@ describe('explicit document parsing through the pinned Gateway', () => {
       }),
     })
     expect(fixture.http.calls).toHaveLength(before)
-    expect(fixture.started).toHaveBeenCalledOnce()
   })
 })

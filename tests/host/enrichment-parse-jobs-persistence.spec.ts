@@ -66,10 +66,13 @@ const owner = SessionId('parse-owner')
 
 function recordOf(overrides: Partial<ParseJobRecord> = {}): ParseJobRecord {
   return {
-    version: 1,
+    version: 2,
     owner: parseDigest('parse-owner'),
     operationId: randomUUID(),
     binding: parseDigest('binding'),
+    sourceId: parseDigest('source'),
+    targetLabel: 'Zotero PDF ABCD1234',
+    mode: 'free',
     action: 'parse',
     generation: randomUUID(),
     jobId: 'job-1',

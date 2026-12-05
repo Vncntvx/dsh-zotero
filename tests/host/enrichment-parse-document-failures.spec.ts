@@ -71,7 +71,7 @@ describe('parseDocument source and storage failure boundaries', () => {
     async (kind) => {
       const world = domain()
       await world.fs.deps.writeFile(
-        '/parsed/sources/index.json',
+        '/parsed/sources/transaction.json',
         kind === 'malformed JSON' ? '{bad' : JSON.stringify({ version: 2 }),
       )
       await expect(parseDocument(LOCAL, world.deps)).rejects.toMatchObject({

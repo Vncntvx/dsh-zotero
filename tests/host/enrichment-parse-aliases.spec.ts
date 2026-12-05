@@ -129,7 +129,7 @@ describe('source transaction across aliases and modes', () => {
     const cause = new Error('EIO: common source snapshot')
     const rename = vi.mocked(world.fs.deps.rename).getMockImplementation()!
     vi.mocked(world.fs.deps.rename).mockImplementation(async (from, to) => {
-      if (to === '/parsed/sources/index.json') throw cause
+      if (to === '/parsed/sources/transaction.json') throw cause
       await rename(from, to)
     })
     await expect(
@@ -161,7 +161,7 @@ describe('source transaction across aliases and modes', () => {
     const rename = vi.mocked(world.fs.deps.rename).getMockImplementation()!
     vi.mocked(world.fs.deps.rename).mockImplementation(async (from, to) => {
       await rename(from, to)
-      if (to === '/parsed/sources/index.json') {
+      if (to === '/parsed/sources/transaction.json') {
         published.resolve()
         await release.promise
       }

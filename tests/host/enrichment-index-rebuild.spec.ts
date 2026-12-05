@@ -1,8 +1,8 @@
 /** The maintenance path stages and replaces a real SQLite FTS5 partition. */
-import { lstat, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ParsedArtifactStore } from '../../src/enrichment/artifact-store.ts'
 import { openParsedIndex } from '../../src/enrichment/parsed-index-worker.ts'
 import { withTempDir } from '../helpers/temp-dir.ts'
@@ -41,6 +41,108 @@ it('keeps active rebuilds bound to their output directory while switching the in
       expect(await index.status(first, signal)).toMatchObject({ indexed: 0, total: 1 })
       expect(await index.status(second, signal)).toMatchObject({ indexed: 1, total: 1 })
       await expect(lstat(join(root, 'index.db'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      await index.close()
+    }
+  })
+})
+
+it('retries a durable version-bound FTS deletion during the next foreground search', async () => {
+  await withTempDir(async (root) => {
+    const store = new ParsedArtifactStore(join(root, 'artifacts'))
+    const index = indexOf()
+    const signal = new AbortController().signal
+    const provider = () => {
+      throw new Error('artifact-only search must not resolve Zotero')
+    }
+    const probe = async () => false
+    const request = {
+      query: 'reservoir',
+      scope: { kind: 'artifacts' as const, artifactIds: [CACHE_KEY] },
+      limit: 10,
+    }
+    try {
+      await store.put(CACHE_KEY, ARTIFACT)
+      await index.publish(store, CACHE_KEY)
+      const stored = await store.metaFor(CACHE_KEY)
+      expect(stored).toBeDefined()
+      await store.discardArtifact(CACHE_KEY)
+      const internals = index as unknown as {
+        useDatabase: (
+          path: string,
+          task: (connection: unknown) => Promise<unknown>,
+          lane?: string,
+        ) => Promise<unknown>
+      }
+      const failedDelete = vi
+        .spyOn(internals, 'useDatabase')
+        .mockRejectedValueOnce(new Error('SQLite temporarily unavailable'))
+      await expect(
+        index.discard(store.root, CACHE_KEY, {
+          generation: stored!.meta.generation,
+          digest: stored!.meta.markdownSha256,
+        }),
+      ).rejects.toThrow('SQLite temporarily unavailable')
+      failedDelete.mockRestore()
+
+      const cleanup = join(store.root, 'index-cleanup')
+      expect(await readdir(cleanup)).toHaveLength(1)
+
+      const result = await index.search({ store, provider, probe }, request, signal)
+      expect(result.passages).toEqual([])
+      expect(await readdir(cleanup)).toEqual([])
+      expect(await index.status(store, signal)).toMatchObject({ indexed: 0, total: 0, obsolete: 0 })
+    } finally {
+      await index.close()
+    }
+  })
+})
+
+it('preserves a newer index generation when an older cleanup arrives late', async () => {
+  await withTempDir(async (root) => {
+    const store = new ParsedArtifactStore(join(root, 'artifacts'))
+    const index = indexOf()
+    const signal = new AbortController().signal
+    const newer = {
+      ...ARTIFACT,
+      markdown: 'A newer reservoir document',
+      meta: { ...ARTIFACT.meta, generation: '00000000-0000-4000-8000-000000000001' },
+    }
+    const request = {
+      query: 'reservoir',
+      scope: { kind: 'artifacts' as const, artifactIds: [CACHE_KEY] },
+      limit: 10,
+    }
+    try {
+      await store.put(CACHE_KEY, ARTIFACT)
+      await index.publish(store, CACHE_KEY)
+      const oldVersion = await store.metaFor(CACHE_KEY)
+      expect(oldVersion).toBeDefined()
+      await store.put(CACHE_KEY, newer)
+      await index.publish(store, CACHE_KEY)
+      await index.discard(store.root, CACHE_KEY, {
+        generation: oldVersion!.meta.generation,
+        digest: oldVersion!.meta.markdownSha256,
+      })
+
+      const result = await index.search(
+        {
+          store,
+          provider: () => {
+            throw new Error('artifact-only search must not resolve Zotero')
+          },
+          probe: async () => false,
+        },
+        request,
+        signal,
+      )
+      expect(result.passages).toMatchObject([
+        {
+          artifactId: CACHE_KEY,
+          generation: newer.meta.generation,
+          text: 'A newer reservoir document',
+        },
+      ])
     } finally {
       await index.close()
     }

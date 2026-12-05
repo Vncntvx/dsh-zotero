@@ -50,6 +50,8 @@ export interface ParseDocumentDeps {
   readonly config: EnrichmentPreferences
   /** Retry keeps this generation; a forced parse is a new job generation. */
   readonly generation: string
+  /** Checked while the source index publication lock is held. */
+  readonly isCurrentGeneration?: () => Promise<boolean>
   readonly client: MineruClient
   /** Resolve and validate the snapshot's output directory before source I/O. */
   readonly store: (config: EnrichmentPreferences) => Promise<ParsedArtifactStore>
@@ -241,6 +243,7 @@ export async function parseDocument(
         stamp: source.stamp,
       },
       signal,
+      deps.isCurrentGeneration,
     )
     await deps.onCommitted?.(store, parsed.cacheKey)
     return result

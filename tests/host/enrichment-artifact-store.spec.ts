@@ -252,16 +252,15 @@ describe('ParsedArtifactStore source-index reads', () => {
     unchanged()
   })
 
-  it('reads only the snapshot for an absent source', async () => {
+  it('checks the transaction journal and one source record for an absent source', async () => {
     const fs = memoryFiles()
     const store = new ParsedArtifactStore('/root', fs.deps)
     const unchanged = readOnlyPhase(fs)
     expect(await store.sourceRecord(SOURCE_KEY)).toBeUndefined()
     expect(await store.lookupSource(SOURCE_KEY, FILE_STAMP)).toBeUndefined()
-    expect(vi.mocked(fs.deps.readFile).mock.calls.map(([path]) => path)).toEqual([
-      '/root/sources/index.json',
-      '/root/sources/index.json',
-    ])
+    const reads = vi.mocked(fs.deps.readFile).mock.calls.map(([path]) => path)
+    expect(reads.filter((path) => path.endsWith('/sources/transaction.json'))).toHaveLength(2)
+    expect(reads.filter((path) => path.includes('/sources/records/'))).toHaveLength(2)
     unchanged()
   })
 
@@ -275,7 +274,7 @@ describe('ParsedArtifactStore source-index reads', () => {
     expect(
       await store.lookupSource(SOURCE_KEY, { kind: 'file', size: 11, mtimeMs: 20 }),
     ).toBeUndefined()
-    expect(fs.deps.readFile).toHaveBeenCalledExactlyOnceWith('/root/sources/index.json')
+    expect(fs.deps.readFile).toHaveBeenCalledTimes(2)
     unchanged()
   })
 
@@ -302,7 +301,7 @@ describe('ParsedArtifactStore source-index reads', () => {
     unchanged()
   })
 
-  it('propagates source snapshot I/O failures without deleting the index', async () => {
+  it('propagates source transaction I/O failures without modifying stored data', async () => {
     const fs = memoryFiles()
     const store = new ParsedArtifactStore('/root', fs.deps)
     await store.putSource(SOURCE_KEY, SOURCE_RECORD)
@@ -349,7 +348,7 @@ describe('ParsedArtifactStore source-index reads', () => {
     unchanged()
   })
 
-  it('answers one stamped source lookup with one index read and one meta read', async () => {
+  it('answers one stamped source lookup with one journal and source read plus one meta read', async () => {
     const fs = memoryFiles()
     const store = new ParsedArtifactStore('/root', fs.deps)
     await store.put(CACHE_KEY, ARTIFACT)
@@ -358,7 +357,8 @@ describe('ParsedArtifactStore source-index reads', () => {
     const unchanged = readOnlyPhase(fs)
     expect(await store.lookupSource(SOURCE_KEY, FILE_STAMP)).toEqual(indexArtifact)
     const paths = vi.mocked(fs.deps.readFile).mock.calls.map(([path]) => path)
-    expect(paths.filter((path) => path.endsWith('/sources/index.json'))).toHaveLength(1)
+    expect(paths.filter((path) => path.endsWith('/sources/transaction.json'))).toHaveLength(1)
+    expect(paths.some((path) => path.endsWith(`/sources/records/${SOURCE_KEY}.json`))).toBe(true)
     expect(paths.filter((path) => path.endsWith('/meta.json'))).toHaveLength(1)
     expect(paths.filter((path) => path.endsWith('/full.md'))).toHaveLength(1)
     // The content list is a parse-side payload; the lookup never reads it.

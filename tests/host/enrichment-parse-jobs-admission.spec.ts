@@ -170,9 +170,9 @@ describe('explicit parsing admission and receipts', () => {
     ).rejects.toMatchObject({ code: ZOTERO_NOT_FOUND })
     expect(() => fixture!.ctx.jobs.kill(JobId(started.jobId), SessionId('parse-other'))).toThrow()
     const records = await Promise.all(
-      (await readdir(join(fixture.root, 'parse-jobs'))).map(
-        async (name) => await readFile(join(fixture!.root, 'parse-jobs', name), 'utf8'),
-      ),
+      (await readdir(join(fixture.root, 'parse-jobs')))
+        .filter((name) => name.endsWith('.json'))
+        .map(async (name) => await readFile(join(fixture!.root, 'parse-jobs', name), 'utf8')),
     )
     expect(records.join('\n')).not.toMatch(
       /private-source|secret-value|\/Users\/|cdn\.example|"outputDir"/,

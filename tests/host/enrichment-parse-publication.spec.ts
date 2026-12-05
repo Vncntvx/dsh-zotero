@@ -22,7 +22,7 @@ describe('parseDocument source publication', () => {
     const previous = await parseDocument(LOCAL, world.deps)
     const controller = new AbortController()
     const reason = new Error('cancel before source publication')
-    const sourcePath = '/parsed/sources/index.json'
+    const sourcePath = '/parsed/sources/transaction.json'
     const rename = vi.spyOn(world.fs.deps, 'rename')
     rename.mockClear()
     let writes = 0
@@ -54,7 +54,7 @@ describe('parseDocument source publication', () => {
     const published = deferred()
     const release = deferred()
     const controller = new AbortController()
-    const sourcePath = '/parsed/sources/index.json'
+    const sourcePath = '/parsed/sources/transaction.json'
     const rename = vi.mocked(world.fs.deps.rename).getMockImplementation()!
     const observer = vi.spyOn(world.fs.deps, 'rename').mockImplementation(async (from, to) => {
       await rename(from, to)
@@ -100,7 +100,7 @@ describe('parseDocument source publication', () => {
     const release = deferred()
     const controller = new AbortController()
     const cause = new Error('EIO: source publication')
-    const sourcePath = '/parsed/sources/index.json'
+    const sourcePath = '/parsed/sources/transaction.json'
     const rename = vi.mocked(world.fs.deps.rename).getMockImplementation()!
     const observer = vi.spyOn(world.fs.deps, 'rename').mockImplementation(async (from, to) => {
       if (to === sourcePath) {

@@ -296,7 +296,7 @@ ONNX 嵌入模型需手动下载后启用；WASM 推理运行时随插件发布�
 
 解析文档的全文检索索引保存在 `<outputDir>/index.db`。修改解析输出目录后，插件使用新目录里的索引。已有 Markdown 可通过全文检索回填索引，也可在解析管理页手动重建。
 
-缓存分两层：内容产物按指纹命中；源索引 `<outputDir>/sources/index.json` 按 canonical source 的 SHA-256 记录最近一次产物与源戳；`mode` 记在 artifact meta 与内容缓存键中。本地附件比较大小与修改时间；URL 源发一次不带凭据的 HEAD。URL 源索引命中要求匹配 ETag，或同时匹配 Last-Modified 与 Content-Length，且所有共有校验信息不得冲突。无有效校验信息时重新获取文档并按字节指纹查找内容缓存；探测失败明确报错。有效命中只读本地产物，不下载 PDF、不请求 MinerU。来源元数据中的 URL 只保留 origin。
+缓存分两层：内容产物按指纹命中；`<outputDir>/sources/records/` 按 canonical source 的 SHA-256 记录最近一次产物与源戳，别名与批次发布格式见[架构说明](architecture.md)；`mode` 记在 artifact meta 与内容缓存键中。本地附件比较大小与修改时间；URL 源发一次不带凭据的 HEAD。URL 源命中要求匹配 ETag，或同时匹配 Last-Modified 与 Content-Length，且所有共有校验信息不得冲突。无有效校验信息时重新获取文档并按字节指纹查找内容缓存；探测失败明确报错。有效命中只读本地产物，不下载 PDF、不请求 MinerU。来源元数据中的 URL 只保留 origin。
 
 任务回执保存在 `<outputDir>/tasks/<sha256>.json`，文件权限为 `0600`。上传完成即删除签名 URL。用户显式解析时可续挂仍有效的任务；上传前、上传后的任务在满 24 小时后均视为过期，当次显式解析会清除并重新提交。轮询次数耗尽、任务终态失败或成功落盘均清除任务记录；损坏 JSON 或非法任务结构先清除再重新提交，存储读取、删除失败仍明确报错。POST 提交不重试；GET/HEAD/PUT 对瞬时错误最多重试两次，遵守 `Retry-After` 和阶段/总时限。
 

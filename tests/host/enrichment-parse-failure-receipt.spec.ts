@@ -70,7 +70,7 @@ describe('a failed parse receipt', () => {
   })
 
   it.each([
-    "EACCES: permission denied, open '/Users/research/private/zotero-parsed/sources/index.json'",
+    "EACCES: permission denied, open '/Users/research/private/zotero-parsed/sources/records/source.json'",
     "ENOENT: no such file, open 'C:\\Users\\research\\private\\index.json'",
     "ENOTDIR: scandir '\\\\server\\private\\index.json'",
   ])('redacts filesystem paths before writing and returning the receipt: %s', async (message) => {

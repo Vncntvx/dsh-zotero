@@ -126,7 +126,7 @@ import { sourceKeyOf, stampMatches } from './source-stamp.js'
 import { canonicalSourceIdentityOf } from './identity.js'
 import { ParsedIndex } from './parsed-index.js'
 import { registerParsedSearchTool } from './search-parsed-tool.js'
-import { parseTargetOf } from './parse-target.js'
+import { parseTargetOf, safeParseText } from './parse-target.js'
 import { limitsFor } from './types.js'
 import {
   AttachmentResolutionCache,
@@ -483,12 +483,13 @@ export class EnrichmentService extends TypertRemoteService {
       config: () => resolveEnrichmentConfig(this.config),
       resolveAttachment: this.resolveAttachment,
       store: async (config) => await this.storeFactory(config, false),
-      execute: async ({ input, config, generation, signal, onProgress }) =>
+      execute: async ({ input, config, generation, signal, onProgress, isCurrentGeneration }) =>
         await parseDocument(
           input,
           {
             config,
             generation,
+            isCurrentGeneration,
             client: this.client,
             store: async (snapshot) => await this.storeFactory(snapshot, true),
             ...(deps.parse !== undefined ? { parse: deps.parse } : {}),
@@ -536,6 +537,23 @@ export class EnrichmentService extends TypertRemoteService {
           throw artifactReadFailureOf(error)
         }
       },
+      recover: async (config, record) => {
+        const snapshot = { ...config, mode: record.mode }
+        const store = await this.storeFactory(snapshot, false)
+        const source = await store.sourceRecord(record.sourceId)
+        if (source === undefined || source.generation !== record.generation) return undefined
+        const artifact = await store.artifactFor(source)
+        if (artifact === undefined || artifact.meta.sourceId !== record.sourceId) return undefined
+        return {
+          artifactId: source.cacheKey,
+          fingerprint: artifact.meta.contentFingerprint,
+          format: 'markdown',
+          characterCount: artifact.markdown.length,
+          preview: safeParseText(artifact.markdown, 4096),
+          ...(artifact.meta.pageCount !== undefined ? { pageCount: artifact.meta.pageCount } : {}),
+          cached: false,
+        }
+      },
       persistence,
     })
     this.management = {
@@ -543,7 +561,8 @@ export class EnrichmentService extends TypertRemoteService {
       config: () => resolveEnrichmentConfig(this.config),
       persistence,
       jobs: this.parsing,
-      removeSearchIndex: (root, artifactId) => this.parsedIndex.discard(root, artifactId),
+      removeSearchIndex: (root, artifactId, expected) =>
+        this.parsedIndex.discard(root, artifactId, expected),
     }
     // One admitted snapshot per foreground read. `admit()` runs before any
     // source I/O and fixes config, target, calibration and model generation;

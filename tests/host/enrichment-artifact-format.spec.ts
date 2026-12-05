@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { ParsedArtifactStore } from '../../src/enrichment/artifact-store.ts'
 import {
-  SOURCE_INDEX_MAX_BYTES,
-  SOURCE_INDEX_MAX_ENTRIES,
+  SOURCE_ALIAS_MAX_ENTRIES,
+  SOURCE_TRANSACTION_MAX_BYTES,
   sourceIndexSchema,
 } from '../../src/enrichment/artifact-schema.ts'
 import { memoryFiles } from './support/enrichment-parse-domain.ts'
@@ -144,13 +144,10 @@ const invalidRecord: ReadonlyArray<{ name: string; value: unknown }> = [
   },
 ]
 
-describe('strict v2 source snapshot', () => {
+describe('strict v2 source records and transactions', () => {
   it.each(invalidRecord)('rejects $name without removing stored evidence', async ({ value }) => {
     const fs = memoryFiles()
-    await fs.deps.writeFile(
-      '/root/sources/index.json',
-      JSON.stringify({ version: 2, sources: { [SOURCE_KEY]: value } }),
-    )
+    await fs.deps.writeFile(`/root/sources/records/${SOURCE_KEY}.json`, JSON.stringify(value))
     const before = new Map(fs.files)
     await expect(
       new ParsedArtifactStore('/root', fs.deps).sourceRecord(SOURCE_KEY),
@@ -159,14 +156,24 @@ describe('strict v2 source snapshot', () => {
   })
 
   it.each([
-    { name: 'legacy per-key v1', body: { ...SOURCE_RECORD, version: 1 } },
-    { name: 'v1 snapshot', body: { version: 1, sources: {} } },
-    { name: 'unknown snapshot field', body: { version: 2, sources: {}, token: 'x' } },
-    { name: 'non-hash source key', body: { version: 2, sources: { source: SOURCE_RECORD } } },
-    { name: 'null snapshot', body: null },
+    { name: 'missing revision', body: { version: 1, records: {}, artifacts: {} } },
+    {
+      name: 'unknown transaction field',
+      body: { version: 1, revision: 'x', records: {}, artifacts: {}, token: 'x' },
+    },
+    {
+      name: 'invalid source key',
+      body: {
+        version: 1,
+        revision: '00000000-0000-4000-8000-000000000001',
+        records: { source: SOURCE_RECORD },
+        artifacts: {},
+      },
+    },
+    { name: 'null transaction', body: null },
   ])('rejects $name', async ({ body }) => {
     const fs = memoryFiles()
-    await fs.deps.writeFile('/root/sources/index.json', JSON.stringify(body))
+    await fs.deps.writeFile('/root/sources/transaction.json', JSON.stringify(body))
     await expect(
       new ParsedArtifactStore('/root', fs.deps).sourceRecord(SOURCE_KEY),
     ).rejects.toThrow()
@@ -182,21 +189,26 @@ describe('strict v2 source snapshot', () => {
     expect(fs.deps.writeFile).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects an oversized byte snapshot before decoding JSON', async () => {
+  it('rejects an oversized source record before decoding JSON', async () => {
     const fs = memoryFiles()
-    fs.files.set('/root/sources/index.json', new Uint8Array(SOURCE_INDEX_MAX_BYTES + 1))
+    fs.files.set(
+      `/root/sources/records/${SOURCE_KEY}.json`,
+      new Uint8Array(SOURCE_TRANSACTION_MAX_BYTES + 1),
+    )
     await expect(
       new ParsedArtifactStore('/root', fs.deps).sourceRecord(SOURCE_KEY),
     ).rejects.toThrow(/too large/)
   })
 
-  it('rejects excessive entries at schema validation even before byte encoding', () => {
+  it('supports an in-memory inventory larger than a single-artifact alias list', () => {
     const sources = Object.fromEntries(
-      Array.from({ length: SOURCE_INDEX_MAX_ENTRIES + 1 }, (_, index) => [
+      Array.from({ length: SOURCE_ALIAS_MAX_ENTRIES + 1 }, (_, index) => [
         index.toString(16).padStart(64, '0'),
         SOURCE_RECORD,
       ]),
     )
-    expect(() => sourceIndexSchema.parse({ version: 2, sources })).toThrow(/too many entries/)
+    expect(Object.keys(sourceIndexSchema.parse({ version: 2, sources }).sources)).toHaveLength(
+      SOURCE_ALIAS_MAX_ENTRIES + 1,
+    )
   })
 })
