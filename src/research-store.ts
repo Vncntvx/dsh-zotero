@@ -258,24 +258,16 @@ export class ResearchStore {
     const index = new ResearchIndex()
     for (const source of sources) index.addSource(source)
     for (const attempt of searches) index.searches.set(attempt.callId, attempt)
-    while (pending.length > 0) {
-      const ready = pending.filter((record) => {
-        const commit = record.value as ResearchCommit
-        return (
-          commit.parents.every(
-            (revision) => index.get(commit.artifactId, revision) !== undefined,
-          ) &&
-          commit.inputs.every((input) => index.get(input.artifactId, input.revision) !== undefined)
-        )
-      })
-      if (ready.length === 0)
-        throw new ToolContextUnavailableError('Stored research ancestry is incomplete or invalid.')
-      for (const record of ready) {
-        const commit = record.value as ResearchCommit
-        index.restore(commit, [], [], record.originSessionId, record.seq, scope)
-        pending.splice(pending.indexOf(record), 1)
-      }
-    }
+    const restored = index.restoreCommits(
+      pending.map((record) => ({
+        commit: record.value as ResearchCommit,
+        seq: record.seq,
+        originSessionId: record.originSessionId,
+        scope,
+      })),
+    )
+    if (!restored)
+      throw new ToolContextUnavailableError('Stored research ancestry is incomplete or invalid.')
     return index
   }
 

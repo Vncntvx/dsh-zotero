@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { Storage } from '@deepseek-ai/dsh-storage'
 import * as JsonStorage from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +54,73 @@ function commit(
   }
 }
 
+function contentHash(value: unknown): string {
+  const stableJson = JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item).sort(([left], [right]) =>
+            left < right ? -1 : left > right ? 1 : 0,
+          ),
+        )
+      : item,
+  )
+  return createHash('sha256')
+    .update(stableJson ?? 'null')
+    .digest('hex')
+}
+
 describe('research store integrity', () => {
+  it('restores long ancestry with work proportional to the number of commits', async () => {
+    const size = 1_000
+    let previous: string | undefined
+    const records = Array.from({ length: size }, (_, seq) => {
+      const rev = revision(seq)
+      const value = commit(
+        'benchmark-chain',
+        'EvidenceSet',
+        rev,
+        [{ op: 'upsert', rowId: 'finding', row: { fields: { claim: String(seq) } } }],
+        [],
+        previous === undefined ? [] : [previous],
+      )
+      previous = rev
+      return {
+        version: 1,
+        scope: 'workspace',
+        scopeId: 'benchmark',
+        kind: 'commit',
+        id: `${value.artifactId}:${value.revision}`,
+        originSessionId: 'benchmark-session',
+        seq: size - seq,
+        hash: contentHash(value),
+        value,
+      }
+    })
+    const recordTable = {
+      entries: () =>
+        records.map((record, index) => [`${index}`, record] as const)[Symbol.iterator](),
+    }
+    const batchTable = { entries: () => [][Symbol.iterator]() }
+    const domain = {
+      table: (name: string) => (name === 'records' ? recordTable : batchTable),
+      close: async () => undefined,
+    }
+    const storageDomain = { open: async () => domain }
+    const context = {
+      get: (name: string) => (name === 'storageDomain' ? storageDomain : undefined),
+    } as unknown as Context
+    const store = new ResearchStore(context)
+    const get = vi.spyOn(ResearchIndex.prototype, 'get')
+
+    const loaded = await store.load('workspace', 'benchmark')
+    const getCalls = get.mock.calls.length
+    get.mockRestore()
+
+    expect(loaded.history('benchmark-chain')).toHaveLength(size)
+    expect(getCalls).toBeLessThan(size * 10)
+    await store.close()
+  })
+
   it('rejects incomplete persisted ancestry and closed storage operations', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
     const ctx = await storageContext()

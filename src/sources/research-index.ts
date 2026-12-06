@@ -111,6 +111,63 @@ export class ResearchIndex {
     this.add(commit, seq)
   }
 
+  /**
+   * Restore pending commits in dependency order, counting each dependency
+   * once, so long ancestral chains restore in linear time.
+   * @returns true when every pending commit was restored; false when ancestry
+   * is missing, cyclic, or invalid.
+   */
+  restoreCommits(
+    pending: readonly {
+      readonly commit: ResearchCommit
+      readonly seq: number
+      readonly originSessionId?: string
+      readonly scope?: 'session' | 'workspace' | 'profile'
+    }[],
+  ): boolean {
+    const keyOf = (artifactId: string, revision: string) => JSON.stringify([artifactId, revision])
+    const pendingRevisions = new Set(
+      pending.map(({ commit }) => keyOf(commit.artifactId, commit.revision)),
+    )
+    const dependents = new Map<string, number[]>()
+    const unresolved = new Uint32Array(pending.length)
+    const ready: number[] = []
+
+    for (let index = 0; index < pending.length; index += 1) {
+      const { commit } = pending[index]!
+      const dependencies = new Set([
+        ...commit.parents.map((revision) => [commit.artifactId, revision] as const),
+        ...commit.inputs.map((input) => [input.artifactId, input.revision] as const),
+      ])
+      for (const [artifactId, revision] of dependencies) {
+        if (this.get(artifactId, revision) !== undefined) continue
+        unresolved[index] += 1
+        const dependencyKey = keyOf(artifactId, revision)
+        if (!pendingRevisions.has(dependencyKey)) continue
+        const waiting = dependents.get(dependencyKey) ?? []
+        waiting.push(index)
+        dependents.set(dependencyKey, waiting)
+      }
+      if (unresolved[index] === 0) ready.push(index)
+    }
+
+    const restored = new Set<string>()
+    for (let cursor = 0; cursor < ready.length; cursor += 1) {
+      const entry = pending[ready[cursor]!]!
+      this.restore(entry.commit, [], [], entry.originSessionId, entry.seq, entry.scope)
+      const restoredKey = keyOf(entry.commit.artifactId, entry.commit.revision)
+      if (this.get(entry.commit.artifactId, entry.commit.revision) === undefined) continue
+      if (restored.has(restoredKey)) continue
+      restored.add(restoredKey)
+      for (const dependent of dependents.get(restoredKey) ?? []) {
+        unresolved[dependent] -= 1
+        if (unresolved[dependent] === 0) ready.push(dependent)
+      }
+    }
+
+    return restored.size === pendingRevisions.size
+  }
+
   mergeObservations(other: ResearchIndex): void {
     for (const source of other.sources.values()) this.addSource(source)
     for (const [id, attempt] of other.searches) this.searches.set(id, attempt)
@@ -119,34 +176,14 @@ export class ResearchIndex {
   mergeArtifacts(other: ResearchIndex, scope?: 'session' | 'workspace' | 'profile'): void {
     this.mergeObservations(other)
     const pending = [...other.artifacts.values()].flatMap(({ revisions }) =>
-      [...revisions.values()].map(({ commit, seq }) => ({ commit, seq })),
+      [...revisions.values()].map(({ commit, seq }) => ({
+        commit,
+        seq,
+        originSessionId: other.originSessionId(commit.artifactId),
+        scope: scope ?? other.scopes.get(commit.artifactId),
+      })),
     )
-    while (pending.length > 0) {
-      const ready = pending.filter(
-        ({ commit }) =>
-          commit.parents.every((revision) => this.get(commit.artifactId, revision) !== undefined) &&
-          commit.inputs.every((input) => this.get(input.artifactId, input.revision) !== undefined),
-      )
-      if (ready.length === 0) break
-      for (const { commit, seq } of ready) {
-        this.restore(
-          commit,
-          [],
-          [],
-          other.originSessionId(commit.artifactId),
-          seq,
-          scope ?? other.scopes.get(commit.artifactId),
-        )
-        pending.splice(
-          pending.findIndex(
-            (item) =>
-              item.commit.artifactId === commit.artifactId &&
-              item.commit.revision === commit.revision,
-          ),
-          1,
-        )
-      }
-    }
+    this.restoreCommits(pending)
   }
 
   originSessionId(id: string): string | undefined {

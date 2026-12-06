@@ -1,5 +1,5 @@
 import { validateResearchStage } from '../../src/skills/research-stages.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ResearchIndex } from '../../src/sources/research-index.js'
 import type { ResearchCommit } from '../../src/sources/research-model.js'
 import { settledBlock, runningBlock } from './support/source-ledger-arms.js'
@@ -24,6 +24,63 @@ function apply(index: ResearchIndex, commit: ResearchCommit, seq = 1): void {
 }
 
 describe('research index validation', () => {
+  it('merges long ancestry with work proportional to the number of commits', () => {
+    const size = 1_000
+    const source = new ResearchIndex()
+    let parent: string | undefined
+    for (let seq = 0; seq < size; seq += 1) {
+      const revision = hash(seq + 1)
+      const value: ResearchCommit = {
+        ...base,
+        artifactId: 'merge-chain',
+        revision,
+        parents: parent === undefined ? [] : [parent],
+        changes: [{ op: 'upsert', rowId: 'value', row: { fields: { value: seq } } }],
+      }
+      source.restore(value, [], [], 'origin-session', seq, 'session')
+      parent = revision
+    }
+    const target = new ResearchIndex()
+    const get = vi.spyOn(target, 'get')
+
+    target.mergeArtifacts(source, 'workspace')
+    const getCalls = get.mock.calls.length
+    get.mockRestore()
+
+    expect(target.history('merge-chain')).toHaveLength(size)
+    expect(getCalls).toBeLessThan(size * 10)
+  })
+
+  it('reports missing, cyclic, and invalid pending ancestry as incomplete', () => {
+    const missing = {
+      ...base,
+      artifactId: 'missing-input',
+      inputs: [{ artifactId: 'absent', revision: hash(30) }],
+    }
+    const firstCycle = {
+      ...base,
+      artifactId: 'cycle-a',
+      revision: hash(31),
+      parents: [hash(32)],
+    }
+    const secondCycle = {
+      ...base,
+      artifactId: 'cycle-b',
+      revision: hash(32),
+      parents: [hash(31)],
+    }
+    const invalid = { ...base, artifactId: 'invalid', changes: [] }
+
+    expect(new ResearchIndex().restoreCommits([{ commit: missing, seq: 1 }])).toBe(false)
+    expect(
+      new ResearchIndex().restoreCommits([
+        { commit: firstCycle, seq: 1 },
+        { commit: secondCycle, seq: 2 },
+      ]),
+    ).toBe(false)
+    expect(new ResearchIndex().restoreCommits([{ commit: invalid, seq: 1 }])).toBe(false)
+  })
+
   it('keeps equal call-local source IDs separate across sessions', () => {
     const index = new ResearchIndex()
     for (const sessionId of ['session-a', 'session-b'])
