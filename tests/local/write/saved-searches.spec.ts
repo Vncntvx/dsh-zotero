@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import {
   createSavedSearch,
@@ -129,7 +129,8 @@ describe('saved-search writes', () => {
         }),
       ),
     )
-    const { deps } = writeDeps(mock)
+    const onSavedSearchesChanged = vi.fn()
+    const deps = { ...writeDeps(mock).deps, onSavedSearchesChanged }
 
     const result = await createSavedSearch(deps, { name: 'Review', conditions })
 
@@ -140,6 +141,7 @@ describe('saved-search writes', () => {
       conditions,
       libraryVersion: 30,
     })
+    expect(onSavedSearchesChanged).toHaveBeenCalledTimes(1)
   })
 
   it('uses the read version for update and delete preconditions', async () => {

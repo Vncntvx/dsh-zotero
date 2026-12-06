@@ -16,14 +16,7 @@ import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { DiagnosticsRecorder, type DiagnosticDetail } from './diagnostics.js'
 
 function toolCallDigest(execution: { name: string; arguments: unknown }): string {
-  let digest = ''
-  try {
-    digest = JSON.stringify(execution.arguments) ?? ''
-  } catch {
-    digest = ''
-  }
-  const args = digest.length > 300 ? `${digest.slice(0, 299)}…` : digest
-  return args === '' ? execution.name : `${execution.name} ${args}`
+  return `${execution.name} arguments redacted`
 }
 
 /** Structured facts for one outcome line; absent when there are none. */
@@ -57,7 +50,7 @@ export function installToolDiagnostics(ctx: Context, diagnostics: DiagnosticsRec
     if (result.isError) {
       diagnostics.sink.warn(
         'tool.result',
-        `${execution.name} failed: ${result.error.message}`,
+        `${execution.name} failed`,
         outcomeDetail(ms, result.error.info?.code),
       )
       return

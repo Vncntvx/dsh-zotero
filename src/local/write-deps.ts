@@ -46,6 +46,8 @@ export interface WriteDomainDeps {
    * provider; absent in direct-domain tests that own no directory.
    */
   readonly onCollectionsChanged?: () => void
+  /** Called when a saved-search write may have changed the name listing. */
+  readonly onSavedSearchesChanged?: () => void
 }
 
 /**

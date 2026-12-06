@@ -38,6 +38,7 @@ import { libraryPrefix } from '../refs.js'
 import { ZOTERO_LIBRARY_VERSION_HEADER, ZOTERO_LIST_PAGE_ROWS } from '../constants.js'
 import {
   nextOffsetOrFail,
+  MAX_LISTING_PAGES,
   readAllPages,
   requireArrayBody,
   requireTotalResults,
@@ -184,8 +185,15 @@ export async function* childPages(
   let identity = request.serverId
   let version: number | undefined
   let total: number | undefined
+  let pages = 0
   const limit = window?.limit ?? ZOTERO_LIST_PAGE_ROWS
   for (;;) {
+    if (++pages > MAX_LISTING_PAGES) {
+      throw new ZoteroError(
+        `Zotero exceeded the ${MAX_LISTING_PAGES}-page limit for item children.`,
+        ZOTERO_UNEXPECTED,
+      )
+    }
     const params = new URLSearchParams()
     if (kind !== 'direct') params.set('itemType', CHILD_ITEM_TYPE[kind])
     setPage(params, offset, limit)

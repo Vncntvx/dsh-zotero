@@ -291,9 +291,8 @@ export class LocalApiProvider implements ZoteroProvider {
    * The write collaborators, asserted: the service only reaches the write
    * methods through the `write` capability gate, which this provider declares
    * exactly when both collaborators exist, so this assertion guards direct
-   * provider callers, not the service path. Collection writes invalidate the
-   * scope directory through the injected callback, so a renamed cache never
-   * outlives the write that stale-dated it.
+   * provider callers, not the service path. Collection and saved-search
+   * writes invalidate their scope-directory listings through injected callbacks.
    */
   private writeDeps(): WriteDomainDeps {
     if (this.writer === undefined || this.authorizer === undefined) {
@@ -311,6 +310,7 @@ export class LocalApiProvider implements ZoteroProvider {
       resolveCollections: (inputs, signal) => this.resolveCollections(inputs, signal),
       itemTypeFields: (itemType, signal) => this.itemSchema.getWritableItemFields(itemType, signal),
       onCollectionsChanged: () => this.directory.invalidate(PERSONAL_LIBRARY, 'collections'),
+      onSavedSearchesChanged: () => this.directory.invalidate(PERSONAL_LIBRARY, 'searches'),
     }
   }
 

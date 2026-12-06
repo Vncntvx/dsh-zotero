@@ -2,12 +2,11 @@
  * The scope directory: the cached, identity-checked view of the endpoints
  * that name Zotero's containers (collections and saved searches).
  *
- * Two caches live here, both TTL-bounded and pinned to the Server-ID that
- * served them (a listing from one instance never answers a read pinned to
- * another): the full listings backing scope-name resolution and collection
- * names, and the single collection nodes backing breadcrumb walks. The
- * directory is owned by the provider and rebuilt with it, so a settings
- * commit starts a fresh cache generation.
+ * Every cache is bounded and pinned to the Server-ID that served it (a listing
+ * from one instance never answers a read pinned to another). Full listings and
+ * single-object resolutions compare their TTL at each lookup; breadcrumb nodes
+ * also purge expired entries automatically. The provider owns this directory
+ * and rebuilds it after a settings commit.
  * @module dsh-zotero/local/scope-directory
  */
 
@@ -88,6 +87,8 @@ interface CachedScopeResolution {
 
 /** Entries the single-object resolution cache holds; the oldest insertion is evicted past this. */
 const SCOPE_RESOLUTION_CACHE_LIMIT = 512
+const SCOPE_LISTING_CACHE_LIMIT = 128
+const SCOPE_LISTING_CACHE_BYTES = 16 * 1024 * 1024
 
 function cacheKey(library: SupportedLocalLibrary, plural: 'collections' | 'searches'): string {
   return `${library.type}:${library.id}:${plural}`
@@ -119,7 +120,16 @@ export class ScopeDirectory {
   private readonly ttlMsOf: () => number
 
   /** Cached full listings of the scope endpoints, partitioned by library. */
-  private readonly scopeListingCache = new Map<string, ScopeListing>()
+  private readonly scopeListingCache = new LRUCache<string, ScopeListing>({
+    max: SCOPE_LISTING_CACHE_LIMIT,
+    maxSize: SCOPE_LISTING_CACHE_BYTES,
+    sizeCalculation: ({ entries, serverId }) =>
+      entries.reduce(
+        (size, entry) =>
+          size + 64 + 2 * (entry.key.length + entry.name.length + (entry.parentKey?.length ?? 0)),
+        128 + 2 * (serverId?.length ?? 0),
+      ),
+  })
 
   /** In-flight normal requests are shared; forced refreshes get their own key. */
   private readonly scopeListingInFlight = new Map<string, ScopeListingOperation>()
@@ -127,6 +137,7 @@ export class ScopeDirectory {
   /** Monotonic request generations prevent an older response from overwriting a newer one. */
   private nextListingGeneration = 0
   private readonly latestListingGeneration = new Map<string, number>()
+  private readonly activeScopeListingOperations = new Map<string, number>()
 
   /** TTL-cached breadcrumb nodes for hierarchical collection walks. */
   private readonly collectionNodeCache = new LRUCache<string, CachedCollectionNode>({
@@ -237,6 +248,10 @@ export class ScopeDirectory {
       waiters: 0,
       settled: false,
     }
+    this.activeScopeListingOperations.set(
+      key,
+      (this.activeScopeListingOperations.get(key) ?? 0) + 1,
+    )
     operation.promise = this.fetchScopeListing(
       plural,
       ctx,
@@ -246,6 +261,13 @@ export class ScopeDirectory {
       operation.settled = true
       if (this.scopeListingInFlight.get(requestKey) === operation) {
         this.scopeListingInFlight.delete(requestKey)
+      }
+      const activeCount = this.activeScopeListingOperations.get(key) ?? 0
+      if (activeCount <= 1) {
+        this.activeScopeListingOperations.delete(key)
+        this.latestListingGeneration.delete(key)
+      } else {
+        this.activeScopeListingOperations.set(key, activeCount - 1)
       }
     })
     // A sole cancelled waiter leaves nobody to consume the shared rejection.

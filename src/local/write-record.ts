@@ -36,10 +36,14 @@ async function mutateRecord(
         signal,
       }
       try {
-        return patch === undefined
-          ? await deps.writer.delete(path, options)
-          : await deps.writer.patch(path, patch, options)
+        const result =
+          patch === undefined
+            ? await deps.writer.delete(path, options)
+            : await deps.writer.patch(path, patch, options)
+        if (target.kind === 'search') deps.onSavedSearchesChanged?.()
+        return result
       } catch (error) {
+        if (target.kind === 'search') deps.onSavedSearchesChanged?.()
         if (patch === undefined && error instanceof ZoteroError && error.code === ZOTERO_NOT_FOUND)
           throw new ZoteroError(
             writeObjectRefusedMessage(

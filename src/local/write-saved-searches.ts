@@ -46,26 +46,31 @@ export async function createSavedSearch(
   const serverId = await ensureServerId(deps, signal)
   const entry = { name, conditions: request.conditions }
   return await withWriteKey(deps, serverId, signal, async (apiKey) => {
-    const settled = await settleCreate(
-      deps,
-      {
-        path: `${libraryPrefix(PERSONAL_LIBRARY)}/searches`,
-        entry,
-        serverId,
-        apiKey,
-        signal,
-        kind: 'search',
-      },
-      (data) => {
-        const savedName = asString(data.name)
-        const conditions = normalizeSavedSearchConditions(data.conditions)
-        return savedName === name &&
-          conditions !== undefined &&
-          submittedFieldsMatch({ conditions }, { conditions: request.conditions })
-          ? { savedName, conditions }
-          : undefined
-      },
-    )
+    let settled
+    try {
+      settled = await settleCreate(
+        deps,
+        {
+          path: `${libraryPrefix(PERSONAL_LIBRARY)}/searches`,
+          entry,
+          serverId,
+          apiKey,
+          signal,
+          kind: 'search',
+        },
+        (data) => {
+          const savedName = asString(data.name)
+          const conditions = normalizeSavedSearchConditions(data.conditions)
+          return savedName === name &&
+            conditions !== undefined &&
+            submittedFieldsMatch({ conditions }, { conditions: request.conditions })
+            ? { savedName, conditions }
+            : undefined
+        },
+      )
+    } finally {
+      deps.onSavedSearchesChanged?.()
+    }
     if (settled.status === 'unverified') return settled.result
     const { key, version, payload } = settled.entry
     return {

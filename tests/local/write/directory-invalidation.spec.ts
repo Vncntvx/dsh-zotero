@@ -11,14 +11,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LocalApiProvider } from '../../../src/local/provider.js'
 import { WriteAuthorizer } from '../../../src/write-auth.js'
 import { ZOTERO_NOT_FOUND } from '../../../src/errors.js'
+import { parseRef } from '../../../src/refs.js'
 import { MockZotero } from '../../helpers/mock-zotero.js'
 import { PROVIDER_LIMITS } from '../../helpers/provider-harness.js'
+import { request, searchOptions } from '../../helpers/provider-harness.js'
+import { WRITE_SERVER_ID } from '../../helpers/server/keys.js'
 import { testHttpClient, testWriteClient } from '../../helpers/test-clients.js'
 import {
   SECOND_COLLECTION_KEY,
   SERVER_ID,
   grantAuthorize,
 } from '../../helpers/write-domain-fixtures.js'
+import { serveSearchPage } from '../../helpers/server/serve.js'
 
 let mock: MockZotero
 
@@ -44,8 +48,30 @@ function serveListing(rows: readonly { key: string; name: string }[]): void {
         library: { type: 'user', id: 0 },
         data: { key: entry.key, name: entry.name },
       })),
-      { 'Last-Modified-Version': '7' },
+      { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7' },
     ),
+  )
+}
+
+function serveSavedSearchListing(rows: readonly { key: string; name: string }[]): void {
+  mock.route('GET', '/api/users/0/searches', (_req, res, helpers) => {
+    helpers.json(
+      rows.map((entry) => ({
+        key: entry.key,
+        version: 4,
+        library: { type: 'user', id: 0 },
+        data: { key: entry.key, name: entry.name, conditions: [] },
+      })),
+      { 'Zotero-Server-ID': WRITE_SERVER_ID, 'Last-Modified-Version': '7' },
+    )
+  })
+}
+
+async function resolveSavedSearchName(provider: LocalApiProvider, name: string): Promise<unknown> {
+  return await provider.search(
+    request({ scope: { kind: 'savedSearch', refOrName: name } }),
+    undefined,
+    searchOptions(),
   )
 }
 
@@ -107,5 +133,100 @@ describe('a collection write invalidates the scope directory', () => {
     })
     const deletes = mock.requests.filter((request) => request.method === 'DELETE')
     expect(deletes).toHaveLength(1)
+  })
+})
+
+describe('saved-search writes invalidate the scope directory', () => {
+  it('stops resolving the previous name after a rename', async () => {
+    grantAuthorize(mock)
+    mock.route('GET', '/api/', (_req, res, helpers) =>
+      helpers.raw(200, { 'Zotero-Server-ID': WRITE_SERVER_ID }, JSON.stringify({})),
+    )
+    const rows = [{ key: 'SEARCH01', name: 'Old name' }]
+    serveSavedSearchListing(rows)
+    serveSearchPage(mock, {
+      items: [],
+      total: 0,
+      serverId: WRITE_SERVER_ID,
+      path: '/api/users/0/searches/SEARCH01/items',
+    })
+    let name = 'Old name'
+    mock.route('GET', '/api/users/0/searches/SEARCH01', (_req, res, helpers) =>
+      helpers.json(
+        {
+          key: 'SEARCH01',
+          version: 12,
+          data: {
+            key: 'SEARCH01',
+            name,
+            conditions: [{ condition: 'title', operator: 'contains', value: 'review' }],
+          },
+        },
+        { 'Zotero-Server-ID': WRITE_SERVER_ID, 'Last-Modified-Version': '12' },
+      ),
+    )
+    mock.route('PATCH', '/api/users/0/searches/SEARCH01', (_req, res, helpers) => {
+      name = 'New name'
+      rows[0] = { key: 'SEARCH01', name }
+      helpers.raw(204, { 'Zotero-Server-ID': WRITE_SERVER_ID, 'Last-Modified-Version': '13' }, '')
+    })
+    const provider = createWritableProvider()
+
+    await resolveSavedSearchName(provider, 'Old name')
+    await provider.updateSavedSearch({
+      search: parseRef('zotero://user/0/search/SEARCH01'),
+      name: 'New name',
+    })
+    await expect(resolveSavedSearchName(provider, 'Old name')).rejects.toMatchObject({
+      code: ZOTERO_NOT_FOUND,
+    })
+
+    expect(
+      mock.requests.filter((entry) => entry.pathname === '/api/users/0/searches'),
+    ).toHaveLength(2)
+  })
+
+  it('stops resolving a deleted name instead of serving the cached listing', async () => {
+    grantAuthorize(mock)
+    mock.route('GET', '/api/', (_req, res, helpers) =>
+      helpers.raw(200, { 'Zotero-Server-ID': WRITE_SERVER_ID }, JSON.stringify({})),
+    )
+    const rows = [{ key: 'SEARCH01', name: 'Old name' }]
+    serveSavedSearchListing(rows)
+    serveSearchPage(mock, {
+      items: [],
+      total: 0,
+      serverId: WRITE_SERVER_ID,
+      path: '/api/users/0/searches/SEARCH01/items',
+    })
+    mock.route('GET', '/api/users/0/searches/SEARCH01', (_req, _res, helpers) =>
+      helpers.json(
+        {
+          key: 'SEARCH01',
+          version: 12,
+          data: {
+            key: 'SEARCH01',
+            name: 'Old name',
+            conditions: [{ condition: 'title', operator: 'contains', value: 'review' }],
+          },
+        },
+        { 'Zotero-Server-ID': WRITE_SERVER_ID, 'Last-Modified-Version': '12' },
+      ),
+    )
+    mock.route('DELETE', '/api/users/0/searches/SEARCH01', (_req, res, helpers) => {
+      rows.splice(0, rows.length)
+      helpers.raw(204, { 'Zotero-Server-ID': WRITE_SERVER_ID, 'Last-Modified-Version': '13' }, '')
+    })
+    const provider = createWritableProvider()
+
+    await resolveSavedSearchName(provider, 'Old name')
+    await provider.deleteSavedSearch({ search: parseRef('zotero://user/0/search/SEARCH01') })
+    await expect(resolveSavedSearchName(provider, 'Old name')).rejects.toMatchObject({
+      code: ZOTERO_NOT_FOUND,
+    })
+
+    expect(
+      mock.requests.filter((entry) => entry.pathname === '/api/users/0/searches'),
+    ).toHaveLength(2)
   })
 })

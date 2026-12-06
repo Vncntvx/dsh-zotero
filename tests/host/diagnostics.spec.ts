@@ -90,7 +90,8 @@ describe('the zotero diagnostics endpoint', () => {
     expect((await lane.runTool('zotero_probe', {})).isError).toBe(true)
     const view = await runtimeOf(lane).diagnostics(LIVE_SIGNAL)
     const entry = view.entries.find((candidate) => candidate.event === 'tool.result')
-    expect(entry).toMatchObject({ level: 'warn', message: 'zotero_probe failed: plain refusal' })
+    expect(entry).toMatchObject({ level: 'warn', message: 'zotero_probe failed' })
+    expect(entry?.message).not.toContain('plain refusal')
     expect(entry?.detail).toEqual({ ms: expect.any(Number) })
   })
 
@@ -111,7 +112,7 @@ describe('the zotero diagnostics endpoint', () => {
     expect(bodyRan).toBe(false)
     const view = await runtimeOf(lane).diagnostics(LIVE_SIGNAL)
     const entry = view.entries.find((candidate) => candidate.event === 'tool.result')
-    expect(entry).toMatchObject({ level: 'warn', message: 'zotero_probe failed: policy blocked' })
+    expect(entry).toMatchObject({ level: 'warn', message: 'zotero_probe failed' })
     // No dispatch, no duration, and no stable code: the detail is omitted.
     expect(entry?.detail).toBeUndefined()
     expect(view.entries.every((candidate) => candidate.event !== 'tool.call')).toBe(true)
@@ -130,7 +131,7 @@ describe('the zotero diagnostics endpoint', () => {
     const entry = view.entries.find((candidate) => candidate.event === 'tool.result')
     expect(entry).toMatchObject({
       level: 'warn',
-      message: 'zotero_probe failed: tool call aborted before dispatch',
+      message: 'zotero_probe failed',
     })
     // The canonical cancellation keeps its code and carries no dispatch timing.
     expect(entry?.detail).toEqual({ errorCode: TOOL_ABORTED_BEFORE_DISPATCH })
@@ -149,7 +150,7 @@ describe('the zotero diagnostics endpoint', () => {
     const entry = view.entries.find((candidate) => candidate.event === 'tool.result')
     expect(entry).toMatchObject({
       level: 'warn',
-      message: 'zotero_probe failed: blocked after dispatch',
+      message: 'zotero_probe failed',
     })
     // Dispatch ran, so the timing exists; the block carried no stable code.
     expect(entry?.detail).toEqual({ ms: expect.any(Number) })
@@ -182,57 +183,40 @@ describe('the zotero diagnostics endpoint', () => {
     expect(toolResult?.detail).toEqual({ ms: expect.any(Number) })
   })
 
-  it('formats tool call digest for debug entries with long or circular arguments', async () => {
+  it('redacts tool arguments from debug call entries', async () => {
     lane = await setupHostLane(undefined, { typert: true })
     await commitLive(lane, { debug: true })
 
-    // Long arguments (>300 chars)
+    // Search terms and note content must not be retained in diagnostics.
     const longQuery = 'q'.repeat(400)
     lane.mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (_req, _res, helpers) =>
       helpers.json([], { 'Total-Results': '0' }),
     )
     await lane.runTool('zotero_search', { query: longQuery, limit: 5 })
 
-    // Circular arguments (JSON.stringify throws)
-    const circular: Record<string, unknown> = {}
-    circular.self = circular
-    const execCircular = {
-      callId: 'diag-circular-1' as never,
-      name: 'zotero_search',
-      arguments: circular,
+    const execNote = {
+      callId: 'diag-note-1' as never,
+      name: 'zotero_create_note',
+      arguments: { markdown: 'private note body' },
       signal: new AbortController().signal,
     }
     await lane.zoteroFiber.ctx.waterfall(
       lane.zoteroFiber as never,
       'tools/execute',
-      execCircular as never,
-      () => Promise.resolve({ isError: false, content: [] }) as never,
-    )
-
-    // Undefined arguments
-    const execEmpty = {
-      callId: 'diag-empty-1' as never,
-      name: 'zotero_search',
-      arguments: undefined,
-      signal: new AbortController().signal,
-    }
-    await lane.zoteroFiber.ctx.waterfall(
-      lane.zoteroFiber as never,
-      'tools/execute',
-      execEmpty as never,
+      execNote as never,
       () => Promise.resolve({ isError: false, content: [] }) as never,
     )
 
     const view = await runtimeOf(lane).diagnostics(LIVE_SIGNAL)
     const callEntries = view.entries.filter((entry) => entry.event === 'tool.call')
-    const longCall = callEntries.find((entry) => entry.message.includes('…'))
-    expect(longCall).toBeDefined()
-    expect(longCall?.message.endsWith('…')).toBe(true)
-
-    const bareCalls = callEntries.filter((entry) => entry.message === 'zotero_search')
-    // Both serialization failures emit a bare-name line. The ring may merge them,
-    // so count emissions, not entries.
-    expect(bareCalls.reduce((total, entry) => total + entry.count, 0)).toBe(2)
+    expect(callEntries.some((entry) => entry.message === 'zotero_search arguments redacted')).toBe(
+      true,
+    )
+    expect(
+      callEntries.some((entry) => entry.message === 'zotero_create_note arguments redacted'),
+    ).toBe(true)
+    expect(callEntries.map((entry) => entry.message).join('\n')).not.toContain(longQuery)
+    expect(callEntries.map((entry) => entry.message).join('\n')).not.toContain('private note body')
   })
 
   it('accepts a client error report, clamped, and assigns its sequence', async () => {

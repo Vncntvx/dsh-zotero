@@ -9,10 +9,10 @@ import {
   normalizeTitleForAlignment,
   normalizeYearForAlignment,
 } from '../export-mapping.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../errors.js'
+import { ZoteroError, ZOTERO_INVALID_ARGUMENT, ZOTERO_UNEXPECTED } from '../errors.js'
 import type { ZoteroHttpClient } from '../http-client.js'
 import { normalizeSearchItem } from '../normalize-search.js'
-import { libraryPrefix, PERSONAL_LIBRARY } from '../refs.js'
+import { libraryPrefix, parseRef, PERSONAL_LIBRARY } from '../refs.js'
 import type { LocalApiLimits } from './limits.js'
 import { readPagesConcurrentlyFolded } from './pagination.js'
 import { buildSearchParams } from './search-query.js'
@@ -123,6 +123,7 @@ async function candidatesByDoi(
   // same listing the search layer spells for a `{kind:'library'}` scope and
   // the search request's own parameter serialization.
   const path = `${libraryPrefix(PERSONAL_LIBRARY)}/${itemsSegmentFor('top')}`
+  const seenKeys = new Set<string>()
   await readPagesConcurrentlyFolded(
     deps.client,
     path,
@@ -146,6 +147,14 @@ async function candidatesByDoi(
           library: PERSONAL_LIBRARY,
           ...(serverId === undefined ? {} : { serverId }),
         })
+        const key = parseRef(item.ref).key
+        if (seenKeys.has(key)) {
+          throw new ZoteroError(
+            'Zotero returned a repeated item key during the DOI lookup; the listing cannot be assembled.',
+            ZOTERO_UNEXPECTED,
+          )
+        }
+        seenKeys.add(key)
         const doi = normalizeDoiForAlignment(item.doi)
         if (doi !== undefined) matches.get(doi)?.push(item)
       }

@@ -231,7 +231,7 @@ export const zoteroLibrarySortSchema = lazySchema(() =>
  * @param schema - the shared wire schema both halves validate through.
  * @returns the strict codec arm.
  */
-export function strictCodec(
+function strictCodec(
   typeSymbol: string,
   schema: z.ZodType,
 ): Extract<TypertCodec, { mode: 'strict' }> & { create: () => z.ZodType } {
