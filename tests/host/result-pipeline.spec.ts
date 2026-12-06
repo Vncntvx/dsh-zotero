@@ -111,11 +111,12 @@ it('retains the existing content projector and metadata for an inline result', a
   expect(tool.output.presentationMeta?.(null, 'value')).toEqual({})
 })
 it('does not publish a file handle that itself exceeds the configured budget', async () => {
+  let storage: ReturnType<typeof resultStorage> | undefined
   lane = await setupHostLane(
     { maxInlineResultBytes: 1 },
     {
       compose: async (ctx) => {
-        resultStorage(ctx)
+        storage = resultStorage(ctx)
       },
     },
   )
@@ -126,6 +127,7 @@ it('does not publish a file handle that itself exceeds the configured budget', a
   })
   expect(result.isError).toBe(true)
   expect(result.content.some((block) => block.type === 'file')).toBe(false)
+  expect(storage?.save).not.toHaveBeenCalled()
 })
 it('waits for a pending publication during teardown instead of aborting it', async () => {
   lane = await setupHostLane()

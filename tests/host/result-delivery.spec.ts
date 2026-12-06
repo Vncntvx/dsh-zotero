@@ -164,6 +164,34 @@ it('reports a stable domain refusal when the attachment backend cannot persist c
   expect(JSON.stringify(result)).not.toContain('complete'.repeat(100))
 })
 
+it('refuses a persisted result reference whose identity differs from the submitted file', async () => {
+  let receipts: Map<string, unknown> | undefined
+  lane = await setupHostLane(
+    { maxInlineResultTokens: 1000 },
+    {
+      compose: async (ctx) => {
+        const storage = resultStorage(ctx)
+        receipts = storage.receipts
+        storage.save.mockResolvedValue({
+          attachmentId: 'sha256:wrong',
+          name: 'result.json',
+          bytes: 1,
+        } as FileAttachmentRef)
+      },
+    },
+  )
+  serveExportText(lane.mock, 'complete'.repeat(5000))
+
+  const result = await lane.runTool('zotero_export', {
+    refs: ['zotero://user/0/item/ABCD1234'],
+    format: 'ris',
+  })
+
+  expect(result.isError).toBe(true)
+  expect(JSON.stringify(result)).toContain('ZOTERO_UNEXPECTED')
+  expect(receipts?.size).toBe(0)
+})
+
 it('also applies the token budget to canonical values hidden by a short renderer', async () => {
   lane = await setupHostLane(
     { maxInlineResultTokens: 1000 },
@@ -185,12 +213,16 @@ it('reopens the receipts domain when the storage facility is replaced', async ()
   // came from, so a swapped facility gets a fresh domain instead of a handle
   // to one that was closed with its fiber.
   const attachmentsStub = {
-    saveFileStream: async (input: { data: AsyncIterable<Uint8Array> }) => {
+    saveFileStream: async (input: { data: AsyncIterable<Uint8Array>; name?: string }) => {
       const chunks: Uint8Array[] = []
       for await (const chunk of input.data) chunks.push(chunk)
       const bytes = Buffer.concat(chunks)
-      const attachmentId = createHash('sha256').update(bytes).digest('hex')
-      return { attachmentId, name: 'result.json', bytes: bytes.length } as FileAttachmentRef
+      const attachmentId = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+      return {
+        attachmentId,
+        name: input.name ?? 'result.json',
+        bytes: bytes.length,
+      } as FileAttachmentRef
     },
     async *readFileStream(ref: FileAttachmentRef) {
       yield new Uint8Array(0)

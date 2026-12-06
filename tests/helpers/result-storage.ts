@@ -19,7 +19,7 @@ export function resultStorage(ctx: Context, beforeOpen?: () => Promise<void>) {
         chunks.push(chunk)
       }
       const bytes = Buffer.concat(chunks)
-      const attachmentId = createHash('sha256').update(bytes).digest('hex')
+      const attachmentId = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
       files.set(attachmentId, bytes)
       return {
         attachmentId,
@@ -35,7 +35,7 @@ export function resultStorage(ctx: Context, beforeOpen?: () => Promise<void>) {
       if (
         !bytes ||
         bytes.length !== ref.bytes ||
-        createHash('sha256').update(bytes).digest('hex') !== ref.attachmentId
+        `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== ref.attachmentId
       )
         throw new Error('Corrupt result file')
       signal?.throwIfAborted()

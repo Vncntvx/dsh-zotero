@@ -7,29 +7,19 @@
  * enters durable state — a session's tool/result meta, a projection
  * checkpoint, a storage record — would otherwise pin its full-length parent
  * (an entire fulltext body, a whole page's evidence text) for the session's
- * lifetime. The UTF-16 code-unit round-trip yields a standalone string: paired
- * surrogates survive byte-identical, a lone surrogate cannot survive the
- * round-trip and decodes to U+FFFD.
+ * lifetime. Copying code units preserves the exact UTF-16 sequence, including
+ * the BOM and unpaired surrogates.
  */
 export function detachUtf16(text: string): string {
   if (text.length === 0) return ''
   const parts: string[] = []
   const chunkSize = 8_192
-  const decoder = new TextDecoder('utf-16le')
   for (let offset = 0; offset < text.length;) {
-    let end = Math.min(text.length, offset + chunkSize)
-    if (
-      end < text.length &&
-      text.charCodeAt(end - 1) >= 0xd800 &&
-      text.charCodeAt(end - 1) <= 0xdbff &&
-      text.charCodeAt(end) >= 0xdc00 &&
-      text.charCodeAt(end) <= 0xdfff
-    )
-      end -= 1
+    const end = Math.min(text.length, offset + chunkSize)
     const codeUnits = new Uint16Array(end - offset)
     for (let index = offset; index < end; index += 1)
       codeUnits[index - offset] = text.charCodeAt(index)
-    parts.push(decoder.decode(codeUnits))
+    parts.push(String.fromCharCode(...codeUnits))
     offset = end
   }
   return parts.join('')

@@ -27,12 +27,9 @@ describe('detachUtf16 string semantics', () => {
     expect(detached.codePointAt(1)).toBe(0x1d7d8)
   })
 
-  it('decodes a lone surrogate to U+FFFD instead of preserving it', () => {
-    // A lone surrogate cannot survive the UTF-16 round trip; the replacement
-    // character is the honest spelling of "this text was not valid UTF-16".
-    const text = 'before\uD800after'
-    const detached = detachUtf16(text)
-    expect(detached).toBe('before\uFFFDafter')
+  it('preserves BOMs and lone surrogates exactly', () => {
+    const text = '\uFEFFbefore\uD800after\uDC00'
+    expect(detachUtf16(text)).toBe(text)
   })
 
   it('keeps a surrogate pair intact across detached-string chunks', () => {

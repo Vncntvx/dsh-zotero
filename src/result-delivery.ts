@@ -7,7 +7,9 @@ export { fileSchema, receiptSchema, isFileAttachmentRef } from './result-contrac
  * downloads, nested context, and durable job receipts.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { isAttachmentError, type FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { createHash } from 'node:crypto'
+import { isAttachmentError } from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { estimateContent } from '@deepseek-ai/dsh-token-meter/estimate'
@@ -22,7 +24,12 @@ import type { ResolvedConfig } from './config.js'
 import { RESULT_RECEIPT_PREFIX } from './constants.js'
 import { SCHOLARLY_RESULT_TOOLS } from './result-receipt.js'
 import { bytesToHex } from './sha256-hex.js'
-import { ZOTERO_OUTPUT_TOO_LARGE, errorMessageOf, ZoteroError } from './errors.js'
+import {
+  ZOTERO_OUTPUT_TOO_LARGE,
+  ZOTERO_UNEXPECTED,
+  errorMessageOf,
+  ZoteroError,
+} from './errors.js'
 import { asRecord } from './json.js'
 import { isJobArm } from './job-runner.js'
 import type { DiagnosticSink } from './diagnostics.js'
@@ -49,6 +56,24 @@ const resultDomain = defineDomain({
 type Receipt = z.infer<typeof receiptSchema>
 type PreparedResult = { result: DeliveredResult; content?: ContentBlock[] }
 export type { DeliveredResult } from './result-contract.js'
+
+async function fileRefForJson(
+  value: unknown,
+  name: string,
+  signal: AbortSignal,
+): Promise<FileAttachmentRef> {
+  const hash = createHash('sha256')
+  let bytes = 0
+  for await (const chunk of jsonBytes(value, signal)) {
+    hash.update(chunk)
+    bytes += chunk.byteLength
+  }
+  return {
+    attachmentId: `sha256:${hash.digest('hex')}` as FileAttachmentRef['attachmentId'],
+    name,
+    bytes,
+  }
+}
 
 /** A registration transform applied to one tool definition before it is registered. */
 export type ToolWrapper = (definition: ToolDefinition) => ToolDefinition
@@ -168,6 +193,30 @@ function compactEvidenceReceipt(receipt: Receipt): Receipt {
   )
     return receipt
   return { ...receipt, facts: { ...facts, detailOmitted: true } }
+}
+
+/** Fit the chat receipt into the inline budget by dropping detail fields first. */
+function fitReceiptWithinBudget(
+  receipt: Receipt,
+  config: ResolvedConfig,
+): ContentBlock[] | undefined {
+  let content = receiptContentWithinBudget(receipt, config)
+  for (const field of ['items', 'notesPreview', 'annotationsPreview']) {
+    if (content !== undefined) break
+    if (receipt.facts?.[field] !== undefined) {
+      delete receipt.facts[field]
+      if (receipt.facts) receipt.facts.detailOmitted = true
+      content = receiptContentWithinBudget(receipt, config)
+    }
+  }
+  if (content === undefined) {
+    const compact = compactEvidenceReceipt(receipt)
+    if (compact !== receipt) {
+      if (receipt.facts) receipt.facts.detailOmitted = true
+      content = receiptContentWithinBudget(compact, config)
+    }
+  }
+  return content
 }
 
 export class ResultDelivery {
@@ -331,22 +380,55 @@ export class ResultDelivery {
         outputFile: record.outputFile,
         delivered: record.delivered === true,
       })
-    let file = existing?.file
-    if (file === undefined) {
+    const fileName = `${exec.name}-result.json`
+    const filePayload = { version: 1, tool: exec.name, request: exec.arguments, data }
+    const plannedFile = existing?.file ?? (await fileRefForJson(filePayload, fileName, signal))
+    const bytes = plannedFile.bytes
+    const createdAt = existing?.createdAt ?? Date.now()
+    const estimatedReceipt = receiptSchema.parse({
+      delivery: 'file',
+      version: 1,
+      tool: exec.name,
+      sessionId,
+      callId: exec.callId,
+      ...(jobId ? { jobId } : {}),
+      summary: `${exec.name}: full result persisted (${bytes} bytes).`,
+      createdAt,
+      file: plannedFile,
+      ...(asRecord(projection) ? { facts: projection } : {}),
+    })
+    if (fitReceiptWithinBudget(estimatedReceipt, config) === undefined)
+      throw new ZoteroError(
+        'Result reference exceeds the configured inline budget.',
+        ZOTERO_OUTPUT_TOO_LARGE,
+      )
+    let saved = existing?.file
+    if (saved === undefined) {
       try {
-        file = await attachments.saveFileStream({
-          name: `${exec.name}-result.json`,
+        saved = await attachments.saveFileStream({
+          name: fileName,
           signal,
-          data: jsonBytes({ version: 1, tool: exec.name, request: exec.arguments, data }, signal),
+          data: jsonBytes(filePayload, signal),
         })
       } catch (error) {
         if (isAttachmentError(error) && error.code === 'ATTACHMENT_FILES_UNSUPPORTED')
           throw new ZoteroError(
             'This result exceeds the inline budget, and the configured attachment backend cannot store complete files. Configure a file-capable attachment backend and repeat the read.',
             ZOTERO_OUTPUT_TOO_LARGE,
+            { cause: error },
           )
         throw error
       }
+    }
+    if (
+      saved.attachmentId !== plannedFile.attachmentId ||
+      saved.name !== plannedFile.name ||
+      saved.bytes !== plannedFile.bytes
+    ) {
+      throw new ZoteroError(
+        'The attachment provider returned a file reference that does not match the complete result.',
+        ZOTERO_UNEXPECTED,
+      )
     }
     // Publication is settle-once-begun from here: saveFileStream itself cleans
     // up a mid-stream abort (staged temp files), but once the file is
@@ -362,29 +444,12 @@ export class ResultDelivery {
       sessionId,
       callId: exec.callId,
       ...(jobId ? { jobId } : {}),
-      summary: `${exec.name}: full result persisted (${file.bytes} bytes).`,
-      createdAt: existing?.createdAt ?? Date.now(),
-      file,
+      summary: `${exec.name}: full result persisted (${saved.bytes} bytes).`,
+      createdAt,
+      file: saved,
       ...(asRecord(projection) ? { facts: projection } : {}),
     })
-    let content = receiptContentWithinBudget(receipt, config)
-    for (const field of ['items', 'notesPreview', 'annotationsPreview']) {
-      if (content !== undefined) break
-      if (receipt.facts?.[field] !== undefined) {
-        delete receipt.facts[field]
-        if (receipt.facts) receipt.facts.detailOmitted = true
-        content = receiptContentWithinBudget(receipt, config)
-      }
-    }
-    // The durable receipt also supplies the chat's evidence links. A smaller
-    // model-facing announcement can omit those refs while keeping the file.
-    if (content === undefined) {
-      const compact = compactEvidenceReceipt(receipt)
-      if (compact !== receipt) {
-        if (receipt.facts) receipt.facts.detailOmitted = true
-        content = receiptContentWithinBudget(compact, config)
-      }
-    }
+    const content = fitReceiptWithinBudget(receipt, config)
     if (content === undefined) {
       throw new ZoteroError(
         'Result reference exceeds the configured inline budget.',
