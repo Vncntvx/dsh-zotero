@@ -73,7 +73,14 @@ it('reuses one body across repeated owned job_output calls', async () => {
       arguments: { job_id: jobId },
       signal: new AbortController().signal,
       agent: { id: 'test-session', session: { header: { id: 'test-session' } } } as never,
-      ...(index === 1 ? { parent: parent.exec.token } : {}),
+      ...(index === 1
+        ? {
+            parent: {
+              token: parent.exec.token,
+              environment: parent.exec.environment,
+            },
+          }
+        : {}),
     })
     if (prepared.kind !== 'dispatch') throw new Error('prepare failed')
     const result = await pipeline.complete(prepared.exec, await pipeline.dispatch(prepared.exec))

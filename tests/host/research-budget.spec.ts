@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { setupHostLane } from '../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../helpers/research-storage.js'
@@ -113,14 +114,17 @@ describe('research budget admission', () => {
     const lane = await setupHostLane(
       {},
       {
+        sessions: 'memory',
         compose: async (ctx) => {
           composeResearchStorage(ctx, [{ id: 'budget-workspace', sessionIds: ['research-budget'] }])
         },
       },
     )
     try {
-      const session = Session.create(SessionId('research-budget'))
-      const agent = { id: session.header.id, session, ctx: lane.ctx } as Agent
+      const session = await createUnpublishedSession(lane.ctx, {
+        id: SessionId('research-budget'),
+      })
+      const agent = { id: session.header.id, session, ctx: lane.ctx } as unknown as Agent
       let turn = 1
       let nextId = 0
       const start = () => {

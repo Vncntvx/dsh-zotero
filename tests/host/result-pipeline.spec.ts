@@ -38,7 +38,7 @@ it('forwards a standard file context on nested PTC dispatch without copying the 
     name: 'zotero_export',
     arguments: { refs: ['zotero://user/0/item/ABCD1234'], format: 'ris' },
     signal: new AbortController().signal,
-    parent: parent.exec.token,
+    parent: { token: parent.exec.token, environment: parent.exec.environment },
     agent: { id: 's', session: { header: { id: 's' } } } as never,
   }
   const prepared = await pipeline.prepare(input)

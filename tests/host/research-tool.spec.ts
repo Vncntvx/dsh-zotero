@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createToolResultMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { setupHostLane } from '../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../helpers/research-storage.js'
@@ -10,6 +11,7 @@ describe('zotero_research', () => {
     const lane = await setupHostLane(
       {},
       {
+        sessions: 'memory',
         compose: async (ctx) =>
           composeResearchStorage(ctx, [
             { id: 'research-workspace', sessionIds: ['research-owner', 'research-other'] },
@@ -17,12 +19,12 @@ describe('zotero_research', () => {
       },
     )
     try {
-      function agentFor(id: string) {
-        const session = Session.create(SessionId(id))
-        return { id: session.header.id, session, ctx: lane.ctx } as Agent
+      async function agentFor(id: string) {
+        const session = await createUnpublishedSession(lane.ctx, { id: SessionId(id) })
+        return { id: session.header.id, session, ctx: lane.ctx } as unknown as Agent
       }
-      const owner = agentFor('research-owner')
-      const other = agentFor('research-other')
+      const owner = await agentFor('research-owner')
+      const other = await agentFor('research-other')
       owner.session.append('turn/start', { turn: 1 })
       owner.session.append('step/start', { turn: 1, step: 1 })
       let counter = 0

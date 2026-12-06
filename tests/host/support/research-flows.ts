@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { expect } from 'vitest'
 import { setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../../helpers/research-storage.js'
@@ -17,14 +18,15 @@ export async function fixture(workflow: string) {
   const lane = await setupHostLane(
     {},
     {
+      sessions: 'memory',
       compose: async (ctx) =>
         composeResearchStorage(ctx, [
           { id: 'research-flow-workspace', sessionIds: ['research-flow'] },
         ]),
     },
   )
-  const session = Session.create(SessionId('research-flow'))
-  const agent = { id: session.header.id, session, ctx: lane.ctx } as Agent
+  const session = await createUnpublishedSession(lane.ctx, { id: SessionId('research-flow') })
+  const agent = { id: session.header.id, session, ctx: lane.ctx } as unknown as Agent
   let callId = 0
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })

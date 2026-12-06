@@ -3,13 +3,14 @@ import type { FulltextLookupResult } from '../../../src/local/fulltext-enhancer.
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent, type Inbox, type Model } from '@deepseek-ai/dsh-agent'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import RemoteAccessService, { type RemoteAccessBinding } from '@deepseek-ai/dsh-api-remote-access'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { RemoteError, type RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { privateArtifactTestRoot } from '../../helpers/temp-dir.js'
+import { createTestSession } from './session-fixtures.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
@@ -106,7 +107,7 @@ async function idleAgent(ctx: Context, rawId: string) {
   const fiber = ctx.plugin(() => {})
   await fiber
   const id = SessionId(rawId)
-  const session = Session.create(id)
+  const session = await createTestSession(ctx, id)
   const agent: Agent = {
     id,
     session,
@@ -141,7 +142,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'parse-guest': { readonly kind: 'parse-guest' }
   }
 }
-
 export async function parseJobsFixture(
   overrides: Partial<EnrichmentParseJobsDeps> & {
     lookup?: (

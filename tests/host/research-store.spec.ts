@@ -1,5 +1,9 @@
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import {
+  MemorySessionDataService,
+  createUnpublishedSession,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { Storage } from '@deepseek-ai/dsh-storage'
 import * as JsonStorage from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -24,6 +28,7 @@ afterEach(async () => {
 async function storageContext() {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(Storage)
   await ctx.plugin(JsonStorage, { root: join(root!, 'storage') })
   await ctx.plugin(StorageDomain, { backend: 'json' })
@@ -307,7 +312,7 @@ describe('durable research artifacts', () => {
     await expect(store.load('workspace', 'missing')).resolves.toMatchObject({ size: 0 })
     await store.close()
 
-    const session = Session.create(SessionId('without-workspace'))
+    const session = await createUnpublishedSession(ctx, { id: SessionId('without-workspace') })
     await expect(resolveResearchLocation(ctx, session, 'workspace')).rejects.toThrow(
       'not attached to a Workspace',
     )

@@ -10,10 +10,14 @@
 import { describe, expect, it } from 'vitest'
 import { ZOTERO_SOURCE_PROJECTION_FAILED } from '../../src/contract.js'
 import { Context } from '@deepseek-ai/cordis'
+import {
+  MemorySessionDataService,
+  createUnpublishedSession,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { deferred } from '../helpers/sync.js'
 import { projectionHandle, stubProjections } from './support/session-projections.ts'
 import ZoteroService from '../../src/index.js'
@@ -61,6 +65,7 @@ describe('the projection registration', () => {
     const ctx = new Context()
     await mountSystemPrompt(ctx.isolate('sessionProjections'))
     await ctx.plugin(ToolRuntime, {})
+    await ctx.plugin(MemorySessionDataService)
     const started = deferred<void>()
     const failure = new Error('projection storage unavailable')
     stubProjections(ctx, () => {
@@ -80,7 +85,10 @@ describe('the projection registration', () => {
       code: ZOTERO_SOURCE_PROJECTION_FAILED,
     })
     await expect(
-      service.researchState(Session.create(SessionId('projection-failed')), signal),
+      service.researchState(
+        await createUnpublishedSession(ctx, { id: SessionId('projection-failed') }),
+        signal,
+      ),
     ).rejects.toThrow('literature-trail projection is unavailable')
     await ctx.fiber.dispose()
   })

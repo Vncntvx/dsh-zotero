@@ -1,6 +1,7 @@
 import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { ZoteroJobRunner } from '../../src/job-runner.js'
 import { parseReceiptLine } from '../../src/result-receipt.js'
@@ -17,6 +18,7 @@ describe('Scholarly background handoff', () => {
       const lane = await setupHostLane(
         {},
         {
+          sessions: 'memory',
           compose: async (ctx) => {
             if (storage) deliveryStorage = resultStorage(ctx)
           },
@@ -25,7 +27,9 @@ describe('Scholarly background handoff', () => {
       try {
         const { registry, agentOf, settled } = await composeRealJobs(lane.ctx)
         const agent = agentOf('test-session')
-        Object.assign(agent, { session: Session.create(SessionId('test-session')) })
+        Object.assign(agent, {
+          session: await createUnpublishedSession(lane.ctx, { id: SessionId('test-session') }),
+        })
         const runner = new ZoteroJobRunner(
           registry,
           undefined,

@@ -1,6 +1,8 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session-store'
 import { describe, expect, it } from 'vitest'
 import { setupHostLane } from '../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../helpers/research-storage.js'
@@ -11,6 +13,7 @@ describe('research tool scopes', () => {
     const lane = await setupHostLane(
       {},
       {
+        sessions: 'memory',
         compose: async (ctx) => {
           composeResearchStorage(ctx, [
             {
@@ -22,15 +25,21 @@ describe('research tool scopes', () => {
       },
     )
     try {
-      const ownerSession = Session.create(SessionId('research-scope-owner'))
-      const readerSession = Session.create(SessionId('research-scope-reader'))
-      const otherSession = Session.create(SessionId('research-scope-other'))
+      const ownerSession = await createUnpublishedSession(lane.ctx, {
+        id: SessionId('research-scope-owner'),
+      })
+      const readerSession = await createUnpublishedSession(lane.ctx, {
+        id: SessionId('research-scope-reader'),
+      })
+      const otherSession = await createUnpublishedSession(lane.ctx, {
+        id: SessionId('research-scope-other'),
+      })
       for (const session of [ownerSession, readerSession, otherSession]) {
         session.append('turn/start', { turn: 1 })
         session.append('step/start', { turn: 1, step: 1 })
       }
       const agent = (session: Session) =>
-        ({ id: session.header.id, session, ctx: lane.ctx }) as Agent
+        ({ id: session.header.id, session, ctx: lane.ctx }) as unknown as Agent
       const owner = agent(ownerSession)
       const reader = agent(readerSession)
       const other = agent(otherSession)
@@ -225,20 +234,22 @@ describe('research tool scopes', () => {
   })
 
   it('reports missing workspace and persistence capabilities explicitly', async () => {
-    const lane = await setupHostLane()
+    const lane = await setupHostLane({}, { sessions: 'memory' })
     try {
-      const session = Session.create(SessionId('research-no-capabilities'))
+      const session = await createUnpublishedSession(lane.ctx, {
+        id: SessionId('research-no-capabilities'),
+      })
       session.append('turn/start', { turn: 1 })
       session.append('step/start', { turn: 1, step: 1 })
       const headlessState = await (lane.ctx.get('zotero') as ZoteroService).researchState(
-        Session.create(SessionId('research-headless-state')),
+        await createUnpublishedSession(lane.ctx, { id: SessionId('research-headless-state') }),
         AbortSignal.timeout(1000),
       )
       expect(headlessState.index.size).toBe(0)
       let callId = 0
       const execute = async (args: object) => {
         const result = await lane.ctx.tools.execute({
-          agent: { id: session.header.id, session, ctx: lane.ctx } as Agent,
+          agent: { id: session.header.id, session, ctx: lane.ctx } as unknown as Agent,
           signal: AbortSignal.timeout(1000),
           log: { turn: 1, step: 1 },
           calls: [

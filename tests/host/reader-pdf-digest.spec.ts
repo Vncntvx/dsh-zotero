@@ -6,9 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'
 import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import WorkspaceFiles from '@deepseek-ai/dsh-api-workspace-files'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
-import SessionStore from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import ReaderService from '../../src/reader/service.js'
 import { setupHostLane, type HostLane } from '../helpers/lanes/host-lane.js'
@@ -27,8 +27,8 @@ beforeEach(async () => {
     {},
     {
       typert: true,
+      sessions: 'memory',
       compose: async (ctx) => {
-        await ctx.plugin(SessionStore)
         await ctx.plugin(RemoteAccessService)
         await ctx.plugin(TypertGatewayService)
       },
@@ -64,7 +64,7 @@ async function fixture(dir: string) {
   })
   const reader = ctx.plugin(ReaderService)
   await reader
-  ctx.sessions.create(sessionId, { meta: { cwd: dir, origin: 'subagent' } })
+  await createLiveSession(ctx, { id: sessionId, meta: { cwd: dir, origin: 'subagent' } })
   const owner = new Peer(ctx, { principal: { kind: 'owner' } })
   const read = (peer: Peer, offset: number, length: number) =>
     ctx.typertGateway.invoke({

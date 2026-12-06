@@ -24,6 +24,8 @@
 
 import { Context, Service, type Fiber } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
 import { createVolatile, updateVolatile, volatileEntries } from '@deepseek-ai/cosmokit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { executeModelToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -48,6 +50,12 @@ export interface HostLaneOptions {
    * for it).
    */
   readonly typert?: boolean
+  /**
+   * Mount the in-memory Session data provider and the Store before the plugin.
+   * Only specs that construct Sessions opt in; the default lane stays free of
+   * session services so headless paths remain observable.
+   */
+  readonly sessions?: 'memory'
   /**
    * Compose any further service before the plugin mounts: a user-questions
    * stand-in, for one: a plugin fiber resolves services at call time, but a
@@ -132,6 +140,10 @@ export async function setupHostLane(
     await mountSystemPrompt(ctx.isolate('sessionProjections'))
     await ctx.plugin(ToolRuntime, {})
     ctx.tools.setRoot(new NativeToolRegistry())
+    if (options.sessions === 'memory') {
+      await ctx.plugin(MemorySessionDataService)
+      await ctx.plugin(SessionStore)
+    }
     if (options.typert === true) await ctx.plugin(TypertRegistry)
     if (options.compose !== undefined) await options.compose(ctx)
     const entry: Options = { baseUrl: mock.baseUrl, ...config }

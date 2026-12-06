@@ -7,7 +7,7 @@ import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import RemoteAccessService, { type RemoteAccessBinding } from '@deepseek-ai/dsh-api-remote-access'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -31,7 +31,7 @@ import { progress } from '../../helpers/sync.js'
 import { ATTACHMENT_KEY, ITEM_KEY, attachmentRef } from '../../helpers/server/keys.js'
 import { attachment, versionHeaders } from '../../helpers/server/objects.js'
 import { serveJson, serveText } from '../../helpers/server/serve.js'
-
+import { createTestSession } from './session-fixtures.js'
 export const OWNER = SessionId('parse-endpoint-owner')
 export const OTHER = SessionId('parse-endpoint-other')
 export const OPERATION_ID = '11111111-1111-4111-8111-111111111111'
@@ -91,7 +91,7 @@ async function registerIdleAgent(ctx: Context, id: SessionId) {
   const agent: Agent = {
     id,
     ctx: fiber.ctx,
-    session: Session.create(id),
+    session: await createTestSession(ctx, id),
     options: {},
     status: 'idle',
     model,
