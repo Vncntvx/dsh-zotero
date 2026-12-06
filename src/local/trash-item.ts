@@ -6,6 +6,8 @@ import { ZoteroError, ZOTERO_UNEXPECTED } from '../errors.js'
 import { assertServerIdMatches, serverIdFromHeaders } from './identity.js'
 import { fetchChildrenForTrash } from './children-wire.js'
 import { proveItemRead } from './write-item-proof.js'
+import { formatRef, parseRef, PERSONAL_LIBRARY } from '../refs.js'
+import type { ZoteroDeleteItemTarget, ZoteroKind } from '../types.js'
 
 export interface TrashSnapshot {
   key: string
@@ -13,6 +15,31 @@ export interface TrashSnapshot {
   itemType: string
   deleted: boolean
   parentKey?: string
+}
+
+function refOfTrashSnapshot(node: TrashSnapshot, serverId: string): string {
+  const kind: ZoteroKind =
+    node.itemType === 'attachment' || node.itemType === 'annotation' ? node.itemType : 'item'
+  return formatRef({ library: PERSONAL_LIBRARY, kind, key: node.key, serverId })
+}
+
+/** Bind a read item graph to its visible root identity and exact descendant versions. */
+export function trashTargetOf(
+  ref: string,
+  graph: readonly TrashSnapshot[],
+  serverId: string,
+): ZoteroDeleteItemTarget {
+  const root = graph.at(-1)
+  if (root === undefined) throw new ZoteroError('The Trash graph was empty.', ZOTERO_UNEXPECTED)
+  return {
+    ref: formatRef({ ...parseRef(ref), serverId }),
+    serverId,
+    version: root.version,
+    descendants: graph.slice(0, -1).map((node) => ({
+      ref: refOfTrashSnapshot(node, serverId),
+      version: node.version,
+    })),
+  }
 }
 
 /** Sibling child listings are independent reads; this bounds their parallelism. */

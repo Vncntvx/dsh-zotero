@@ -3,6 +3,7 @@ import type { ZoteroWritePreflight } from '../types.js'
 import { ZOTERO_INVALID_ARGUMENT, ZoteroError } from '../errors.js'
 import type { WriteDomainDeps } from './write-deps.js'
 import { formatRef } from '../refs.js'
+import { preflightTrashGraphs, trashTargetOf } from './trash-item.js'
 import { prepareCreateCollection, prepareDeleteCollection } from './write-collections.js'
 import {
   collectionState,
@@ -25,6 +26,16 @@ export async function preflightWrite(
       kind: 'collection-delete',
       target: await prepareDeleteCollection(deps, input.request, signal),
     }
+  if (input.operation === 'deleteItem') {
+    const serverId = await ensureServerId(deps, signal)
+    const item = requireWritableRefAtServer(input.request.item, ['item'], serverId)
+    const graphs = await preflightTrashGraphs(deps.client, [item.key], serverId, signal)
+    const graph = await graphs.take(item.key)
+    return {
+      kind: 'item-delete',
+      target: trashTargetOf(formatRef(item), graph, serverId),
+    }
+  }
   const serverId = await ensureServerId(deps, signal)
   const item = requireWritableRefAtServer(input.request.item, ['item'], serverId)
   if (input.operation === 'updateItemCollections') {

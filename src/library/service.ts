@@ -75,13 +75,24 @@ import {
   type ZoteroLibraryWriteItemTagsRequestView,
   type ZoteroLibraryWriteItemCollectionsRequestView,
   type ZoteroLibraryWriteNoteRequestView,
+  type ZoteroLibraryRestoreRequestView,
+  type ZoteroLibraryCreateCollectionRequestView,
+  type ZoteroLibraryRenameCollectionRequestView,
+  type ZoteroLibraryCollectionDeletePreviewRequestView,
+  type ZoteroLibraryCollectionDeletePreviewView,
+  type ZoteroLibraryDeleteCollectionRequestView,
+  type ZoteroLibraryItemTrashPreviewRequestView,
+  type ZoteroLibraryItemTrashPreviewView,
+  type ZoteroLibraryTrashItemRequestView,
+  type ZoteroLibraryCreateItemRequestView,
+  type ZoteroLibraryManageSavedSearchRequestView,
   type ZoteroLibraryWriteResultView,
   type ZoteroLibraryItemRequestView,
   type ZoteroLibrarySearchRequestView,
   type ZoteroSearchResultView,
 } from '../contract.js'
 import { LibraryConfigSchema, resolveLibraryConfig, type LibraryConfig } from './config.js'
-import { parseSupportedRef, requireWritableRef } from '../refs.js'
+import { formatRef, parseSupportedRef, requireWritableRef } from '../refs.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -497,6 +508,156 @@ export class ZoteroLibraryService extends TypertRemoteService {
     })
   }
 
+  /** Restore a Trashed item and its child graph. */
+  async restoreItem(
+    request: ZoteroLibraryRestoreRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/restoreItem', reason: 'no-allow' },
+        )
+      const item = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).restoreItems(
+        { items: [item] },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_restore_item',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Restore Zotero item from Trash**',
+            `- Item: ${request.ref}`,
+            '- Children: entire Zotero item graph',
+          ].join('\n'),
+          risk: 'mutation',
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'update',
+          ref: request.ref,
+          message: 'Restore declined.',
+        }
+      const items = [
+        ...result.restored.map((entry) => ({
+          ref: entry.ref,
+          status: entry.restored ? ('restored' as const) : ('unchanged' as const),
+        })),
+        ...result.unverified.map((entry) => ({
+          ref: entry.ref ?? request.ref,
+          status: 'committed-unverified' as const,
+          message: 'Verify this item graph in Zotero before submitting another restore.',
+        })),
+        ...result.failed.map((entry) => ({
+          ref: entry.ref ?? request.ref,
+          status: 'failed' as const,
+          message: entry.message,
+        })),
+      ]
+      const kind = result.kind === 'restored' ? 'restored' : result.kind
+      return {
+        kind,
+        operation: 'update',
+        ref: request.ref,
+        ...(result.serverId ? { serverId: result.serverId } : {}),
+        items,
+        message:
+          kind === 'restored'
+            ? `Restored ${items.filter((entry) => entry.status === 'restored').length} item graph node(s).`
+            : `Restore ${kind}. Review each item result before retrying.`,
+      }
+    })
+  }
+
+  /** Capture an item's child graph and versions before the owner confirms Trash. */
+  async previewItemTrash(
+    request: ZoteroLibraryItemTrashPreviewRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryItemTrashPreviewView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Item Trash previews require an owner Remote invocation.',
+          { action: 'zotero/previewItemTrash', reason: 'no-allow' },
+        )
+      const item = requireWritableRef(parseSupportedRef(request.ref, ['item']), ['item'])
+      const target = await requireZoteroService(this.ctx, signal).previewItemTrash(item, signal)
+      return { target }
+    })
+  }
+
+  /** Move only the item graph shown in the owner's confirmed Trash preview. */
+  async trashItem(
+    request: ZoteroLibraryTrashItemRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/trashItem', reason: 'no-allow' },
+        )
+      const target = request.target
+      requireWritableRef(parseSupportedRef(target.ref, ['item']), ['item'])
+      const result = await requireZoteroService(this.ctx, signal).trashItem(target, {
+        exec: { agent: undefined as never, signal, name: 'zotero_library_panel_trash_item' },
+        source: 'owner-submitted',
+        risk: 'mutation',
+        plan: [
+          '**Move Zotero item to Trash**',
+          `- Exact target: ${target.ref}`,
+          `- Zotero instance: ${target.serverId}`,
+          `- Item version: ${target.version}`,
+          `- Child objects: ${target.descendants.length}`,
+          ...target.descendants.map(({ ref, version }) => `- ${ref} (version ${version})`),
+        ].join('\n'),
+      })
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'delete',
+          ref: target.ref,
+          message: 'Move to Trash declined.',
+        }
+      const items = [
+        ...result.deleted.flatMap((entry) => [
+          { ref: entry.ref, status: 'trashed' as const },
+          ...entry.children.map((ref) => ({ ref, status: 'trashed' as const })),
+        ]),
+        ...result.unverified.map((entry) => ({
+          ref: entry.ref ?? target.ref,
+          status: 'committed-unverified' as const,
+          message: 'Verify this item graph in Zotero before submitting another Trash action.',
+        })),
+        ...result.failed.map((entry) => ({
+          ref: entry.ref ?? target.ref,
+          status: 'failed' as const,
+          message: entry.message,
+        })),
+      ]
+      return {
+        kind: result.kind === 'applied' ? 'applied' : result.kind,
+        operation: 'delete',
+        ref: target.ref,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        items,
+        message:
+          result.kind === 'applied'
+            ? `Moved ${items.filter((entry) => entry.status === 'trashed').length} item graph node(s) to Trash.`
+            : `Trash ${result.kind}. Review each item result before retrying.`,
+      }
+    })
+  }
+
   /**
    * The exact parent chain of one collection, read fresh under the caller's
    * library version. Read-only and gated on the browse capability, because it
@@ -583,6 +744,391 @@ export class ZoteroLibraryService extends TypertRemoteService {
       const service = requireZoteroService(this.ctx, signal)
       assertExportRefsWithinCap(request.refs.length, service.config.maxExportRefs, invalid)
       return exportViewOf(await service.exportText(exportRequestOf(request), signal))
+    })
+  }
+
+  /** Create a collection in the Literature panel. */
+  async createCollection(
+    request: ZoteroLibraryCreateCollectionRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/createCollection', reason: 'no-allow' },
+        )
+      const result = await requireZoteroService(this.ctx, signal).createCollection(
+        {
+          name: request.name,
+          ...(request.parentRef === undefined ? {} : { parent: request.parentRef }),
+        },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_create_collection',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Create Zotero collection**',
+            `- Name: ${request.name}`,
+            `- Parent: ${request.parentRef ?? 'Personal library root'}`,
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'create',
+          message: 'Collection creation declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'create',
+          ...(result.ref === undefined ? {} : { ref: result.ref }),
+          ...(result.key === undefined ? {} : { key: result.key }),
+          ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+          message: 'Collection creation may have committed. Check Zotero before submitting again.',
+        }
+      return {
+        kind: 'applied',
+        operation: 'create',
+        ref: result.ref,
+        key: result.key,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: `Created collection ${result.name}.`,
+      }
+    })
+  }
+
+  /** Rename the collection selected in the Literature panel. */
+  async renameCollection(
+    request: ZoteroLibraryRenameCollectionRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/renameCollection', reason: 'no-allow' },
+        )
+      const ref = requireWritableRef(parseSupportedRef(request.ref, ['collection']), ['collection'])
+      const result = await requireZoteroService(this.ctx, signal).updateCollection(
+        { collection: ref, name: request.name },
+        {
+          exec: { agent: undefined as never, signal, name: 'zotero_panel_rename_collection' },
+          source: 'owner-submitted',
+          plan: [
+            '**Rename Zotero collection**',
+            `- Target: ${request.ref}`,
+            `- New name: ${request.name}`,
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'edit',
+          ref: request.ref,
+          message: 'Rename declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'edit',
+          ...(result.ref === undefined ? {} : { ref: result.ref }),
+          ...(result.key === undefined ? {} : { key: result.key }),
+          ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+          message: 'Collection rename may have committed. Check Zotero before submitting again.',
+        }
+      return {
+        kind: 'applied',
+        operation: 'edit',
+        ref: result.ref,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: `Renamed collection to ${request.name}.`,
+      }
+    })
+  }
+
+  /** Capture the exact collection subtree before the owner confirms deletion. */
+  async previewCollectionDelete(
+    request: ZoteroLibraryCollectionDeletePreviewRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryCollectionDeletePreviewView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Collection deletion previews require an owner Remote invocation.',
+          { action: 'zotero/previewCollectionDelete', reason: 'no-allow' },
+        )
+      const collection = requireWritableRef(parseSupportedRef(request.ref, ['collection']), [
+        'collection',
+      ])
+      const target = await requireZoteroService(this.ctx, signal).previewCollectionDelete(
+        collection,
+        signal,
+      )
+      return { target }
+    })
+  }
+
+  /** Delete only the collection subtree shown in the owner's confirmed preview. */
+  async deleteCollection(
+    request: ZoteroLibraryDeleteCollectionRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/deleteCollection', reason: 'no-allow' },
+        )
+      const target = request.target
+      const collection = requireWritableRef(parseSupportedRef(target.ref, ['collection']), [
+        'collection',
+      ])
+      const result = await requireZoteroService(this.ctx, signal).deleteCollection(
+        { collection: formatRef(collection), approvedTarget: target },
+        {
+          exec: { agent: undefined as never, signal, name: 'zotero_panel_delete_collection' },
+          source: 'owner-submitted',
+          plan: [
+            '**Delete Zotero collection subtree**',
+            `- Exact target: ${target.ref}`,
+            `- Zotero instance: ${target.serverId}`,
+            `- Collection version: ${target.version}`,
+            `- Library version: ${target.libraryVersion}`,
+            `- Descendant collections: ${target.descendants.length}`,
+            ...target.descendants.map(({ ref, version }) => `- ${ref} (version ${version})`),
+          ].join('\n'),
+          risk: 'mutation',
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'delete',
+          ref: target.ref,
+          message: 'Collection deletion declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'delete',
+          ...(result.ref === undefined ? {} : { ref: result.ref }),
+          ...(result.key === undefined ? {} : { key: result.key }),
+          ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+          message: 'Collection deletion may have committed. Check Zotero before submitting again.',
+        }
+      return {
+        kind: 'applied',
+        operation: 'delete',
+        ref: result.ref,
+        key: result.key,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: 'Deleted the confirmed collection subtree.',
+      }
+    })
+  }
+
+  /** Create a bibliographic item in the Literature panel. */
+  async createItem(
+    request: ZoteroLibraryCreateItemRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/createItem', reason: 'no-allow' },
+        )
+      const result = await requireZoteroService(this.ctx, signal).createItem(
+        {
+          itemType: request.itemType,
+          ...(request.title === undefined ? {} : { title: request.title }),
+          ...(request.url === undefined ? {} : { url: request.url }),
+          ...(request.date === undefined ? {} : { date: request.date }),
+          ...(request.doi === undefined ? {} : { doi: request.doi }),
+          ...(request.abstractNote === undefined ? {} : { abstractNote: request.abstractNote }),
+          ...(request.publicationTitle === undefined
+            ? {}
+            : { publicationTitle: request.publicationTitle }),
+          ...(request.creators === undefined
+            ? {}
+            : { creators: request.creators.map((creator) => ({ ...creator })) }),
+          ...(request.tags === undefined ? {} : { tags: [...request.tags] }),
+          ...(request.collections === undefined ? {} : { collections: [...request.collections] }),
+        },
+        {
+          exec: {
+            agent: undefined as never,
+            signal,
+            name: 'zotero_library_panel_create_item',
+          },
+          source: 'owner-submitted',
+          plan: [
+            '**Create Zotero item**',
+            `- Item type: ${request.itemType}`,
+            ...Object.entries(request)
+              .filter(([field]) => field !== 'itemType')
+              .map(([field, value]) => `- ${field}: ${JSON.stringify(value)}`),
+          ].join('\n'),
+        },
+      )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation: 'create',
+          message: 'Item creation declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation: 'create',
+          ...(result.ref === undefined ? {} : { ref: result.ref }),
+          ...(result.key === undefined ? {} : { key: result.key }),
+          ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+          message: 'Item creation may have committed. Check Zotero before submitting again.',
+        }
+      return {
+        kind: 'applied',
+        operation: 'create',
+        ref: result.ref,
+        key: result.key,
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message: `Created ${result.itemType}${result.title ? `: ${result.title}` : ''}.`,
+      }
+    })
+  }
+
+  /** Create, rename, or remove a saved search in the Literature panel. */
+  async manageSavedSearch(
+    request: ZoteroLibraryManageSavedSearchRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLibraryWriteResultView> {
+    return await domainCall(async () => {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner')
+        throw new RemoteError(
+          'remote-access/denied',
+          'Direct Literature panel writes require an owner Remote invocation.',
+          { action: 'zotero/manageSavedSearch', reason: 'no-allow' },
+        )
+      const service = requireZoteroService(this.ctx, signal)
+      const plan =
+        request.operation === 'create'
+          ? [
+              '**Create Zotero saved search**',
+              `- Name: ${request.name}`,
+              `- Condition: title contains ${request.query}`,
+            ].join('\n')
+          : [
+              `${request.operation === 'rename' ? '**Rename' : '**Delete'} Zotero saved search**`,
+              `- Target: ${request.ref}`,
+              ...(request.operation === 'rename' ? [`- New name: ${request.name}`] : []),
+            ].join('\n')
+      const result =
+        request.operation === 'create'
+          ? await service.createSavedSearch(
+              {
+                name: request.name,
+                conditions: [{ condition: 'title', operator: 'contains', value: request.query }],
+              },
+              {
+                exec: {
+                  agent: undefined as never,
+                  signal,
+                  name: 'zotero_panel_create_saved_search',
+                },
+                source: 'owner-submitted',
+                plan,
+              },
+            )
+          : request.operation === 'rename'
+            ? await service.updateSavedSearch(
+                {
+                  search: requireWritableRef(parseSupportedRef(request.ref, ['search']), [
+                    'search',
+                  ]),
+                  name: request.name,
+                },
+                {
+                  exec: {
+                    agent: undefined as never,
+                    signal,
+                    name: 'zotero_panel_rename_saved_search',
+                  },
+                  source: 'owner-submitted',
+                  plan,
+                },
+              )
+            : await service.deleteSavedSearch(
+                {
+                  search: requireWritableRef(parseSupportedRef(request.ref, ['search']), [
+                    'search',
+                  ]),
+                },
+                {
+                  exec: {
+                    agent: undefined as never,
+                    signal,
+                    name: 'zotero_panel_delete_saved_search',
+                  },
+                  source: 'owner-submitted',
+                  plan,
+                  risk: 'mutation',
+                },
+              )
+      if (result.kind === 'declined')
+        return {
+          kind: 'declined',
+          operation:
+            request.operation === 'create'
+              ? 'create'
+              : request.operation === 'rename'
+                ? 'edit'
+                : 'delete',
+          message: 'Saved-search change declined.',
+        }
+      if (result.kind === 'committed-unverified')
+        return {
+          kind: 'committed-unverified',
+          operation:
+            request.operation === 'create'
+              ? 'create'
+              : request.operation === 'rename'
+                ? 'edit'
+                : 'delete',
+          ...(result.ref === undefined ? {} : { ref: result.ref }),
+          ...(result.key === undefined ? {} : { key: result.key }),
+          ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+          message: 'Saved-search change may have committed. Check Zotero before submitting again.',
+        }
+      return {
+        kind: 'applied',
+        operation:
+          request.operation === 'create'
+            ? 'create'
+            : request.operation === 'rename'
+              ? 'edit'
+              : 'delete',
+        ref: result.ref,
+        ...(result.key === undefined ? {} : { key: result.key }),
+        ...(result.serverId === undefined ? {} : { serverId: result.serverId }),
+        message:
+          request.operation === 'delete'
+            ? 'Deleted saved search.'
+            : request.operation === 'rename'
+              ? 'Renamed saved search.'
+              : 'Created saved search.',
+      }
     })
   }
 }

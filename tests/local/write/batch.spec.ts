@@ -52,6 +52,22 @@ describe('batchItems domain operations', () => {
     })
   })
 
+  it('refuses to reuse a delete preview for a multi-operation request', async () => {
+    const { deps } = writeDeps(mock)
+    await expect(
+      batchItems(deps, {
+        create: [{ itemType: 'book', title: 'Paper' }],
+        approvedDeleteTarget: {
+          ref: 'zotero://user/0/item/ITEM0001',
+          serverId: SERVER_ID,
+          version: 4,
+          descendants: [],
+        },
+      }),
+    ).rejects.toMatchObject({ code: ZOTERO_INVALID_ARGUMENT })
+    expect(mock.requests).toHaveLength(0)
+  })
+
   it('executes a pure batch create via native POST batch', async () => {
     const { deps } = writeDeps(mock)
     grantAuthorize(mock)

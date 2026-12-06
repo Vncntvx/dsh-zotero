@@ -171,3 +171,85 @@ it('accepts reordered tags in keyed-batch response as applied', async () => {
     unchanged: false,
   })
 })
+
+it('accepts an exact unchanged receipt with its reviewed version', async () => {
+  const { deps } = writeDeps(mock)
+  mock.route('POST', '/api/users/0/items', (_req, _res, h) =>
+    h.json(
+      { successful: {}, success: {}, unchanged: { '0': 'BATCH001' }, failed: {} },
+      batchHeaders(5),
+    ),
+  )
+
+  const result = await writeKeyedItems(
+    deps,
+    [{ key: 'BATCH001', version: 4, fields: { tags: [{ tag: 'kept' }] } }],
+    SERVER_ID,
+  )
+
+  expect(result.verdicts).toEqual([
+    { kind: 'applied', key: 'BATCH001', version: 4, unchanged: true },
+  ])
+})
+
+it('maps a keyed per-item version refusal to a failed conflict verdict', async () => {
+  const { deps } = writeDeps(mock)
+  mock.route('POST', '/api/users/0/items', (_req, _res, h) =>
+    h.json(
+      {
+        successful: {},
+        success: {},
+        unchanged: {},
+        failed: { '0': { key: 'BATCH001', code: 412, message: 'Item changed.' } },
+      },
+      batchHeaders(5),
+    ),
+  )
+
+  const result = await writeKeyedItems(
+    deps,
+    [{ key: 'BATCH001', version: 4, fields: { tags: [{ tag: 'new' }] } }],
+    SERVER_ID,
+  )
+
+  expect(result.verdicts[0]).toMatchObject({
+    kind: 'failed',
+    error: { code: 'ZOTERO_WRITE_CONFLICT', message: 'Item changed.' },
+  })
+})
+
+it('leaves a failed-bucket receipt unverified when its item identity differs', async () => {
+  const { deps } = writeDeps(mock)
+  mock.route('POST', '/api/users/0/items', (_req, _res, h) =>
+    h.json(
+      {
+        successful: {},
+        success: {},
+        unchanged: {},
+        failed: { '0': { key: 'OTHER001', code: 412, message: 'Item changed.' } },
+      },
+      batchHeaders(5),
+    ),
+  )
+
+  const result = await writeKeyedItems(
+    deps,
+    [{ key: 'BATCH001', version: 4, fields: { tags: [{ tag: 'new' }] } }],
+    SERVER_ID,
+  )
+
+  expect(result.verdicts).toEqual([{ kind: 'unverified' }])
+})
+
+it('rejects empty and duplicate keyed batches before authorization or dispatch', async () => {
+  const { deps } = writeDeps(mock)
+  const entry = { key: 'BATCH001', version: 4, fields: { tags: [] } }
+
+  await expect(writeKeyedItems(deps, [], SERVER_ID)).rejects.toMatchObject({
+    code: 'ZOTERO_INVALID_ARGUMENT',
+  })
+  await expect(writeKeyedItems(deps, [entry, entry], SERVER_ID)).rejects.toMatchObject({
+    code: 'ZOTERO_INVALID_ARGUMENT',
+  })
+  expect(mock.requests).toHaveLength(0)
+})

@@ -267,3 +267,29 @@ it('rejects a stale delete and only deletes the user-observed version', async ()
     mock.requests.find(({ method }) => method === 'DELETE')?.headers['if-unmodified-since-version'],
   ).toBe('10')
 })
+
+it('rejects a missing note version and preserves an ambiguous delete receipt', async () => {
+  const { deps } = writeDeps(mock)
+  await expect(
+    modifyNote(deps, { operation: 'delete', item: ITEM_REF, expectedVersion: -1 }),
+  ).rejects.toMatchObject({ code: 'ZOTERO_INVALID_ARGUMENT' })
+  expect(mock.requests).toHaveLength(0)
+
+  grantAuthorize(mock)
+  serveItemRead(mock, { data: { itemType: 'note', note: html }, version: 10 })
+  mock.route('DELETE', path, (_req, _res, helpers) =>
+    helpers.raw(500, batchHeaders(11), 'Uncertain acknowledgement'),
+  )
+  await expect(
+    modifyNote(writeDeps(mock).deps, {
+      operation: 'delete',
+      item: ITEM_REF,
+      expectedVersion: 10,
+    }),
+  ).resolves.toMatchObject({
+    kind: 'committed-unverified',
+    retryable: false,
+    key: ITEM_KEY,
+  })
+  expect(mock.requests.filter(({ method }) => method === 'DELETE')).toHaveLength(1)
+})

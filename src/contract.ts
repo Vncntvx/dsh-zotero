@@ -1665,6 +1665,11 @@ export interface ZoteroLibraryWriteResultView {
   readonly ref?: string
   readonly key?: string
   readonly serverId?: string
+  readonly items?: readonly {
+    readonly ref: string
+    readonly status: 'restored' | 'trashed' | 'committed-unverified' | 'failed' | 'unchanged'
+    readonly message?: string
+  }[]
 }
 export const ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryWriteResultView'
 
@@ -1704,6 +1709,102 @@ export interface ZoteroLibraryWriteNoteRequestView {
 }
 export const ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL =
   'dsh-zotero#ZoteroLibraryWriteNoteRequestView'
+export interface ZoteroLibraryRestoreRequestView {
+  readonly ref: string
+}
+export const ZOTERO_LIBRARY_RESTORE_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryRestoreRequestView'
+export interface ZoteroLibraryCreateCollectionRequestView {
+  readonly name: string
+  readonly parentRef?: string
+}
+export const ZOTERO_LIBRARY_CREATE_COLLECTION_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryCreateCollectionRequestView'
+export interface ZoteroLibraryRenameCollectionRequestView {
+  readonly ref: string
+  readonly name: string
+}
+export const ZOTERO_LIBRARY_RENAME_COLLECTION_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryRenameCollectionRequestView'
+export interface ZoteroCollectionDeleteTargetView {
+  readonly ref: string
+  readonly serverId: string
+  readonly version: number
+  readonly libraryVersion: number
+  readonly descendants: readonly { readonly ref: string; readonly version: number }[]
+}
+export interface ZoteroLibraryCollectionDeletePreviewRequestView {
+  readonly ref: string
+}
+export interface ZoteroLibraryCollectionDeletePreviewView {
+  readonly target: ZoteroCollectionDeleteTargetView
+}
+export interface ZoteroLibraryDeleteCollectionRequestView {
+  readonly target: ZoteroCollectionDeleteTargetView
+}
+export const ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryCollectionDeletePreviewRequestView'
+export const ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryCollectionDeletePreviewView'
+export const ZOTERO_LIBRARY_DELETE_COLLECTION_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryDeleteCollectionRequestView'
+export interface ZoteroItemTrashTargetView {
+  readonly ref: string
+  readonly serverId: string
+  readonly version: number
+  readonly descendants: readonly { readonly ref: string; readonly version: number }[]
+}
+export interface ZoteroLibraryItemTrashPreviewRequestView {
+  readonly ref: string
+}
+export interface ZoteroLibraryItemTrashPreviewView {
+  readonly target: ZoteroItemTrashTargetView
+}
+export interface ZoteroLibraryTrashItemRequestView {
+  readonly target: ZoteroItemTrashTargetView
+}
+export const ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryItemTrashPreviewRequestView'
+export const ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryItemTrashPreviewView'
+export const ZOTERO_LIBRARY_TRASH_ITEM_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryTrashItemRequestView'
+export interface ZoteroLibraryCreateItemRequestView {
+  readonly itemType: (typeof import('./constants.js').ZOTERO_CREATABLE_ITEM_TYPES)[number]
+  readonly title?: string
+  readonly url?: string
+  readonly date?: string
+  readonly doi?: string
+  readonly abstractNote?: string
+  readonly publicationTitle?: string
+  readonly creators?: readonly {
+    readonly creatorType: string
+    readonly name?: string
+    readonly firstName?: string
+    readonly lastName?: string
+  }[]
+  readonly tags?: readonly string[]
+  readonly collections?: readonly string[]
+}
+export const ZOTERO_LIBRARY_CREATE_ITEM_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryCreateItemRequestView'
+export type ZoteroLibraryManageSavedSearchRequestView =
+  | {
+      readonly operation: 'create'
+      readonly name: string
+      readonly query: string
+    }
+  | {
+      readonly operation: 'rename'
+      readonly ref: string
+      readonly name: string
+    }
+  | {
+      readonly operation: 'delete'
+      readonly ref: string
+    }
+export const ZOTERO_LIBRARY_MANAGE_SAVED_SEARCH_REQUEST_TYPE_SYMBOL =
+  'dsh-zotero#ZoteroLibraryManageSavedSearchRequestView'
 /**
  * Build one library invocation descriptor: every panel endpoint takes a single
  * named `request` object, so only the id and method differ between them.
@@ -1846,6 +1947,80 @@ export function zoteroLibraryWriteNoteInvocation(
   result: InvocationDescriptor['result'],
 ): InvocationDescriptor {
   return libraryInvocation('dsh-zotero#zotero/writeNote', 'writeNote', param, result)
+}
+
+/** Owner-submitted Trash restoration from the Literature panel. */
+export function zoteroLibraryRestoreInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/restoreItem', 'restoreItem', param, result)
+}
+
+export function zoteroLibraryCreateCollectionInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/createCollection', 'createCollection', param, result)
+}
+
+export function zoteroLibraryRenameCollectionInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/renameCollection', 'renameCollection', param, result)
+}
+
+export function zoteroLibraryCollectionDeletePreviewInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation(
+    'dsh-zotero#zotero/previewCollectionDelete',
+    'previewCollectionDelete',
+    param,
+    result,
+  )
+}
+
+export function zoteroLibraryDeleteCollectionInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/deleteCollection', 'deleteCollection', param, result)
+}
+
+export function zoteroLibraryItemTrashPreviewInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/previewItemTrash', 'previewItemTrash', param, result)
+}
+
+export function zoteroLibraryTrashItemInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/trashItem', 'trashItem', param, result)
+}
+
+export function zoteroLibraryCreateItemInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation('dsh-zotero#zotero/createItem', 'createItem', param, result)
+}
+
+export function zoteroLibraryManageSavedSearchInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return libraryInvocation(
+    'dsh-zotero#zotero/manageSavedSearch',
+    'manageSavedSearch',
+    param,
+    result,
+  )
 }
 
 export interface ZoteroCollectionPathRequestView {
@@ -2125,6 +2300,42 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   writeNote: (
     request: ZoteroLibraryWriteNoteRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  restoreItem: (
+    request: ZoteroLibraryRestoreRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  createCollection: (
+    request: ZoteroLibraryCreateCollectionRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  renameCollection: (
+    request: ZoteroLibraryRenameCollectionRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  previewCollectionDelete: (
+    request: ZoteroLibraryCollectionDeletePreviewRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryCollectionDeletePreviewView>>
+  deleteCollection: (
+    request: ZoteroLibraryDeleteCollectionRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  previewItemTrash: (
+    request: ZoteroLibraryItemTrashPreviewRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryItemTrashPreviewView>>
+  trashItem: (
+    request: ZoteroLibraryTrashItemRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  createItem: (
+    request: ZoteroLibraryCreateItemRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+  manageSavedSearch: (
+    request: ZoteroLibraryManageSavedSearchRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
 }

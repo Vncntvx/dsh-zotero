@@ -3,6 +3,7 @@ import { requireWriteSelection } from '../write-item-rules.js'
 import type { Context } from '@deepseek-ai/cordis'
 import { planValue, WRITE_AUTHORIZATION_PLAN_LINE } from '../write-plan.js'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import {
   type InferArgs,
   type InferValue,
@@ -185,10 +186,19 @@ export function registerRestoreItemsTool(ctx: Context, service: ZoteroService): 
           parseWritableRef(ref, ['item']),
         )
         const request: ZoteroRestoreItemsRequest = { items: refs }
-        return await service.restoreItems(request, {
+        const outcome = await service.restoreItems(request, {
           exec,
           plan: restoreItemsPlan(args),
         })
+        if (exec.signal?.aborted && exec.parent && outcome.kind !== 'declined') {
+          exec.deferContext(
+            createUserMessage({
+              content: renderRestoreItems(args, outcome),
+              source: { kind: 'ptc-mode' },
+            }),
+          )
+        }
+        return outcome
       },
     }),
   )

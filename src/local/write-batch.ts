@@ -10,11 +10,12 @@ import {
   writeListTooLongMessage,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_UNEXPECTED,
+  ZOTERO_WRITE_CONFLICT,
   ZoteroError,
 } from '../errors.js'
 import { formatRef, libraryPrefix, PERSONAL_LIBRARY, requireWritableRef } from '../refs.js'
 import { requireUniqueBatchItemKey } from '../write-item-rules.js'
-import { preflightTrashGraphs, type TrashSnapshot } from './trash-item.js'
+import { preflightTrashGraphs, trashTargetOf, type TrashSnapshot } from './trash-item.js'
 import { patchTrashNodes, trashWalkProgress, verifyTrashGraph } from './write-trash-graph.js'
 import {
   batchCreateUnverified,
@@ -30,6 +31,7 @@ import type {
   ZoteroBatchItemsResult,
   ZoteroBatchOperationFailure,
   ZoteroBatchUpdateItemResult,
+  ZoteroDeleteItemTarget,
   ZoteroObjectRef,
 } from '../types.js'
 import type { WriteDomainDeps } from './write-deps.js'
@@ -354,6 +356,7 @@ async function runBatchDeletes(
   unverified: ZoteroBatchOperationUnverified[],
   failed: ZoteroBatchOperationFailure[],
   committedRefs: string[],
+  approvedTarget?: ZoteroDeleteItemTarget,
 ): Promise<number | undefined> {
   let lastLibraryVersion: number | undefined
   const graphs = await preflightTrashGraphs(
@@ -373,6 +376,15 @@ async function runBatchDeletes(
     signal?.throwIfAborted()
     try {
       const graph = await graphs.take(ref.key)
+      if (
+        approvedTarget !== undefined &&
+        JSON.stringify(trashTargetOf(formatRef(ref), graph, serverId)) !==
+          JSON.stringify(approvedTarget)
+      )
+        throw new ZoteroError(
+          'The item or its children changed after the Trash preview. Refresh the item and confirm again.',
+          ZOTERO_WRITE_CONFLICT,
+        )
       planned.push({ deleteIndex, ref, graph })
     } catch (err) {
       if (signal?.aborted || isWriteUnauthorized(err)) throw err
@@ -559,6 +571,14 @@ export async function batchItems(
       ZOTERO_INVALID_ARGUMENT,
     )
   }
+  if (
+    request.approvedDeleteTarget !== undefined &&
+    (creates.length !== 0 || updates.length !== 0 || deletes.length !== 1)
+  )
+    throw new ZoteroError(
+      'A confirmed Trash preview can only be used for its single item operation.',
+      ZOTERO_INVALID_ARGUMENT,
+    )
 
   const serverId = await ensureServerId(deps, signal)
   const checkedDeletes = prevalidateBatchDeletes(deletes, serverId)
@@ -614,6 +634,7 @@ export async function batchItems(
       unverified,
       failed,
       committedDeletes,
+      request.approvedDeleteTarget,
     )
     if (v3 !== undefined) latestLibraryVersion = v3
   } catch (error) {

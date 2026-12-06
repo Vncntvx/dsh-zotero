@@ -1,12 +1,15 @@
 /** Cross-root preflight concurrency and version safety through both write consumers. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ZOTERO_WRITE_CONFLICT } from '../../../src/errors.js'
 import { batchItems } from '../../../src/local/write-batch.js'
+import { preflightWrite } from '../../../src/local/write-preflight.js'
 import { restoreItems } from '../../../src/local/write-library-maintenance.js'
 import { parseRef } from '../../../src/refs.js'
 import {
   batchHeaders,
   grantAuthorize,
   itemJson,
+  SERVER_ID,
   startWriteDomainMock,
   writeDeps,
 } from '../../helpers/write-domain-fixtures.js'
@@ -173,5 +176,50 @@ describe.each(['delete', 'restore'] as const)('%s graph preflight', (operation) 
     expect(result.failed).toHaveLength(1)
     expect(result.failed[0]?.ref).toContain('BROKEN01')
     expect(deleted).toBe(wanted)
+  })
+})
+
+it('refuses a Trash write when the confirmed item version has drifted', async () => {
+  const key = 'ROOT0001'
+  mock.route(`GET`, `/api/users/0/items/${key}`, (_req, _res, h) =>
+    h.json(itemJson(key, 10, { itemType: 'annotation', deleted: false }), batchHeaders(10)),
+  )
+  const { deps } = writeDeps(mock)
+  const result = await batchItems(deps, {
+    delete: [parseRef(`zotero://user/0/item/${key}`)],
+    approvedDeleteTarget: {
+      ref: `zotero://user/0/item/${key}?server=${encodeURIComponent(SERVER_ID)}`,
+      serverId: SERVER_ID,
+      version: 9,
+      descendants: [],
+    },
+  })
+
+  expect(result.kind).toBe('failed')
+  expect(result.failed).toMatchObject([{ op: 'delete', code: ZOTERO_WRITE_CONFLICT }])
+  expect(
+    mock.requests.some((request) => request.method === 'PATCH' || request.method === 'POST'),
+  ).toBe(false)
+})
+
+it('preflights the exact Zotero identity and version for a standalone annotation', async () => {
+  const key = 'ROOT0002'
+  mock.route('GET', `/api/users/0/items/${key}`, (_req, _res, h) =>
+    h.json(itemJson(key, 12, { itemType: 'annotation', deleted: false }), batchHeaders(12)),
+  )
+  const { deps } = writeDeps(mock)
+  const result = await preflightWrite(deps, {
+    operation: 'deleteItem',
+    request: { item: parseRef(`zotero://user/0/item/${key}`) },
+  })
+
+  expect(result).toMatchObject({
+    kind: 'item-delete',
+    target: {
+      ref: `zotero://user/0/item/${key}?server=${encodeURIComponent(SERVER_ID)}`,
+      serverId: SERVER_ID,
+      version: 12,
+      descendants: [],
+    },
   })
 })

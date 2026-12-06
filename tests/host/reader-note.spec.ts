@@ -26,6 +26,7 @@ import {
 } from '../helpers/write-domain-fixtures.js'
 
 const allows = vi.fn()
+let agentResolution: { agent: { status: string } } | { error: Error } | undefined
 class ReaderAccess extends Service {
   constructor(ctx: Context) {
     super(ctx, 'remoteAccess')
@@ -38,7 +39,7 @@ class ReaderSessions extends Service {
     super(ctx, 'sessionController')
   }
   async resolveAgent() {
-    return { agent: { status: 'running' } }
+    return agentResolution
   }
 }
 
@@ -49,6 +50,7 @@ let host: HostLane
 
 beforeEach(async () => {
   allows.mockReset().mockReturnValue(true)
+  agentResolution = { agent: { status: 'running' } }
   resetApprovalStub()
   host = await setupHostLane(
     { writeEnabled: true, userWriteEnabled: true },
@@ -116,6 +118,19 @@ it('returns declined for a note write when the plan review is denied', async () 
       new AbortController().signal,
     ),
   ).resolves.toMatchObject({ kind: 'declined' })
+  expect(host.mock.requests).toHaveLength(0)
+})
+
+it('keeps Agent note writes gated when the resolved session turn is idle', async () => {
+  agentResolution = { agent: { status: 'idle' } }
+
+  await expect(
+    host.ctx.reader.readerWriteNote(
+      { ...request, operation: 'create', markdown: 'Private' },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({ code: 'zotero/write' })
+  expect(approvalAsks).toHaveLength(0)
   expect(host.mock.requests).toHaveLength(0)
 })
 
@@ -280,6 +295,30 @@ it('rejects write access before asking for an approval or sending any Zotero req
       new AbortController().signal,
     ),
   ).rejects.toMatchObject({ code: 'remote-access/denied' })
+  expect(approvalAsks).toHaveLength(0)
+  expect(host.mock.requests).toHaveLength(0)
+})
+
+it('keeps Agent note writes gated when the conversation turn is idle', async () => {
+  agentResolution = { agent: { status: 'idle' } }
+  await expect(
+    host.ctx.reader.readerWriteNote(
+      { ...request, operation: 'create', markdown: 'Private' },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow('active conversation turn')
+  expect(approvalAsks).toHaveLength(0)
+  expect(host.mock.requests).toHaveLength(0)
+})
+
+it('fails Agent note writes closed when the session cannot resolve an Agent', async () => {
+  agentResolution = undefined
+  await expect(
+    host.ctx.reader.readerWriteNote(
+      { ...request, operation: 'create', markdown: 'Private' },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow('not attempted')
   expect(approvalAsks).toHaveLength(0)
   expect(host.mock.requests).toHaveLength(0)
 })

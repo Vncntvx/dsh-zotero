@@ -20,7 +20,7 @@
 
 ### 挂载、配置与卸载
 
-加载器把默认导出的 `ZoteroService` 与校验后的配置一同挂载；插件按请求访问网络，加载阶段不发起任何外部或本地请求。`TRANSPORT_CONFIG_KEYS` 的六个键（`baseUrl`、`timeoutMs`、`maxResponseBytes`、`maxInFlightRequests`、`writeAuthorizeDeadlineMs`、`writeEnabled`）任一变化时，结构性配置变更在现有实例上重建 HTTP 客户端、Provider 与写工具集；写工具集的增删随后经 `zotero/write-enabled` 事件通知依赖组件。其余限额由 Provider 实时读取，不触发重建。
+加载器把默认导出的 `ZoteroService` 与校验后的配置一同挂载；插件按请求访问网络，加载阶段不发起任何外部或本地请求。`TRANSPORT_CONFIG_KEYS` 的七个键（`baseUrl`、`timeoutMs`、`maxResponseBytes`、`maxInFlightRequests`、`writeAuthorizeDeadlineMs`、`writeEnabled`、`userWriteEnabled`）任一变化时，结构性配置变更在现有实例上重建 HTTP 客户端、Provider 与写工具集；写工具集的增删随后经 `zotero/write-enabled` 事件通知依赖组件。其余限额由 Provider 实时读取，不触发重建。
 
 组件卸载时撤槽、停止新准入、终止自己启动的解析与下载作业并等待清理；已接纳的前台读取作用域排空后释放。本地终端子进程使用上游 `scrubbedParentEnv()`：它在删减凭据形状与 `DSH_*` 之后补回宿主代理变量，使子进程与宿主使用同一网络路径；调用方显式传入的环境表按同一规则处理，但不补代理。
 
@@ -82,11 +82,11 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 取消编辑或删除标注时，若原阅读器标签页仍可见，焦点回到该标签页内触发操作的按钮。`tests/client/reader/ReaderTab.annotations.spec.tsx` 覆盖同时打开同一附件的两个视图，以及焦点回调前隐藏或关闭原标签页的情况。
 
-文献面板与阅读器用户提交通过核心 Markdown 笔记流程创建关联笔记，无需活跃对话或 Agent 审批；Agent 写入仍经会话审批。编辑流程在锁定的 Zotero 实例中核对表单显示版本，只在解析确认的普通文本片段位置写入转义文本及可选粗体、斜体或代码格式，保留周围 Zotero HTML、引文属性、标注反链及图片。片段内格式选区使用提交文字的半开 UTF-16 偏移，写入前校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用相同版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖 owner 写入、Agent 审批、冲突和草稿恢复。
+文献面板与阅读器的用户提交通过核心 Markdown 笔记流程创建关联笔记；Agent 写入仍经会话审批。编辑流程在锁定的 Zotero 实例中核对表单显示版本，只在解析确认的普通文本片段位置写入转义文本及可选粗体、斜体或代码格式，保留周围 Zotero HTML、引文属性、标注反链及图片。片段内格式选区使用提交文字的半开 UTF-16 偏移，写入前校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用相同版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖 owner 写入、Agent 审批、冲突和草稿恢复。
 
-所有写入经 `ctx.zotero` 的统一接缝。Agent 写入必须通过 `writeEnabled`、只读预检、`ctx.approval.request` 与计划审查卡；面板和阅读器的用户提交必须通过 `userWriteEnabled` 及宿主验证的 owner Remote principal，然后沿用相同领域层、串行写入闸和 Local API 授权，不要求活动对话或 Agent 审批。Zotero 在鉴权时消耗一次性密钥，授权到发送完成期间独占；整次读改写周期含 15 分钟总时限，覆盖排队与授权。批量写最多 50 项，按依赖层先子后父；每项回执必须证明索引、身份、版本和全部提交字段，缺失或矛盾返回 `committed-unverified` 且不重试。
+所有写入经 `ctx.zotero` 的统一接缝。Agent 写入必须通过 `writeEnabled`、只读预检、`ctx.approval.request` 与计划审查卡。文献面板和阅读器的 owner 提交由 `userWriteEnabled` 与宿主验证的 owner Remote principal 授权，随后沿用相同领域层、串行写入闸和 Local API 授权，并独立于 Agent 会话审批流程。Zotero 在鉴权时消耗一次性密钥，授权到发送完成期间独占；整次读改写周期含 15 分钟总时限，覆盖排队与授权。每条请求发送前重新核验配置代次；代次已变化时不发送请求。批量写最多 50 项，按依赖层先子后父；每项回执必须证明索引、身份、版本和全部提交字段，缺失或矛盾返回 `committed-unverified` 且不重试。
 
-笔记比较 HTML 结构，只接受已核实的 Zotero 外层包装、控制字符清理与 HTML 解析等价形式；标签与集合按集合比较；个人库关系 URI 统一为本地身份。合集永久删除在计划审查前绑定解析后的 ref、server ID、目标版本、库版本及完整后代 ref/版本清单；审批后重新采集并比较快照，只有快照未变化时才发送 DELETE，并保留原库版本作为前置条件。Agent 全文替换笔记也会在计划审查前绑定 ref、server ID 和笔记版本，审批后仅在版本未变时写入。其他集合、笔记与合集归属由 `preflightWrite` 校验目标，并在写入前重读当前状态。计划卡的自由文本意见一律拒绝当前写入，即使同一答复选择 Apply。保存的检索在 PATCH 后重读并验证名称、全部条件与版本。`tests/tools/write/delete-collection-drift.spec.ts` 与 `tests/host/write/note-baseline.spec.ts` 验证审批后的子树和笔记版本漂移不会产生写请求。
+笔记比较 HTML 结构，只接受已核实的 Zotero 外层包装、控制字符清理与 HTML 解析等价形式；标签与集合按集合比较；个人库关系 URI 统一为本地身份。合集永久删除在计划审查前绑定解析后的 ref、server ID、目标版本、库版本及完整后代 ref/版本清单；审批后重新采集并比较快照，只有快照未变化时才在库版本前置条件下用一条批量 DELETE 删除目标与后代。Agent 全文替换笔记也会在计划审查前绑定 ref、server ID 和笔记版本，审批后仅在版本未变时写入。其他集合、笔记与合集归属由 `preflightWrite` 校验目标，并在写入前重读当前状态。计划卡的自由文本意见一律拒绝当前写入，即使同一答复选择 Apply。保存的检索在 PATCH 后重读并验证名称、全部条件与版本。`tests/tools/write/delete-collection-drift.spec.ts` 与 `tests/host/write/note-baseline.spec.ts` 验证审批后的子树和笔记版本漂移不会产生写请求。
 
 `src/shell-write-detector.ts` 在 `tools/pre-execute` 把可识别的 Local API 写命令提升为一次预运行审批；它只覆盖已识别的命令形状，运行期拼出的请求是已知盲区。
 
@@ -200,7 +200,7 @@ URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重
 
 ## 端侧契约与界面表面
 
-宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`。`ReaderService` 负责 `readerTranslate`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
+宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`，以及 owner 直接提交的新建文献与合集、合集重命名与精确子树删除预览/确认、条目对象图移入 Trash 的预览/确认、链接笔记创建、保存检索创建/重命名/删除和 Trash 恢复。破坏性确认绑定 Zotero 实例、根对象版本及完整子对象清单，提交时由核心写入层重新读取并复核快照；变化时拒绝写入。`ReaderService` 负责 `readerTranslate`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
 
 Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `#` 私有成员时，brand check 会在方法体执行前失败。`tests/host/reader-translation.spec.ts` 验证阅读器模型路由。
 
@@ -214,7 +214,7 @@ EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主�
 
 阅读器文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
 
-普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Zotero 原生写入需要在 Harness 轮次内记录审批决定，并经过会话审批和计划审查。阅读器直接写入时，若没有对应的工具调用，则省略调用 ID，使网关能序列化审批请求。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
+普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Agent 发起的 Zotero 原生写入须在 Harness 轮次中经过会话审批和计划审查。用户在阅读器中明确提交的写入由宿主验证 owner principal，并由 `userWriteEnabled` 独立授权，因而可在没有活动对话时使用。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
 
 表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定与导航状态以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
 

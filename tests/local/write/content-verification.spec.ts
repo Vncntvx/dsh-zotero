@@ -78,6 +78,41 @@ describe('Zotero save normalization', () => {
     expect(submittedFieldsMatch({ deleted: 0 }, { deleted: false })).toBe(true)
     expect(submittedFieldsMatch({ deleted: 1 }, { deleted: false })).toBe(false)
   })
+
+  it('rejects malformed list, creator, and relation echoes', () => {
+    expect(submittedFieldsMatch({ tags: 'review' }, { tags: ['review'] })).toBe(false)
+    expect(submittedFieldsMatch({ tags: [null] }, { tags: ['review'] })).toBe(false)
+    expect(submittedFieldsMatch({ collections: ['COLL1'] }, { collections: 'COLL1' })).toBe(false)
+    expect(submittedFieldsMatch({ creators: null }, { creators: [] })).toBe(false)
+    expect(submittedFieldsMatch({ creators: [null] }, { creators: [] })).toBe(false)
+    expect(
+      submittedFieldsMatch(
+        { creators: [{ creatorType: 'author', firstName: 5 }] },
+        { creators: [{ creatorType: 'author', firstName: 'Ada' }] },
+      ),
+    ).toBe(false)
+    expect(
+      submittedFieldsMatch(
+        { relations: { 'dc:relation': 'https://example.org/source' } },
+        { relations: {} },
+      ),
+    ).toBe(true)
+    expect(
+      submittedFieldsMatch(
+        { relations: { 'dc:relation': null } },
+        { relations: { 'dc:relation': ['https://example.org/source'] } },
+      ),
+    ).toBe(false)
+  })
+
+  it('compares submitted scalar values and canonicalizes notes with comments', () => {
+    expect(submittedFieldsMatch({ title: 'Study' }, { title: 'Study' })).toBe(true)
+    expect(submittedFieldsMatch({ title: 'Changed' }, { title: 'Study' })).toBe(false)
+    expect(
+      submittedFieldsMatch({ note: '<!-- note --><p>Study</p>' }, { note: '<p>Study</p>' }),
+    ).toBe(false)
+    expect(submittedFieldsMatch({ note: null }, { note: '<p>Study</p>' })).toBe(false)
+  })
 })
 
 let mock: MockZotero

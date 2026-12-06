@@ -63,7 +63,7 @@ import {
 } from './diagnostics.js'
 import { ZoteroHttpClient } from './http-client.js'
 import { ZoteroRuntime } from './remote.js'
-import { parseRef } from './refs.js'
+import { formatRef, parseRef } from './refs.js'
 import type { ZoteroAttachmentLocationView } from './contract.js'
 import { TYPERT_MANIFEST } from './typert.js'
 import { WriteAuthorizer, persistedGrantBoundTo, revokePersistedGrant } from './write-auth.js'
@@ -87,6 +87,7 @@ import {
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   ZOTERO_CAPABILITY_UNAVAILABLE,
+  ZOTERO_UNEXPECTED,
   ZOTERO_WRITE_CONFLICT,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_NOT_COMPOSED_MESSAGE,
@@ -148,6 +149,8 @@ import type {
   ZoteroCreateNoteCommittedOutcome,
   ZoteroDeleteCollectionRequest,
   ZoteroDeleteCollectionOutcome,
+  ZoteroDeleteCollectionTarget,
+  ZoteroDeleteItemTarget,
   ZoteroDeleteLibraryTagsRequest,
   ZoteroDeleteLibraryTagsOutcome,
   ZoteroGetRequest,
@@ -1279,6 +1282,33 @@ export class ZoteroService extends Service {
             `- Approved note version: ${checked.target.version}`,
           ].join('\n'),
         }
+      } else if (checked?.kind === 'item-delete') {
+        const target = checked.target
+        const requestedTarget = (request as ZoteroBatchItemsRequest).approvedDeleteTarget
+        if (
+          requestedTarget !== undefined &&
+          JSON.stringify(requestedTarget) !== JSON.stringify(target)
+        )
+          throw new ZoteroError(
+            'The item or its children changed after the Trash preview. Refresh the item and confirm again.',
+            ZOTERO_WRITE_CONFLICT,
+          )
+        executionRequest = {
+          ...request,
+          delete: [parseRef(target.ref)],
+          approvedDeleteTarget: requestedTarget ?? target,
+        } as typeof request
+        approvalCall = {
+          ...call,
+          plan: [
+            call.plan,
+            `- Exact item target: ${target.ref}`,
+            `- Zotero instance: ${target.serverId}`,
+            `- Item version: ${target.version}`,
+            `- Child objects to move to Trash: ${target.descendants.length}`,
+            ...target.descendants.map(({ ref, version }) => `- ${ref} (version ${version})`),
+          ].join('\n'),
+        }
       }
     }
     const approval =
@@ -1419,6 +1449,27 @@ export class ZoteroService extends Service {
     })
   }
 
+  /** Resolve the collection subtree the owner must confirm before deletion. */
+  async previewCollectionDelete(
+    collection: ZoteroObjectRef,
+    signal?: AbortSignal,
+  ): Promise<ZoteroDeleteCollectionTarget> {
+    if (!this.config.userWriteEnabled)
+      throw new ZoteroError('Direct Zotero writes are disabled.', ZOTERO_CAPABILITY_UNAVAILABLE)
+    const provider = this.resolveProvider()
+    this.requireCapability(provider, 'write')
+    const result = await this.requireMethod(provider, 'preflightWrite')(
+      { operation: 'deleteCollection', request: { collection: formatRef(collection) } },
+      signal,
+    )
+    if (result?.kind !== 'collection-delete')
+      throw new ZoteroError(
+        'Zotero could not prepare a collection deletion preview.',
+        ZOTERO_UNEXPECTED,
+      )
+    return result.target
+  }
+
   /**
    * Create a bibliographic item from the closed field set.
    * @param request - the itemType plus title/url/date/doi/abstract/publicationTitle/creators.
@@ -1485,6 +1536,36 @@ export class ZoteroService extends Service {
     call: ZoteroWriteCall,
   ): Promise<ZoteroBatchItemsOutcome> {
     return await this.dispatchWrite(call, 'batchItems', request)
+  }
+
+  async previewItemTrash(
+    item: ZoteroObjectRef,
+    signal?: AbortSignal,
+  ): Promise<ZoteroDeleteItemTarget> {
+    if (!this.config.userWriteEnabled)
+      throw new ZoteroError('Direct Zotero writes are disabled.', ZOTERO_CAPABILITY_UNAVAILABLE)
+    const provider = this.resolveProvider()
+    this.requireCapability(provider, 'write')
+    const result = await this.requireMethod(provider, 'preflightWrite')(
+      { operation: 'deleteItem', request: { item } },
+      signal,
+    )
+    if (result?.kind !== 'item-delete')
+      throw new ZoteroError('Zotero could not prepare an item Trash preview.', ZOTERO_UNEXPECTED)
+    return result.target
+  }
+
+  async trashItem(
+    target: ZoteroDeleteItemTarget,
+    call: ZoteroWriteCall,
+  ): Promise<ZoteroBatchItemsOutcome> {
+    const item = parseRef(target.ref)
+    return await this.dispatchWrite(
+      call,
+      'batchItems',
+      { delete: [item], approvedDeleteTarget: target },
+      { operation: 'deleteItem', request: { item } },
+    )
   }
 
   async restoreItems(

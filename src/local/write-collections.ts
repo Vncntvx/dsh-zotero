@@ -209,10 +209,7 @@ export async function prepareDeleteCollection(
         ['collection'],
         serverId,
       )
-  const collections = new Map<
-    string,
-    { readonly version: number; readonly parentKey?: string }
-  >()
+  const collections = new Map<string, { readonly version: number; readonly parentKey?: string }>()
   let libraryVersion: number | undefined
   await readAllPages(
     deps.client,
@@ -263,7 +260,10 @@ export async function prepareDeleteCollection(
   )
   const root = collections.get(checked.key)
   if (root === undefined || libraryVersion === undefined)
-    throw new ZoteroError('The target collection is missing from the collection tree.', ZOTERO_NOT_FOUND)
+    throw new ZoteroError(
+      'The target collection is missing from the collection tree.',
+      ZOTERO_NOT_FOUND,
+    )
   const children = new Map<string, string[]>()
   for (const [key, collection] of collections) {
     if (collection.parentKey === undefined) continue

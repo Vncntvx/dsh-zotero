@@ -33,10 +33,7 @@ const script: string[][] = []
 const asks: AskUserQuestionRequest[] = []
 let noApprovalService = false
 
-/**
- * The smallest user-questions seam the gate can find: answers from a scripted
- * queue and records every ask, so a spec can assert what the user was shown.
- */
+/** Answers with a script and records each plan shown to the user. */
 class RecordingQuestions extends Service {
   constructor(ctx: Context) {
     super(ctx, 'userQuestions')
@@ -93,7 +90,7 @@ function serveWrites(mock: MockZotero): void {
   )
 }
 
-/** The lanes booted in the current test; the module-level afterEach closes them. */
+/** Host lanes disposed by the module-level afterEach. */
 const openLanes: HostLane[] = []
 
 async function bootLane(
@@ -113,7 +110,6 @@ async function bootLane(
 
 let callCounter = 0
 
-/** One asking write call, built the way a tool would build it. */
 function callOf(plan: string, name = 'zotero_create_note'): ZoteroWriteCall {
   return {
     exec: {
@@ -126,7 +122,6 @@ function callOf(plan: string, name = 'zotero_create_note'): ZoteroWriteCall {
   }
 }
 
-/** The item-batch write requests the mock actually served. */
 function itemWrites(mock: MockZotero): readonly { method: string; pathname: string }[] {
   return mock.requests.filter(
     (request) => request.method === 'POST' && request.pathname === '/api/users/0/items',
@@ -250,16 +245,11 @@ describe('the write gate at the service seam', () => {
       }),
     )
     lane.mock.route('GET', '/api/users/0/collections', (_req, _res, helpers) =>
-      helpers.json(
-        [
-          {
-            key: 'COLL1234',
-            version: 7,
-            data: { key: 'COLL1234', version: 7, name: 'Field notes' },
-          },
-        ],
-        { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '7', 'Total-Results': '1' },
-      ),
+      helpers.json([{ key: 'COLL1234', version: 7, data: { key: 'COLL1234', version: 7 } }], {
+        'Zotero-Server-ID': SERVER_ID,
+        'Last-Modified-Version': '7',
+        'Total-Results': '1',
+      }),
     )
     const plans = [
       '- tags plan',

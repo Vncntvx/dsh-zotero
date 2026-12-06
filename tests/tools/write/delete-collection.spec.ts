@@ -276,50 +276,6 @@ describe('zotero_delete_collection preview', () => {
         { 'Last-Modified-Version': '1', 'Total-Results': '5', 'Zotero-Server-ID': SERVER_ID },
       )
     })
-    lane.mock.route(
-      'GET',
-      '/api/users/0/collections/COLL9999/collections',
-      (_req, res, helpers, query) => {
-        helpers.json(
-          [
-            { key: 'SUB11111', data: { name: 'Sub 1' } },
-            { key: 'SUB22222', data: { name: 'Sub 2' } },
-          ].slice(
-            Number(query.get('start') ?? 0),
-            Number(query.get('start') ?? 0) + Number(query.get('limit') ?? 100),
-          ),
-          { 'Last-Modified-Version': '1', 'Total-Results': '2', 'Zotero-Server-ID': SERVER_ID },
-        )
-      },
-    )
-    for (const [parent, children] of [
-      [
-        'SUB11111',
-        [{ key: 'GRAND001', data: { name: 'Grandchild', parentCollection: 'SUB11111' } }],
-      ],
-      ['SUB22222', []],
-      ['GRAND001', []],
-    ] as const) {
-      lane.mock.route(
-        'GET',
-        `/api/users/0/collections/${parent}/collections`,
-        (_req, _res, helpers) => {
-          helpers.json(children, {
-            'Last-Modified-Version': '1',
-            'Total-Results': String(children.length),
-            'Zotero-Server-ID': SERVER_ID,
-          })
-        },
-      )
-    }
-    for (const key of ['SUB11111', 'SUB22222', 'GRAND001']) {
-      lane.mock.route('GET', `/api/users/0/collections/${key}`, (_req, _res, helpers) =>
-        helpers.json(
-          { key, version: 1, data: { key, name: key } },
-          { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '1' },
-        ),
-      )
-    }
     lane.mock.route('GET', '/api/users/0/collections/COLL9999', (_req, res, helpers) => {
       helpers.json(
         { key: 'COLL9999', version: 10, data: { key: 'COLL9999', name: 'My Target' } },

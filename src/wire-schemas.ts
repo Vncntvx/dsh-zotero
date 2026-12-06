@@ -17,6 +17,16 @@ import {
   ZOTERO_RELEASE_URL_PDF_REQUEST_TYPE_SYMBOL,
   ZOTERO_PDF_RELEASE_RESULT_TYPE_SYMBOL,
   ZOTERO_READ_URL_PDF_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_CREATE_COLLECTION_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_MANAGE_SAVED_SEARCH_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_RENAME_COLLECTION_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_DELETE_COLLECTION_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_TRASH_ITEM_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_CREATE_ITEM_REQUEST_TYPE_SYMBOL,
 } from './contract.js'
 import { ARTIFACT_IMAGE_NAME_PATTERN } from './artifact-images.js'
 import { ARCHIVE_MAX_IMAGES } from './artifact-images.js'
@@ -26,6 +36,15 @@ import {
   zoteroJournalMetricsInvocation,
   zoteroRefreshJournalMetricsInvocation,
   zoteroReleaseUrlPdfInvocation,
+  zoteroLibraryRestoreInvocation,
+  zoteroLibraryCreateCollectionInvocation,
+  zoteroLibraryRenameCollectionInvocation,
+  zoteroLibraryCollectionDeletePreviewInvocation,
+  zoteroLibraryDeleteCollectionInvocation,
+  zoteroLibraryItemTrashPreviewInvocation,
+  zoteroLibraryTrashItemInvocation,
+  zoteroLibraryCreateItemInvocation,
+  zoteroLibraryManageSavedSearchInvocation,
   type ZoteroUrlPdfView,
 } from './contract.js'
 import { refFieldsOf } from './ref-grammar.js'
@@ -141,6 +160,7 @@ import {
   ZOTERO_LIBRARY_WRITE_ITEM_TAGS_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_WRITE_ITEM_COLLECTIONS_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LIBRARY_RESTORE_REQUEST_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_PARAM_TYPE_SYMBOL,
   ZOTERO_OPEN_PROTOCOL_RESULT_TYPE_SYMBOL,
   ZOTERO_REF_PARAM_TYPE_SYMBOL,
@@ -185,6 +205,7 @@ import {
   ZOTERO_ITEMIZED_EXPORT_FORMATS,
   ZOTERO_YEAR_MAX,
   ZOTERO_YEAR_MIN,
+  ZOTERO_CREATABLE_ITEM_TYPES,
 } from './constants.js'
 
 /** Memoize each boundary only when it is first parsed or reflected. */
@@ -992,6 +1013,9 @@ const zoteroReaderCreateAnnotationsResultSchema = lazySchema(() => {
     z
       .object({
         kind: z.literal('settled'),
+        operation: z.literal('createAnnotations'),
+        attachmentRef: z.string(),
+        serverId: z.string().min(1),
         pages: z.array(
           z.discriminatedUnion('status', [
             z.object({ pageIndex, status: z.literal('applied'), ref: z.string() }).strict(),
@@ -1013,9 +1037,6 @@ const zoteroReaderCreateAnnotationsResultSchema = lazySchema(() => {
 /** Wire schema: one child page, discriminated by the kind it carries. */
 const zoteroChildPageSchema = lazySchema(() =>
   z.discriminatedUnion('kind', [
-        operation: z.literal('createAnnotations'),
-        attachmentRef: z.string(),
-        serverId: z.string().min(1),
     z
       .object({ kind: z.literal('notes'), page: childRowsSchema(zoteroNoteRowSchema) })
       .strict()
@@ -1187,6 +1208,23 @@ const zoteroLibraryWriteResultSchema = lazySchema(() =>
       ref: z.string().optional(),
       key: z.string().optional(),
       serverId: z.string().optional(),
+      items: z
+        .array(
+          z
+            .object({
+              ref: z.string().min(1),
+              status: z.enum([
+                'restored',
+                'trashed',
+                'committed-unverified',
+                'failed',
+                'unchanged',
+              ]),
+              message: z.string().optional(),
+            })
+            .strict(),
+        )
+        .optional(),
     })
     .strict()
     .readonly(),
@@ -1251,6 +1289,139 @@ const zoteroLibraryWriteNoteRequestSchema = lazySchema(() =>
     .strict()
     .readonly(),
 ) satisfies z.ZodType<Contract.ZoteroLibraryWriteNoteRequestView>
+
+const zoteroLibraryRestoreRequestSchema = lazySchema(() =>
+  z
+    .object({ ref: z.string().min(1) })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryRestoreRequestView>
+
+const zoteroLibraryCreateCollectionRequestSchema = lazySchema(() =>
+  z
+    .object({ name: z.string().trim().min(1), parentRef: z.string().min(1).optional() })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryCreateCollectionRequestView>
+
+const zoteroLibraryRenameCollectionRequestSchema = lazySchema(() =>
+  z
+    .object({ ref: z.string().min(1), name: z.string().trim().min(1) })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryRenameCollectionRequestView>
+
+const zoteroCollectionDeleteTargetSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      serverId: z.string().min(1),
+      version: z.number().int().nonnegative(),
+      libraryVersion: z.number().int().nonnegative(),
+      descendants: z
+        .array(
+          z.object({ ref: z.string().min(1), version: z.number().int().nonnegative() }).strict(),
+        )
+        .readonly(),
+    })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroCollectionDeleteTargetView>
+const zoteroLibraryCollectionDeletePreviewRequestSchema = lazySchema(() =>
+  z
+    .object({ ref: z.string().min(1) })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryCollectionDeletePreviewRequestView>
+const zoteroLibraryCollectionDeletePreviewSchema = lazySchema(() =>
+  z.object({ target: zoteroCollectionDeleteTargetSchema }).strict().readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryCollectionDeletePreviewView>
+const zoteroLibraryDeleteCollectionRequestSchema = lazySchema(() =>
+  z.object({ target: zoteroCollectionDeleteTargetSchema }).strict().readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryDeleteCollectionRequestView>
+const zoteroItemTrashTargetSchema = lazySchema(() =>
+  z
+    .object({
+      ref: z.string().min(1),
+      serverId: z.string().min(1),
+      version: z.number().int().nonnegative(),
+      descendants: z
+        .array(
+          z.object({ ref: z.string().min(1), version: z.number().int().nonnegative() }).strict(),
+        )
+        .readonly(),
+    })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroItemTrashTargetView>
+const zoteroLibraryItemTrashPreviewRequestSchema = lazySchema(() =>
+  z
+    .object({ ref: z.string().min(1) })
+    .strict()
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryItemTrashPreviewRequestView>
+const zoteroLibraryItemTrashPreviewSchema = lazySchema(() =>
+  z.object({ target: zoteroItemTrashTargetSchema }).strict().readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryItemTrashPreviewView>
+const zoteroLibraryTrashItemRequestSchema = lazySchema(() =>
+  z.object({ target: zoteroItemTrashTargetSchema }).strict().readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryTrashItemRequestView>
+
+const zoteroLibraryCreateItemRequestSchema = lazySchema(() =>
+  z
+    .object({
+      itemType: z.enum(ZOTERO_CREATABLE_ITEM_TYPES),
+      title: z.string().max(1000).optional(),
+      url: z.string().max(4000).optional(),
+      date: z.string().max(100).optional(),
+      doi: z.string().max(500).optional(),
+      abstractNote: z.string().max(100_000).optional(),
+      publicationTitle: z.string().max(2000).optional(),
+      creators: z
+        .array(
+          z
+            .object({
+              creatorType: z.string().min(1).max(100),
+              name: z.string().max(1000).optional(),
+              firstName: z.string().max(500).optional(),
+              lastName: z.string().max(500).optional(),
+            })
+            .strict(),
+        )
+        .max(100)
+        .optional(),
+      tags: z.array(z.string().max(255)).max(1000).optional(),
+      collections: z.array(z.string().min(1)).max(100).optional(),
+    })
+    .strict()
+    .refine(
+      (request) => (request.title?.trim().length ?? 0) > 0 || (request.url?.trim().length ?? 0) > 0,
+      { message: 'A title or URL is required.' },
+    )
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryCreateItemRequestView>
+
+const zoteroLibraryManageSavedSearchRequestSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('operation', [
+      z
+        .object({
+          operation: z.literal('create'),
+          name: z.string().trim().min(1),
+          query: z.string().trim().min(1),
+        })
+        .strict(),
+      z
+        .object({
+          operation: z.literal('rename'),
+          ref: z.string().min(1),
+          name: z.string().trim().min(1),
+        })
+        .strict(),
+      z.object({ operation: z.literal('delete'), ref: z.string().min(1) }).strict(),
+    ])
+    .readonly(),
+) satisfies z.ZodType<Contract.ZoteroLibraryManageSavedSearchRequestView>
 
 const zoteroCollectionPathRequestSchema = lazySchema(() =>
   z
@@ -2259,6 +2430,66 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
   ),
   writeNote: zoteroLibraryWriteNoteInvocation(
     strictCodec(ZOTERO_LIBRARY_WRITE_NOTE_REQUEST_TYPE_SYMBOL, zoteroLibraryWriteNoteRequestSchema),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  restoreItem: zoteroLibraryRestoreInvocation(
+    strictCodec(ZOTERO_LIBRARY_RESTORE_REQUEST_TYPE_SYMBOL, zoteroLibraryRestoreRequestSchema),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  createCollection: zoteroLibraryCreateCollectionInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_CREATE_COLLECTION_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryCreateCollectionRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  renameCollection: zoteroLibraryRenameCollectionInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_RENAME_COLLECTION_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryRenameCollectionRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  previewCollectionDelete: zoteroLibraryCollectionDeletePreviewInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryCollectionDeletePreviewRequestSchema,
+    ),
+    strictCodec(
+      ZOTERO_LIBRARY_COLLECTION_DELETE_PREVIEW_TYPE_SYMBOL,
+      zoteroLibraryCollectionDeletePreviewSchema,
+    ),
+  ),
+  deleteCollection: zoteroLibraryDeleteCollectionInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_DELETE_COLLECTION_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryDeleteCollectionRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  previewItemTrash: zoteroLibraryItemTrashPreviewInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryItemTrashPreviewRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_ITEM_TRASH_PREVIEW_TYPE_SYMBOL, zoteroLibraryItemTrashPreviewSchema),
+  ),
+  trashItem: zoteroLibraryTrashItemInvocation(
+    strictCodec(ZOTERO_LIBRARY_TRASH_ITEM_REQUEST_TYPE_SYMBOL, zoteroLibraryTrashItemRequestSchema),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  createItem: zoteroLibraryCreateItemInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_CREATE_ITEM_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryCreateItemRequestSchema,
+    ),
+    strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
+  ),
+  manageSavedSearch: zoteroLibraryManageSavedSearchInvocation(
+    strictCodec(
+      ZOTERO_LIBRARY_MANAGE_SAVED_SEARCH_REQUEST_TYPE_SYMBOL,
+      zoteroLibraryManageSavedSearchRequestSchema,
+    ),
     strictCodec(ZOTERO_LIBRARY_WRITE_RESULT_TYPE_SYMBOL, zoteroLibraryWriteResultSchema),
   ),
   readerPdfDigest: zoteroReaderInvocation(

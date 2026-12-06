@@ -1352,6 +1352,14 @@ export interface ZoteroDeleteCollectionTarget {
   readonly descendants: readonly { readonly ref: string; readonly version: number }[]
 }
 
+/** Exact item graph and versions captured before an owner confirms Trash. */
+export interface ZoteroDeleteItemTarget {
+  readonly ref: string
+  readonly serverId: string
+  readonly version: number
+  readonly descendants: readonly { readonly ref: string; readonly version: number }[]
+}
+
 export interface ZoteroDeleteCollectionResult {
   kind: 'deleted'
   ref: string
@@ -1521,6 +1529,8 @@ export interface ZoteroBatchItemsRequest {
   create?: ZoteroBatchCreateItemInput[]
   update?: ZoteroBatchUpdateItemInput[]
   delete?: ZoteroObjectRef[]
+  /** Host-only confirmation snapshot for a single owner-submitted Trash action. */
+  approvedDeleteTarget?: ZoteroDeleteItemTarget
 }
 
 export interface ZoteroBatchCreateItemResult {
@@ -1683,6 +1693,7 @@ export type ZoteroWritePreflight =
   | { readonly operation: 'createCollection'; readonly request: ZoteroCreateCollectionRequest }
   | { readonly operation: 'updateNote'; readonly request: ZoteroUpdateNoteRequest }
   | { readonly operation: 'deleteCollection'; readonly request: ZoteroDeleteCollectionRequest }
+  | { readonly operation: 'deleteItem'; readonly request: { readonly item: ZoteroObjectRef } }
   | {
       readonly operation: 'updateItemCollections'
       readonly request: ZoteroUpdateItemCollectionsRequest
@@ -1697,6 +1708,7 @@ export type ZoteroWritePreflightResult =
       readonly kind: 'note-update'
       readonly target: { readonly ref: string; readonly serverId: string; readonly version: number }
     }
+  | { readonly kind: 'item-delete'; readonly target: ZoteroDeleteItemTarget }
   | void
 
 /**
