@@ -1,5 +1,5 @@
 {
-  "harness": "0.2.3-alpha.3",
+  "harness": "0.2.3-alpha.4",
   "recipes": [
     {
       "id": "status-line",

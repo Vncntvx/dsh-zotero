@@ -2,9 +2,9 @@
 
 # 开发留意
 
-<!-- harness-reviewed: 0.2.3-alpha.3 -->
+<!-- harness-reviewed: 0.2.3-alpha.4 -->
 
-当前宿主契约复核：2026-12-02，pin `0.2.3-alpha.3`。本文只保留上游补丁；每条已对照当前实现与测试复核。
+当前宿主契约复核：2026-12-06，pin `0.2.3-alpha.4`。本文只保留上游补丁；每条已对照当前实现与测试复核。
 
 ## 定位
 
@@ -28,7 +28,7 @@
 
 ## DN-1：面板解析完成通知的抑制
 
-- **上游**：`@deepseek-ai/dsh-jobs` 与 `dsh-tool-jobs`（pin `0.2.3-alpha.3`）。
+- **上游**：`@deepseek-ai/dsh-jobs` 与 `dsh-tool-jobs`（pin `0.2.3-alpha.4`）。
 - **上游特性**：面板解析 job 通过 `ctx.jobs` 承载，结算后宿主向所属会话投递“后台任务状态更新”。
 - **上游缺陷**：通知只要求模型读取 job 输出；解析 job 的输出是回执（artifactId、字符数、有界 preview），没有正文或可读路径。空闲会话被 `followup` 唤醒，模型翻找主机文件并输出没人要求的报告。
 - **本地补丁**：`src/enrichment/parse-jobs.ts` 的 `EnrichmentParseJobs` 以 `owner` 注册 job、`toolCall` 留空，并重叠续挂 `ctx.jobs.wait`（`holdNotice`、`PARSE_NOTICE_WAIT_MS`、`PARSE_NOTICE_REARM_MS`）；结算被记为 `awaited`，tool-jobs 的投递条件跳过它。waiter 不消费输出、不取消 job、不删除结算记录。
@@ -64,7 +64,7 @@
 
 ## DN-9：上游「无会话面板」拒绝只是一句散文
 
-- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.3`）。
+- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.4`）。
 - **上游特性**：面板用 `openResource` 打开本地 PDF。
 - **上游缺陷**：本次会话没有挂载会话面时，上游直接 `throw new Error('sidebarRight: no session surface is mounted')`，没有错误码或可判别类型。
 - **本地补丁**：`NO_SESSION_SURFACE_REFUSAL` 子串常量，用 `includes` 匹配（上游带 `sidebarRight: ` 前缀）；其它失败保留原消息。
@@ -112,7 +112,7 @@
 
 ## DN-27：工具参数名在执行前封闭
 
-- **上游**：工具参数 DSL（pin `0.2.3-alpha.3`）。
+- **上游**：工具参数 DSL（pin `0.2.3-alpha.4`）。
 - **上游特性**：工具注册与参数验证。
 - **上游缺陷**：DSL 生成开放根对象，未知根参数会被接受。
 - **本地补丁**：统一构造器标 `additionalProperties: false`，发现未知根参数时调用宿主 `validateJsonSchemaValue` 并抛 `ToolArgsError`，在执行前拒绝；已声明字段仍由 `defineTool` 验证；唯一近似匹配覆盖缺失必填/可选参数，不猜歧义名称。
@@ -124,7 +124,7 @@
 
 ## DN-29：公开测试支持与注册表入口差异
 
-- **上游**：测试支持包（pin `0.2.3-alpha.3`）。
+- **上游**：测试支持包（pin `0.2.3-alpha.4`）。
 - **上游特性**：host lane 的 `executeModelToolFixture`、`TestClient`/`SlotTestRuntime`、发布入口。
 - **上游缺陷**：完整 runtime 根入口依赖加载器形式的 `/client` 产物；包内 Vitest 4 与仓库 Vitest 5 会分裂。
 - **本地补丁**：测试支持源码门禁的精确发布清单；`client-test-platform.mjs` 把类型路径映射到显式发布的生产源码，缺契约或文件即失败；Vitest 单实例；真实 `TestClient`/`SlotTestRuntime`；pin 脚本补齐 harness overrides。
@@ -172,7 +172,7 @@
 
 ## DN-50：会话批准与 Zotero 写入计划分开审阅
 
-- **上游**：`conversation.approval.detail` 与宿主审批命令（pin `0.2.3-alpha.3`）。
+- **上游**：`conversation.approval.detail` 与宿主审批命令（pin `0.2.3-alpha.4`）。
 - **上游特性**：宿主在对话中展示会话审批及调用详情。
 - **上游缺陷**：宿主审批命令占用唯一的 `conversation.approval.detail` 插槽，审批响应缺少承载完整计划反馈的字段。
 - **本地补丁**：通过会话审批后，用独立的 Zotero 计划卡收集确认或完整修改意见。
@@ -220,7 +220,7 @@
 
 ## DN-55：交付 turn-data 的类型增强不从公共入口导出
 
-- **上游**：`@deepseek-ai/dsh-client-ui-deliverables`（pin `0.2.3-alpha.3`）。
+- **上游**：`@deepseek-ai/dsh-client-ui-deliverables`（pin `0.2.3-alpha.4`）。
 - **上游特性**：交付卡片通过 `ConversationTurnDataMap['deliverables']` 读取本轮产出、变更与交付坐标。
 - **上游缺陷**：增强声明只写在包内 `src/client/turn-deliverables.ts` 的 `declare module` 里；公共 `/client` 入口不重导出它，而本仓库禁止导入上游 `src/*` 子路径，客户端拿不到该键的类型。
 - **本地补丁**：`src/client/deliverables-turn-data.d.ts` 以公共 `@deepseek-ai/dsh-tool-present/types` 的 `PresentedFile` 为基座，重述 `ProducedPath`、`PresentedPath`、`ChangesTurnData`、`DeliverablesTurnData` 与 `deliverables` 键；`tests/client/deliverables/turn-data-contract.spec.ts` 把形状钉到生产读取端。
@@ -244,7 +244,7 @@
 
 ## DN-57：刷新恢复侧栏标签丢失导航参数
 
-- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.3`）。
+- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.2.3-alpha.4`）。
 - **上游特性**：资源型标签经 `sidebarRight.openResourceIn` 携带 `params`；`sidebar.right.pane.tab.title` 标题槽读 `tab.navigation.params` 渲染芯片，布局记录标题只在打开时由 `title(address)` 捕获一次。
 - **上游缺陷**：浏览器刷新后 `TabDomain.sync` 以 `params: undefined` 重建 occurrence（`tab-domain.ts` 的 `hold` 分支），布局记录仍是 `title(address)` 的打开时文本。阅读器标签因此从文件名退回「阅读器」，正文里捕获、引文与阅读记录使用的文档名也一并丢失。
 - **本地补丁**：`src/client/reader/tab-title.ts` 在打开、打开笔记与阅读器内切换附件时按地址保留最多 64 个内存标题，供宿主创建首个 `TabRecord` 时调用 `title(address)`；标题槽与正文按 `params.title`、内存标题、`tab.title` 的顺序取名。
@@ -256,7 +256,7 @@
 
 ## DN-58：source-ledger 递归校验触发宿主 schema 深度限制
 
-- **上游**：`@deepseek-ai/dsh-session-projection`（pin `0.2.3-alpha.3`）与 `@deepseek-ai/dsh-chunked-list`（pin `0.2.3-alpha.3`）。
+- **上游**：`@deepseek-ai/dsh-session-projection`（pin `0.2.3-alpha.4`）与 `@deepseek-ai/dsh-chunked-list`（pin `0.2.3-alpha.4`）。
 - **上游特性**：source projection 将按序追加的来源 checkpoint 记录作为 chunked-list 链保存并校验。
 - **上游缺陷**：递归组合的 checkpoint schema 在足够长的合法链上触发宿主 schema 嵌套限制，拒绝本可读取的 session projection。
 - **本地补丁**：`src/session-projection/source-ledger.ts` 沿 `previous` 显式迭代逐节点解析与校验链，检查节点形状、前驱引用与环；`tests/host/source-ledger-cache.spec.ts` 覆盖 10 万条 block 链的 schema 回放、畸形前驱和环。
@@ -265,3 +265,27 @@
 - **复核触发**：升级 session projection 或 chunked-list pin，或上游改变 checkpoint schema、链节点和读取 API。
 - **验证**：`tests/host/source-ledger-cache.spec.ts` 验证 10 万条 block 链的回放、畸形前驱和环检测；`npm run harness:check` 核实锁定上游版本。
 - **后续处理**：上游迭代校验覆盖完整链契约后删除本地迭代校验与本条记录，保留回归用例。
+
+## DN-59：ui-conversation 未声明 file-reference 依赖
+
+- **上游**：`@deepseek-ai/dsh-client-ui-conversation`（pin `0.2.3-alpha.4`）。
+- **上游特性**：客户端会话应用层在 `apply.ts` 中解析 `file-reference` 语法，作为客户端运行时的值依赖。
+- **上游缺陷**：`src/client/apply.ts` 值导入 `@deepseek-ai/dsh-file-reference/grammar`，但该包的 `package.json` 没有声明 `@deepseek-ai/dsh-file-reference` 依赖；alpha.4 的 `dsh-file-reference` 已发布，却不会进入 npm 依赖树，Vite 解析客户端图时直接失败。
+- **本地补丁**：根 `devDependencies` 精确声明 `@deepseek-ai/dsh-file-reference: 0.2.3-alpha.4`，让 `npm install` 安装该包；插件源码不导入它。
+- **为什么是妥协**：这是宿主包缺失的运行时依赖，插件只能替上游把包装进依赖树。放在 `devDependencies` 是因为只有构建与测试需要它。
+- **上游期望**：`dsh-client-ui-conversation` 在自身 `dependencies` 声明 `@deepseek-ai/dsh-file-reference`，随 pin 发布。
+- **复核触发**：升级 pin 后检查 `dsh-client-ui-conversation` 的 `apply.ts` 导入与该包的依赖声明；上游补齐后删除本 devDependency 与本条记录。
+- **验证**：`npm test` 的 client apply/parsed-document 套件通过；`npm ls @deepseek-ai/dsh-file-reference` 解析到 pin。
+- **后续处理**：上游声明依赖后删除 devDependency，保留客户端套件作为回归。
+
+## DN-60：MarkdownText 没有远程图片闸门，也不公开 math grammar
+
+- **上游**：`@deepseek-ai/dsh-client-ui-primitives`（pin `0.2.3-alpha.4`）。
+- **上游特性**：解析文档经 `MarkdownText` 渲染 GFM 与 math；`render.tsx` 的 `imageSource` 把远程图片写成 `<img src>`，`math.ts` 只有 `texParses` 成功的片段才按公式处理。
+- **上游缺陷**：pin 的 `MarkdownText` 没有 `remoteImages: 'allow' | 'block'` 一类策略，`imageSource` 对远程 URL 直接放行；`parseGfmWithMath` 与 `texParses` 也没有从 `/client` 公开。插件只能用本地 `micromark-extension-math` 预解析，但该 grammar 只识别 `$...$`/`$$...$$`，不校验 KaTeX：`$![x](https://tracker)$` 在宿主端因 TeX 非法退回普通 Markdown 并抓取远程图，`\(![x](...)\)` 在宿主端是公式却被插件重写。这构成 P0 的远程抓取缺口，并让公式内容与渲染器分叉。
+- **本地补丁**：`src/client/remote-image-links.ts` 用 `fromMarkdown` + `gfm` + `math` 预解析，把远程图片改写成显式链接；`src/enrichment/markdown-images.ts` 用同一本地 grammar 抽取 `images/` 图名；`ParsedDocumentTab.tsx` 与 `ReaderTextDocument.tsx` 把结果交给 `MarkdownText`。这是**未闭合的补丁**：P0 仍未修复。
+- **为什么是妥协**：同一份输入在宿主与插件里由两套 math 语义解释，测试已明确记录分叉：`tests/client/remote-image-links.spec.ts` 把 `$![...]$` 的保留和 `\(...\)` 的重写标成 gap。pin 上无法传 `remoteImages`，预解析只拦截本地 grammar 能识别的写法。
+- **上游期望**：`MarkdownText` 公开远程图片策略（`remoteImages: 'allow' | 'block'`，block 时只渲染 alt），并公开 host/client 共用的 `parseGfmWithMath`/`texParses` 入口（独立包或 `ui-primitives` 导出）。发布新 pin 后，插件传 `block` 并用共享 grammar 替换本地 parser。
+- **复核触发**：每次 `npm run harness:pin` 后检查 `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` 是否接受 `remoteImages`、`render.tsx` 的 `imageSource` 是否执行该策略、`packages/client/ui-primitives/src/client/index.ts` 是否导出共享 parser；`npm run harness:check` 核对 pin。
+- **验证**：当前 `tests/client/remote-image-links.spec.ts` 的 3 个用例中，后两个是 gap characterization，不是安全绿测；没有 DOM 用例证明远程 `<img>` 被阻断，因此 P0 仍 open。上游发布后新增 `MarkdownText` 的 `block`/`allow` DOM 测试，并对 `$![...]$`、`\(...\)`、`$$...$$` 做 host/client 同 fixture 对照。
+- **后续处理**：新 tag 发布后执行 `npm run harness:pin`，在 `ParsedDocumentTab`/`ReaderTextDocument` 传 `remoteImages="block"`，把两处本地 grammar 换成共享 parser，补 DOM 与 fixture 测试；确认远程请求为零后删除本地 parser 依赖与本条记录。

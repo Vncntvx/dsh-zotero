@@ -21,6 +21,11 @@ export function withHarnessDocPin(path, text, pin) {
     return text
       .replace(new RegExp(`dsh-v${version}`, 'g'), `dsh-v${pin}`)
       .replace(/badge\/dsh-[^/]+-blue/g, `badge/dsh-${pin.replaceAll('-', '--')}-blue`)
+      .replace(new RegExp(`dsh ${version}`, 'g'), `dsh ${pin}`)
+      .replace(
+        new RegExp(`deepseek-harness-${version}-(?=(?:mac-arm64|win-x64)\\.)`, 'g'),
+        `deepseek-harness-${pin}-`,
+      )
   if (path.includes('getting-started'))
     return text.replace(
       new RegExp('dsh (?:≥ ' + version + '|`>=' + version + ' <' + version + '`)', 'g'),

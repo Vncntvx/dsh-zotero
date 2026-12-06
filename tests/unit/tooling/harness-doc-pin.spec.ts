@@ -27,6 +27,20 @@ describe('living installation pin', () => {
     expect(harnessDocPinProblems('README.md', 'No badge', '0.2.2-rc.3')).toHaveLength(1)
   })
 
+  it('rewrites the README install sentence and installer filenames', () => {
+    const text = [
+      '<a href="https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.2"><img src="https://img.shields.io/badge/dsh-0.2.2--rc.2-blue"></a>',
+      'This plugin requires dsh 0.2.2-rc.2.',
+      '- `https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.2-rc.2-mac-arm64.dmg`',
+    ].join('\n')
+    expect(harnessDocPinProblems('README.md', text, '0.2.2-rc.3')).toHaveLength(1)
+    const next = withHarnessDocPin('README.md', text, '0.2.2-rc.3')
+    expect(next).toContain('dsh 0.2.2-rc.3')
+    expect(next).toContain('deepseek-harness-0.2.2-rc.3-mac-arm64.dmg')
+    expect(next).not.toContain('0.2.2-rc.2')
+    expect(harnessDocPinProblems('README.md', next, '0.2.2-rc.3')).toEqual([])
+  })
+
   it('rewrites both sides of the host engine range for a future pin', () => {
     const next = withHarnessDocPin(
       'docs/getting-started.en.md',

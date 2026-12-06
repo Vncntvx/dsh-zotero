@@ -1392,7 +1392,24 @@ function report() {
 }
 
 /**
- * Check every fact and report; the success banner prints only a resolved pin.
+ * Name the relationship between the sibling working tree and the pinned tag.
+ * The checks read the tag, so a sibling checkout ahead of it is reported as
+ * context.
+ * @param {string} pin - the exact pin.
+ * @param {string | undefined} version - sibling package version.
+ * @param {string | undefined} head - sibling HEAD commit.
+ * @param {string | undefined} tag - commit named by dsh-v<pin>.
+ * @returns {string | undefined} a note, or undefined when they agree.
+ */
+export function siblingAlignmentNote(pin, version, head, tag) {
+  if (version === undefined) return undefined
+  if (version !== pin) return `sibling harness is ${version}, pin ${pin}; checks read dsh-v${pin}`
+  if (head !== undefined && tag !== undefined && head !== tag)
+    return `sibling HEAD ${head.slice(0, 12)} is not dsh-v${pin} (${tag.slice(0, 12)}); checks read the tag`
+  return undefined
+}
+
+/**
  * @param {boolean} strict - treat stale artifacts as a failure.
  * @returns {string | undefined} the pin, or undefined when it cannot be determined.
  */
@@ -1406,6 +1423,21 @@ function runCheck(strict) {
   }
   const packages = existsSync(harnessRoot) ? collectHarnessPackages(harnessRoot) : new Map()
   const pin = checkPin(manifest, packages)
+  if (existsSync(harnessRoot) && pin !== undefined) {
+    try {
+      const siblingVersion = readJson(join(harnessRoot, 'package.json')).version
+      const head = execFileSync('git', ['-C', harnessRoot, 'rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+      }).trim()
+      const tag = execFileSync('git', ['-C', harnessRoot, 'rev-parse', `dsh-v${pin}^{commit}`], {
+        encoding: 'utf8',
+      }).trim()
+      const note = siblingAlignmentNote(pin, siblingVersion, head, tag)
+      if (note !== undefined) notes.push(note)
+    } catch (error) {
+      notes.push(`sibling harness alignment unavailable: ${/** @type {Error} */ (error).message}`)
+    }
+  }
   for (const path of HARNESS_PIN_DOCS)
     problems.push(
       ...harnessDocPinProblems(

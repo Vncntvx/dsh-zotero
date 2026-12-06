@@ -1,5 +1,20 @@
 /** Type surface for the harness-state CLI's pure helpers (unit-tested). */
 
+/**
+ * Name the relationship between the sibling working tree and the pinned tag.
+ * @param pin - the exact pin.
+ * @param version - sibling package version.
+ * @param head - sibling HEAD commit.
+ * @param tag - commit named by dsh-v<pin>.
+ * @returns a note, or undefined when they agree.
+ */
+export declare function siblingAlignmentNote(
+  pin: string,
+  version: string | undefined,
+  head: string | undefined,
+  tag: string | undefined,
+): string | undefined
+
 export declare function collectProxyUndiciProblems(lock: unknown, manifest: unknown): string[]
 
 /**
