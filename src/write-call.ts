@@ -9,8 +9,8 @@ import type { ZoteroWriteRisk } from './types.js'
  * session approval policy (`ctx.approval.request`, where `never` auto-rejects)
  * and plan review; owner-submitted UI writes use host-derived authority.
  * `plan` is the deterministic markdown shown for agent-initiated review. `exec`
- * carries the signal and tool identity; agent approval and audit also use its
- * agent and optional call ID.
+ * carries the signal, tool identity, and the agent only when the call was
+ * agent-initiated; owner-submitted writes have no agent.
  *
  * Agent approval requests carry `toolName`/`callId` to link the audit pair to
  * the logged tool call. Plan-review intents leave `callId` unset: that field

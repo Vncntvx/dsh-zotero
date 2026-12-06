@@ -1,4 +1,5 @@
 /** Cordis service for the optional Zotero Reader component. */
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -36,7 +37,7 @@ import { childPageViewOf, itemRequestOf, itemViewOf } from '../library-views.js'
 import { executeZoteroSessionWrite, requireZoteroWriteSession } from '../library-write.js'
 import { noteTextRuns } from '../local/note-text-edits.js'
 import { formatRef, parseSupportedRef, requireWritableRef } from '../refs.js'
-import { requireZoteroService } from '../service.js'
+import { requireZoteroService, type ZoteroService } from '../service.js'
 import { LruTtlCache } from '../ttl-cache.js'
 import { measurePerformance } from '../diagnostics.js'
 import { WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
@@ -70,8 +71,8 @@ function requireReaderAccess(
   })
 }
 
-/** Owner Remote invocations write directly; the plan is unused without a review card. */
-function ownerWriteCall(ctx: Context, signal: AbortSignal, name: string) {
+/** Owner Remote invocations write directly; agent sessions need the approval seam. */
+function requireOwnerWrite(ctx: Context, signal: AbortSignal, name: string): void {
   if (
     ctx.invocation?.peer.principal.kind !== 'owner' ||
     !requireZoteroService(ctx, signal).config.userWriteEnabled
@@ -80,11 +81,6 @@ function ownerWriteCall(ctx: Context, signal: AbortSignal, name: string) {
       action: `zotero/${name}`,
       reason: 'no-allow',
     })
-  return {
-    exec: { agent: undefined as never, signal, name },
-    plan: '',
-    source: 'owner-submitted' as const,
-  }
 }
 
 /** Resolve the write authority: owner submissions write directly, agent sessions need approval. */
@@ -97,11 +93,11 @@ async function readerWriteAuthorization(
     | 'zotero/readerCreateAnnotations'
     | 'zotero/readerDeleteAnnotation',
   signal: AbortSignal,
-) {
+): Promise<{ service: ZoteroService; agent: Agent | undefined; direct: boolean }> {
   const service = requireZoteroService(ctx, signal)
   if (ctx.invocation?.peer.principal.kind === 'owner') {
-    ownerWriteCall(ctx, signal, action.slice('zotero/'.length))
-    return { service, agent: undefined as never, direct: true }
+    requireOwnerWrite(ctx, signal, action.slice('zotero/'.length))
+    return { service, agent: undefined, direct: true }
   }
   const { agent } = await requireZoteroWriteSession(ctx, sessionId, action, signal)
   return { service, agent, direct: false }
@@ -357,12 +353,12 @@ export class ReaderService extends TypertRemoteService {
   ): Promise<ZoteroLibraryWriteResultView> {
     return await domainCall<ZoteroLibraryWriteResultView>(async () => {
       const { sessionId, ref, operation } = request
-      const direct = this.ctx.invocation?.peer.principal.kind === 'owner'
-      const service = requireZoteroService(this.ctx, signal)
-      const authorization = direct
-        ? ownerWriteCall(this.ctx, signal, 'readerWriteNote')
-        : await requireZoteroWriteSession(this.ctx, sessionId, 'zotero/readerWriteNote', signal)
-      const agent = 'agent' in authorization ? authorization.agent : (undefined as never)
+      const { service, agent, direct } = await readerWriteAuthorization(
+        this.ctx,
+        sessionId,
+        'zotero/readerWriteNote',
+        signal,
+      )
       const item = requireWritableRef(parseSupportedRef(ref, ['item']), ['item'])
       const exec = { agent, signal, name: `zotero_reader_${operation}_note` }
       try {
@@ -514,7 +510,7 @@ export class ReaderService extends TypertRemoteService {
             ...(args.tagChanges ? { tagChanges: args.tagChanges } : {}),
           },
           {
-            exec: { agent: undefined as never, signal, name: 'zotero_reader_update_annotation' },
+            exec: { signal, name: 'zotero_reader_update_annotation' },
             plan: '',
             source: 'owner-submitted',
           },

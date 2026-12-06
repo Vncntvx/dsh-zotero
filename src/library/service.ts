@@ -287,7 +287,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_update_item',
           },
@@ -348,7 +347,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_update_item_tags',
           },
@@ -411,7 +409,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_update_item_collections',
           },
@@ -469,7 +466,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         { parentItem, markdown: request.markdown },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_create_note',
           },
@@ -525,7 +521,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         { items: [item] },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_restore_item',
           },
@@ -609,7 +604,7 @@ export class ZoteroLibraryService extends TypertRemoteService {
       const target = request.target
       requireWritableRef(parseSupportedRef(target.ref, ['item']), ['item'])
       const result = await requireZoteroService(this.ctx, signal).trashItem(target, {
-        exec: { agent: undefined as never, signal, name: 'zotero_library_panel_trash_item' },
+        exec: { signal, name: 'zotero_library_panel_trash_item' },
         source: 'owner-submitted',
         risk: 'mutation',
         plan: [
@@ -766,7 +761,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_create_collection',
           },
@@ -820,7 +814,7 @@ export class ZoteroLibraryService extends TypertRemoteService {
       const result = await requireZoteroService(this.ctx, signal).updateCollection(
         { collection: ref, name: request.name },
         {
-          exec: { agent: undefined as never, signal, name: 'zotero_panel_rename_collection' },
+          exec: { signal, name: 'zotero_panel_rename_collection' },
           source: 'owner-submitted',
           plan: [
             '**Rename Zotero collection**',
@@ -897,7 +891,7 @@ export class ZoteroLibraryService extends TypertRemoteService {
       const result = await requireZoteroService(this.ctx, signal).deleteCollection(
         { collection: formatRef(collection), approvedTarget: target },
         {
-          exec: { agent: undefined as never, signal, name: 'zotero_panel_delete_collection' },
+          exec: { signal, name: 'zotero_panel_delete_collection' },
           source: 'owner-submitted',
           plan: [
             '**Delete Zotero collection subtree**',
@@ -969,7 +963,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
         },
         {
           exec: {
-            agent: undefined as never,
             signal,
             name: 'zotero_library_panel_create_item',
           },
@@ -1043,7 +1036,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
               },
               {
                 exec: {
-                  agent: undefined as never,
                   signal,
                   name: 'zotero_panel_create_saved_search',
                 },
@@ -1061,7 +1053,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
                 },
                 {
                   exec: {
-                    agent: undefined as never,
                     signal,
                     name: 'zotero_panel_rename_saved_search',
                   },
@@ -1077,7 +1068,6 @@ export class ZoteroLibraryService extends TypertRemoteService {
                 },
                 {
                   exec: {
-                    agent: undefined as never,
                     signal,
                     name: 'zotero_panel_delete_saved_search',
                   },
