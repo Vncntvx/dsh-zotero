@@ -1,4 +1,11 @@
-/** Display remote figures as explicit links; document rendering never fetches them. */
+/**
+ * Display remote figures as explicit links instead of `<img>` elements.
+ *
+ * The parser is local because the host's `parseGfmWithMath` is not exported
+ * from `/client`. Math nodes stay opaque: an image-looking run inside `$...$`
+ * or `$$...$$` keeps its source text, while `\(...\)` is plain text to this
+ * grammar and gets rewritten.
+ */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { mathFromMarkdown } from 'mdast-util-math'

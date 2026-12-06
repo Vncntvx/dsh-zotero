@@ -1,4 +1,10 @@
-/** Parse image references with the same GFM/math grammar as the document renderer. */
+/**
+ * Parse image references with the plugin's local GFM/math grammar.
+ *
+ * The host's `parseGfmWithMath` is not exported from `/client`, so this module
+ * parses GFM plus `$...$` / `$$...$$` math locally. Image syntax inside math is
+ * not treated as a figure; `\(...\)` is plain text to this grammar.
+ */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { mathFromMarkdown } from 'mdast-util-math'
