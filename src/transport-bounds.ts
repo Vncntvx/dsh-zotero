@@ -50,13 +50,13 @@ export async function readBoundedText(
       if (done) break
       total += value.byteLength
       if (total > maxBytes) {
-        await reader.cancel()
+        void reader.cancel().catch(() => undefined)
         throw new ResponseTooLargeError(maxBytes)
       }
       parts.push(decoder.decode(value, { stream: true }))
     }
   } finally {
-    if (signal?.aborted) await reader.cancel(signal.reason).catch(() => undefined)
+    if (signal?.aborted) void reader.cancel(signal.reason).catch(() => undefined)
     reader.releaseLock()
   }
   // One join: repeated concatenation would copy the whole body per chunk.
@@ -91,13 +91,13 @@ export async function readBoundedBytes(
       if (done) break
       total += value.byteLength
       if (total > maxBytes) {
-        await reader.cancel()
+        void reader.cancel().catch(() => undefined)
         throw new ResponseTooLargeError(maxBytes)
       }
       chunks.push(value)
     }
   } finally {
-    if (signal?.aborted) await reader.cancel(signal.reason).catch(() => undefined)
+    if (signal?.aborted) void reader.cancel(signal.reason).catch(() => undefined)
     reader.releaseLock()
   }
 

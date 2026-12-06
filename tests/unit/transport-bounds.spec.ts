@@ -21,6 +21,30 @@ function streamOf(chunks: number, size: number): Response {
   return new Response(body)
 }
 
+function streamWithRejectedCancel(): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(11).fill(65))
+    },
+    cancel() {
+      throw new Error('cancel failed')
+    },
+  })
+  return new Response(body)
+}
+
+function streamWithStalledCancel(): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(11).fill(65))
+    },
+    cancel() {
+      return new Promise<void>(() => undefined)
+    },
+  })
+  return new Response(body)
+}
+
 describe('bounded body readers', () => {
   it('returns the decoded text of a body inside the ceiling', async () => {
     expect(await readBoundedText(streamOf(3, 4), 100)).toBe('A'.repeat(12))
@@ -30,6 +54,18 @@ describe('bounded body readers', () => {
     await expect(readBoundedText(streamOf(3, 4), 10)).rejects.toThrow(ResponseTooLargeError)
   })
 
+  it('preserves the text size error when cancelling an oversized stream fails', async () => {
+    await expect(readBoundedText(streamWithRejectedCancel(), 10)).rejects.toThrow(
+      ResponseTooLargeError,
+    )
+  })
+
+  it('does not wait for a stalled cancellation before reporting an oversized text body', async () => {
+    await expect(readBoundedText(streamWithStalledCancel(), 10)).rejects.toThrow(
+      ResponseTooLargeError,
+    )
+  })
+
   it('returns the bytes of a body inside the ceiling', async () => {
     const bytes = await readBoundedBytes(streamOf(3, 4), 100)
     expect(bytes.byteLength).toBe(12)
@@ -37,6 +73,18 @@ describe('bounded body readers', () => {
 
   it('refuses a byte body past the ceiling', async () => {
     await expect(readBoundedBytes(streamOf(3, 4), 10)).rejects.toThrow(ResponseTooLargeError)
+  })
+
+  it('preserves the byte size error when cancelling an oversized stream fails', async () => {
+    await expect(readBoundedBytes(streamWithRejectedCancel(), 10)).rejects.toThrow(
+      ResponseTooLargeError,
+    )
+  })
+
+  it('does not wait for a stalled cancellation before reporting an oversized byte body', async () => {
+    await expect(readBoundedBytes(streamWithStalledCancel(), 10)).rejects.toThrow(
+      ResponseTooLargeError,
+    )
   })
 
   it('handles a response with no readable body', async () => {

@@ -461,7 +461,7 @@ export class ZoteroWriteHttpClient {
       // A pre-commit refusal still proves the write did not reach object commit.
       // A success from another instance cannot prove what it committed.
       if (observedServerId !== null && observedServerId !== opts.serverId) {
-        void response.body?.cancel()
+        void response.body?.cancel().catch(() => undefined)
         throw commitUnknownOr(
           new ZoteroError(SERVER_MISMATCH_MESSAGE, ZOTERO_SERVER_MISMATCH),
           commitSensitive && !isPreCommitWriteStatus(response.status),
@@ -488,7 +488,7 @@ export class ZoteroWriteHttpClient {
               deadlineMs,
             )
           } else {
-            void response.body?.cancel()
+            void response.body?.cancel().catch(() => undefined)
           }
           this.translateWriteStatus(response, detail, tagDeleteLimit)
         } catch (error) {
