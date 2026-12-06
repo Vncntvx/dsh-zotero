@@ -81,9 +81,12 @@ it('retains the first reported instance across note pages after a headerless pri
   serveSearchPage(mock, { path: libraryPagePath, items: [searchHit()], total: 1, serverId: null })
   mock.route('GET', '/api/users/0/items', (_req, _res, helpers, search) => {
     if (search.get('start') === '0') {
-      helpers.json([noteRow({ data: { note: 'unrelated' } })], { 'Zotero-Server-ID': 'S1' })
+      helpers.json([noteRow({ data: { note: 'unrelated' } })], {
+        'Zotero-Server-ID': 'S1',
+        'Total-Results': '2',
+      })
     } else {
-      helpers.json([], { 'Zotero-Server-ID': 'S2' })
+      helpers.json([], { 'Zotero-Server-ID': 'S2', 'Total-Results': '2' })
     }
   })
   const provider = createProvider(mock, { maxNoteScanRecords: 1 })

@@ -1,7 +1,7 @@
 /**
  * The `zotero_search` domain: query serialization into the Local API's
  * documented parameters, scope resolution through the {@link ScopeDirectory},
- * server-side paging under an honest Total-Results total, and the first-page
+ * server-side paging that follows the Total-Results total, and the bounded
  * client-side note-body scan listed beside the paged results.
  * @module dsh-zotero/local/search-domain
  */
@@ -35,7 +35,7 @@ import { numericHeader } from './wire.js'
 import { parseRef, libraryPrefix } from '../refs.js'
 import { resolveScope, ScopeDirectory, type ResolvedScopeResult } from './scope-directory.js'
 import { publicationsItemsPath } from './scope-paths.js'
-import { asRecord, asString } from '../json.js'
+import { asRecord, asString, isNonNegativeSafeInteger } from '../json.js'
 import { collectionKeysOf, normalizeSearchItem } from '../normalize-search.js'
 import { plainNoteText } from '../normalize-context.js'
 import { requireSupportedLibraryOfRef } from '../refs.js'
@@ -775,14 +775,10 @@ function shouldScanNotes(
 
 /**
  * Fetch note rows for the body scan in dateModified-descending batches,
- * stopping at `maxNoteScanRecords`. The provider uses a 100-row batch as a
- * bounded scanning policy; the Local API itself has no default/maximum
- * limit for local requests, so fewer rows than requested reliably means EOF.
- * Note scan uses `/{libraryPrefix}/items` (not `/items/top`) so child notes
- * are included. `truncated` is true only when the cap stopped the scan with
- * notes still unread: a short page is EOF, and a scan that filled the cap
- * exactly is decided by a one-row probe at the cursor, because a library
- * whose note count divides the cap must not read as truncated.
+ * bounded by `maxNoteScanRecords`. `Total-Results` and each page's row count
+ * determine progress and end-of-list; a one-row check confirms whether notes
+ * remain when the scan reaches its cap. The scan uses `/{libraryPrefix}/items`
+ * (not `/items/top`) so child notes are included.
  */
 async function fetchNoteRows(
   deps: { client: ZoteroHttpClient; limits: LocalApiLimits; searchCaches: SearchIndexCaches },
@@ -833,7 +829,10 @@ async function fetchNoteRows(
     memberships: Object.assign(Object.create(null), cached?.memberships),
     fetchedAt: Date.now(),
   }
-  const readRows = async (start: number, limit: number): Promise<readonly unknown[]> => {
+  const readRows = async (
+    start: number,
+    limit: number,
+  ): Promise<{ readonly rows: readonly unknown[]; readonly total: number }> => {
     const params = new URLSearchParams()
     params.set('itemType', 'note')
     params.set('sort', 'dateModified')
@@ -862,51 +861,60 @@ async function fetchNoteRows(
     const rows = requireArrayBody(json, 'note scan')
     if (rows.length > limit)
       throw new ZoteroError('The note scan returned more rows than requested.', ZOTERO_UNEXPECTED)
-    return rows
+    return { rows, total: requireTotalResults(headers, 'note scan') }
   }
   let scanned = 0
   let start = 0
   let endedByEof = false
   let changed = false
+  let indexedTotal: number | undefined
   const initialMembershipCount = Object.keys(index.memberships).length
   while (scanned < cap) {
     const wanted = Math.min(ZOTERO_LIST_PAGE_ROWS, cap - scanned)
     const pageKey = `${start}:${wanted}`
-    let rows = index.pages[pageKey]
-    if (rows === undefined) {
-      rows = (await readRows(start, wanted)).map(indexNoteRow)
+    let page = index.pages[pageKey]
+    if (page === undefined) {
+      const fetched = await readRows(start, wanted)
+      page = { rows: fetched.rows.map(indexNoteRow), total: fetched.total }
       if (proven) {
-        index.pages[pageKey] = rows
+        index.pages[pageKey] = page
         changed = true
       }
     }
+    if (indexedTotal !== undefined && indexedTotal !== page.total) {
+      await discardIndex()
+      throw new ItemBatchVersionDriftError('note scan')
+    }
+    indexedTotal = page.total
+    const rows = page.rows
     if (rows.length === 0) {
       endedByEof = true
       break
     }
     scanned += rows.length
-    start += rows.length
     if (await shouldStop(rows, serverId, proven ? primaryVersion : undefined, index.memberships))
       break
-    // Fewer rows than requested means the library has no more notes.
-    if (rows.length < wanted) {
+    const next = nextOffsetOrFail(start, rows.length, page.total, 'note scan', wanted)
+    if (next === undefined) {
       endedByEof = true
       break
     }
+    start = next
   }
   let truncated = false
   if (!endedByEof && scanned >= cap) {
-    // The cap ended the scan on a full page, so EOF was never observed: one
-    // one-row probe at the cursor decides between "more notes exist" and
-    // "the library ends exactly here". Without it, a library whose note
-    // count divides the cap would report a truncation that never happened.
+    // Check whether notes remain when the scan reaches its cap without
+    // observing EOF.
     const rest = await readRows(start, 1)
-    truncated = rest.length > 0
+    if (indexedTotal !== undefined && rest.total !== indexedTotal) {
+      await discardIndex()
+      throw new ItemBatchVersionDriftError('note scan')
+    }
+    nextOffsetOrFail(start, rest.rows.length, rest.total, 'note scan', 1)
+    truncated = rest.rows.length > 0
   }
   signal?.throwIfAborted()
-  if (truncated) {
-    await discardIndex()
-  } else if (proven && (cached !== undefined || changed)) {
+  if (proven && (cached !== undefined || changed)) {
     const membershipCount = Object.keys(index.memberships).length
     if (changed || initialMembershipCount !== membershipCount) {
       if (membershipCount <= cap && Buffer.byteLength(JSON.stringify(index)) <= 8 * 1024 * 1024) {
@@ -1002,11 +1010,20 @@ function noteIndexOf(value: unknown): NoteIndex | undefined {
     return undefined
   if (!Object.values(memberships).every(stringArray)) return undefined
   if (
-    !Object.entries(pages).every(
-      ([key, rows]) =>
+    !Object.entries(pages).every(([key, value]) => {
+      const page = asRecord(value)
+      const rows = page?.rows
+      const [offsetText, limitText] = key.split(':')
+      const offset = Number(offsetText)
+      const limit = Number(limitText)
+      return (
         /^\d+:\d+$/.test(key) &&
+        isNonNegativeSafeInteger(page?.total) &&
+        Number.isSafeInteger(offset) &&
+        Number.isSafeInteger(limit) &&
         Array.isArray(rows) &&
-        rows.length <= Number(key.split(':')[1]) &&
+        rows.length <= limit &&
+        offset + rows.length <= page.total &&
         rows.every((entry: unknown) => {
           const note = asRecord(entry)
           return (
@@ -1018,8 +1035,9 @@ function noteIndexOf(value: unknown): NoteIndex | undefined {
             stringArray(note.tags) &&
             stringArray(note.tokens)
           )
-        }),
-    )
+        })
+      )
+    })
   )
     return undefined
   return value as NoteIndex

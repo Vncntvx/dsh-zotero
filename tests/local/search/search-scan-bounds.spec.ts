@@ -41,10 +41,13 @@ describe('search scan bounds', () => {
     const capped = makeProvider(mock, { maxNoteScanRecords: 1 })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (_req, _res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([
-          noteRow({ data: { note: 'cascade one' } }),
-          noteRow({ key: 'NOTE2222', data: { note: 'cascade two' } }),
-        ])
+        helpers.json(
+          [
+            noteRow({ data: { note: 'cascade one' } }),
+            noteRow({ key: 'NOTE2222', data: { note: 'cascade two' } }),
+          ],
+          { 'Total-Results': '2' },
+        )
       else helpers.json([], { 'Total-Results': '0' })
     })
     await expect(
@@ -66,6 +69,7 @@ describe('search scan bounds', () => {
             Number(search.get('start') ?? 0),
             Number(search.get('start') ?? 0) + Number(search.get('limit') ?? 25),
           ),
+          { 'Total-Results': '3' },
         )
       else helpers.json([], { 'Total-Results': '0' })
     })
@@ -81,10 +85,7 @@ describe('search scan bounds', () => {
   })
 
   it('reads an exact-cap library as complete, not truncated', async () => {
-    // The bug this pins: a library whose note count divides the cap ends the
-    // scan on a full page, so EOF was never observed. The one-row probe must
-    // decide, and a scan that consumed the whole library must not read as
-    // truncated.
+    // A matching `Total-Results` confirms the final exact-cap page is complete.
     const capped = makeProvider(mock, { maxNoteScanRecords: 2 })
     const library = [
       noteRow({ data: { note: 'cascade one' } }),
@@ -94,7 +95,9 @@ describe('search scan bounds', () => {
       if (search.get('itemType') === 'note') {
         const start = Number(search.get('start') ?? '0')
         const limit = Number(search.get('limit') ?? '0')
-        helpers.json(library.slice(start, start + limit))
+        helpers.json(library.slice(start, start + limit), {
+          'Total-Results': String(library.length),
+        })
       } else helpers.json([], { 'Total-Results': '0' })
     })
     const result = await capped.search(request({ query: 'cascade' }), undefined, searchOptions())
@@ -102,9 +105,7 @@ describe('search scan bounds', () => {
     expect(result.supplemental?.scanned).toBe(2)
     expect(result.supplemental?.truncated).toBe(false)
     const scanRequests = mock.requests.filter((entry) => entry.search.get('itemType') === 'note')
-    expect(scanRequests).toHaveLength(2)
-    expect(scanRequests[1]!.search.get('start')).toBe('2')
-    expect(scanRequests[1]!.search.get('limit')).toBe('1')
+    expect(scanRequests).toHaveLength(1)
   })
 
   it('reports truncated when the probe finds notes beyond the cap', async () => {
@@ -118,7 +119,9 @@ describe('search scan bounds', () => {
       if (search.get('itemType') === 'note') {
         const start = Number(search.get('start') ?? '0')
         const limit = Number(search.get('limit') ?? '0')
-        helpers.json(library.slice(start, start + limit))
+        helpers.json(library.slice(start, start + limit), {
+          'Total-Results': String(library.length),
+        })
       } else helpers.json([], { 'Total-Results': '0' })
     })
     const result = await capped.search(request({ query: 'cascade' }), undefined, searchOptions())
@@ -131,29 +134,32 @@ describe('search scan bounds', () => {
     expect(scanRequests[1]!.search.get('limit')).toBe('1')
   })
 
-  it('does not probe when a short page already ended the scan', async () => {
+  it('continues from the actual row count when the server returns a short page', async () => {
     const library = [
       noteRow({ data: { note: 'cascade one' } }),
       noteRow({ key: 'NOTE2222', data: { note: 'cascade two' } }),
       noteRow({ key: 'NOTE3333', data: { note: 'cascade three' } }),
     ]
+    let page = 0
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
         const start = Number(search.get('start') ?? '0')
-        const limit = Number(search.get('limit') ?? '0')
-        helpers.json(library.slice(start, start + limit))
+        page += 1
+        const rows = page === 1 ? library.slice(start, start + 1) : library.slice(start)
+        helpers.json(rows, { 'Total-Results': String(library.length) })
       } else helpers.json([], { 'Total-Results': '0' })
     })
     const result = await provider.search(request({ query: 'cascade' }), undefined, searchOptions())
     expect(result.supplemental?.scanned).toBe(3)
     expect(result.supplemental?.truncated).toBe(false)
-    // A short page is EOF on its own: no probe request may follow it.
-    expect(mock.requests.filter((entry) => entry.search.get('itemType') === 'note')).toHaveLength(1)
+    const scanRequests = mock.requests.filter((entry) => entry.search.get('itemType') === 'note')
+    expect(scanRequests).toHaveLength(2)
+    expect(scanRequests[1]!.search.get('start')).toBe('1')
   })
 
   it('treats an empty scan response as no note matches', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([])
+      if (search.get('itemType') === 'note') helpers.json([], { 'Total-Results': '0' })
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(request({ query: 'cascade' }), undefined, searchOptions())
@@ -163,16 +169,29 @@ describe('search scan bounds', () => {
     expect(result.total).toBe(1)
   })
 
+  it('fails when a note listing omits Total-Results', async () => {
+    mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
+      if (search.get('itemType') === 'note') helpers.json([noteRow({ data: { note: 'cascade' } })])
+      else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
+    })
+    await expect(
+      provider.search(request({ query: 'cascade' }), undefined, searchOptions()),
+    ).rejects.toMatchObject({ code: 'ZOTERO_UNEXPECTED' })
+  })
+
   it('skips non-note scan rows, tagless notes, and partial term matches', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([
-          attachment({
-            key: 'ATTACH1X',
-            data: { note: 'cascade infrastructure note', tags: [{ tag: 'reviewed' }] },
-          }),
-          noteRow({ key: 'NOTE4444', data: { note: 'cascade without the second term' } }),
-        ])
+        helpers.json(
+          [
+            attachment({
+              key: 'ATTACH1X',
+              data: { note: 'cascade infrastructure note', tags: [{ tag: 'reviewed' }] },
+            }),
+            noteRow({ key: 'NOTE4444', data: { note: 'cascade without the second term' } }),
+          ],
+          { 'Total-Results': '2' },
+        )
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(
@@ -198,7 +217,7 @@ describe('search scan bounds', () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
         scanPage += 1
-        helpers.json(scanPage === 1 ? batch(100) : batch(30))
+        helpers.json(scanPage === 1 ? batch(100) : batch(30), { 'Total-Results': '130' })
       } else {
         helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
       }

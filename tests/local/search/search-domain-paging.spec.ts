@@ -259,7 +259,9 @@ describe('collection note scan identity and cancellation', () => {
     serveJson(mock, '/api/users/0/collections/COLL1234/items/top', [], { 'Total-Results': '0' })
     mock.route('GET', '/api/users/0/items', (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
-        helpers.json([noteRow({ data: { note: 'cascade risk', parentItem: 'PARE1111' } })])
+        helpers.json([noteRow({ data: { note: 'cascade risk', parentItem: 'PARE1111' } })], {
+          'Total-Results': '1',
+        })
         return
       }
       if (search.get('itemKey') !== null) {
@@ -310,7 +312,7 @@ describe('collection note scan identity and cancellation', () => {
         if (path === 'users/0/items' && params?.get('itemType') === 'note') {
           return {
             json: [noteRow({ data: { note: 'cascade risk', parentItem: 'PARE1111' } })],
-            headers: new Headers(),
+            headers: new Headers({ 'Total-Results': '1' }),
           }
         }
         if (path === 'users/0/items' && params?.get('itemKey') !== null) {

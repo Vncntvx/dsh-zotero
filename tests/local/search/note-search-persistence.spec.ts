@@ -78,7 +78,14 @@ it('rebuilds a capped note scan when its probe finds uncovered notes', async () 
         const start = params.get('start') ?? '0'
         if (isNotePage) starts.push(start)
         return {
-          json: isNotePage ? [noteRow({ data: { note: '<p>Reservoir calibration</p>' } })] : [],
+          json: isNotePage
+            ? [
+                noteRow({
+                  key: start === '0' ? 'NOTE0001' : 'NOTE0002',
+                  data: { note: '<p>Reservoir calibration</p>' },
+                }),
+              ]
+            : [],
           headers: new Headers({
             'Total-Results': isNotePage ? '2' : '0',
             'Zotero-Server-ID': 'S1',
@@ -103,7 +110,7 @@ it('rebuilds a capped note scan when its probe finds uncovered notes', async () 
       )
       expect(result).toMatchObject({ total: 0, supplemental: { scanned: 1, truncated: true } })
     }
-    expect(starts).toEqual(['0', '1', '0', '1'])
+    expect(starts).toEqual(['0', '1', '1'])
   })
 })
 
@@ -121,12 +128,18 @@ it.each([undefined, 8])(
           const version = note && start === '1' ? probeVersion : 7
           const headers = new Headers({
             'Zotero-Server-ID': 'S1',
-            'Total-Results': note ? '1' : '0',
+            'Total-Results': note ? '2' : '0',
           })
           if (version !== undefined) headers.set('Last-Modified-Version', String(version))
           return {
-            json:
-              note && start === '0' ? [noteRow({ data: { note: 'Reservoir calibration' } })] : [],
+            json: note
+              ? [
+                  noteRow({
+                    key: start === '0' ? 'NOTE0001' : 'NOTE0002',
+                    data: { note: 'Reservoir calibration' },
+                  }),
+                ]
+              : [],
             headers,
           }
         }),
@@ -149,7 +162,7 @@ it.each([undefined, 8])(
           { includeSupplemental: true },
         )
       const first = await run()
-      expect(first.supplemental).toMatchObject({ scanned: 1, truncated: false })
+      expect(first.supplemental).toMatchObject({ scanned: 1, truncated: true })
       expect(reads.splice(0)).toEqual(['0', '1'])
       probeVersion = drift
       await expect(run()).rejects.toThrow('library version changed')
@@ -171,11 +184,18 @@ it('keeps the note scan verdict when the cached snapshot cannot be deleted', asy
         const version = note && start === '1' ? probeVersion : 7
         const headers = new Headers({
           'Zotero-Server-ID': 'S1',
-          'Total-Results': note ? '1' : '0',
+          'Total-Results': note ? '2' : '0',
         })
         if (version !== undefined) headers.set('Last-Modified-Version', String(version))
         return {
-          json: note && start === '0' ? [noteRow({ data: { note: 'Reservoir calibration' } })] : [],
+          json: note
+            ? [
+                noteRow({
+                  key: start === '0' ? 'NOTE0001' : 'NOTE0002',
+                  data: { note: 'Reservoir calibration' },
+                }),
+              ]
+            : [],
           headers,
         }
       }),
@@ -198,7 +218,7 @@ it('keeps the note scan verdict when the cached snapshot cannot be deleted', asy
         undefined,
         { includeSupplemental: true },
       )
-    expect(await run()).toMatchObject({ supplemental: { scanned: 1, truncated: false } })
+    expect(await run()).toMatchObject({ supplemental: { scanned: 1, truncated: true } })
     await rm(join(root, 'search.sqlite'))
     await mkdir(join(root, 'search.sqlite'))
     probeVersion = 8

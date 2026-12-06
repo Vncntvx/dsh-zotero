@@ -156,7 +156,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/local/retrieve/retrieve-sources.spec.ts': 508,
   'tests/local/scope-directory.spec.ts': 418,
   'tests/local/search/search-filters.spec.ts': 569,
-  'tests/local/search/search-scan.spec.ts': 698,
+  'tests/local/search/search-scan.spec.ts': 549,
   'tests/local/search/search.spec.ts': 690,
   'tests/local/write/domain.spec.ts': 684,
   'tests/local/write/lifecycle.spec.ts': 524,

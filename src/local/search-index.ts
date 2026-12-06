@@ -415,7 +415,7 @@ export interface IndexedNote {
 }
 
 export interface NoteIndex {
-  readonly pages: Record<string, readonly IndexedNote[]>
+  readonly pages: Record<string, { readonly rows: readonly IndexedNote[]; readonly total: number }>
   readonly memberships: Record<string, readonly string[]>
   readonly fetchedAt: number
 }

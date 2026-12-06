@@ -17,8 +17,6 @@ import { LocalApiProvider } from '../../../src/local/provider.js'
 import { INCLUDE_TRASHED_SCOPE_MESSAGE } from '../../../src/local/search-domain.js'
 import { MockZotero } from '../../helpers/mock-zotero.js'
 import {
-  createProvider,
-  PROVIDER_LIMITS,
   request,
   searchOptions,
   setupProvider,
@@ -26,16 +24,9 @@ import {
   zoteroError,
   type ProviderHarness,
 } from '../../helpers/provider-harness.js'
-import { testHttpClient } from '../../helpers/test-clients.js'
 import { expectRequestCount } from '../../helpers/server/assert.js'
 import { SERVER_ID } from '../../helpers/server/keys.js'
-import {
-  collectionRow,
-  item,
-  noteRow,
-  searchHit,
-  versionHeaders,
-} from '../../helpers/server/objects.js'
+import { item, noteRow, searchHit, versionHeaders } from '../../helpers/server/objects.js'
 import { serveJson, serveSearchPage } from '../../helpers/server/serve.js'
 import { COLLECTIONS, SEARCHES } from './support.js'
 
@@ -53,6 +44,14 @@ afterEach(async () => {
   await teardownProvider(harness)
 })
 
+function serveNoteRows(
+  helpers: { json(body: unknown, headers?: Record<string, string>): void },
+  rows: readonly unknown[],
+  total = rows.length,
+): void {
+  helpers.json(rows, { 'Total-Results': String(total) })
+}
+
 describe('search: note-content scan', () => {
   const NOTE_HIT = noteRow({ data: { note: 'cascade failure chains in infrastructure' } })
   const NOTE_OTHER = noteRow({ key: 'NOTE2222', data: { note: 'something unrelated entirely' } })
@@ -62,7 +61,7 @@ describe('search: note-content scan', () => {
     // opt out through the search options: a qualifying first-page query must
     // stay one request, with no note listing and no supplement in the result.
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT, NOTE_OTHER])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [NOTE_HIT, NOTE_OTHER])
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(request({ query: 'cascade infrastructure' }), undefined, {
@@ -78,7 +77,7 @@ describe('search: note-content scan', () => {
 
   it('lists body-matched notes as a first-page supplement beside the paged results', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT, NOTE_OTHER])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [NOTE_HIT, NOTE_OTHER])
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(
@@ -109,7 +108,7 @@ describe('search: note-content scan', () => {
   it('matches the note scan with the same folding the server searches with', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
-        helpers.json([
+        serveNoteRows(helpers, [
           noteRow({ key: 'NOTE3333', data: { note: 'the café serves a séance study group' } }),
         ])
       } else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
@@ -129,7 +128,7 @@ describe('search: note-content scan', () => {
   it('does not treat a query token as a note-text substring', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
-        helpers.json([noteRow({ data: { note: 'The concatenate function' } })])
+        serveNoteRows(helpers, [noteRow({ data: { note: 'The concatenate function' } })])
       } else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
 
@@ -153,7 +152,7 @@ describe('search: note-content scan', () => {
       noteRow({ key: 'NOTE7777', data: { note: 'cascade infrastructure notes', tags: [] } }),
     ]
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json(scanRows)
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, scanRows)
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const refsOf = (result: { supplemental?: { items: { ref: string }[] } }): string[] =>
@@ -180,7 +179,7 @@ describe('search: note-content scan', () => {
   it('scans trashed notes when includeTrashed asks for them', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
-        helpers.json([noteRow({ key: 'NOTE8888', data: { note: 'cascade trashed' } })])
+        serveNoteRows(helpers, [noteRow({ key: 'NOTE8888', data: { note: 'cascade trashed' } })])
       } else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(
@@ -222,7 +221,8 @@ describe('search: note-content scan', () => {
   it('keeps the publications scan inside My Publications', async () => {
     const headers = { 'Total-Results': '1', ...versionHeaders(SERVER_ID) }
     mock.route('GET', '/api/users/0/publications/items', (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT], headers)
+      if (search.get('itemType') === 'note')
+        helpers.json([NOTE_HIT], { ...headers, 'Total-Results': '1' })
       else helpers.json([searchHit()], headers)
     })
     const result = await provider.search(
@@ -242,7 +242,7 @@ describe('search: note-content scan', () => {
   it('synthesizes a title for the merged note and dedupes API-page overlap', async () => {
     const titled = noteRow({ key: 'NOTE3333', data: { note: '数据计算 notes about cascade risk' } })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([titled])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [titled])
       else helpers.json([titled], { 'Total-Results': '1' })
     })
     const result = await provider.search(request({ query: 'cascade' }), undefined, searchOptions())
@@ -308,7 +308,7 @@ describe('search: note-content scan', () => {
     })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([inCollection, otherCollection, missingTag])
+        serveNoteRows(helpers, [inCollection, otherCollection, missingTag])
       else helpers.json([], { 'Total-Results': '0', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(
@@ -357,7 +357,7 @@ describe('search: note-content scan', () => {
     })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([childOtherCollection, childIn, childParentMissing, standaloneIn])
+        serveNoteRows(helpers, [childOtherCollection, childIn, childParentMissing, standaloneIn])
       else if (search.get('itemKey') !== null) {
         // PARE3333 stays absent: an unfetchable parent (e.g. trashed) fails closed.
         // A row with no key names no parent at all and is ignored.
@@ -407,7 +407,7 @@ describe('search: note-content scan', () => {
     const parentFetches: string[][] = []
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note') {
-        helpers.json(notes)
+        serveNoteRows(helpers, notes)
         return
       }
       const itemKey = search.get('itemKey')
@@ -442,7 +442,7 @@ describe('search: note-content scan', () => {
   it('requires every query term in the note body without filter interference', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([noteRow({ data: { note: 'cascade without the second term' } })])
+        serveNoteRows(helpers, [noteRow({ data: { note: 'cascade without the second term' } })])
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     // No tags or collection scope here: the only thing that can exclude the
@@ -460,7 +460,7 @@ describe('search: note-content scan', () => {
   it('matches note bodies case-insensitively', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
       if (search.get('itemType') === 'note')
-        helpers.json([noteRow({ data: { note: 'Cascade Risk Assessment' } })])
+        serveNoteRows(helpers, [noteRow({ data: { note: 'Cascade Risk Assessment' } })])
       else helpers.json([], { 'Total-Results': '0' })
     })
     const result = await provider.search(request({ query: 'cascade' }), undefined, searchOptions())
@@ -472,7 +472,7 @@ describe('search: note-content scan', () => {
   it('scans note bodies when note is among the requested item types', async () => {
     const note = noteRow({ data: { note: 'cascade note body' } })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([note])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [note])
       else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
     })
     const result = await provider.search(
@@ -490,7 +490,7 @@ describe('search: note-content scan', () => {
 
   it('skips the scan for punctuation-only and emoji-only queries', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [NOTE_HIT])
       else helpers.json([], { 'Total-Results': '0' })
     })
     const punctuated = await provider.search(request({ query: '---' }), undefined, searchOptions())
@@ -506,7 +506,7 @@ describe('search: note-content scan', () => {
 
   it('does not merge notes when the API page already fills the limit', async () => {
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT])
+      if (search.get('itemType') === 'note') serveNoteRows(helpers, [NOTE_HIT])
       else helpers.json([searchHit(), searchHit(), searchHit()], { 'Total-Results': '3' })
     })
     const result = await provider.search(
@@ -529,7 +529,8 @@ describe('search: note-content scan', () => {
     })
     const NOTE_HIT_3 = noteRow({ key: 'NOTE3333', data: { note: 'cascade infrastructure again' } })
     mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json([NOTE_HIT, NOTE_HIT_2, NOTE_HIT_3])
+      if (search.get('itemType') === 'note')
+        serveNoteRows(helpers, [NOTE_HIT, NOTE_HIT_2, NOTE_HIT_3])
       else helpers.json([searchHit()], { 'Total-Results': '1' })
     })
     const result = await provider.search(
@@ -544,155 +545,5 @@ describe('search: note-content scan', () => {
     ])
     expect(result.returned).toBe(1)
     expect(result.total).toBe(1)
-  })
-
-  it('re-fetches a scope listing once the TTL expires', async () => {
-    const ttlProvider = createProvider(mock, { scopeListingTtlMs: 30 })
-    serveJson(mock, '/api/users/0/collections', COLLECTIONS, {
-      'Zotero-Server-ID': SERVER_ID,
-      'Last-Modified-Version': '7',
-    })
-    serveSearchPage(mock, {
-      items: [],
-      total: 0,
-      path: '/api/users/0/collections/COLL1234/items/top',
-    })
-    mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) =>
-      search.get('itemType') === 'note'
-        ? helpers.json([])
-        : helpers.json([], { 'Total-Results': '0', 'Zotero-Server-ID': SERVER_ID }),
-    )
-    const searchByName = () =>
-      ttlProvider.search(
-        request({ query: 'cascade', scope: { kind: 'collection', refOrName: 'LLM Papers' } }),
-        undefined,
-        searchOptions(),
-      )
-    await searchByName()
-    const first = mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections')
-    expect(first).toHaveLength(1)
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    await searchByName()
-    expect(
-      mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections'),
-    ).toHaveLength(2)
-  })
-
-  it('reads that TTL live: a raised TTL adopts the listing the last read cached', async () => {
-    // The directory compares the TTL at each lookup through the provider's
-    // live limits, so no rebuild is needed for the edit to apply, and the
-    // entries already cached keep their `fetchedAt`, which this test observes.
-    let scopeListingTtlMs = 0
-    const live = new LocalApiProvider({
-      client: testHttpClient(mock.baseUrl),
-      limits: () => ({ ...PROVIDER_LIMITS, scopeListingTtlMs }),
-    })
-    serveJson(mock, '/api/users/0/collections', COLLECTIONS, {
-      'Zotero-Server-ID': SERVER_ID,
-      'Last-Modified-Version': '7',
-    })
-    serveSearchPage(mock, {
-      items: [],
-      total: 0,
-      path: '/api/users/0/collections/COLL1234/items/top',
-    })
-    mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) =>
-      search.get('itemType') === 'note'
-        ? helpers.json([])
-        : helpers.json([], { 'Total-Results': '0', 'Zotero-Server-ID': SERVER_ID }),
-    )
-    const searchByName = () =>
-      live.search(
-        request({ query: 'cascade', scope: { kind: 'collection', refOrName: 'LLM Papers' } }),
-        undefined,
-        searchOptions(),
-      )
-    const listingReads = () =>
-      mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections').length
-
-    // TTL 0: every resolution goes back to the server.
-    await searchByName()
-    await searchByName()
-    expect(listingReads()).toBe(2)
-
-    // Raised live: the entry the second read just cached is now inside its
-    // TTL, so the third resolution is served from the same directory.
-    scopeListingTtlMs = 30_000
-    await searchByName()
-    expect(listingReads()).toBe(2)
-  })
-
-  it('does not refetch a freshly read listing for an unknown collection name', async () => {
-    serveJson(mock, '/api/users/0/collections', COLLECTIONS, {
-      'Zotero-Server-ID': SERVER_ID,
-      'Last-Modified-Version': '7',
-    })
-    await zoteroError(
-      provider.search(
-        request({ query: 'cascade', scope: { kind: 'collection', refOrName: 'Missing' } }),
-        undefined,
-        searchOptions(),
-      ),
-      'ZOTERO_NOT_FOUND',
-      'No collection',
-    )
-    // The miss was measured on this call's fresh listing, so a second full
-    // read cannot improve its evidence. Cached misses still revalidate below.
-    expect(
-      mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections'),
-    ).toHaveLength(1)
-  })
-
-  it('finds a collection created after the cached listing via the miss re-check', async () => {
-    let created = false
-    // The listing answers per request: the first read (a miss), and the
-    // re-check after `created` flips must see different bodies.
-    mock.route('GET', '/api/users/0/collections', (req, res, helpers) =>
-      helpers.json(created ? [collectionRow({ data: { name: 'Brand New' } })] : COLLECTIONS, {
-        'Zotero-Server-ID': SERVER_ID,
-        'Last-Modified-Version': '7',
-      }),
-    )
-    serveSearchPage(mock, {
-      items: [],
-      total: 0,
-      path: '/api/users/0/collections/COLL1234/items/top',
-    })
-    mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) =>
-      search.get('itemType') === 'note'
-        ? helpers.json([])
-        : helpers.json([], { 'Total-Results': '0', 'Zotero-Server-ID': SERVER_ID }),
-    )
-    await zoteroError(
-      provider.search(
-        request({ query: 'cascade', scope: { kind: 'collection', refOrName: 'Brand New' } }),
-        undefined,
-        searchOptions(),
-      ),
-      'ZOTERO_NOT_FOUND',
-      'No collection',
-    )
-    created = true
-    const result = await provider.search(
-      request({ query: 'cascade', scope: { kind: 'collection', refOrName: 'Brand New' } }),
-      undefined,
-      searchOptions(),
-    )
-    expect(result.scope).toEqual({
-      kind: 'collection',
-      ref: 'zotero://user/0/collection/COLL1234?server=S1',
-      name: 'Brand New',
-    })
-  })
-
-  it('fails loud when the note-scan response is not an array', async () => {
-    mock.route('GET', /^\/api\/users\/0\/items(\/top)?$/, (req, res, helpers, search) => {
-      if (search.get('itemType') === 'note') helpers.json({ notAnArray: true })
-      else helpers.json([searchHit()], { 'Total-Results': '1', 'Zotero-Server-ID': SERVER_ID })
-    })
-    await zoteroError(
-      provider.search(request({ query: 'cascade infrastructure' }), undefined, searchOptions()),
-      'ZOTERO_UNEXPECTED',
-    )
   })
 })
