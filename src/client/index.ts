@@ -1371,7 +1371,7 @@ function registerUi(ctx: ClientContext): void {
   const enrichmentCard = new EnrichmentFormController(enrichmentForm, credentialPort, modelPort)
   const citationCard = new CitationFormController(form)
   const readerCard = new ReaderSettingsController(readerForm, async () => {
-    const result = await ctx.remote.session.modelCatalog()
+    const result = await ctx.remote.models.catalog()
     if (!result.ok) throw result.error
     return {
       groups: result.value.groups.map((group) => ({
@@ -1652,7 +1652,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const ui = ctx.inject(
     [
       'remote.zotero',
-      'remote.session',
+      'remote.models',
       'jobs',
       'connection',
       'remote.credentials',

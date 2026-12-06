@@ -317,14 +317,13 @@ describe('the browser-half entry', () => {
     expect(world.injectDeps).toEqual([])
     expect(world.injected).toEqual([])
   })
-
   it('reads the namespace through the official dotted form on the UI fiber', async () => {
     const world = fakeWorld()
     const dispose = await applyEntry(world)
     expect(world.injectDeps).toEqual([
       [
         'remote.zotero',
-        'remote.session',
+        'remote.models',
         'jobs',
         'connection',
         'remote.credentials',

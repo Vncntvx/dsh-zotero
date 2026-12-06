@@ -17,7 +17,7 @@ import {
   createRemoteAccessStub,
   createRemoteZoteroStub,
   createParseRuntimeStub,
-  createSessionRemoteStub,
+  createModelsRemoteStub,
 } from './remote-stubs.ts'
 import { fakeScope } from './fake-scope.ts'
 import { createFakeContextMenus, type FakeContextMenuRegistration } from './fake-context-menus.ts'
@@ -199,7 +199,7 @@ export function fakeWorld(
       },
       $on: (_event: string, _listener: (payload: unknown) => void) => () => undefined,
       credentials: emptyCredentialPort,
-      session: createSessionRemoteStub(),
+      models: createModelsRemoteStub(),
       zotero: createRemoteZoteroStub(world),
     },
     /**

@@ -49,10 +49,10 @@ export function createRemoteAccessStub(granted: ReadonlySet<string>) {
   }
 }
 
-/** The browser-lane session namespace used by settings catalog loading. */
-export function createSessionRemoteStub() {
+/** The browser-lane models namespace used by settings catalog loading. */
+export function createModelsRemoteStub() {
   return {
-    modelCatalog: async () => ({
+    catalog: async () => ({
       ok: true as const,
       value: {
         default: { provider: 'test', model: 'test' },

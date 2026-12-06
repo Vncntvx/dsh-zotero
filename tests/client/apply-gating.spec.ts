@@ -14,6 +14,21 @@ import { fakeScope } from './helpers/fake-scope.ts'
 // this wiring-level spec does not load the real bundle (katex css, shiki, …).
 
 describe('the browser-half entry behind the webEnabled gate', () => {
+  it('declares the remote models namespace for the UI fiber', async () => {
+    const world = fakeWorld()
+    await applyEntry(world)
+    expect(world.injectDeps.flat()).toContain('remote.models')
+  })
+
+  it('parks the UI fiber when the remote models namespace is absent', async () => {
+    const world = fakeWorld()
+    const ctx = world.ctx as { remote: { models?: unknown } }
+    ctx.remote.models = undefined
+    await applyEntry(world)
+    expect(world.injectDeps.flat()).toContain('remote.models')
+    expect(world.injected).toEqual([])
+  })
+
   it('registers the Zotero conversation tab while webEnabled is not off', async () => {
     const world = fakeWorld()
     const statusSpy = vi.fn(async () => ({ ok: true, value: {} }))
