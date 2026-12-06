@@ -14,7 +14,9 @@ export function defineZoteroTool<
   const S extends ParameterSchemaSpec,
   const O extends ValueSchemaSpec,
 >(options: DefineToolOptions<S, O>): ToolDefinition {
-  const tool = defineTool<S, O>(options)
+  // Zotero tools reach their own Zotero instance, so they run independently of
+  // the selected environment. Declare that once here rather than per tool.
+  const tool = defineTool<S, O>({ ...options, environment: 'independent' })
   const declared = new Set(Object.keys(options.parameters))
   const parameters = { ...tool.parameters, type: 'object' as const, additionalProperties: false }
   return {
