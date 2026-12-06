@@ -183,7 +183,7 @@ describe('ZoteroSettingsSection', () => {
     // boolean checkboxes alike). The count derives from that table, so a field
     // added or dropped fails here instead of silently changing the page.
     expect([...document.querySelectorAll('input')]).toHaveLength(
-      FIELD_GROUPS.flatMap((group) => group.fields).length + CITATION_FIELD_KEYS.length,
+      FIELD_GROUPS.flatMap((group) => group.fields).length + 19 + CITATION_FIELD_KEYS.length,
     )
     expect(saveButton().disabled).toBe(true)
   })

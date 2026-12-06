@@ -44,3 +44,48 @@
   display: flex;
   flex-direction: column;
 }
+
+.skillChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 8px;
+  padding: 8px 0 0 24px;
+}
+
+.skillChoices > p {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-primary);
+}
+
+.skillChoices > p:not(:first-child) {
+  margin-top: 8px;
+}
+
+.skillChoices > p.skillGroupHint {
+  margin-top: -6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.skillOption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.skillOption > p {
+  margin: 0 0 0 28px;
+  font: var(--dsw-font-xxs-12);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.skillOption > .skillDependency {
+  color: var(--dsw-alias-label-secondary);
+  min-height: 1.5em;
+}
+
+.skillOption > .skillDependencyPlaceholder {
+  visibility: hidden;
+}

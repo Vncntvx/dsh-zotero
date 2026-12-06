@@ -37,7 +37,8 @@ const CONTROL_OF_SCHEMA_TYPE = {
   string: 'text',
   number: 'number',
   boolean: 'boolean',
-} as const satisfies Record<string, 'text' | 'number' | 'boolean'>
+  array: 'multi-select',
+} as const satisfies Record<string, 'text' | 'number' | 'boolean' | 'multi-select'>
 
 /** The visible field keys, in display order. */
 const FIELD_KEYS: readonly (FieldKey | CitationFieldKey)[] = [
@@ -51,6 +52,8 @@ const VISIBLE_FIELDS: readonly FieldKey[] = [
   'writeEnabled',
   'userWriteEnabled',
   'writePersistKey',
+  'researchEnabled',
+  'researchSkills',
   'baseUrl',
   'timeoutMs',
   'maxSearchResults',
@@ -95,9 +98,12 @@ const numericKeys: ReadonlySet<string> = NUMERIC_FIELD_KEYS
 const booleanKeys: ReadonlySet<string> = BOOLEAN_FIELD_KEYS
 
 /** The control kind the card renders for one field. */
-function controlKindOf(key: FieldKey | CitationFieldKey): 'text' | 'number' | 'boolean' {
+function controlKindOf(
+  key: FieldKey | CitationFieldKey,
+): 'text' | 'number' | 'boolean' | 'multi-select' {
   if (numericKeys.has(key)) return 'number'
   if (booleanKeys.has(key)) return 'boolean'
+  if (key === 'researchSkills') return 'multi-select'
   return 'text'
 }
 
@@ -130,6 +136,7 @@ describe('Zotero settings card parity with the host Config schema', () => {
     expect(FIELD_GROUPS.map((group) => group.key)).toEqual([
       'groupWeb',
       'groupWrite',
+      'groupResearch',
       'groupConnection',
       'groupSearchQuery',
       'groupSearchEvidence',

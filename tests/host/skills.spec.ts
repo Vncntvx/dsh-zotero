@@ -1,5 +1,5 @@
 import SkillRegistry from '@deepseek-ai/dsh-skill'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CORE_SOPS } from '../../src/skills/core.js'
 import {
   RESEARCH_COORDINATOR_SKILL,
@@ -9,6 +9,7 @@ import { EXTERNAL_AUTHORIZATION_RULE } from '../../src/skills/definition.js'
 import { SCHOLARLY_SOPS } from '../../src/skills/scholarly.js'
 import ScholarlyService from '../../src/scholarly/service.js'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
+import { commitLive } from '../helpers/lanes/host-lane.js'
 
 let lane: HostLane | undefined
 const coreResearchSkills = [...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL]
@@ -93,6 +94,144 @@ describe('core research skills', () => {
     await lane.zoteroFiber.dispose()
     expect(await lane.ctx.skills.list()).toEqual([])
     expect(await lane.ctx.skills.get('zotero-evidence-synthesis')).toBeUndefined()
+  })
+
+  it('updates selected research skills live and includes workflow stage SOPs', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: ['systematic-review'] })
+    const names = (await lane.ctx.skills.list()).map(({ name }) => name)
+    expect(names).toContain('zotero-systematic-review')
+    expect(names).toContain('zotero-targeted-search')
+    expect(names).toContain('zotero-literature-screening')
+    expect(names).toContain('zotero-review-synthesis')
+    expect(names).not.toContain('zotero-research-proposal')
+
+    await commitLive(lane, { researchEnabled: false })
+    expect(await lane.ctx.skills.list()).toEqual([])
+    expect(lane.tool('zotero_research'), 'zotero_research stays available').toBeDefined()
+    await commitLive(lane, { researchEnabled: true })
+    expect((await lane.ctx.skills.list()).map(({ name }) => name)).toContain(
+      'zotero-systematic-review',
+    )
+  })
+
+  it('selects none when researchSkills is explicitly empty', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: [] })
+    expect(await lane.ctx.skills.list()).toEqual([])
+  })
+
+  it('keeps an optional stage SOP unselected until it is chosen explicitly', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: ['research-proposal'] })
+    let names = (await lane.ctx.skills.list()).map(({ name }) => name)
+    expect(names).toContain('zotero-research-proposal')
+    expect(names).toContain('zotero-deep-reading')
+    expect(names).toContain('zotero-research-gap-hypothesis')
+    expect(names).not.toContain('zotero-contradictory-evidence')
+
+    await commitLive(lane, {
+      researchSkills: ['research-proposal', 'contradictory-evidence'],
+    })
+    names = (await lane.ctx.skills.list()).map(({ name }) => name)
+    expect(names).toContain('zotero-contradictory-evidence')
+  })
+
+  it('re-registers only when the research selection changes', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    const register = vi.spyOn(lane.ctx.skills, 'register')
+    await commitLive(lane, { researchSkills: ['paper-digest'] })
+    const calls = register.mock.calls.length
+    expect(calls).toBeGreaterThan(0)
+    await commitLive(lane, { researchSkills: ['paper-digest'] })
+    expect(register.mock.calls.length).toBe(calls)
+  })
+
+  it('rolls back a partial registration and leaves no new skill behind', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: [] })
+    const register = lane.ctx.skills.register.bind(lane.ctx.skills)
+    let calls = 0
+    vi.spyOn(lane.ctx.skills, 'register').mockImplementation((definition) => {
+      calls += 1
+      if (calls === 2) throw new Error('registration failed')
+      return register(definition)
+    })
+    await expect(
+      commitLive(lane, { researchSkills: ['paper-digest', 'evidence-synthesis'] }),
+    ).rejects.toThrow('one or more listeners of event "loader/volatile-update" failed')
+    expect((await lane.ctx.skills.list()).map(({ name }) => name)).not.toContain(
+      'zotero-paper-digest',
+    )
+  })
+
+  it('restores the previous skill selection after an update fails and retries it', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: ['paper-digest'] })
+    const register = lane.ctx.skills.register.bind(lane.ctx.skills)
+    let fail = true
+    const spy = vi.spyOn(lane.ctx.skills, 'register').mockImplementation((definition) => {
+      if (fail) {
+        fail = false
+        throw new Error('temporary registration failure')
+      }
+      return register(definition)
+    })
+    await expect(commitLive(lane, { researchSkills: ['evidence-synthesis'] })).rejects.toThrow(
+      'one or more listeners of event "loader/volatile-update" failed',
+    )
+    expect((await lane.ctx.skills.list()).map(({ name }) => name)).toContain('zotero-paper-digest')
+    expect((await lane.ctx.skills.list()).map(({ name }) => name)).not.toContain(
+      'zotero-evidence-synthesis',
+    )
+
+    await commitLive(lane, { researchSkills: ['evidence-synthesis'] })
+    spy.mockRestore()
+    const names = (await lane.ctx.skills.list()).map(({ name }) => name)
+    expect(names).toContain('zotero-evidence-synthesis')
+    expect(names).not.toContain('zotero-paper-digest')
   })
 
   it('supports a missing registry and registers when it arrives later', async () => {

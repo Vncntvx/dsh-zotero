@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CORE_RESEARCH_SKILL_IDS } from '../../src/skills/research-stages.js'
 import { readResolvedConfig, resolveConfig, toLiveEntry } from '../../src/config.js'
 
 describe('resolveConfig', () => {
@@ -49,11 +50,32 @@ describe('resolveConfig', () => {
       writeListMaxItems: 50,
       writeAuthorizeDeadlineMs: 120_000,
       webEnabled: true,
+      researchEnabled: true,
+      researchSkills: [...CORE_RESEARCH_SKILL_IDS],
       enableRunInBackground: true,
       promoteOnTimeout: true,
       foregroundWaitMs: 4000,
       debug: false,
     })
+  })
+
+  it('drops the four retired Scholarly ids from a stored selection', () => {
+    const retired = [
+      'research-landscape',
+      'citation-lineage',
+      'publication-integrity',
+      'literature-intake',
+    ]
+    const stored = [...CORE_RESEARCH_SKILL_IDS, ...retired]
+    expect(resolveConfig({ researchSkills: stored }).researchSkills).toEqual([
+      ...CORE_RESEARCH_SKILL_IDS,
+    ])
+    expect(() => resolveConfig({ researchSkills: ['bogus'] })).toThrow('duplicate or unknown')
+    expect(() =>
+      resolveConfig({
+        researchSkills: [CORE_RESEARCH_SKILL_IDS[0], CORE_RESEARCH_SKILL_IDS[0]],
+      }),
+    ).toThrow('duplicate or unknown')
   })
 
   it('honors explicit values', () => {

@@ -481,7 +481,12 @@ export class ZoteroService extends Service {
       },
       'zotero: source projection teardown',
     )
-    registerResearchSkills(ctx, CORE_SOPS, [...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL])
+    registerResearchSkills(
+      ctx,
+      CORE_SOPS,
+      [...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL],
+      () => this.config,
+    )
     registerResearchTool(ctx, this)
     // The status channel: the Remote service binds the wire namespace, and
     // the strict manifest claims its endpoints. See typert.ts for why the

@@ -104,6 +104,7 @@ describe('client graph authority', () => {
         'src/media-types.ts',
         'src/credential-names.ts',
         'src/enrichment-preferences.ts',
+        'src/skills/research-stages.ts',
         'node_modules/clsx/dist/clsx.mjs',
         'node_modules/@deepseek-ai/dsh-util-values/lib/index.js',
       ]),

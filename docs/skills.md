@@ -75,7 +75,7 @@ Scholarly 指 `dsh-zotero/scholarly` 组件。该组件未启用时，四个对�
 
 ## 注册与维护
 
-`src/skills/` 为纯 Host 模块。每个 SOP 独立定义 TypeScript 数据和 Markdown 指令，`definition.ts` 统一渲染共享合同及 JSON Recipe，`register.ts` 通过可选 `ctx.inject(['skills'])` 注册。核心服务注册 14 个专业 SOP、5 个复合模板和 1 个流程协调技能，Scholarly 服务注册 4 个专业 SOP。组件或 registry 卸载时由 fiber 清理，registry 后挂载或被替换时自动重绑。
+`src/skills/` 为纯 Host 模块。每个 SOP 独立定义 TypeScript 数据和 Markdown 指令，`definition.ts` 统一渲染共享合同及 JSON Recipe，`register.ts` 通过可选 `ctx.inject(['skills'])` 注册。核心服务按「基础设置 → 科研工作流」的选择注册 14 个专业 SOP、5 个复合模板和 1 个流程协调技能，默认全选；复合工作流自动带上必需的阶段 SOP，`researchEnabled` 关闭时核心 Skills 全部撤销。Scholarly 服务注册 4 个专业 SOP。组件或 registry 卸载时由 fiber 清理，registry 后挂载或被替换时自动重绑。
 
 Harness 基础组合提供 `dsh-skill` registry 和 `dsh-tool-skill` 消费端；自定义组合也需要两者。依赖版本由 `npm run harness:pin -- 0.2.3-alpha.3` 生成，锁文件通过 npm 更新。
 

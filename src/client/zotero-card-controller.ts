@@ -35,31 +35,36 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ResolvedConfig } from '../config.ts'
 import { asFormScope } from './helpers/form-scope.ts'
 import { booleanFieldSpec } from './helpers/settings-fields.ts'
+import { stringArrayFieldSpec } from './helpers/settings-fields.ts'
+import { CORE_RESEARCH_SKILL_IDS } from '../skills/research-stages.ts'
 import type { CitationFieldKey } from './citation-form-controller.ts'
 
 /** The visible display groups; each is a locale key. */
 export type GroupKey =
   | 'groupWeb'
   | 'groupWrite'
+  | 'groupResearch'
   | 'groupConnection'
   | 'groupSearchQuery'
   | 'groupSearchEvidence'
   | 'groupJobs'
   | 'groupDiagnostics'
 
-type FieldKind = 'text' | 'number' | 'boolean'
+type FieldKind = 'text' | 'number' | 'boolean' | 'string-array'
 
 interface VisibleFieldSpec {
   readonly key: keyof ResolvedConfig
   readonly kind: FieldKind
   readonly group: GroupKey
   readonly hidden?: false
+  readonly defaultValue?: boolean | readonly string[]
 }
 
 interface HiddenFieldSpec {
   readonly key: keyof ResolvedConfig
   readonly kind: FieldKind
   readonly hidden: true
+  readonly defaultValue?: boolean | readonly string[]
 }
 
 type FieldSpec = VisibleFieldSpec | HiddenFieldSpec
@@ -77,6 +82,20 @@ const FIELD_SPECS = [
   { key: 'writeEnabled', kind: 'boolean', group: 'groupWrite', hidden: false },
   { key: 'userWriteEnabled', kind: 'boolean', group: 'groupWrite', hidden: false },
   { key: 'writePersistKey', kind: 'boolean', group: 'groupWrite', hidden: false },
+  {
+    key: 'researchEnabled',
+    kind: 'boolean',
+    group: 'groupResearch',
+    hidden: false,
+    defaultValue: true,
+  },
+  {
+    key: 'researchSkills',
+    kind: 'string-array',
+    group: 'groupResearch',
+    hidden: false,
+    defaultValue: CORE_RESEARCH_SKILL_IDS,
+  },
   { key: 'baseUrl', kind: 'text', group: 'groupConnection', hidden: false },
   { key: 'timeoutMs', kind: 'number', group: 'groupConnection', hidden: false },
   { key: 'maxSearchResults', kind: 'number', group: 'groupSearchQuery', hidden: false },
@@ -136,7 +155,17 @@ declare const _configSurfaceComplete: AssertNever<MissingConfigField>
 function fieldSpecs(): SettingsFieldSpec[] {
   return FIELD_SPECS.map((spec) => {
     if (spec.kind === 'number') return settingsNumberField(spec.key)
-    if (spec.kind === 'boolean') return booleanFieldSpec(spec.key)
+    if (spec.kind === 'boolean') {
+      const defaultValue = 'defaultValue' in spec ? spec.defaultValue : undefined
+      return booleanFieldSpec(
+        spec.key,
+        typeof defaultValue === 'boolean' ? defaultValue : undefined,
+      )
+    }
+    if (spec.kind === 'string-array') {
+      const defaultValue = 'defaultValue' in spec ? spec.defaultValue : undefined
+      return stringArrayFieldSpec(spec.key, Array.isArray(defaultValue) ? defaultValue : [])
+    }
     return settingsTextField(spec.key)
   })
 }

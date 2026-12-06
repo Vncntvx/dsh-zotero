@@ -23,6 +23,7 @@ import {
   ZOTERO_MAX_EVIDENCE_CHARS,
   ZOTERO_WRITE_OBJECT_BATCH,
 } from './constants.js'
+import { CORE_RESEARCH_SKILL_IDS, SCHOLARLY_RESEARCH_SOP_IDS } from './skills/research-stages.js'
 
 export interface Config {
   maxInlineResultTokens?: Volatile<number>
@@ -121,6 +122,13 @@ export interface Config {
    * `src/client/` gates on it. Do not branch host behavior on it.
    */
   webEnabled?: Volatile<boolean>
+  /** Enable core research Skills; the `zotero_research` record tool stays available. */
+  researchEnabled?: Volatile<boolean>
+  /**
+   * Core research Skills exposed to the agent. Omit the field to use the
+   * schema default (all); an empty array selects none.
+   */
+  researchSkills?: Volatile<string[]>
   /**
    * Allow the explicit `run_in_background` parameter on heavy tools. Timeout
    * promotion is controlled separately by `promoteOnTimeout`.
@@ -144,7 +152,8 @@ export interface Config {
  * loader commits volatile edits into the running fiber without remounting
  * (non-volatile edits would remount instead, and the settings write path
  * refuses them). The service re-reads the references per request and reacts
- * to `loader/volatile-update` for structural flips (transport, write tools).
+ * to `loader/volatile-update` for structural flips (transport, write tools,
+ * research skills).
  */
 export const Config = Schema.object({
   maxInlineResultTokens: Schema.number().default(4000).step(1).min(1).volatile(),
@@ -196,6 +205,10 @@ export const Config = Schema.object({
     .volatile(),
   writeAuthorizeDeadlineMs: Schema.number().default(120_000).step(1).min(1).volatile(),
   webEnabled: Schema.boolean().default(true).volatile(),
+  researchEnabled: Schema.boolean().default(true).volatile(),
+  researchSkills: Schema.array(Schema.string())
+    .default([...CORE_RESEARCH_SKILL_IDS])
+    .volatile(),
   enableRunInBackground: Schema.boolean().default(true).volatile(),
   promoteOnTimeout: Schema.boolean().default(true).volatile(),
   foregroundWaitMs: Schema.number().default(4000).step(1).min(1).volatile(),
@@ -239,6 +252,8 @@ export interface ResolvedConfig {
   readonly writeListMaxItems: number
   readonly writeAuthorizeDeadlineMs: number
   readonly webEnabled: boolean
+  readonly researchEnabled: boolean
+  readonly researchSkills: string[]
   readonly enableRunInBackground: boolean
   readonly promoteOnTimeout: boolean
   readonly foregroundWaitMs: number
@@ -403,6 +418,28 @@ function assertResolvedConfig(plain: Record<string, unknown>): ResolvedConfig {
   assertBoolean('userWriteEnabled', plain.userWriteEnabled)
   assertBoolean('writePersistKey', plain.writePersistKey)
   assertBoolean('webEnabled', plain.webEnabled)
+  assertBoolean('researchEnabled', plain.researchEnabled)
+  if (
+    Array.isArray(plain.researchSkills) &&
+    plain.researchSkills.every((skill) => typeof skill === 'string')
+  ) {
+    // Stored selections from earlier builds may list the Scholarly SOPs; those
+    // IDs move with the Scholarly component and are not part of this field.
+    const retired = new Set<string>(SCHOLARLY_RESEARCH_SOP_IDS)
+    plain.researchSkills = plain.researchSkills.filter((skill) => !retired.has(skill))
+  }
+  if (
+    !Array.isArray(plain.researchSkills) ||
+    plain.researchSkills.some((skill) => typeof skill !== 'string')
+  )
+    throw new Error('dsh-zotero: researchSkills must be an array of strings')
+  if (
+    new Set(plain.researchSkills).size !== plain.researchSkills.length ||
+    plain.researchSkills.some(
+      (skill) => !(CORE_RESEARCH_SKILL_IDS as readonly string[]).includes(skill),
+    )
+  )
+    throw new Error('dsh-zotero: researchSkills contains a duplicate or unknown skill id')
   assertBoolean('enableRunInBackground', plain.enableRunInBackground)
   assertBoolean('promoteOnTimeout', plain.promoteOnTimeout)
   assertBoolean('debug', plain.debug)

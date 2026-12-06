@@ -17,6 +17,7 @@
 
 import type { ReactNode } from 'react'
 import {
+  Checkbox,
   SettingsValueField,
   type SettingsFormActions,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -35,6 +36,12 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../contract.ts'
 import { WriteGrantAction } from './components/WriteGrantAction.tsx'
 import css from './ZoteroSettingsForm.module.css'
+import {
+  CORE_RESEARCH_SOP_IDS,
+  CORE_RESEARCH_WORKFLOW_IDS,
+  workflowSops,
+  type ResearchSkillId,
+} from '../skills/research-stages.ts'
 
 /** Field-editing actions, wired from the surface's card face. */
 type ZoteroFormActions = Pick<SettingsFormActions, 'edit' | 'resetField'>
@@ -92,12 +99,172 @@ function renderGroupSection(
         <p className={css.groupNote}>{t(`${groupKey}Desc`)}</p>
       </div>
       <div className={css.fields}>
-        {fields.map((key) => field(t, state, actions, key))}
+        {fields
+          .filter((key) => key !== 'researchSkills')
+          .map((key) => field(t, state, actions, key))}
+        {groupKey === 'groupResearch' && researchSkillChoices(t, state, actions)}
         {groupKey === 'groupWrite' && grant !== undefined && (
           <WriteGrantAction t={t} probe={grant.probe} revoke={grant.revoke} />
         )}
       </div>
     </section>
+  )
+}
+
+const RESEARCH_SKILL_COPY = {
+  'paper-digest': { label: 'researchSkill_paperDigest', hint: 'researchSkill_paperDigestHint' },
+  'evidence-synthesis': {
+    label: 'researchSkill_evidenceSynthesis',
+    hint: 'researchSkill_evidenceSynthesisHint',
+  },
+  'manuscript-reference-audit': {
+    label: 'researchSkill_referenceAudit',
+    hint: 'researchSkill_referenceAuditHint',
+  },
+  'library-governance': {
+    label: 'researchSkill_libraryGovernance',
+    hint: 'researchSkill_libraryGovernanceHint',
+  },
+  'targeted-search': {
+    label: 'researchSkill_targetedSearch',
+    hint: 'researchSkill_targetedSearchHint',
+  },
+  'literature-screening': {
+    label: 'researchSkill_literatureScreening',
+    hint: 'researchSkill_literatureScreeningHint',
+  },
+  'deep-reading': { label: 'researchSkill_deepReading', hint: 'researchSkill_deepReadingHint' },
+  'method-reconstruction': {
+    label: 'researchSkill_methodReconstruction',
+    hint: 'researchSkill_methodReconstructionHint',
+  },
+  'data-extraction': {
+    label: 'researchSkill_dataExtraction',
+    hint: 'researchSkill_dataExtractionHint',
+  },
+  'scientific-qa': { label: 'researchSkill_scientificQa', hint: 'researchSkill_scientificQaHint' },
+  'contradictory-evidence': {
+    label: 'researchSkill_contradictoryEvidence',
+    hint: 'researchSkill_contradictoryEvidenceHint',
+  },
+  'research-gap-hypothesis': {
+    label: 'researchSkill_researchGap',
+    hint: 'researchSkill_researchGapHint',
+  },
+  'critical-appraisal': {
+    label: 'researchSkill_criticalAppraisal',
+    hint: 'researchSkill_criticalAppraisalHint',
+  },
+  'review-synthesis': {
+    label: 'researchSkill_reviewSynthesis',
+    hint: 'researchSkill_reviewSynthesisHint',
+  },
+  'systematic-review': {
+    label: 'researchSkill_systematicReview',
+    hint: 'researchSkill_systematicReviewHint',
+  },
+  'research-proposal': {
+    label: 'researchSkill_researchProposal',
+    hint: 'researchSkill_researchProposalHint',
+  },
+  'manuscript-writing': {
+    label: 'researchSkill_manuscriptWriting',
+    hint: 'researchSkill_manuscriptWritingHint',
+  },
+  'peer-review': { label: 'researchSkill_peerReview', hint: 'researchSkill_peerReviewHint' },
+  'cross-study-analysis': {
+    label: 'researchSkill_crossStudyAnalysis',
+    hint: 'researchSkill_crossStudyAnalysisHint',
+  },
+  'research-workflow': {
+    label: 'researchSkill_researchCoordinator',
+    hint: 'researchSkill_researchCoordinatorHint',
+  },
+} as const satisfies Record<
+  ResearchSkillId,
+  { readonly label: ZoteroLocaleKey; readonly hint: ZoteroLocaleKey }
+>
+
+/**
+ * Render the SOP and workflow checkboxes. Selecting a workflow adds its
+ * required stage SOPs; deselecting the workflow keeps those SOPs selected.
+ */
+function researchSkillChoices(
+  t: (key: ZoteroLocaleKey) => string,
+  state: ZoteroCardState,
+  actions: ZoteroFormActions,
+): ReactNode {
+  let selected: string[] = []
+  try {
+    const value: unknown = JSON.parse(state.researchSkills.text)
+    if (Array.isArray(value)) selected = value.filter((id): id is string => typeof id === 'string')
+  } catch {
+    /* invalid drafts remain visible through the form validation state */
+  }
+  const disabled = !state.writable || state.saving || state.researchEnabled.text !== 'true'
+  const toggle = (id: ResearchSkillId, checked: boolean): void => {
+    let next = checked ? [...new Set([...selected, id])] : selected.filter((value) => value !== id)
+    if (checked) {
+      const required = workflowSops(id)
+        .filter((stage) => !stage.optional)
+        .map((stage) => stage.sop)
+      next = [...new Set([...next, ...required])]
+    }
+    actions.edit('researchSkills', JSON.stringify(next))
+  }
+  const requiredSops = new Set(
+    selected.flatMap((id) =>
+      workflowSops(id)
+        .filter((stage) => !stage.optional)
+        .map((stage) => stage.sop),
+    ),
+  )
+  const effectiveSelection = new Set([...selected, ...requiredSops])
+  return (
+    <div className={css.skillChoices}>
+      <p>{t('researchSopGroup')}</p>
+      {CORE_RESEARCH_SOP_IDS.map((id) =>
+        researchSkillOption(id, t, effectiveSelection, disabled, requiredSops.has(id), toggle),
+      )}
+      <p>{t('researchWorkflowGroup')}</p>
+      <p className={css.skillGroupHint}>{t('researchWorkflowGroupHint')}</p>
+      {CORE_RESEARCH_WORKFLOW_IDS.map((id) =>
+        researchSkillOption(id, t, effectiveSelection, disabled, false, toggle),
+      )}
+    </div>
+  )
+}
+
+function researchSkillOption(
+  id: ResearchSkillId,
+  t: (key: ZoteroLocaleKey) => string,
+  selected: ReadonlySet<string>,
+  disabled: boolean,
+  required: boolean,
+  toggle: (id: ResearchSkillId, checked: boolean) => void,
+): ReactNode {
+  const copy = RESEARCH_SKILL_COPY[id]
+  return (
+    <div key={id} className={css.skillOption}>
+      <Checkbox
+        label={t(copy.label)}
+        checked={selected.has(id)}
+        disabled={disabled || required}
+        title={required ? t('researchSkillRequiredHint') : undefined}
+        onChange={(checked) => toggle(id, checked)}
+      />
+      <p>{t(copy.hint)}</p>
+      <p
+        className={
+          required
+            ? css.skillDependency
+            : `${css.skillDependency} ${css.skillDependencyPlaceholder}`
+        }
+        aria-hidden={!required}
+      >
+        {required ? t('researchSkillRequiredHint') : '\u00a0'}
+      </p>
+    </div>
   )
 }
 
@@ -115,6 +282,7 @@ function field(
   actions: ZoteroFormActions,
   key: VisibleFieldKey,
 ): ReactNode {
+  if (key === 'researchSkills') return null
   const shared = {
     overriddenLabel: t('overridden'),
     resetLabel: t('reset'),

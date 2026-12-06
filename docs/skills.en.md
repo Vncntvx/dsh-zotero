@@ -75,7 +75,7 @@ Prefer batch metadata for known local refs: up to 50 unique refs, standard field
 
 ## Registration and maintenance
 
-`src/skills/` is Host-only. Each SOP declares TypeScript data and Markdown instructions; `definition.ts` renders shared contracts and JSON recipes, while `register.ts` uses optional `ctx.inject(['skills'])` registration. Core registers 14 professional SOPs, five composite templates and one workflow coordinator. Scholarly registers four professional SOPs. Fibers remove registrations when components or the registry unload, and a late or replaced registry rebinds automatically.
+`src/skills/` is Host-only. Each SOP declares TypeScript data and Markdown instructions; `definition.ts` renders shared contracts and JSON recipes, while `register.ts` uses optional `ctx.inject(['skills'])` registration. Core registers its 14 professional SOPs, five composite templates and one workflow coordinator from the General → Research workflows selection, all enabled by default; a composite workflow pulls in its required stage SOPs, and `researchEnabled` off withdraws every core Skill. Scholarly registers four professional SOPs. Fibers remove registrations when components or the registry unload, and a late or replaced registry rebinds automatically.
 
 The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.2.3-alpha.3`, and npm updates the lockfile.
 

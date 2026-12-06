@@ -7,6 +7,7 @@ import {
   workflowOf,
   workflows,
   workflowStatus,
+  type WorkflowDefinition,
 } from './research-stages.js'
 export { validateResearchStage, validateResearchStages } from './research-stages.js'
 import type { SkillRegistration } from '@deepseek-ai/dsh-skill'
@@ -336,25 +337,25 @@ const profiles = {
   },
 } satisfies Record<DomainProfile, { fields: string[]; reading: string; appraisal: string }>
 
-export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(workflows).map(
-  ([id, workflow]) => ({
-    name: `zotero-${id}`,
-    source: 'runtime',
-    description: workflow.description,
-    invocation: { modelInvocable: true, userInvocable: true },
-    metadata: { component: 'core', workflow: true },
-    content: [
-      workflow.description,
-      `Create or resume a ResearchQuestion with a stable ID and a row named "protocol" with fields question, scope and workflow="zotero-${id}". Record profile, discipline, researchParadigm, appraisalCriteria and outputRequirements when supplied. That row may set searchLimit and readLimit after the user agrees to a larger scope. Call zotero_research guide with the protocol ID. For each eligible stage, load the exact leaf skill if available and use guide with the chosen discipline and output kind. Request missing material decisions with ask_user_question when available or in the conversation. Record artifacts with stage "<protocol ID>/<stage ID>" and exact input revisions, including the whole protocol in each stage. Pass activate=true to guide when starting or resuming a turn. Save skips and reasons. Read the current status and unresolved inputs from guide. Reuse valid revisions, preserve partial work, and ask when user input materially changes scope. Do not load other composite workflows.`,
-      'When reporting a completed review, label which searched sources, eligibility decisions and critical appraisals substantiate it. Use a default limit of 3 discovery rounds with 8 candidates per round and a first reading batch of at most 12 papers. Use at most one focused query and one reformulation per paper unless a larger budget is explicitly agreed. Count failed attempts; do not loop on a failed or empty source.',
-      workflow.condition,
-      ...workflow.stages.map(
-        (stage) =>
-          `- ${stage.id}: zotero-${stage.sop} → ${stage.produces}${stage.requires.length ? `; after ${stage.requires.join(', ')}` : ''}${stage.optional ? '; optional' : ''}`,
-      ),
-    ].join('\n\n'),
-  }),
-)
+export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(
+  workflows as Readonly<Record<string, WorkflowDefinition>>,
+).map(([id, workflow]) => ({
+  name: `zotero-${id}`,
+  source: 'runtime',
+  description: workflow.description,
+  invocation: { modelInvocable: true, userInvocable: true },
+  metadata: { component: 'core', workflow: true },
+  content: [
+    workflow.description,
+    `Create or resume a ResearchQuestion with a stable ID and a row named "protocol" with fields question, scope and workflow="zotero-${id}". Record profile, discipline, researchParadigm, appraisalCriteria and outputRequirements when supplied. That row may set searchLimit and readLimit after the user agrees to a larger scope. Call zotero_research guide with the protocol ID. For each eligible stage, load the exact leaf skill if available and use guide with the chosen discipline and output kind. Request missing material decisions with ask_user_question when available or in the conversation. Record artifacts with stage "<protocol ID>/<stage ID>" and exact input revisions, including the whole protocol in each stage. Pass activate=true to guide when starting or resuming a turn. Save skips and reasons. Read the current status and unresolved inputs from guide. Reuse valid revisions, preserve partial work, and ask when user input materially changes scope. Do not load other composite workflows.`,
+    'When reporting a completed review, label which searched sources, eligibility decisions and critical appraisals substantiate it. Use a default limit of 3 discovery rounds with 8 candidates per round and a first reading batch of at most 12 papers. Use at most one focused query and one reformulation per paper unless a larger budget is explicitly agreed. Count failed attempts; do not loop on a failed or empty source.',
+    workflow.condition,
+    ...workflow.stages.map(
+      (stage) =>
+        `- ${stage.id}: zotero-${stage.sop} → ${stage.produces}${stage.requires.length ? `; after ${stage.requires.join(', ')}` : ''}${stage.optional ? '; optional' : ''}`,
+    ),
+  ].join('\n\n'),
+}))
 
 export const RESEARCH_COORDINATOR_SKILL: SkillRegistration = {
   name: 'zotero-research-workflow',

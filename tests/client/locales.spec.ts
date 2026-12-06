@@ -44,7 +44,15 @@ describe('locale bundles', () => {
     ])
     expect(claimSaved).toBe('证据关联已保存在此会话中')
     expect(claimLimit).toBe('请输入论点，或选择仍可添加证据的论点')
-    const allZh = Object.values(otherLabels).join(' ')
+    const panelLabels = Object.fromEntries(
+      Object.entries(otherLabels).filter(
+        ([key]) =>
+          !key.startsWith('researchSkill') &&
+          !key.startsWith('researchWorkflowGroup') &&
+          key !== 'researchSopGroup',
+      ),
+    )
+    const allZh = Object.values(panelLabels).join(' ')
     expect(allZh).not.toContain('精读')
     expect(allZh).not.toContain('已引用')
     expect(allZh).not.toContain('整理我的库')

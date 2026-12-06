@@ -28,7 +28,11 @@ export type WorkflowDefinition = {
   stages: readonly Stage[]
 }
 
-export const RESEARCH_LEAF_SOPS = [
+export const CORE_RESEARCH_SOP_IDS = [
+  'paper-digest',
+  'evidence-synthesis',
+  'manuscript-reference-audit',
+  'library-governance',
   'targeted-search',
   'literature-screening',
   'deep-reading',
@@ -39,15 +43,16 @@ export const RESEARCH_LEAF_SOPS = [
   'research-gap-hypothesis',
   'critical-appraisal',
   'review-synthesis',
-  'paper-digest',
-  'evidence-synthesis',
-  'manuscript-reference-audit',
-  'library-governance',
+] as const
+
+export const SCHOLARLY_RESEARCH_SOP_IDS = [
   'research-landscape',
   'citation-lineage',
   'publication-integrity',
   'literature-intake',
 ] as const
+
+export const RESEARCH_LEAF_SOPS = [...CORE_RESEARCH_SOP_IDS, ...SCHOLARLY_RESEARCH_SOP_IDS] as const
 
 const leafSops = new Set<string>(RESEARCH_LEAF_SOPS)
 
@@ -98,7 +103,7 @@ const extract = {
   gate: 'extraction',
 } as const
 
-export const workflows: Readonly<Record<string, WorkflowDefinition>> = {
+export const workflows = {
   'systematic-review': {
     description:
       'Conduct a systematic literature review with a protocol, eligibility screening, appraisal, synthesis and citation audit. Use for method-documented reviews of a research question.',
@@ -274,12 +279,47 @@ export const workflows: Readonly<Record<string, WorkflowDefinition>> = {
       },
     ],
   },
-}
+} as const satisfies Readonly<Record<string, WorkflowDefinition>>
 
-export function workflowOf(name: unknown) {
+export function workflowOf(name: unknown): WorkflowDefinition | undefined {
   if (typeof name !== 'string') return undefined
   const id = name.replace(/^zotero-/, '')
-  return Object.hasOwn(workflows, id) ? workflows[id] : undefined
+  return Object.hasOwn(workflows, id)
+    ? (workflows as Readonly<Record<string, WorkflowDefinition>>)[id]
+    : undefined
+}
+
+export type CoreResearchWorkflowId = keyof typeof workflows | 'research-workflow'
+export type ResearchSkillId = (typeof CORE_RESEARCH_SOP_IDS)[number] | CoreResearchWorkflowId
+
+export const CORE_RESEARCH_WORKFLOW_IDS: readonly CoreResearchWorkflowId[] = [
+  ...(Object.keys(workflows) as CoreResearchWorkflowId[]),
+  'research-workflow',
+]
+export const CORE_RESEARCH_SKILL_IDS: readonly ResearchSkillId[] = [
+  ...CORE_RESEARCH_SOP_IDS,
+  ...CORE_RESEARCH_WORKFLOW_IDS,
+]
+
+/**
+ * The SOP stages one workflow selects, preserving stage order and the
+ * stage-level optional flag. A SOP can appear in both an optional and a
+ * required stage; callers that need SOP-level requiredness union the
+ * non-optional entries.
+ * @param id - the workflow id, with or without the `zotero-` prefix.
+ * @returns one entry per stage; the full core SOP list for the coordinator,
+ * and empty for unknown ids.
+ */
+export function workflowSops(
+  id: string,
+): readonly { readonly sop: string; readonly optional: boolean }[] {
+  const normalized = id.replace(/^zotero-/, '')
+  if (normalized === 'research-workflow')
+    return CORE_RESEARCH_SOP_IDS.map((sop) => ({ sop, optional: false }))
+  const workflow = workflowOf(normalized)
+  return workflow === undefined
+    ? []
+    : workflow.stages.map((stage) => ({ sop: stage.sop, optional: stage.optional === true }))
 }
 
 function inputsOf(stage: Stage): readonly Input[] {

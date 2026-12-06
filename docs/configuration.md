@@ -4,29 +4,29 @@
 
 dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的 Schemastery schema 提供默认值，并在加载和保存时校验；无效值会阻止插件加载或该命名空间的配置写入。
 
-- 核心 `zotero` 命名空间：`src/config.ts`，40 个字段，由 `resolveConfig` 执行运行时校验；
+- 核心 `zotero` 命名空间：`src/config.ts`，42 个字段，由 `resolveConfig` 执行运行时校验；
 - 文献面板 `library` 命名空间：`src/library/config.ts`，14 个字段；
 - 学术检索 `scholarly` 命名空间：`src/scholarly/config.ts`，9 个字段；
 - 文档解析 `enrichment` 命名空间：`src/enrichment/config.ts`，10 个字段。
 - 文档阅读器 `reader` 命名空间：`src/reader/config.ts`，12 个字段。
 
-五组合计 85 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
+五组合计 87 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
 
-设置页直接渲染 53 个 schema 字段和 5 个只写密钥控件，合计 58 个可见控件；其余 32 个字段不在表单中直接渲染，仅通过配置文件设置（见下文《设置页可见性》）。
+设置页直接渲染 55 个 schema 字段和 5 个只写密钥控件，合计 60 个可见字段控件；科研技能列表字段呈现为 20 个单项复选框。其余 32 个字段仅通过配置文件设置（见下文《设置页可见性》）。
 
 ## 设置页标签与可见控件
 
 插件详情页的配置区是一个 5 标签页表单，按组件划分，同时编辑上述五个命名空间。标签与可见控件的对应关系如下；「可见控件」包含 schema 字段和 5 个只写密钥控件，仅配置文件字段见各字段表最后一列。
 
-| 标签     | 设置命名空间        | 可见控件数 | 分组与字段                                                                                                                                                                                                                                                                                                                 |
-| -------- | ------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 基础设置 | `zotero`            | 15         | 文献轨迹：`webEnabled`；写入：`userWriteEnabled`、`writeEnabled`、`writePersistKey`；连接：`baseUrl`、`timeoutMs`；检索与浏览：`maxSearchResults`、`maxBrowseResults`；片段与全文读取：`maxEvidenceChars`、`maxEvidencePassages`、`maxFulltextChars`；后台任务：`enableRunInBackground`、`promoteOnTimeout`；诊断：`debug` |
-| 文献面板 | `library`、`zotero` | 16         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 13 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                                               |
-| 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                                          |
-| 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                                               |
-| 文档阅读 | `reader`            | 12         | 阅读历史：`historyLimit`、`persistReadingState`；文档视图：`defaultFitMode`、`defaultPanel`；标注与截图：`annotationColor`、`captureWatermark`、`captureScale`；选区翻译：`defaultTranslationTarget`、`translationEngine`、`translationProvider`、`translationModel`、`translationConcurrency`                             |
+| 标签     | 设置命名空间        | 可见控件数 | 分组与字段                                                                                                                                                                                                                                                                                                                                                                  |
+| -------- | ------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 基础设置 | `zotero`            | 17         | 文献轨迹：`webEnabled`；科研工作流：`researchEnabled`、`researchSkills`；写入：`userWriteEnabled`、`writeEnabled`、`writePersistKey`；连接：`baseUrl`、`timeoutMs`；检索与浏览：`maxSearchResults`、`maxBrowseResults`；片段与全文读取：`maxEvidenceChars`、`maxEvidencePassages`、`maxFulltextChars`；后台任务：`enableRunInBackground`、`promoteOnTimeout`；诊断：`debug` |
+| 文献面板 | `library`、`zotero` | 16         | 显示与详情、浏览、PDF 阅读、引用与对话及期刊指标共 13 项面板设置、1 个 EasyScholar 只写密钥控件；引文默认值：`defaultStyle`、`defaultLocale`                                                                                                                                                                                                                                |
+| 学术检索 | `scholarly`         | 8          | 数据源身份与密钥：`email` 与 3 个只写密钥控件；学术检索与全文配额：`maxResults`、`maxContentChars`；学术检索后台任务：`enableRunInBackground`、`promoteOnTimeout`                                                                                                                                                                                                           |
+| 文档解析 | `enrichment`        | 7          | 解析模式与输出：`mode`、`ocrLanguage`、MinerU Token 密钥控件、`outputDir`；语义模型与检索：`enableSemanticSearch`、`semanticModel`、`semanticDownloadSource`                                                                                                                                                                                                                |
+| 文档阅读 | `reader`            | 12         | 阅读历史：`historyLimit`、`persistReadingState`；文档视图：`defaultFitMode`、`defaultPanel`；标注与截图：`annotationColor`、`captureWatermark`、`captureScale`；选区翻译：`defaultTranslationTarget`、`translationEngine`、`translationProvider`、`translationModel`、`translationConcurrency`                                                                              |
 
-可见控件合计 58 个（53 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时按四个分组（阅读历史、文档视图、标注与截图、选区翻译）提供全部控件，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
+可见控件合计 60 个（55 个 schema 字段 + 5 个只写密钥控件）。「文档阅读」标签始终显示；阅读器命名空间可用时按四个分组（阅读历史、文档视图、标注与截图、选区翻译）提供全部控件，否则显示组件不可用状态。「文献面板」标签与侧边栏面板标题同名，引文默认值也在这个标签内。
 
 ### 设置页可见性
 
@@ -78,6 +78,8 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 | `writeListMaxItems`        | `50`                         | 列表类写入参数的条目上限（1–50）：`update_item_tags`/`update_item_collections` 的 `add`/`remove`、`delete_library_tags` 的 `tags`、`create_note` 的 `collections`/`tags`/`sourceRefs` | 仅配置文件       |
 | `writeAuthorizeDeadlineMs` | `120000`                     | 写入时等待 Zotero 授权弹窗的时限（毫秒）                                                                                                                                              | 仅配置文件       |
 | `webEnabled`               | `true`                       | 是否显示会话顶部的文献轨迹标签页                                                                                                                                                      | 可见             |
+| `researchEnabled`          | `true`                       | 是否向 Agent 提供核心科研 Skills；关闭时撤销这些 Skills                                                                                                                               | 可见             |
+| `researchSkills`           | 20 个核心 Skill ID           | 可使用的核心 SOP 与复合工作流；复合工作流自动包含阶段依赖 SOP，Scholarly SOP 由 Scholarly 组件单独注册，不在本字段                                                                    | 可见             |
 | `enableRunInBackground`    | `true`                       | `zotero_export` 和 `zotero_changes` 收到 `run_in_background: true` 时检查此开关和 `jobs` 服务。                                                                                       | 可见             |
 | `promoteOnTimeout`         | `true`                       | 前台导出或变更同步超时时是否自动提升为后台任务                                                                                                                                        | 可见             |
 | `foregroundWaitMs`         | `4000`                       | 前台执行等待上限（毫秒），超时后自动提升为后台 Job                                                                                                                                    | 仅配置文件       |
@@ -97,7 +99,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 - `baseUrl` 路径必须为 `/api` 或以 `/api/` 开头；
 - `timeoutMs` 必须为正有限数；
 - 其余数值字段（并发、各类上限、`scopeListingTtlMs`、`foregroundWaitMs`、`writeNoteMaxChars`、`writeFieldMaxChars`、`writeListMaxItems`、`writeAuthorizeDeadlineMs`）均必须为正整数；
-- `writeEnabled`、`writePersistKey`、`webEnabled`、`enableRunInBackground`、`promoteOnTimeout` 与 `debug` 必须为布尔值；
+- `writeEnabled`、`writePersistKey`、`webEnabled`、`researchEnabled`、`enableRunInBackground`、`promoteOnTimeout` 与 `debug` 必须为布尔值；`researchSkills` 必须是无重复且仅包含已知核心 Skill ID 的字符串数组；
 - `provider`、`defaultStyle` 与 `defaultLocale` 必须为非空字符串。
 
 文献面板的 14 项配置按下表中的布尔值、枚举与无重复分区列表在挂载及每次提交时校验；学术检索的 schema 由组件自身校验：`maxResults` 必须是 1–100 的整数；`maxContentChars` 必须是 1,000–50,000 的整数；`enableRunInBackground` 与 `promoteOnTimeout` 必须为布尔值；`foregroundWaitMs` 必须是 1–240,000 的整数；凭据引用名为字符串，空串表示禁用该 key，非空值在每次工具调用前由 `src/scholarly/credentials.ts` 解析为合法环境变量名。
@@ -133,6 +135,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 - 传输层配置或写入开关变更时，在同一 `ZoteroService` 实例上重建 HTTP 客户端、local provider 与写入工具集；
 - 限额配置变更由 provider 在下次调用时直接读取，立即生效；
 - `webEnabled` 开关保存后即时显示或隐藏文献轨迹标签页；
+- `researchEnabled` 与 `researchSkills` 保存后即时更新已注册的核心科研 Skills；
 - `rightSidebarEnabled` 开关保存后即时显示或隐藏右侧边栏的文献面板；
 - `debug` 开关保存后即时生效，控制详情页底部诊断面板的显示与诊断日志保留，无需重新初始化组件；
 - 其余配置更新均在下一次工具调用时生效。
@@ -143,7 +146,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 
 ## 科研工作流配置
 
-Core 随插件加载会话产物工具和核心科研技能。挂载 Scholarly 后，独立学术检索技能随之可用；其他工作流按当前已挂载的组件调整可用来源。研究协议可在 `ResearchQuestion` 的 `protocol` 行保存学科档案、研究范式、评价标准和输出要求，研究指南按需读取这些会话产物。它们不是插件配置字段。设置页和 `cordis.patch.yml` 无需填写新字段，组件授权与写入审批沿用下文列出的设置。参见[科研技能与协议预算](skills.md)。
+核心科研 Skills 可在「基础设置 → 科研工作流」中整体启用，并从 20 个核心 SOP 与复合工作流中选择。复合工作流自动注册其阶段依赖 SOP；默认全部启用。4 个 Scholarly SOP 由 Scholarly 组件独立注册，不在该选择字段中；其他工作流按已挂载组件调整可用来源。`zotero_research` 记录工具保持可用，供读取和管理既有研究产物。参见[科研技能与协议预算](skills.md)。
 
 ---
 
