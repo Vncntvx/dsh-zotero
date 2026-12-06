@@ -335,8 +335,8 @@ export function registerGetTool(
   ctx: Context,
   service: ZoteroService,
   wrap: ToolWrapper = identityToolWrapper,
-): void {
-  ctx.tools.register(
+): () => void {
+  return ctx.tools.register(
     wrap(
       defineTool({
         name: 'zotero_get',

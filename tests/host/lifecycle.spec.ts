@@ -1,6 +1,7 @@
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { afterEach, describe, expect, it } from 'vitest'
 import ZoteroService from '../../src/index.js'
+import { ZOTERO_READ_TOOL_NAMES } from '../../src/constants.js'
 import {
   ZOTERO_CAPABILITY_UNAVAILABLE,
   ZOTERO_PROVIDER_UNAVAILABLE,
@@ -199,8 +200,7 @@ describe('disposal unwinds registrations', () => {
     await zoteroFiber.dispose()
 
     expect(ctx.get('zotero')).toBeUndefined()
-    expect(ctx.tools.get('zotero_search')).toBeUndefined()
-    expect(ctx.tools.get('zotero_export')).toBeUndefined()
+    for (const name of ZOTERO_READ_TOOL_NAMES) expect(ctx.tools.get(name)).toBeUndefined()
     expect(
       (await ctx.systemPrompt.assemble()).sections.some((entry) => entry.name === 'zotero:policy'),
     ).toBe(false)

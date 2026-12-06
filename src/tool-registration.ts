@@ -43,36 +43,48 @@ export function registerReadTools(
   // the tool module still owns its schema and execute, and this is the one
   // place that wraps them.
   const wrap: ToolWrapper = (definition) => delivery.wrap(definition)
-  registerSearchTool(ctx, service, wrap)
-  registerGetTool(ctx, service, wrap)
-  registerGetBatchTool(ctx, service, wrap)
-  registerMatchReferencesTool(ctx, service, wrap)
-  registerRetrieveTool(ctx, service, wrap)
-  registerBrowseTool(ctx, service, wrap)
-  const exportDispose = registerExportTool(ctx, service, wrap)
-  const changesDispose = registerChangesTool(ctx, service, wrap)
+  const disposers: Array<() => void> = []
+  try {
+    // Register one tool at a time: if a later call throws, the catch still
+    // holds the disposers for everything registered before it.
+    disposers.push(registerSearchTool(ctx, service, wrap))
+    disposers.push(registerGetTool(ctx, service, wrap))
+    disposers.push(registerGetBatchTool(ctx, service, wrap))
+    disposers.push(registerMatchReferencesTool(ctx, service, wrap))
+    disposers.push(registerRetrieveTool(ctx, service, wrap))
+    disposers.push(registerBrowseTool(ctx, service, wrap))
+    disposers.push(registerExportTool(ctx, service, wrap))
+    disposers.push(registerChangesTool(ctx, service, wrap))
+  } catch (error) {
+    for (let index = disposers.length - 1; index >= 0; index -= 1) disposers[index]?.()
+    throw error
+  }
   return {
     dispose: () => {
-      exportDispose()
-      changesDispose()
+      for (let index = disposers.length - 1; index >= 0; index -= 1) disposers[index]?.()
     },
   }
 }
 
 export function registerWriteTools(ctx: Context, service: ZoteroService): Array<() => void> {
-  return [
-    registerCreateNoteTool(ctx, service),
-    registerUpdateNoteTool(ctx, service),
-    registerUpdateItemTagsTool(ctx, service),
-    registerUpdateItemCollectionsTool(ctx, service),
-    registerBatchItemsTool(ctx, service),
-    registerCreateCollectionTool(ctx, service),
-    registerUpdateCollectionTool(ctx, service),
-    registerDeleteCollectionTool(ctx, service),
-    registerCreateItemTool(ctx, service),
-    registerUpdateItemTool(ctx, service),
-    registerRestoreItemsTool(ctx, service),
-    ...registerSavedSearchTools(ctx, service),
-    registerDeleteLibraryTagsTool(ctx, service),
-  ]
+  const disposes: Array<() => void> = []
+  try {
+    disposes.push(registerCreateNoteTool(ctx, service))
+    disposes.push(registerUpdateNoteTool(ctx, service))
+    disposes.push(registerUpdateItemTagsTool(ctx, service))
+    disposes.push(registerUpdateItemCollectionsTool(ctx, service))
+    disposes.push(registerBatchItemsTool(ctx, service))
+    disposes.push(registerCreateCollectionTool(ctx, service))
+    disposes.push(registerUpdateCollectionTool(ctx, service))
+    disposes.push(registerDeleteCollectionTool(ctx, service))
+    disposes.push(registerCreateItemTool(ctx, service))
+    disposes.push(registerUpdateItemTool(ctx, service))
+    disposes.push(registerRestoreItemsTool(ctx, service))
+    disposes.push(...registerSavedSearchTools(ctx, service))
+    disposes.push(registerDeleteLibraryTagsTool(ctx, service))
+  } catch (error) {
+    for (let index = disposes.length - 1; index >= 0; index -= 1) disposes[index]?.()
+    throw error
+  }
+  return disposes
 }

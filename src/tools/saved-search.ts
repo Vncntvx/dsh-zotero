@@ -167,122 +167,134 @@ function presentCreateResult(_args: CreateArgs, result: ToolResult): ToolResultV
 }
 
 export function registerSavedSearchTools(ctx: Context, service: ZoteroService): Array<() => void> {
-  const create = ctx.tools.register(
-    defineTool({
-      name: 'zotero_create_saved_search',
-      description: `Create a Zotero saved search with explicit conditions. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
-      parameters: CREATE,
-      output: {
-        schema: CREATED,
-        render: renderWith('created'),
-        presentationMeta: (_args, value): JsonValue => createWritePresentationMeta(value),
-      },
-      presentCall: (args) => ({
-        card: 'generic',
-        kind: 'edit',
-        title: 'Create Zotero saved search',
-        rawInput: args.name,
-      }),
-      presentResult: presentCreateResult,
-      async execute(args, exec): Promise<CreatedOutput> {
-        assertWritePayload(args, service.config.writeFieldMaxChars)
-        // Validate before the plan: a blank name is a refusal, not something
-        // the user approves a plan for. The domain keeps its own guard; this
-        // is the tool-layer fail-fast every other write tool keeps.
-        const name = assertNonBlank('name', args.name)
-        if (args.conditions.length === 0)
-          throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
-        const request: ZoteroCreateSavedSearchRequest = { name, conditions: args.conditions }
-        return await service.createSavedSearch(request, {
-          exec,
-          plan: [
-            '**Create a Zotero saved search**',
-            WRITE_PLAN_LIBRARY_LINE,
-            `- Name: ${planValue(name)}`,
-            `- Conditions: ${args.conditions.length}`,
-            planBlock(args.conditions),
-          ].join('\n'),
-        })
-      },
-    }),
-  )
-  const update = ctx.tools.register(
-    defineTool({
-      name: 'zotero_update_saved_search',
-      description: `Update a Zotero saved search name or conditions. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
-      parameters: UPDATE,
-      output: {
-        schema: UPDATE_OUTPUT,
-        render: renderWith('updated'),
-        presentationMeta: presentUpdateMeta,
-      },
-      presentCall: (args) => ({
-        card: 'generic',
-        kind: 'edit',
-        title: 'Update Zotero saved search',
-        rawInput: args.search,
-      }),
-      presentResult: presentUpdateResult,
-      async execute(args, exec): Promise<UpdateOutput> {
-        assertWritePayload(args, service.config.writeFieldMaxChars)
-        requireUpdateField({ name: args.name, conditions: args.conditions })
-        if (args.conditions?.length === 0)
-          throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
-        const request: ZoteroUpdateSavedSearchRequest = {
-          search: parseWritableRef(args.search, ['search']),
-          ...(args.name === undefined ? {} : { name: assertNonBlank('name', args.name) }),
-          ...(args.conditions === undefined ? {} : { conditions: args.conditions }),
-        }
-        return await service.updateSavedSearch(request, {
-          exec,
-          plan: [
-            '**Update a Zotero saved search**',
-            WRITE_PLAN_LIBRARY_LINE,
-            `- Search: ${planValue(args.search)}`,
-            ...(args.name === undefined ? [] : [`- Name: ${planValue(args.name.trim())}`]),
-            ...(args.conditions === undefined
-              ? []
-              : [`- Conditions: ${args.conditions.length}`, planBlock(args.conditions)]),
-          ].join('\n'),
-        })
-      },
-    }),
-  )
-  const remove = ctx.tools.register(
-    defineTool({
-      name: 'zotero_delete_saved_search',
-      description: `Delete a Zotero saved search. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
-      parameters: DELETE,
-      output: {
-        schema: DELETE_OUTPUT,
-        render: renderWith('deleted'),
-        presentationMeta: presentDeleteMeta,
-      },
-      presentCall: (args) => ({
-        card: 'generic',
-        kind: 'delete',
-        title: 'Delete Zotero saved search',
-        rawInput: args.search,
-      }),
-      presentResult: presentDeleteResult,
-      async execute(args, exec): Promise<DeleteOutput> {
-        const request: ZoteroDeleteSavedSearchRequest = {
-          search: parseWritableRef(args.search, ['search']),
-        }
-        return await service.deleteSavedSearch(request, {
-          exec,
-          risk: 'irreversible-delete',
-          plan: [
-            '**Delete a Zotero saved search**',
-            WRITE_PLAN_LIBRARY_LINE,
-            `- Search: ${planValue(args.search)}`,
-            'This removes the saved-search definition and cannot be undone; Zotero has no Trash for saved searches. Library items are unchanged.',
-          ].join('\n'),
-        })
-      },
-    }),
-  )
-  return [create, update, remove]
+  const disposes: Array<() => void> = []
+  try {
+    disposes.push(
+      ctx.tools.register(
+        defineTool({
+          name: 'zotero_create_saved_search',
+          description: `Create a Zotero saved search with explicit conditions. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
+          parameters: CREATE,
+          output: {
+            schema: CREATED,
+            render: renderWith('created'),
+            presentationMeta: (_args, value): JsonValue => createWritePresentationMeta(value),
+          },
+          presentCall: (args) => ({
+            card: 'generic',
+            kind: 'edit',
+            title: 'Create Zotero saved search',
+            rawInput: args.name,
+          }),
+          presentResult: presentCreateResult,
+          async execute(args, exec): Promise<CreatedOutput> {
+            assertWritePayload(args, service.config.writeFieldMaxChars)
+            // Validate before the plan: a blank name is a refusal, not something
+            // the user approves a plan for. The domain keeps its own guard; this
+            // is the tool-layer fail-fast every other write tool keeps.
+            const name = assertNonBlank('name', args.name)
+            if (args.conditions.length === 0)
+              throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+            const request: ZoteroCreateSavedSearchRequest = { name, conditions: args.conditions }
+            return await service.createSavedSearch(request, {
+              exec,
+              plan: [
+                '**Create a Zotero saved search**',
+                WRITE_PLAN_LIBRARY_LINE,
+                `- Name: ${planValue(name)}`,
+                `- Conditions: ${args.conditions.length}`,
+                planBlock(args.conditions),
+              ].join('\n'),
+            })
+          },
+        }),
+      ),
+    )
+    disposes.push(
+      ctx.tools.register(
+        defineTool({
+          name: 'zotero_update_saved_search',
+          description: `Update a Zotero saved search name or conditions. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
+          parameters: UPDATE,
+          output: {
+            schema: UPDATE_OUTPUT,
+            render: renderWith('updated'),
+            presentationMeta: presentUpdateMeta,
+          },
+          presentCall: (args) => ({
+            card: 'generic',
+            kind: 'edit',
+            title: 'Update Zotero saved search',
+            rawInput: args.search,
+          }),
+          presentResult: presentUpdateResult,
+          async execute(args, exec): Promise<UpdateOutput> {
+            assertWritePayload(args, service.config.writeFieldMaxChars)
+            requireUpdateField({ name: args.name, conditions: args.conditions })
+            if (args.conditions?.length === 0)
+              throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+            const request: ZoteroUpdateSavedSearchRequest = {
+              search: parseWritableRef(args.search, ['search']),
+              ...(args.name === undefined ? {} : { name: assertNonBlank('name', args.name) }),
+              ...(args.conditions === undefined ? {} : { conditions: args.conditions }),
+            }
+            return await service.updateSavedSearch(request, {
+              exec,
+              plan: [
+                '**Update a Zotero saved search**',
+                WRITE_PLAN_LIBRARY_LINE,
+                `- Search: ${planValue(args.search)}`,
+                ...(args.name === undefined ? [] : [`- Name: ${planValue(args.name.trim())}`]),
+                ...(args.conditions === undefined
+                  ? []
+                  : [`- Conditions: ${args.conditions.length}`, planBlock(args.conditions)]),
+              ].join('\n'),
+            })
+          },
+        }),
+      ),
+    )
+    disposes.push(
+      ctx.tools.register(
+        defineTool({
+          name: 'zotero_delete_saved_search',
+          description: `Delete a Zotero saved search. ${WRITE_PLAN_OUTCOME_DESCRIPTION}`,
+          parameters: DELETE,
+          output: {
+            schema: DELETE_OUTPUT,
+            render: renderWith('deleted'),
+            presentationMeta: presentDeleteMeta,
+          },
+          presentCall: (args) => ({
+            card: 'generic',
+            kind: 'delete',
+            title: 'Delete Zotero saved search',
+            rawInput: args.search,
+          }),
+          presentResult: presentDeleteResult,
+          async execute(args, exec): Promise<DeleteOutput> {
+            const request: ZoteroDeleteSavedSearchRequest = {
+              search: parseWritableRef(args.search, ['search']),
+            }
+            return await service.deleteSavedSearch(request, {
+              exec,
+              risk: 'irreversible-delete',
+              plan: [
+                '**Delete a Zotero saved search**',
+                WRITE_PLAN_LIBRARY_LINE,
+                `- Search: ${planValue(args.search)}`,
+                'This removes the saved-search definition and cannot be undone; Zotero has no Trash for saved searches. Library items are unchanged.',
+              ].join('\n'),
+            })
+          },
+        }),
+      ),
+    )
+    return disposes
+  } catch (error) {
+    for (let index = disposes.length - 1; index >= 0; index -= 1) disposes[index]?.()
+    throw error
+  }
 }
 
 export {
