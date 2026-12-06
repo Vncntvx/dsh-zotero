@@ -3,7 +3,13 @@ import { declarationDependencyProblems } from './published-declarations.mjs'
 import { smokeArchiveWorker } from './smoke-archive-worker.mjs'
 import { assertBuildFresh } from './build-state.mjs'
 import { readerPdfPackPaths } from './build-reader-pdf.mjs'
-import { parsedDocumentPackPaths, readerMathPackPaths, readerUiPackPaths } from './build-client.mjs'
+import {
+  libraryPanelPackPaths,
+  libraryWritePackPaths,
+  parsedDocumentPackPaths,
+  readerMathPackPaths,
+  readerUiPackPaths,
+} from './build-client.mjs'
 /**
  * Prove the artifact a user installs actually carries what the plugin
  * declares.
@@ -49,6 +55,8 @@ const publishedClientPaths = [
   ...readerUiPackPaths,
   ...readerMathPackPaths,
   ...parsedDocumentPackPaths,
+  ...libraryWritePackPaths,
+  ...libraryPanelPackPaths,
 ].filter((path) => !path.endsWith('.map'))
 
 /**

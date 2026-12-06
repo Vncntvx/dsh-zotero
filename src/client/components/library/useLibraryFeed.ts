@@ -33,7 +33,6 @@ import {
   type LibraryItemState,
   type LibraryPane,
   type LibrarySelectorState,
-  type SavedSearchRowView,
   itemStateOf,
   isContainerOnly,
   librariesRequestOf,
@@ -85,9 +84,6 @@ interface LibraryFeed {
   readonly loadMoreTree: (ref: string | undefined) => void
   readonly retryTree: (ref: string | undefined) => void
   readonly treeLane: (ref: string | undefined) => LibraryLaneState<CollectionRow> | undefined
-  readonly savedSearches: LibraryLaneState<SavedSearchRowView>
-  readonly loadMoreSavedSearches: () => void
-  readonly retrySavedSearches: () => void
   readonly selection: LibrarySelection
   /** Instance + library + scope: the key every scope-owned surface remounts on. */
   readonly scopeKey: string
@@ -274,7 +270,6 @@ export function useLibraryFeed(
   })
   const {
     flatTree,
-    savedSearches,
     cancelLocate,
     loadMore: loadMoreNavigation,
     retryTree: retryNavigation,
@@ -888,13 +883,6 @@ export function useLibraryFeed(
     loadMoreTree,
     retryTree,
     treeLane: navigation.treeLane,
-    savedSearches,
-    loadMoreSavedSearches: () => {
-      void navigation.loadMoreSaved()
-    },
-    retrySavedSearches: () => {
-      void navigation.retrySaved()
-    },
     locate,
     locatedRef: navigation.locatedRef,
     locateError: navigation.locateError,

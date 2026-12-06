@@ -97,33 +97,7 @@
   white-space: nowrap;
 }
 
-.noteComposer {
-  display: grid;
-  gap: 8px;
-  margin-block: 10px;
-}
-
-.noteComposerLabel {
-  display: grid;
-  gap: 4px;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.noteComposerInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 88px;
-  padding: 6px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-xs-13);
-  resize: vertical;
-}
-
-.noteComposerActions {
+.writeReceiptActions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
@@ -451,14 +425,6 @@
   word-break: break-word;
   overflow-wrap: break-word;
   margin: 0;
-}
-
-.cardActions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex: none;
 }
 
 /* The card-footer controls are host Buttons; this is their seat. */

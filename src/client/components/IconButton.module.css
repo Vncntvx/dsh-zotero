@@ -51,3 +51,21 @@
     justify-content: center;
   }
 }
+
+/* The page badge and all three annotation actions share one line. */
+.annotationActionContainer {
+  container: zotero-annotation / inline-size;
+}
+
+@container zotero-annotation (max-width: 460px) {
+  .responsiveLabel {
+    display: none;
+  }
+
+  .responsiveButton.responsiveButton {
+    width: 28px;
+    min-width: 28px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}

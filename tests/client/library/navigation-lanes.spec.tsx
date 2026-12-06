@@ -105,38 +105,4 @@ describe('navigation lanes', () => {
       expect.any(AbortSignal),
     )
   })
-
-  it('makes saved searches after the first fifty reachable and retries the same page', async () => {
-    const browse = vi.fn(async (request: ZoteroLibraryBrowseRequestView) => {
-      if (request.kind === 'libraries') return { ok: true, value: LIBRARY_ROWS }
-      if (request.kind === 'savedSearches')
-        return {
-          ok: true,
-          value: {
-            ...SAVED_SEARCHES,
-            items:
-              request.offset === 0
-                ? SAVED_SEARCHES.items
-                : SAVED_SEARCHES.items.map((row) =>
-                    'ref' in row ? { ...row, ref: row.ref.replace('SEARCH01', 'SEARCH02') } : row,
-                  ),
-            total: 2,
-            offset: request.offset,
-            ...(request.offset === 0 ? { nextOffset: 1 } : {}),
-          },
-        }
-      return { ok: true, value: ROOT_COLLECTIONS }
-    }) as LibraryFeedFace['browse']
-    const { result } = setup({ browse })
-    await waitFor(() => expect(result.current.savedSearches).toMatchObject({ nextOffset: 1 }))
-    act(() => result.current.loadMoreSavedSearches())
-    await waitFor(() => expect(result.current.savedSearches).toMatchObject({ offset: 0, total: 2 }))
-    act(() => result.current.retrySavedSearches())
-    await waitFor(() =>
-      expect(browse).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: 'savedSearches', offset: 1 }),
-        expect.any(AbortSignal),
-      ),
-    )
-  })
 })

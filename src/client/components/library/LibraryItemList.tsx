@@ -205,7 +205,7 @@ export function useParsedArtifacts(
   return parsedRefs
 }
 
-/** The header a selection shows; collection/search rows carry their own name. */
+/** The header a selection shows; a collection row carries its own name. */
 function selectionLabelOf(selection: LibrarySelection, t: TranslateNS<'zotero'>): string {
   switch (selection.kind) {
     case 'library':
@@ -218,8 +218,6 @@ function selectionLabelOf(selection: LibrarySelection, t: TranslateNS<'zotero'>)
       return t('libraryRecentRead')
     case 'collection':
       return selection.path?.join(' / ') || selection.name
-    case 'savedSearch':
-      return selection.name
   }
 }
 

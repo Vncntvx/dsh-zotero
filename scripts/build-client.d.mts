@@ -29,3 +29,5 @@ export declare function buildClientBundle(options?: { watch?: boolean }): Promis
 export const readerUiPackPaths: readonly string[]
 export const readerMathPackPaths: readonly string[]
 export const parsedDocumentPackPaths: readonly string[]
+export const libraryWritePackPaths: readonly string[]
+export const libraryPanelPackPaths: readonly string[]

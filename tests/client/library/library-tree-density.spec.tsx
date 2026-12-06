@@ -48,11 +48,8 @@ function treeProps() {
     toggleCollection: vi.fn(),
     selection: { kind: 'library' as const },
     flatTree: flattenTree(rootPage.rows, () => undefined, new Set([rootRef]), rootPage),
-    savedSearches: { phase: 'empty' as const },
     rootLane: { phase: 'ready' as const, ...rootPage, rows: rootPage.rows },
     treeLane,
-    loadMoreSavedSearches: vi.fn(),
-    retrySavedSearches: vi.fn(),
   }
 }
 

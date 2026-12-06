@@ -2,7 +2,6 @@
 /** Per-prefix library-version fencing and saved-search lane recovery. */
 import { act, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { setupLibraryFeed } from '../helpers/library-feed-harness.ts'
 import {
   LIBRARY_ROWS,
@@ -57,9 +56,6 @@ it('restarts one prefix when a later page reports a new library version', async 
   })
   const { result } = setupLibraryFeed({ browse })
   await waitFor(() => expect(result.current.treeLane(undefined)?.phase).toBe('ready'))
-  const savedReads = () =>
-    vi.mocked(browse).mock.calls.filter(([request]) => request.kind === 'savedSearches').length
-  const savedBefore = savedReads()
   act(() => result.current.loadMoreTree(undefined))
   // Synchronize on the restarted page itself, not on the phase that was
   // already 'ready' before the version bump reached the reducer.
@@ -70,7 +66,6 @@ it('restarts one prefix when a later page reports a new library version', async 
     }),
   )
   expect(offsets).toEqual([0, 1, 0])
-  expect(savedReads()).toBe(savedBefore)
 })
 
 it('fails the branch when the library keeps changing under one prefix', async () => {
@@ -90,26 +85,4 @@ it('fails the branch when the library keeps changing under one prefix', async ()
   expect(result.current.treeLane(undefined)).toMatchObject({
     message: 'libraryErrorChanging',
   })
-})
-
-it('repairs a failed saved-search lane from offset zero', async () => {
-  let fail = true
-  const browse = vi.fn<LibraryFeedFace['browse']>(async (request) => {
-    if (request.kind === 'libraries') return { ok: true, value: LIBRARY_ROWS }
-    if (request.kind === 'savedSearches')
-      return fail
-        ? {
-            ok: false,
-            error: new RemoteError('zotero/unexpected', 'saved search read failed', {
-              code: 'ZOTERO_UNEXPECTED',
-            }),
-          }
-        : { ok: true, value: SAVED_SEARCHES }
-    return { ok: true, value: ROOT_COLLECTIONS }
-  })
-  const { result } = setupLibraryFeed({ browse })
-  await waitFor(() => expect(result.current.savedSearches.phase).toBe('error'))
-  fail = false
-  act(() => result.current.retrySavedSearches())
-  await waitFor(() => expect(result.current.savedSearches.phase).toBe('ready'))
 })

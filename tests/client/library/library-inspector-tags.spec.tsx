@@ -257,18 +257,16 @@ it('does not expose item writes for Trash rows', () => {
         inputActions={undefined}
         openFile={undefined}
         resolveAttachment={undefined}
-        writeItem={vi.fn()}
         writeItemTags={vi.fn()}
         writeItemCollections={vi.fn()}
-        writeNote={vi.fn()}
         allowWrites={false}
         userWriteEnabled
       />
     </LibraryPreferencesContext.Provider>,
   )
-  expect(screen.queryByRole('button', { name: zh.libraryEditFields })).toBeNull()
+  expect(screen.queryByRole('button', { name: '编辑字段' })).toBeNull()
   expect(screen.queryByLabelText(zh.libraryMetaTags)).toBeNull()
-  expect(screen.queryByRole('button', { name: zh.libraryCreateNote })).toBeNull()
+  expect(screen.queryByRole('button', { name: '新建笔记' })).toBeNull()
 })
 
 it('requires both user-write authorization and an observed item version', () => {
@@ -316,34 +314,4 @@ it('requires both user-write authorization and an observed item version', () => 
     </LibraryPreferencesContext.Provider>,
   )
   expect(screen.queryByLabelText(zh.libraryMetaTags)).toBeNull()
-})
-
-it('keeps a tag draft visible when its direct write fails', async () => {
-  render(
-    <LibraryPreferencesContext.Provider
-      value={{ preferences: { ...LIBRARY_DEFAULTS, detailExpandedSections: LIBRARY_SECTIONS } }}
-    >
-      <LibraryInspector
-        t={mockT}
-        locale={{ getSnapshot: () => ({ active: 'en' }) }}
-        inspector={{ phase: 'ready', detail: { ...ITEM_DETAIL, version: 4, tags: [] } }}
-        retry={vi.fn()}
-        pageChild={vi.fn()}
-        childStates={{}}
-        retryChild={vi.fn()}
-        inputActions={undefined}
-        openFile={undefined}
-        resolveAttachment={undefined}
-        writeItemTags={vi.fn(async () => {
-          throw new Error('Write failed.')
-        })}
-        userWriteEnabled
-      />
-    </LibraryPreferencesContext.Provider>,
-  )
-  const input = screen.getByLabelText(zh.libraryMetaTags)
-  fireEvent.change(input, { target: { value: 'review later' } })
-  fireEvent.click(screen.getByRole('button', { name: zh.libraryAddTag }))
-  expect(await screen.findByText('Write failed.')).toBeTruthy()
-  expect((input as HTMLInputElement).value).toBe('review later')
 })

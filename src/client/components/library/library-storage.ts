@@ -19,7 +19,7 @@ import {
 } from '../../../wire-schemas.ts'
 import { refFieldsOf, type RefKind } from '../../../ref-grammar.ts'
 import { messageOf } from '../../error-text.ts'
-import type { LibraryPane } from './library-model.ts'
+import type { LibraryPane, LibrarySelection } from './library-model.ts'
 
 const PANES = ['tree', 'list', 'inspector'] as const satisfies readonly LibraryPane[]
 
@@ -65,17 +65,12 @@ const libraryStoredStateSchema = z
   })
   .strict()
 
-export type LibraryStoredState = z.infer<typeof libraryStoredStateSchema>
+export type LibraryStoredState = Omit<z.infer<typeof libraryStoredStateSchema>, 'selection'> & {
+  readonly selection: LibrarySelection
+}
 
 export const libraryStorageKey = (serverId: string, sessionId: string) =>
   `dsh-zotero:library:4:${encodeURIComponent(serverId)}:${encodeURIComponent(sessionId)}`
-
-/** The selection arms that carry a ref needing a library/instance check. */
-function isRefScope(
-  selection: LibraryStoredState['selection'],
-): selection is Extract<LibraryStoredState['selection'], { ref: string }> {
-  return selection.kind === 'collection' || selection.kind === 'savedSearch'
-}
 
 /** My Publications exists only in the personal library. */
 function publicationsAllowed(library: { readonly type: string }): boolean {
@@ -125,14 +120,15 @@ export function readLibraryState(
   const result = libraryStoredStateSchema.safeParse(parsed)
   if (!result.success) return undefined
   const saved = result.data
-  const validSelection = isRefScope(saved.selection)
-    ? sameInstanceRef(
-        saved.selection.ref,
-        saved.selection.kind === 'savedSearch' ? 'search' : 'collection',
-        saved,
-        serverId,
-      )
-    : saved.selection.kind !== 'publications' || publicationsAllowed(saved.library)
+  const validSelection =
+    'ref' in saved.selection
+      ? sameInstanceRef(
+          saved.selection.ref,
+          saved.selection.kind === 'savedSearch' ? 'search' : 'collection',
+          saved,
+          serverId,
+        )
+      : saved.selection.kind !== 'publications' || publicationsAllowed(saved.library)
   const validSelectedRef =
     saved.selectedRef !== undefined && sameInstanceRef(saved.selectedRef, 'item', saved, serverId)
       ? saved.selectedRef
@@ -146,7 +142,23 @@ export function readLibraryState(
       'Stored browsing position contains a reference outside its Zotero instance or library. Reset this conversation’s browsing position to continue.',
     )
   }
-  return saved
+  if (saved.selection.kind === 'savedSearch') {
+    // Older clients could persist a scope the panel no longer offers.
+    const { '@saved': _savedSearchPrefix, ...prefixes } = saved.prefixes
+    return {
+      ...saved,
+      selection: { kind: 'library' },
+      prefixes,
+      q: '',
+      filters: {},
+      offset: 0,
+      childPages: undefined,
+      scroll: undefined,
+      selectedRef: undefined,
+      narrowPane: 'list',
+    }
+  }
+  return { ...saved, selection: saved.selection }
 }
 
 export function writeLibraryState(

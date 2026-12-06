@@ -113,10 +113,8 @@ import type {} from './plugin-slots.d.ts'
 import { ZoteroActivationGuide } from './components/plugin/ZoteroActivationGuide.tsx'
 import { ZoteroPluginDetailSection } from './components/plugin/ZoteroPluginDetailSection.tsx'
 import { LibrarySettingsSection } from './LibrarySettingsSection.tsx'
-import {
-  ZoteroLibraryPanel,
-  type ZoteroLibraryPanelFace,
-} from './components/library/ZoteroLibraryPanel.tsx'
+import type { ZoteroLibraryPanelFace } from './components/library/ZoteroLibraryPanel.tsx'
+import { LibraryPanelLoader } from './components/library/LibraryPanelLoader.tsx'
 import { createLibraryDataPlane } from './components/library/library-data-plane.ts'
 import { clearLibraryState } from './components/library/library-storage.ts'
 import { createLibraryViewStore } from './components/library/library-view-store.ts'
@@ -764,8 +762,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
       ctx.remote.zotero.releaseUrlPdf({ lease }).then((result) => {
         if (!result.ok) throw result.error
       }),
-    writeNote: (request) => ctx.remote.zotero.writeNote(request),
-    writeItem: (request, signal) => ctx.remote.zotero.writeItem(request, signal),
+    restoreItem: (request, signal) => ctx.remote.zotero.restoreItem(request, signal),
     writeItemTags: (request, signal) => ctx.remote.zotero.writeItemTags(request, signal),
     writeItemCollections: (request, signal) =>
       ctx.remote.zotero.writeItemCollections(request, signal),
@@ -815,7 +812,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           registrant: REGISTRANT,
           inject: panelFace,
         },
-        ZoteroLibraryPanel,
+        LibraryPanelLoader,
       ),
     )
 

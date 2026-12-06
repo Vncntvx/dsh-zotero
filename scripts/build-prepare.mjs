@@ -31,6 +31,8 @@ import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import {
   buildClientBundle,
+  libraryPanelPackPaths,
+  libraryWritePackPaths,
   parsedDocumentPackPaths,
   readerMathPackPaths,
   readerUiPackPaths,
@@ -48,6 +50,8 @@ const clientChunkPaths = [
   ...readerPdfPackPaths,
   ...readerUiPackPaths,
   ...parsedDocumentPackPaths,
+  ...libraryWritePackPaths,
+  ...libraryPanelPackPaths,
   ...readerMathPackPaths,
 ]
 

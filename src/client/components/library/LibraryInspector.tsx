@@ -5,8 +5,8 @@ import type { LibrarySection } from '../../../library-preferences.ts'
  * creators, origin, and journal metrics above the action row (read, copy,
  * ask, add-to-chat), followed by the abstract, attachments, info table,
  * collection/tag chips, notes, and annotations. Chat actions ride the
- * session-scope input face. With `userWriteEnabled`, the inspector edits scalar
- * fields, tags, and collection membership, and creates linked notes through
+ * session-scope input face. With `userWriteEnabled`, the inspector updates
+ * collection membership, removes tags, and restores trashed items through
  * owner-authorized endpoints.
  * @module dsh-zotero/client/components/library/LibraryInspector
  */
@@ -15,13 +15,14 @@ import { memo, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
 import { attachmentTextFormat } from '../../attachment-format.ts'
-import type { FormEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   Button,
   FileTypeIcon,
   IconChevronDownOutlineRegular,
+  IconCloseOutlineRegular,
   IconCopyOutlineRegular,
   IconFolderCloseMedium,
   IconInspectOutlineMedium,
@@ -40,8 +41,6 @@ import type {
   ZoteroChildListingKind,
   ZoteroLibraryWriteResultView,
   ZoteroNoteRowView,
-  ZoteroLibraryWriteNoteRequestView,
-  ZoteroLibraryWriteItemRequestView,
   ZoteroLibraryWriteItemTagsRequestView,
   ZoteroLibraryWriteItemCollectionsRequestView,
 } from '../../../contract.ts'
@@ -54,7 +53,9 @@ import { joinNonEmpty } from '../../../sources/presenters.ts'
 import { isLongNotePreview } from '../inspector/note-preview.ts'
 import { isPdfContentType } from '../../../media-types.ts'
 import { isObjectKey } from '../../../json.ts'
+import { IconButton } from '../IconButton.tsx'
 import { CopyButton } from '../CopyButton.tsx'
+import { ResponsiveActionButton } from '../ResponsiveActionButton.tsx'
 import { CommentIcon } from '../CommentIcon.tsx'
 import { CitationActions, itemInfoTextOf } from '../inspector/CitationActions.tsx'
 import { attachmentKindOf, fileTypeKindFor } from '../inspector/attachment-kind.ts'
@@ -67,12 +68,14 @@ import { pdfAttachmentsOf, type LibraryItemState } from './library-model.ts'
 import { itemTypeLabelOf, type ItemTypeLocalizedNames } from '../inspector/item-type-labels.ts'
 import type { ChildKind, ChildLoadState, LibraryExportItem } from './library-feed-types.ts'
 import noticeCss from '../notice.module.css'
+import actionCss from '../IconButton.module.css'
 import tipCss from '../tip.module.css'
 import css from './library.module.css'
 import inspector from '../inspector/inspector.module.css'
 import { laneTextOf } from './library-errors.ts'
 import { JournalMetricBadges, journalMetricIssueRow } from './JournalMetrics.tsx'
 import type { useJournalMetrics } from './useJournalMetrics.ts'
+import { LibraryRestoreActionLoader } from './LibraryWriteUiLoader.tsx'
 
 /** The browser face the parsed-artifact actions need: the session, its read, and the tab opener. */
 interface ParsedArtifactFace {
@@ -87,12 +90,25 @@ interface ParsedArtifactFace {
 }
 
 type OpenNote = (ref: string, title: string, signal: AbortSignal) => Promise<boolean>
-type WriteNote = (
-  request: ZoteroLibraryWriteNoteRequestView,
-) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
-type WriteItem = (
-  request: ZoteroLibraryWriteItemRequestView,
-) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
+type WriteReceiptIdentity = Pick<
+  ZoteroLibraryWriteResultView,
+  'operation' | 'ref' | 'key' | 'serverId'
+>
+
+function writeReceiptSummary(
+  t: TranslateNS<'zotero'>,
+  targetRef: string,
+  receipt: WriteReceiptIdentity,
+  operation: string,
+): string {
+  return t('libraryWriteReceiptSummary', {
+    operation: receipt.operation ?? operation,
+    target: targetRef,
+    ref: receipt.ref ?? '—',
+    key: receipt.key ?? '—',
+    serverId: receipt.serverId ?? '—',
+  })
+}
 
 interface LibraryInspectorProps {
   readonly t: TranslateNS<'zotero'>
@@ -116,8 +132,9 @@ interface LibraryInspectorProps {
   /** The panel's export face; the citation-copy controls stay wire-disabled without it. */
   readonly readPdf?: (ref: string) => Promise<void>
   readonly openNote?: OpenNote
-  readonly writeNote?: WriteNote
-  readonly writeItem?: WriteItem
+  readonly restoreItem?: (
+    request: import('../../../contract.ts').ZoteroLibraryRestoreRequestView,
+  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly writeItemTags?: (
     request: ZoteroLibraryWriteItemTagsRequestView,
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
@@ -126,6 +143,7 @@ interface LibraryInspectorProps {
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly collectionTarget?: { ref: string; name: string }
   readonly allowWrites?: boolean
+  readonly trashSelection?: boolean
   readonly userWriteEnabled?: boolean
   readonly parsePdf?: (attachment: ZoteroAttachmentRowView) => void
   /** Read-only access to a PDF's parsed result; absent when enrichment is off. */
@@ -429,49 +447,41 @@ function AnnotationItem({
       : null
 
   return (
-    <li className={css.annotationCard}>
+    <li className={clsx(css.annotationCard, actionCss.annotationActionContainer)}>
       <div className={css.annotationHeader}>
-        {annotation.pageLabel !== undefined ? (
+        {annotation.pageLabel !== undefined && (
           <Tag tone="neutral">
             {t('libraryAnnotationPageBadge', { page: annotation.pageLabel })}
           </Tag>
-        ) : (
-          <span />
         )}
-        <div className={inspector.cardActions}>
+        <div className={css.annotationActions}>
           {annotationUrl !== null && (
-            <Button
-              variant="ghost"
+            <ResponsiveActionButton
+              variant="outline"
               size="sm"
-              className={inspector.actionSeat}
               icon={<IconLinkOutlineRegular size={11} />}
+              label={t('openInZotero')}
               onClick={() => {
                 if (openProtocol !== undefined) void openProtocol(annotationUrl)
               }}
-              aria-label={t('openInZotero')}
-            >
-              {t('openInZotero')}
-            </Button>
+            />
           )}
           <CopyButton
             value={annotation.text}
             label={t('copy')}
             copiedLabel={t('copied')}
-            className={inspector.actionSeat}
             icon={<IconCopyOutlineRegular size={11} />}
             title={t('libraryCopyQuote')}
+            responsive
           />
           {inputActions !== undefined && (
-            <Button
-              variant="ghost"
+            <ResponsiveActionButton
+              variant="outline"
               size="sm"
-              className={inspector.actionSeat}
               icon={<IconNewChatOutlineRegular size={11} />}
+              label={t('libraryInsertQuote')}
               onClick={handleInsert}
-              aria-label={t('libraryInsertQuote')}
-            >
-              {t('libraryInsertQuote')}
-            </Button>
+            />
           )}
         </div>
       </div>
@@ -529,12 +539,12 @@ function LibraryInspectorBody({
   exportItem,
   readPdf,
   openNote,
-  writeNote,
-  writeItem,
+  restoreItem,
   writeItemTags,
   writeItemCollections,
   collectionTarget,
   allowWrites,
+  trashSelection,
   userWriteEnabled,
   parsePdf,
   parsedArtifact,
@@ -554,28 +564,18 @@ function LibraryInspectorBody({
   const [askPicking, setAskPicking] = useState(false)
   const [askBusy, setAskBusy] = useState(false)
   const [askError, setAskError] = useState<string>()
-  const [noteComposerRef, setNoteComposerRef] = useState<string>()
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
-  const [noteSaving, setNoteSaving] = useState(false)
-  const [noteCommitUnknownRef, setNoteCommitUnknownRef] = useState<string>()
-  const [noteNotice, setNoteNotice] = useState<{ kind: 'status' | 'alert'; text: string }>()
-  const [itemEditingRef, setItemEditingRef] = useState<string>()
-  const [itemFields, setItemFields] = useState<Record<string, string>>({})
-  const [itemSaving, setItemSaving] = useState(false)
-  const [tagDraft, setTagDraft] = useState('')
+  const [writeNotice, setWriteNotice] = useState<{ kind: 'status' | 'alert'; text: string }>()
   const [tagSaving, setTagSaving] = useState(false)
   const [listCommitUnknown, setListCommitUnknown] = useState<
     | {
         kind: 'tags' | 'collections'
-        ref: string
+        targetRef: string
         version: number
         add: string[]
         remove: string[]
+        receipt: WriteReceiptIdentity
       }
     | undefined
-  >()
-  const [itemCommitUnknown, setItemCommitUnknown] = useState<
-    { ref: string; expectedVersion: number; set: Record<string, string> } | undefined
   >()
   const askAbort = useRef<AbortController | null>(null)
   useEffect(
@@ -587,32 +587,7 @@ function LibraryInspectorBody({
   useEffect(() => {
     if (
       selection?.phase !== 'ready' ||
-      itemCommitUnknown?.ref !== selection.detail.ref ||
-      selection.detail.version === undefined ||
-      selection.detail.version <= itemCommitUnknown.expectedVersion
-    )
-      return
-    const current: Record<string, string> = {
-      title: selection.detail.title,
-      date: selection.detail.date ?? '',
-      url: selection.detail.url ?? '',
-      doi: selection.detail.doi ?? '',
-      abstractNote: selection.detail.abstract ?? '',
-      publicationTitle: selection.detail.publicationTitle ?? '',
-      extra: selection.detail.extra ?? '',
-    }
-    if (Object.entries(itemCommitUnknown.set).every(([field, value]) => current[field] === value)) {
-      setItemCommitUnknown(undefined)
-      setItemEditingRef(undefined)
-      setNoteNotice({ kind: 'status', text: t('libraryWriteVerified') })
-    } else {
-      setNoteNotice({ kind: 'alert', text: t('libraryWriteNeedsReview') })
-    }
-  }, [itemCommitUnknown, selection, t])
-  useEffect(() => {
-    if (
-      selection?.phase !== 'ready' ||
-      listCommitUnknown?.ref !== selection.detail.ref ||
+      listCommitUnknown?.targetRef !== selection.detail.ref ||
       selection.detail.version === undefined ||
       selection.detail.version <= listCommitUnknown.version
     )
@@ -627,9 +602,9 @@ function LibraryInspectorBody({
       listCommitUnknown.remove.every((value) => !current.has(value))
     ) {
       setListCommitUnknown(undefined)
-      setNoteNotice({ kind: 'status', text: t('libraryWriteVerified') })
+      setWriteNotice({ kind: 'status', text: t('libraryWriteVerified') })
     } else {
-      setNoteNotice({ kind: 'alert', text: t('libraryWriteNeedsReview') })
+      setWriteNotice({ kind: 'alert', text: t('libraryWriteNeedsReview') })
     }
   }, [selection, listCommitUnknown, t])
   if (selection === undefined) {
@@ -674,28 +649,12 @@ function LibraryInspectorBody({
     )
   }
   const detail = selection.detail
-  const noteDraft = noteDrafts[detail.ref] ?? ''
-  const noteCommitUnknown = noteCommitUnknownRef === detail.ref
-  const itemCommitUnverified = itemCommitUnknown?.ref === detail.ref
-  const listCommitUnverified = listCommitUnknown?.ref === detail.ref
+  const listCommitUnverified = listCommitUnknown?.targetRef === detail.ref
   const identity = parseRefIdentity(detail.ref)
-  const canCreateNote =
-    writeNote !== undefined &&
-    allowWrites !== false &&
-    userWriteEnabled === true &&
-    detail.itemType !== 'note' &&
-    identity?.libraryType === 'user' &&
-    identity.libraryId === '0'
-  const canEditItem =
-    writeItem !== undefined &&
-    allowWrites !== false &&
-    userWriteEnabled === true &&
-    detail.version !== undefined &&
-    detail.itemType !== 'note' &&
-    identity?.libraryType === 'user' &&
-    identity.libraryId === '0'
+  const canRestore = userWriteEnabled === true && trashSelection === true && !!restoreItem
   const canEditTags =
     writeItemTags !== undefined &&
+    !trashSelection &&
     allowWrites !== false &&
     userWriteEnabled === true &&
     detail.version !== undefined &&
@@ -704,43 +663,47 @@ function LibraryInspectorBody({
     identity.libraryId === '0'
   const canEditCollections =
     writeItemCollections !== undefined &&
+    !trashSelection &&
     allowWrites !== false &&
     userWriteEnabled === true &&
     detail.version !== undefined &&
     detail.itemType !== 'note' &&
     identity?.libraryType === 'user' &&
     identity.libraryId === '0'
-  const saveTagChange = async (change: { add?: string[]; remove?: string[] }) => {
+  const removeTag = async (tag: string) => {
     if (!canEditTags || tagSaving || listCommitUnverified) return
     setTagSaving(true)
-    setNoteNotice(undefined)
+    setWriteNotice(undefined)
     try {
       const result = await writeItemTags!({
         ref: detail.ref,
         expectedVersion: detail.version!,
-        ...change,
+        remove: [tag],
       })
-      if (!result.ok) setNoteNotice({ kind: 'alert', text: result.error.message })
+      if (!result.ok) setWriteNotice({ kind: 'alert', text: result.error.message })
       else if (result.value.kind === 'applied') {
-        setTagDraft('')
-        setNoteNotice({ kind: 'status', text: result.value.message })
+        setWriteNotice({ kind: 'status', text: result.value.message })
         retry()
       } else {
         if (result.value.kind === 'committed-unverified')
           setListCommitUnknown({
             kind: 'tags',
-            ref: detail.ref,
+            targetRef: detail.ref,
             version: detail.version ?? -1,
-            add: change.add ?? [],
-            remove: change.remove ?? [],
+            add: [],
+            remove: [tag],
+            receipt: result.value,
           })
-        setNoteNotice({
+        setWriteNotice({
           kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
           text: result.value.message,
         })
       }
     } catch (error) {
-      setNoteNotice({ kind: 'alert', text: error instanceof Error ? error.message : String(error) })
+      setWriteNotice({
+        kind: 'alert',
+        text: error instanceof Error ? error.message : String(error),
+      })
     } finally {
       setTagSaving(false)
     }
@@ -748,118 +711,39 @@ function LibraryInspectorBody({
   const saveCollectionChange = async (change: { add?: string[]; remove?: string[] }) => {
     if (!canEditCollections || tagSaving || listCommitUnverified) return
     setTagSaving(true)
-    setNoteNotice(undefined)
+    setWriteNotice(undefined)
     try {
       const result = await writeItemCollections!({
         ref: detail.ref,
         expectedVersion: detail.version!,
         ...change,
       })
-      if (!result.ok) setNoteNotice({ kind: 'alert', text: result.error.message })
+      if (!result.ok) setWriteNotice({ kind: 'alert', text: result.error.message })
       else if (result.value.kind === 'applied') {
-        setNoteNotice({ kind: 'status', text: result.value.message })
+        setWriteNotice({ kind: 'status', text: result.value.message })
         retry()
       } else {
         if (result.value.kind === 'committed-unverified')
           setListCommitUnknown({
             kind: 'collections',
-            ref: detail.ref,
+            targetRef: detail.ref,
             version: detail.version ?? -1,
             add: change.add ?? [],
             remove: change.remove ?? [],
+            receipt: result.value,
           })
-        setNoteNotice({
+        setWriteNotice({
           kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
           text: result.value.message,
         })
       }
     } catch (error) {
-      setNoteNotice({ kind: 'alert', text: error instanceof Error ? error.message : String(error) })
-    } finally {
-      setTagSaving(false)
-    }
-  }
-  const saveItem = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!canEditItem || itemSaving || itemCommitUnverified || detail.version === undefined) return
-    const original: Record<string, string | undefined> = {
-      title: detail.title,
-      date: detail.date ?? '',
-      url: detail.url ?? '',
-      doi: detail.doi ?? '',
-      abstractNote: detail.abstract ?? '',
-      publicationTitle: detail.publicationTitle ?? '',
-      extra: detail.extra ?? '',
-    }
-    const set = Object.fromEntries(
-      Object.entries(itemFields).filter(([field, value]) => value !== original[field]),
-    )
-    if (Object.keys(set).length === 0) {
-      setItemEditingRef(undefined)
-      return
-    }
-    setItemSaving(true)
-    setNoteNotice(undefined)
-    try {
-      const result = await writeItem!({ ref: detail.ref, expectedVersion: detail.version, set })
-      if (!result.ok) {
-        setNoteNotice({ kind: 'alert', text: result.error.message })
-      } else if (result.value.kind === 'applied') {
-        setItemEditingRef(undefined)
-        setNoteNotice({ kind: 'status', text: result.value.message })
-        retry()
-      } else {
-        if (result.value.kind === 'committed-unverified')
-          setItemCommitUnknown({ ref: detail.ref, expectedVersion: detail.version, set })
-        setNoteNotice({
-          kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
-          text: result.value.message,
-        })
-      }
-    } catch (error) {
-      setNoteNotice({ kind: 'alert', text: error instanceof Error ? error.message : String(error) })
-    } finally {
-      setItemSaving(false)
-    }
-  }
-  const saveNote = async () => {
-    if (
-      !canCreateNote ||
-      noteComposerRef !== detail.ref ||
-      noteSaving ||
-      noteCommitUnknown ||
-      noteDraft.trim() === ''
-    )
-      return
-    setNoteSaving(true)
-    setNoteNotice(undefined)
-    try {
-      const result = await writeNote!({
-        ref: detail.ref,
-        markdown: noteDraft,
-      })
-      if (!result.ok) {
-        setNoteNotice({ kind: 'alert', text: result.error.message })
-      } else if (result.value.kind === 'applied') {
-        setNoteDrafts(({ [detail.ref]: _saved, ...remaining }) => remaining)
-        setNoteComposerRef(undefined)
-        setNoteNotice({ kind: 'status', text: result.value.message })
-        pageChild('notes', 0)
-        retry()
-      } else {
-        if (result.value.kind === 'committed-unverified') setNoteCommitUnknownRef(detail.ref)
-        setNoteNotice({
-          kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
-          text: result.value.message,
-        })
-      }
-    } catch (error) {
-      setNoteNotice({
+      setWriteNotice({
         kind: 'alert',
         text: error instanceof Error ? error.message : String(error),
       })
     } finally {
-      setNoteSaving(false)
+      setTagSaving(false)
     }
   }
   const metricFields = preferences.preferences?.journalMetricDetailFields
@@ -1029,67 +913,45 @@ function LibraryInspectorBody({
           />
         )}
         <div className={inspector.inspectorActions}>
-          {canEditItem && itemEditingRef !== detail.ref && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setNoteNotice(undefined)
-                setItemFields({
-                  title: detail.title,
-                  date: detail.date ?? '',
-                  url: detail.url ?? '',
-                  doi: detail.doi ?? '',
-                  abstractNote: detail.abstract ?? '',
-                  publicationTitle: detail.publicationTitle ?? '',
-                  extra: detail.extra ?? '',
-                })
-                setItemEditingRef(detail.ref)
-              }}
-            >
-              {t('libraryEditFields')}
-            </Button>
-          )}
-          {canCreateNote && noteComposerRef !== detail.ref && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<IconPlusOutlineRegular size={14} />}
-              onClick={() => {
-                setNoteNotice(undefined)
-                setNoteComposerRef(detail.ref)
-                setNoteDrafts((drafts) => ({ ...drafts, [detail.ref]: drafts[detail.ref] ?? '' }))
-              }}
-            >
-              {t('libraryCreateNote')}
-            </Button>
-          )}
-          {detail.itemType === 'note' && openNote && (
-            <OpenNoteButton t={t} noteRef={detail.ref} title={detail.title} open={openNote} />
-          )}
-          {pdfs.length > 0 && (
-            <PdfActions
+          {canRestore && (
+            <LibraryRestoreActionLoader
               t={t}
-              attachments={pdfs}
-              readPdf={readPdf}
-              openFile={openFile}
-              resolveAttachment={resolveAttachment}
-              requireSessionForResolvedFile={openFile === undefined}
-              {...(parseFace !== undefined ? { parse: parseFace } : {})}
+              ref={detail.ref}
+              restore={restoreItem!}
+              refresh={retry}
+              report={setWriteNotice}
             />
           )}
-          {inputActions !== undefined && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<IconPlusOutlineRegular size={14} />}
-              disabled={askBusy}
-              onClick={askInChat}
-            >
-              {t('libraryAskInChat')}
-            </Button>
+          {!trashSelection && (
+            <>
+              {detail.itemType === 'note' && openNote && (
+                <OpenNoteButton t={t} noteRef={detail.ref} title={detail.title} open={openNote} />
+              )}
+              {pdfs.length > 0 && (
+                <PdfActions
+                  t={t}
+                  attachments={pdfs}
+                  readPdf={readPdf}
+                  openFile={openFile}
+                  resolveAttachment={resolveAttachment}
+                  requireSessionForResolvedFile={openFile === undefined}
+                  {...(parseFace !== undefined ? { parse: parseFace } : {})}
+                />
+              )}
+              {inputActions !== undefined && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<IconPlusOutlineRegular size={14} />}
+                  disabled={askBusy}
+                  onClick={askInChat}
+                >
+                  {t('libraryAskInChat')}
+                </Button>
+              )}
+              <CitationActions detail={detail} exportItem={exportItem} t={t} />
+            </>
           )}
-          <CitationActions detail={detail} exportItem={exportItem} t={t} />
           {openUrl !== null && (
             <Tooltip label={t('openInZoteroTooltip')} side="bottom" delayMs={500} portal>
               <span className={tipCss.seat}>
@@ -1109,147 +971,14 @@ function LibraryInspectorBody({
         </div>
       </header>
 
-      {itemEditingRef === detail.ref && canEditItem && (
-        <form className={inspector.noteComposer} onSubmit={(event) => void saveItem(event)}>
-          {(
-            [
-              ['title', 'libraryFieldTitle'],
-              ['date', 'libraryMetaDate'],
-              ['url', 'libraryMetaUrl'],
-              ['doi', 'libraryMetaDoi'],
-              ['publicationTitle', 'libraryMetaVenue'],
-              ['abstractNote', 'libraryMetaAbstract'],
-              ['extra', 'libraryMetaExtra'],
-            ] as const
-          ).map(([field, label]) => (
-            <label key={field} className={inspector.noteComposerLabel}>
-              {t(label)}
-              {field === 'abstractNote' || field === 'extra' ? (
-                <textarea
-                  className={inspector.noteComposerInput}
-                  value={itemFields[field] ?? ''}
-                  disabled={itemSaving || itemCommitUnverified}
-                  onChange={(event) =>
-                    setItemFields((current) => ({ ...current, [field]: event.currentTarget.value }))
-                  }
-                />
-              ) : (
-                <input
-                  className={inspector.noteComposerInput}
-                  value={itemFields[field] ?? ''}
-                  disabled={itemSaving || itemCommitUnverified}
-                  onChange={(event) =>
-                    setItemFields((current) => ({ ...current, [field]: event.currentTarget.value }))
-                  }
-                />
-              )}
-            </label>
-          ))}
-          {itemCommitUnverified && (
-            <p className={`${noticeCss.notice} ${noticeCss.noticeError}`} role="alert">
-              {t('libraryRefreshItem')}
-            </p>
-          )}
-          <div className={inspector.noteComposerActions}>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={itemSaving}
-              onClick={() => setItemEditingRef(undefined)}
-            >
-              {t('libraryNoteCancel')}
-            </Button>
-            {itemCommitUnverified ? (
-              <>
-                <Button variant="outline" size="sm" onClick={retry}>
-                  {t('libraryRefreshItem')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setItemCommitUnknown(undefined)
-                    setItemEditingRef(undefined)
-                    setNoteNotice({ kind: 'status', text: t('libraryWriteManuallyResolved') })
-                  }}
-                >
-                  {t('libraryWriteManuallyResolved')}
-                </Button>
-              </>
-            ) : (
-              <Button type="submit" size="sm" disabled={itemSaving}>
-                {itemSaving ? t('saving') : t('save')}
-              </Button>
-            )}
-          </div>
-        </form>
-      )}
-
-      {noteNotice && (
+      {writeNotice && (
         <p
-          className={`${noticeCss.notice} ${noteNotice.kind === 'alert' ? noticeCss.noticeError : ''}`}
-          role={noteNotice.kind}
+          className={`${noticeCss.notice} ${writeNotice.kind === 'alert' ? noticeCss.noticeError : ''}`}
+          role={writeNotice.kind}
         >
-          {noteNotice.text}
+          {writeNotice.text}
         </p>
       )}
-      {noteComposerRef === detail.ref && canCreateNote && (
-        <form
-          className={inspector.noteComposer}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void saveNote()
-          }}
-        >
-          <label className={inspector.noteComposerLabel}>
-            {t('libraryNewNoteBody')}
-            <textarea
-              className={inspector.noteComposerInput}
-              rows={6}
-              value={noteDraft}
-              disabled={noteSaving || noteCommitUnknown}
-              onChange={(event) => {
-                const text = event.currentTarget.value
-                setNoteDrafts((drafts) => ({ ...drafts, [detail.ref]: text }))
-              }}
-            />
-          </label>
-          {noteCommitUnknown && (
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              disabled={noteSaving}
-              onClick={() => {
-                pageChild('notes', 0)
-                retry()
-              }}
-            >
-              {t('libraryRefreshNotes')}
-            </Button>
-          )}
-          <div className={inspector.noteComposerActions}>
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              disabled={noteSaving}
-              onClick={() => setNoteComposerRef(undefined)}
-            >
-              {t('libraryNoteCancel')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="submit"
-              disabled={noteSaving || noteCommitUnknown || noteDraft.trim() === ''}
-            >
-              {noteSaving ? t('saving') : t('save')}
-            </Button>
-          </div>
-        </form>
-      )}
-
       {detail.abstract !== undefined && (
         <DetailDisclosure
           section="abstract"
@@ -1353,22 +1082,20 @@ function LibraryInspectorBody({
           <div className={inspector.chipRow}>
             {detail.collections.map((collection) => (
               <span key={collection.ref} className={inspector.chip}>
-                <Tag tone="outline">
+                <Tag tone="outline" className={css.detailChip}>
                   <IconFolderCloseMedium size={11} className={inspector.chipIcon} />
-                  <span>{collection.name ?? collection.ref}</span>
+                  <span className={css.detailChipLabel}>{collection.name ?? collection.ref}</span>
                 </Tag>
                 {canEditCollections && (
-                  <Button
-                    variant="ghost"
+                  <IconButton
                     size="sm"
+                    icon={<IconCloseOutlineRegular size={11} />}
                     disabled={tagSaving || listCommitUnverified}
                     aria-label={t('libraryFilterRemove', {
                       label: collection.name ?? collection.ref,
                     })}
                     onClick={() => void saveCollectionChange({ remove: [collection.ref] })}
-                  >
-                    ×
-                  </Button>
+                  />
                 )}
               </span>
             ))}
@@ -1385,11 +1112,19 @@ function LibraryInspectorBody({
                 {t('libraryAddToCollection', { name: collectionTarget.name })}
               </Button>
             )}
-          {listCommitUnverified && listCommitUnknown.kind === 'collections' && (
-            <div className={inspector.noteComposerActions}>
-              <p className={`${noticeCss.notice} ${noticeCss.noticeError}`} role="alert">
-                {t('libraryRefreshItem')}
-              </p>
+          {listCommitUnverified && listCommitUnknown?.kind === 'collections' && (
+            <div className={inspector.writeReceiptActions}>
+              <div className={`${noticeCss.notice} ${noticeCss.noticeError}`} role="alert">
+                <p>{t('libraryRefreshItem')}</p>
+                <p>
+                  {writeReceiptSummary(
+                    t,
+                    listCommitUnknown.targetRef,
+                    listCommitUnknown.receipt,
+                    'update',
+                  )}
+                </p>
+              </div>
               <Button variant="outline" size="sm" onClick={retry}>
                 {t('libraryRefreshItem')}
               </Button>
@@ -1398,7 +1133,7 @@ function LibraryInspectorBody({
                 size="sm"
                 onClick={() => {
                   setListCommitUnknown(undefined)
-                  setNoteNotice({ kind: 'status', text: t('libraryWriteManuallyResolved') })
+                  setWriteNotice({ kind: 'status', text: t('libraryWriteManuallyResolved') })
                 }}
               >
                 {t('libraryWriteManuallyResolved')}
@@ -1408,57 +1143,40 @@ function LibraryInspectorBody({
         </section>
       )}
 
-      {(detail.tags.length > 0 || canEditTags) && (
+      {(detail.tags.length > 0 || (listCommitUnverified && listCommitUnknown?.kind === 'tags')) && (
         <section className={inspector.section}>
           <h4 className={inspector.sectionTitle}>{t('libraryMetaTags')}</h4>
           <div className={inspector.chipRow}>
             {detail.tags.map((tag) => (
               <span key={tag} className={inspector.chip}>
-                <Tag tone="outline">{tag}</Tag>
+                <Tag tone="outline" className={css.detailChip}>
+                  <span className={css.detailChipLabel}>{tag}</span>
+                </Tag>
                 {canEditTags && (
-                  <Button
-                    variant="ghost"
+                  <IconButton
                     size="sm"
+                    icon={<IconCloseOutlineRegular size={11} />}
                     disabled={tagSaving || listCommitUnverified}
                     aria-label={t('libraryFilterRemove', { label: tag })}
-                    onClick={() => void saveTagChange({ remove: [tag] })}
-                  >
-                    ×
-                  </Button>
+                    onClick={() => void removeTag(tag)}
+                  />
                 )}
               </span>
             ))}
           </div>
-          {canEditTags && (
-            <form
-              className={inspector.noteComposerActions}
-              onSubmit={(event) => {
-                event.preventDefault()
-                const tag = tagDraft.trim()
-                if (tag !== '') void saveTagChange({ add: [tag] })
-              }}
-            >
-              <input
-                className={inspector.noteComposerInput}
-                aria-label={t('libraryMetaTags')}
-                value={tagDraft}
-                disabled={tagSaving || listCommitUnverified}
-                onChange={(event) => setTagDraft(event.currentTarget.value)}
-              />
-              <Button
-                type="submit"
-                size="sm"
-                disabled={tagSaving || listCommitUnverified || tagDraft.trim() === ''}
-              >
-                {t('libraryAddTag')}
-              </Button>
-            </form>
-          )}
-          {listCommitUnverified && listCommitUnknown.kind === 'tags' && (
-            <div className={inspector.noteComposerActions}>
-              <p className={`${noticeCss.notice} ${noticeCss.noticeError}`} role="alert">
-                {t('libraryRefreshItem')}
-              </p>
+          {listCommitUnverified && listCommitUnknown?.kind === 'tags' && (
+            <div className={inspector.writeReceiptActions}>
+              <div className={`${noticeCss.notice} ${noticeCss.noticeError}`} role="alert">
+                <p>{t('libraryRefreshItem')}</p>
+                <p>
+                  {writeReceiptSummary(
+                    t,
+                    listCommitUnknown.targetRef,
+                    listCommitUnknown.receipt,
+                    'update',
+                  )}
+                </p>
+              </div>
               <Button variant="outline" size="sm" onClick={retry}>
                 {t('libraryRefreshItem')}
               </Button>
@@ -1467,7 +1185,7 @@ function LibraryInspectorBody({
                 size="sm"
                 onClick={() => {
                   setListCommitUnknown(undefined)
-                  setNoteNotice({ kind: 'status', text: t('libraryWriteManuallyResolved') })
+                  setWriteNotice({ kind: 'status', text: t('libraryWriteManuallyResolved') })
                 }}
               >
                 {t('libraryWriteManuallyResolved')}

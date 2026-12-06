@@ -10,11 +10,7 @@ import {
   type LibraryLaneState,
   type CollectionRowView,
 } from '../../../src/client/components/library/library-model.ts'
-import {
-  ROOT_COLLECTIONS,
-  CHILD_COLLECTIONS,
-  SAVED_SEARCHES,
-} from '../helpers/library-panel-harness.tsx'
+import { ROOT_COLLECTIONS, CHILD_COLLECTIONS } from '../helpers/library-panel-harness.tsx'
 import { mockT } from '../helpers/mock-translate.ts'
 import { zh } from '../../../src/client/locales.ts'
 
@@ -63,23 +59,8 @@ function mountTree(
     toggleCollection,
     selection: { kind: 'library' as const },
     flatTree: flattenTree(roots, servedLane, expanded, rootPage),
-    savedSearches: {
-      phase: 'ready' as const,
-      rows: SAVED_SEARCHES.items
-        .filter((row) => row.kind === 'savedSearch')
-        .map((row) => ({
-          ...row,
-          conditions: [{ condition: 'title', operator: 'contains', value: 'term' }],
-        })),
-      total: 1,
-      offset: 0,
-      limit: 1,
-      nextOffset: undefined,
-    },
     rootLane: { phase: 'ready' as const, ...rootPage, rows: roots },
     treeLane,
-    loadMoreSavedSearches: vi.fn(),
-    retrySavedSearches: vi.fn(),
   }
   const view = render(<LibraryTree {...props} />)
   return { ...view, props }

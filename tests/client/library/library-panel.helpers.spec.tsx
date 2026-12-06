@@ -17,7 +17,6 @@ import {
   listStateOf,
   pageRangeOf,
   pdfAttachmentsOf,
-  savedSearchRowsOf,
   scopeViewOf,
   treeRequestOf,
   type CollectionRowView,
@@ -35,10 +34,6 @@ describe('scopeViewOf', () => {
     expect(scopeViewOf({ kind: 'trash' })).toEqual({ kind: 'trash' })
     expect(scopeViewOf({ kind: 'collection', ref: 'r', name: 'n' })).toEqual({
       kind: 'collection',
-      refOrName: 'r',
-    })
-    expect(scopeViewOf({ kind: 'savedSearch', ref: 'r', name: 'n' })).toEqual({
-      kind: 'savedSearch',
       refOrName: 'r',
     })
   })
@@ -114,7 +109,6 @@ describe('row projections', () => {
 
   it('partitions browse rows by their wire kind', () => {
     expect(collectionRowsOf(rows)).toHaveLength(1)
-    expect(savedSearchRowsOf(rows)).toHaveLength(1)
     expect(libraryOptionsOf(rows)).toEqual([
       { library: { type: 'user', id: 0 }, name: 'My Library' },
     ])

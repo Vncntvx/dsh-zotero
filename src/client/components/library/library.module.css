@@ -1117,6 +1117,17 @@
   color: var(--dsw-alias-label-caption);
 }
 
+.detailChip {
+  min-width: 0;
+}
+
+.detailChipLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Annotation card: the same bleed as the note card, with the 2px state rail
  * taking its width out of the inline padding so the quote still starts on the
  * shared column. */
@@ -1146,9 +1157,23 @@
 .annotationHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   min-width: 0;
+}
+
+.annotationHeader > :first-child:not(.annotationActions) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotationActions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
 }
 
 .annotationQuote {

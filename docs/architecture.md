@@ -82,7 +82,7 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 取消编辑或删除标注时，若原阅读器标签页仍可见，焦点回到该标签页内触发操作的按钮。`tests/client/reader/ReaderTab.annotations.spec.tsx` 覆盖同时打开同一附件的两个视图，以及焦点回调前隐藏或关闭原标签页的情况。
 
-文献面板与阅读器的用户提交通过核心 Markdown 笔记流程创建关联笔记；Agent 写入仍经会话审批。编辑流程在锁定的 Zotero 实例中核对表单显示版本，只在解析确认的普通文本片段位置写入转义文本及可选粗体、斜体或代码格式，保留周围 Zotero HTML、引文属性、标注反链及图片。片段内格式选区使用提交文字的半开 UTF-16 偏移，写入前校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用相同版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖 owner 写入、Agent 审批、冲突和草稿恢复。
+阅读器的用户提交通过核心 Markdown 笔记流程创建关联笔记；Agent 写入仍经会话审批。编辑流程在锁定的 Zotero 实例中核对表单显示版本，只在解析确认的普通文本片段位置写入转义文本及可选粗体、斜体或代码格式，保留周围 Zotero HTML、引文属性、标注反链及图片。片段内格式选区使用提交文字的半开 UTF-16 偏移，写入前校验两个边界，再转义并包裹选中文字。领域层重读保存的笔记以核验版本与内容。永久删除使用相同版本校验及单条目 DELETE。草稿按 DSH 会话及带服务器限定符的条目存入浏览器会话存储。存储拒绝写入时，当前浏览器标签页在内存保留最多 16 条记录，包括覆盖旧存档的清除标记。版本不一致或提交结果未核验时，用户可以打开只读草稿并复制原文。经核验的保存会清除草稿。`tests/local/write/reader-notes.spec.ts` 验证标记保留与回读。宿主和客户端笔记测试覆盖 owner 写入、Agent 审批、冲突和草稿恢复。
 
 所有写入经 `ctx.zotero` 的统一接缝。Agent 写入必须通过 `writeEnabled`、只读预检、`ctx.approval.request` 与计划审查卡。文献面板和阅读器的 owner 提交由 `userWriteEnabled` 与宿主验证的 owner Remote principal 授权，随后沿用相同领域层、串行写入闸和 Local API 授权，并独立于 Agent 会话审批流程。Zotero 在鉴权时消耗一次性密钥，授权到发送完成期间独占；整次读改写周期含 15 分钟总时限，覆盖排队与授权。每条请求发送前重新核验配置代次；代次已变化时不发送请求。批量写最多 50 项，按依赖层先子后父；每项回执必须证明索引、身份、版本和全部提交字段，缺失或矛盾返回 `committed-unverified` 且不重试。
 
@@ -210,7 +210,7 @@ Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `
 
 EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主结束该密钥当前待处理的查询，保留已有缓存，并在一分钟内直接返回额度状态。更换密钥后可立即恢复查询。
 
-浏览器先加载 `lib/client.js`。打开阅读器标签页或展示带阅读引用的已完成轮次时加载阅读器界面，打开 PDF 时加载 PDF 运行时和 Worker。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
+浏览器先加载 `lib/client.js`。文献面板及其直接写入控件分别按需加载 `client.library-panel.js` 和 `client.library-write.js`。打开阅读器标签页或展示带阅读引用的已完成轮次时加载阅读器界面，打开 PDF 时加载 PDF 运行时和 Worker。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
 
 阅读器文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
 
@@ -230,7 +230,7 @@ FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markd
 
 解释/提问卡要求模型以 `mode="fulltext"`、`complete=true` 一次读取整篇有界文档；结果带 `spillRef` 时用宿主 `read`/`grep` 读句柄，否则读内联正文；完整读取不可用时回退窗口链。随后按界面语言分块解释（一句话主旨、论证位置、实质内容、范围与依据），引用原文或文献细节前先核对。界面语言只存在于浏览器，客户端把语言名写进 prompt；该上游缺口的补丁见 `development-notes.md` 的 DN-49。
 
-导航：`useLibraryNavigation` 管理连续前缀、库版本、在途去重、最多四个导航任务；存储采用 v3 键与格式，按实例与会话隔离，只保留状态与视图标记。`collectionPath({library, ref, libraryVersion})` 经 `ctx.zoteroLibrary` → `ctx.zotero` → Local Provider，使用 browse 能力门控；返回根至目标的真实合集行与库版本，结束时用轻量列表读取校验版本。合集与保存搜索分页必须携带有效 `Last-Modified-Version`，双端 codec 拒绝缺失版本。条目详情在 Local API 提供对象版本时透传该版本，供后续面板编辑按版本提交。
+导航：`useLibraryNavigation` 管理连续前缀、库版本、在途去重、最多四个导航任务；存储采用 v4 键与格式，按实例与会话隔离，只保留状态与视图标记。`collectionPath({library, ref, libraryVersion})` 经 `ctx.zoteroLibrary` → `ctx.zotero` → Local Provider，使用 browse 能力门控；返回根至目标的真实合集行与库版本，结束时用轻量列表读取校验版本。合集与保存搜索分页必须携带有效 `Last-Modified-Version`，双端 codec 拒绝缺失版本。条目详情在 Local API 提供对象版本时透传该版本，供后续面板编辑按版本提交。
 
 诊断：500 条进程内环形缓冲记录 HTTP 请求、工具调用、job 状态、配置变更、写门禁、shell 直写检测、连接探测与降级；`tool.result` 在结果发布时记录，失败为 warn 并带稳定 `errorCode`，`ms` 从进入 `tools/execute` 到结果发布。默认不记录请求行；开启诊断后额外记录并合并连续相同条目。`zotero/diagnostics` 按时间倒序返回快照；前端诊断卡只在开启诊断且面板可见时轮询。记录只在内存，不落盘、不外发遥测；HTTP 记录不含响应体与文献正文。
 

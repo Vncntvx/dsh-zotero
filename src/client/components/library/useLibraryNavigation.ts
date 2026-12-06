@@ -1,7 +1,6 @@
 /**
- * The library panel's navigation state: continuous collection prefixes, the
- * saved-search listing, restoration, per-prefix library-version fencing, and
- * location. A lane is one continuous prefix rather than a page window, so
+ * The library panel's navigation state: continuous collection prefixes,
+ * restoration, per-prefix library-version fencing, and location. A lane is one continuous prefix rather than a page window, so
  * paging only ever appends; the feed owns the item list and persistence.
  * @module dsh-zotero/client/components/library/useLibraryNavigation
  */
@@ -13,15 +12,12 @@ import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LibraryFailure, laneFailureOf } from './library-errors.ts'
 import {
   collectionRowsOf,
-  savedSearchRowsOf,
   treeRequestOf,
-  savedSearchesRequestOf,
   flattenTree,
   lanePageOf,
   type CollectionRowView,
   type LibraryLanePage,
   type LibraryLaneState,
-  type SavedSearchRowView,
   type LibrarySelection,
 } from './library-model.ts'
 
@@ -42,11 +38,6 @@ type NavigationLane<T> =
       previous?: NavigationPage<T>
     })
 
-/** The rows every lane carries, whatever listing served them. */
-type Row = CollectionRowView | SavedSearchRowView
-/** The one lane key that is not an object identity; no valid ref can equal it. */
-const SAVED = '@saved'
-
 function navigationEpoch() {
   return {
     pending: new Map<string, Promise<void>>(),
@@ -56,11 +47,6 @@ function navigationEpoch() {
   }
 }
 
-/**
- * Whether two breadcrumbs name the same path. An absent path and an empty one
- * are different facts: one is a saved search, the other a collection whose
- * path has not been resolved yet.
- */
 function samePath(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (a === undefined || b === undefined) return a === b
   return a.length === b.length && a.every((value, index) => value === b[index])
@@ -94,8 +80,7 @@ interface LibraryNavigationOptions {
 }
 
 /**
- * Own the panel's navigation: one continuous prefix per collection level and
- * one for saved searches, every request fenced by the library version its
+ * Own one continuous prefix per collection level, every request fenced by the library version its
  * prefix was read at and every write-back compared before it replaces state.
  */
 export function useLibraryNavigation(options: LibraryNavigationOptions) {
@@ -107,10 +92,12 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
   activationPrefixes.current = prefixes
   const selection = options.selection.value
   const updateSelection = options.selection.update
-  const [lanes, setLanes] = useState<ReadonlyMap<string, NavigationLane<Row>>>(new Map())
+  const [lanes, setLanes] = useState<ReadonlyMap<string, NavigationLane<CollectionRowView>>>(
+    new Map(),
+  )
   const [locateError, setLocateError] = useState<string>()
   const [locatedRef, setLocatedRef] = useState<string>()
-  const state = useRef(new Map<string, NavigationLane<Row>>())
+  const state = useRef(new Map<string, NavigationLane<CollectionRowView>>())
   const epoch = useRef(navigationEpoch())
   const location = useRef<AbortController | null>(null)
   const recheckLeaves = useRef(new Set<string>())
@@ -134,18 +121,18 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     (ref?: string) => (ref === undefined ? '' : identityOf(ref)),
     [identityOf],
   )
-  const publish = (key: string, lane: NavigationLane<Row>) => {
+  const publish = (key: string, lane: NavigationLane<CollectionRowView>) => {
     state.current.set(key, lane)
     setLanes(new Map(state.current))
   }
   /** The lane's visible page: the ready prefix, or the previous one while it reloads. */
-  const pageOf = (key: string): NavigationPage<Row> | undefined => {
+  const pageOf = (key: string): NavigationPage<CollectionRowView> | undefined => {
     const lane = state.current.get(key)
     return lane?.phase === 'ready' ? lane : lane?.previous
   }
   const load = useCallback(
     (ref?: string, goal = 0, rebuild = false): Promise<void> => {
-      const key = ref === SAVED ? SAVED : keyOf(ref)
+      const key = keyOf(ref)
       const current = epoch.current
       const running = current.pending.get(key)
       if (running) return running
@@ -167,19 +154,14 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
           const target = Math.max(goal, rebuild ? (previous?.rows.length ?? 0) : 0)
           let page = rebuild ? undefined : previous
           let restarted = false
-          const rows: Row[] = page !== undefined ? [...page.rows] : []
+          const rows: CollectionRowView[] = page !== undefined ? [...page.rows] : []
           const seen = new Set(rows.map((row) => keyOf(row.ref)))
           publish(key, { phase: 'loading', previous })
           for (;;) {
             const offset = page?.nextOffset ?? 0
             if (page && page.nextOffset === undefined) break
             const response = await awaitSharedWaiter(
-              face.browse(
-                ref === SAVED
-                  ? savedSearchesRequestOf(library, offset)
-                  : treeRequestOf(library, ref, offset),
-                signal,
-              ),
+              face.browse(treeRequestOf(library, ref, offset), signal),
               signal,
             )
             if (!valid()) return
@@ -205,8 +187,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
               seen.clear()
               continue
             }
-            const batch =
-              ref === SAVED ? savedSearchRowsOf(value.items) : collectionRowsOf(value.items)
+            const batch = collectionRowsOf(value.items)
             for (const row of batch) {
               const identity = keyOf(row.ref)
               if (seen.has(identity)) throw new LibraryFailure('libraryErrorPagination')
@@ -236,7 +217,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
           }
           // Normal loop exits have a complete page; cancellation exits above.
           publish(key, page!)
-          if (ref !== undefined && ref !== SAVED && page!.total === 0)
+          if (ref !== undefined && page!.total === 0)
             setExpanded((prev) => new Set([...prev].filter((item) => keyOf(item) !== key)))
         } catch (error) {
           if (valid())
@@ -264,20 +245,14 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     live.current = active
     state.current.clear()
     setLanes(new Map())
-    if (active) {
-      void load(undefined, activationPrefixes.current[''] ?? 0)
-      void load(SAVED, activationPrefixes.current[SAVED] ?? 0)
-    }
+    if (active) void load(undefined, activationPrefixes.current[''] ?? 0)
     return () => {
       live.current = false
       resetEpoch()
     }
   }, [active, serverId, library, load, resetEpoch])
 
-  const lane = useCallback(
-    (ref?: string) => lanes.get(ref === SAVED ? SAVED : keyOf(ref)),
-    [lanes, keyOf],
-  )
+  const lane = useCallback((ref?: string) => lanes.get(keyOf(ref)), [lanes, keyOf])
   const root = lanePageOf(lane())
 
   /**
@@ -306,15 +281,8 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
   }, [expanded, rowRefsByIdentity, keyOf])
 
   const flatTree = useMemo(
-    () =>
-      flattenTree(
-        (root?.rows ?? []) as CollectionRowView[],
-        (ref) =>
-          lanePageOf(lanes.get(keyOf(ref))) as LibraryLanePage<CollectionRowView> | undefined,
-        expandedRefs,
-        root,
-      ),
-    [lanes, expandedRefs, keyOf, root],
+    () => flattenTree(root?.rows ?? [], (ref) => lanePageOf(lane(ref)), expandedRefs, root),
+    [lane, expandedRefs, root],
   )
 
   useEffect(() => {
@@ -342,29 +310,6 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
       const root = pageOf('')
       if (!valid()) return
       if (!root) throw new LibraryFailure('libraryErrorScopeMissing')
-      if (selection.kind === 'savedSearch') {
-        await awaitSharedWaiter(load(SAVED), signal)
-        while (valid()) {
-          const page = pageOf(SAVED)
-          const savedLane = state.current.get(SAVED)
-          if (savedLane?.phase === 'error') {
-            // The lane already worded its failure in the reader's language;
-            // showing it is the whole answer, not a reason to re-wrap it.
-            if (valid()) setLocateError(savedLane.message)
-            return
-          }
-          const found = page?.rows.find((row) => keyOf(row.ref) === keyOf(selection.ref))
-          if (found) {
-            if (found.name !== selection.name) updateSelection({ ...selection, name: found.name })
-            setLocatedRef(found.ref)
-            return
-          }
-          if (page?.nextOffset === undefined)
-            throw new LibraryFailure('libraryErrorSavedSearchGone')
-          await awaitSharedWaiter(load(SAVED, page.rows.length + 1), signal)
-        }
-        return
-      }
       const response = await awaitSharedWaiter(
         face.collectionPath(
           {
@@ -402,11 +347,10 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
         // the selection object: the item list keys its read on that identity,
         // so a fresh-but-equal object would refetch the same page and flash
         // the list back to `loading`.
-        const currentPath = 'path' in selection ? selection.path : undefined
         if (
           keyOf(target.ref) !== keyOf(selection.ref) ||
           target.name !== selection.name ||
-          !samePath(target.path, currentPath)
+          !samePath(target.path, selection.path)
         )
           updateSelection({ ...selection, ref: target.ref, name: target.name, path: target.path })
         setLocatedRef(target.ref)
@@ -444,15 +388,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     state.current.clear()
     setLanes(new Map())
     void (async () => {
-      // Root and saved searches are distinct lane keys over independent
-      // listings. Neither prefix depends on the other's pages, and `load`
-      // already deduplicates by key with its own concurrency slot, so waiting
-      // for root's full pagination before starting saved only adds latency.
-      // Re-location still waits for both to settle.
-      await Promise.all([
-        load(undefined, counts.get('') ?? 0, true),
-        load(SAVED, counts.get(SAVED) ?? 0, true),
-      ])
+      await load(undefined, counts.get('') ?? 0, true)
       if (epoch.current === current && live.current) await locateRef.current()
     })()
   }, [load, resetEpoch])
@@ -464,10 +400,6 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
       ),
     [lanes],
   )
-  const treeLane = useCallback(
-    (ref?: string) => lane(ref) as NavigationLane<CollectionRowView> | undefined,
-    [lane],
-  )
   const loadMore = useCallback(
     (ref?: string) => load(ref, (lanePageOf(lane(ref))?.rows.length ?? 0) + 1),
     [load, lane],
@@ -477,11 +409,6 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
       load(ref, prefixes[keyOf(ref)] ?? 0, state.current.get(keyOf(ref))?.phase === 'ready'),
     [load, prefixes, keyOf],
   )
-  const loadMoreSaved = useCallback(
-    () => load(SAVED, (lanePageOf(lane(SAVED))?.rows.length ?? 0) + 1),
-    [load, lane],
-  )
-  const retrySaved = useCallback(() => load(SAVED, prefixes[SAVED] ?? 0), [load, prefixes])
   return {
     flatTree,
     expanded: expandedRefs,
@@ -490,12 +417,9 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
     locate,
     refresh: rebuild,
     cancelLocate,
-    treeLane,
-    savedSearches: (lane(SAVED) ?? { phase: 'loading' }) as NavigationLane<SavedSearchRowView>,
+    treeLane: lane,
     loadMore,
     retryTree,
-    loadMoreSaved,
-    retrySaved,
     prefixes: persistedPrefixes,
   }
 }

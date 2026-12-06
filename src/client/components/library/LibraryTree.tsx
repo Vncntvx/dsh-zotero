@@ -1,8 +1,8 @@
 import { useLibraryPreferences, useLibraryScroll } from '../../library-preferences.tsx'
 /**
  * The library panel's navigation column: the fixed scopes (all items, My
- * Publications, trash), the lazily expanding collection tree, and the saved
- * searches. Rows are buttons; the collection expander is a separate button so
+ * Publications, trash) and the lazily expanding collection tree. The
+ * collection expander is a separate button so
  * keyboard users can walk the tree without selecting.
  * @module dsh-zotero/client/components/library/LibraryTree
  */
@@ -105,9 +105,6 @@ interface LibraryTreeProps {
   ) => LibraryLaneState<FlatCollectionRow['row']> | undefined
   readonly loadMoreTree: (ref: string | undefined) => void
   readonly retryTree: (ref: string | undefined) => void
-  readonly savedSearches?: unknown
-  readonly loadMoreSavedSearches?: () => void
-  readonly retrySavedSearches?: () => void
 }
 
 /** Whether a selection names one of the fixed scopes; those rows carry no ref. */

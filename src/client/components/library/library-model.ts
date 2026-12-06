@@ -85,7 +85,6 @@ export type LibrarySelection =
   | { kind: 'trash' }
   | { kind: 'recent' }
   | { kind: 'collection'; ref: string; name: string; path?: readonly string[] }
-  | { kind: 'savedSearch'; ref: string; name: string }
 
 /** Selections the wire can list; the recent scope uses the local snapshot. */
 export type LibraryWireSelection = Exclude<LibrarySelection, { kind: 'recent' }>
@@ -99,8 +98,6 @@ export function scopeViewOf(selection: LibraryWireSelection): ZoteroLibrarySearc
       return { kind: selection.kind }
     case 'collection':
       return { kind: 'collection', refOrName: selection.ref }
-    case 'savedSearch':
-      return { kind: 'savedSearch', refOrName: selection.ref }
   }
 }
 
@@ -149,20 +146,6 @@ export function treeRequestOf(
   }
 }
 
-/** One browse listing request for the saved searches of a library. */
-export function savedSearchesRequestOf(
-  library: SupportedLocalLibrary,
-  offset = 0,
-): ZoteroLibraryBrowseRequestView {
-  return {
-    kind: 'savedSearches',
-    library,
-    offset: pageOffsetOf(offset),
-    limit: LIBRARY_PAGE_SIZE,
-  }
-}
-
-/** One browse listing request for the library selector. */
 /** One library-listing page request; the selector walks every page. */
 export function librariesRequestOf(offset = 0): ZoteroLibraryBrowseRequestView {
   return { kind: 'libraries', offset, limit: LIBRARY_PAGE_SIZE }
@@ -198,21 +181,11 @@ export function isContainerOnly(row: CollectionRowView): boolean {
   return row.childCount !== undefined && row.childCount > 0 && row.itemCount === 0
 }
 
-/** The saved-search rows a `savedSearches` listing serves. */
-export type SavedSearchRowView = Extract<ZoteroLibraryBrowseItemView, { kind: 'savedSearch' }>
-
 /** The collection rows of a `collections` listing. */
 export function collectionRowsOf(
   rows: readonly ZoteroLibraryBrowseItemView[],
 ): CollectionRowView[] {
   return rows.filter((row): row is CollectionRowView => row.kind === 'collection')
-}
-
-/** The saved-search rows of a `savedSearches` listing. */
-export function savedSearchRowsOf(
-  rows: readonly ZoteroLibraryBrowseItemView[],
-): SavedSearchRowView[] {
-  return rows.filter((row): row is SavedSearchRowView => row.kind === 'savedSearch')
 }
 
 /** One visible tree row: the collection plus its render depth and ARIA set facts. */

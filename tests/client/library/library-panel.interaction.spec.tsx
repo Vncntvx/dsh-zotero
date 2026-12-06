@@ -321,7 +321,7 @@ describe('the tree loads one level per expand', () => {
 })
 
 describe('the library selector switches libraries', () => {
-  it('reloads the tree and the saved searches for the chosen library', async () => {
+  it('reloads the collection tree for the chosen library without browsing saved searches', async () => {
     const { face } = mountPanel()
     await screen.findByText('LLM Papers')
     const libraryBtn = screen.getByLabelText(zh.librarySelectLibrary)
@@ -341,12 +341,12 @@ describe('the library selector switches libraries', () => {
         expect.any(AbortSignal),
       )
     })
-    expect(face.browse).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'savedSearches', library: { type: 'group', id: 123 } }),
+    expect(face.browse).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'savedSearches' }),
       expect.any(AbortSignal),
     )
-    // Switching back to the personal library re-runs both lanes for user/0.
-    // The first change re-rendered the toolbar, so re-query the button.
+    expect(screen.queryByText('保存的检索')).toBeNull()
+    // Switching back re-renders the toolbar, so re-query the button.
     const libraryBtn2 = screen.getByLabelText(zh.librarySelectLibrary)
     await act(async () => {
       libraryBtn2.click()

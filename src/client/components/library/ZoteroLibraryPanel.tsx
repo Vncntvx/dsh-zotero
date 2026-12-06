@@ -52,8 +52,6 @@ import type {
   ZoteroRemoteContract,
   ZoteroStatusView,
   ZoteroUrlPdfView,
-  ZoteroLibraryWriteNoteRequestView,
-  ZoteroLibraryWriteItemRequestView,
   ZoteroLibraryWriteResultView,
 } from '../../../contract.ts'
 import type { ZoteroLocaleKey } from '../../locales.ts'
@@ -108,11 +106,8 @@ export interface ZoteroLibraryPanelFace extends LibraryPanelWireFace {
     signal: AbortSignal,
   ) => Promise<RemoteResult<ZoteroUrlPdfView>>
   readonly releaseUrlPdf?: (lease: string) => Promise<void>
-  readonly writeNote?: (
-    request: ZoteroLibraryWriteNoteRequestView,
-  ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
-  readonly writeItem?: (
-    request: ZoteroLibraryWriteItemRequestView,
+  readonly restoreItem?: (
+    request: import('../../../contract.ts').ZoteroLibraryRestoreRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly writeItemTags?: (
@@ -903,8 +898,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                       ? (ref, title, signal) => openReaderNote(props.sessionId, ref, title, signal)
                       : undefined
                   }
-                  writeNote={props.writeNote}
-                  writeItem={props.writeItem}
+                  restoreItem={props.restoreItem}
                   writeItemTags={props.writeItemTags}
                   writeItemCollections={props.writeItemCollections}
                   collectionTarget={
@@ -913,6 +907,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                       : undefined
                   }
                   allowWrites={feed.selection.kind !== 'trash'}
+                  trashSelection={feed.selection.kind === 'trash'}
                   userWriteEnabled={probeState.data?.userWriteEnabled}
                   parsePdf={parseSurface.openAttachment}
                   openFile={openFile}

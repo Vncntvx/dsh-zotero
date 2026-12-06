@@ -8,11 +8,15 @@ import { useLabelVisible } from './useLabelVisible.ts'
 
 export function ResponsiveActionButton({
   label,
+  accessibleLabel = label,
+  hint,
   icon,
   className,
   ...props
 }: Omit<ComponentProps<typeof Button>, 'children' | 'icon'> & {
   readonly label: string
+  readonly accessibleLabel?: string
+  readonly hint?: string
   readonly icon: ReactNode
 }) {
   const labelRef = useRef<HTMLSpanElement>(null)
@@ -20,7 +24,7 @@ export function ResponsiveActionButton({
   const control = (
     <Button
       {...props}
-      aria-label={label}
+      aria-label={accessibleLabel}
       icon={icon}
       className={clsx(css.responsiveButton, className)}
     >
@@ -30,7 +34,13 @@ export function ResponsiveActionButton({
     </Button>
   )
   return (
-    <Tooltip label={label} side="bottom" delayMs={500} disabled={labelVisible}>
+    <Tooltip
+      label={hint ?? label}
+      side="bottom"
+      delayMs={500}
+      disabled={hint === undefined && labelVisible}
+      portal
+    >
       {props.disabled === true ? <span className={tipCss.seat}>{control}</span> : control}
     </Tooltip>
   )

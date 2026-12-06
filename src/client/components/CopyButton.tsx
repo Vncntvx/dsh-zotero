@@ -15,8 +15,13 @@
 
 import { type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconCheckOutlineRegular,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCopyFeedback } from './useCopyFeedback.ts'
+import { ResponsiveActionButton } from './ResponsiveActionButton.tsx'
 import linkCss from './link.module.css'
 import tipCss from './tip.module.css'
 
@@ -47,8 +52,9 @@ interface CopyButtonProps {
   readonly disabled?: boolean
   /** Which control to render; defaults to the outlined host Button. */
   readonly variant?: CopyButtonVariant
-  /** Optional leading icon node. */
   readonly icon?: ReactNode
+  /** Collapse to an icon when the action's container narrows. */
+  readonly responsive?: boolean
 }
 
 export function CopyButton({
@@ -61,6 +67,7 @@ export function CopyButton({
   disabled,
   variant = 'outline',
   icon,
+  responsive,
 }: CopyButtonProps) {
   const { phase, copyText } = useCopyFeedback(identityKey, value)
   const copied = phase === 'done'
@@ -75,6 +82,22 @@ export function CopyButton({
     'aria-label': label,
     disabled,
     onClick: handleClick,
+  }
+
+  if (responsive && icon !== undefined && variant !== 'link') {
+    return (
+      <ResponsiveActionButton
+        variant={variant}
+        size="sm"
+        icon={copied ? <IconCheckOutlineRegular size={11} /> : icon}
+        className={className}
+        label={text}
+        accessibleLabel={label}
+        hint={copied ? copiedLabel : title}
+        disabled={disabled}
+        onClick={handleClick}
+      />
+    )
   }
 
   const control =

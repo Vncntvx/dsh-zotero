@@ -21,7 +21,6 @@ type LibraryFailureKey =
   | 'libraryErrorChanging'
   | 'libraryErrorPagination'
   | 'libraryErrorScopeMissing'
-  | 'libraryErrorSavedSearchGone'
   | 'libraryErrorPathChanged'
   | 'libraryErrorPathFailed'
   | 'libraryErrorForeignSession'

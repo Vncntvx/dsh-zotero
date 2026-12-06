@@ -96,6 +96,16 @@ export const parsedDocumentPackPaths = [
   `lib/${PARSED_DOCUMENT_CHUNK}`,
   `lib/${PARSED_DOCUMENT_CHUNK}.map`,
 ]
+const LIBRARY_WRITE_CHUNK = 'client.library-write.js'
+export const libraryWritePackPaths = [
+  `lib/${LIBRARY_WRITE_CHUNK}`,
+  `lib/${LIBRARY_WRITE_CHUNK}.map`,
+]
+const LIBRARY_PANEL_CHUNK = 'client.library-panel.js'
+export const libraryPanelPackPaths = [
+  `lib/${LIBRARY_PANEL_CHUNK}`,
+  `lib/${LIBRARY_PANEL_CHUNK}.map`,
+]
 
 /**
  * The client bundle's byte ceiling: the whole browser half ships as one file
@@ -492,6 +502,8 @@ const bundles = [
   chunkOptions(READER_UI_CHUNK, 'src/client/reader/ReaderTab.tsx'),
   chunkOptions(READER_MATH_CHUNK, 'src/client/reader/math-fonts.ts'),
   chunkOptions(PARSED_DOCUMENT_CHUNK, 'src/client/components/library/ParsedDocumentTab.tsx'),
+  chunkOptions(LIBRARY_WRITE_CHUNK, 'src/client/components/library/LibraryWriteUi.tsx'),
+  chunkOptions(LIBRARY_PANEL_CHUNK, 'src/client/components/library/ZoteroLibraryPanel.tsx'),
 ]
 
 /**

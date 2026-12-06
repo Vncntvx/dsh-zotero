@@ -67,23 +67,31 @@ describe('instance preferences', () => {
   })
 
   it.each(['zotero://user/0/search/SEARCH01', 'zotero://user/0/search/SEARCH01?server=S1'])(
-    'restores the saved-search selection and page for %s',
+    'opens All items for a previously selected saved search %s',
     (ref) => {
-      writeLibraryState('S1', 'session-1', {
-        version: 4,
-        prefixes: {},
-        library: { type: 'user', id: 0 },
-        selection: { kind: 'savedSearch', ref, name: 'Unread' },
-        q: '',
+      localStorage.setItem(
+        libraryStorageKey('S1', 'session-1'),
+        JSON.stringify({
+          version: 4,
+          prefixes: { '': 100, '@saved': 50 },
+          library: { type: 'user', id: 0 },
+          selection: { kind: 'savedSearch', ref, name: 'Unread' },
+          q: 'review',
+          sort: 'title',
+          direction: 'asc',
+          offset: 50,
+          expanded: [],
+          filters: { tags: ['reading'] },
+        }),
+      )
+      expect(readLibraryState('S1', 'session-1')).toMatchObject({
+        selection: { kind: 'library' },
+        prefixes: { '': 100 },
         sort: 'title',
         direction: 'asc',
-        offset: 50,
-        expanded: [],
+        q: '',
+        offset: 0,
         filters: {},
-      })
-      expect(readLibraryState('S1', 'session-1')).toMatchObject({
-        selection: { kind: 'savedSearch', ref, name: 'Unread' },
-        offset: 50,
       })
     },
   )
@@ -175,79 +183,28 @@ describe('instance preferences', () => {
 })
 
 describe('targeted recovery and refresh', () => {
-  it('reports rejected library and saved-search reads and recovers each independently', async () => {
-    const pending = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
-    let rejectLibraries = true,
-      rejectSaved = true
-    const browse = vi.fn<LibraryFeedFace['browse']>(async (request) => {
-      if (request.kind === 'libraries') {
-        if (rejectLibraries) throw new Error('libraries disconnected')
-        return { ok: true, value: LIBRARY_ROWS }
-      }
-      if (request.kind === 'savedSearches') {
-        if (rejectSaved) return pending.promise
-        return { ok: true, value: SAVED_SEARCHES }
-      }
-      return { ok: true, value: ROOT_COLLECTIONS }
-    })
-    const { result } = setup({ browse })
-    await waitFor(() =>
-      expect(result.current.libraries).toEqual({
-        phase: 'error',
-        message: 'libraries disconnected',
-      }),
-    )
-    await act(async () => pending.reject(new Error('saved disconnected')))
-    await waitFor(() =>
-      expect(result.current.savedSearches).toMatchObject({
-        phase: 'error',
-        message: 'saved disconnected',
-      }),
-    )
-    rejectLibraries = false
-    rejectSaved = false
-    act(() => {
-      result.current.retryLibraries()
-      result.current.retrySavedSearches()
-    })
-    await waitFor(() => expect(result.current.libraries.phase).toBe('ready'))
-    await waitFor(() => expect(result.current.savedSearches.phase).toBe('ready'))
-  })
-
-  it('ignores library, saved-search, and tree failures superseded by a refresh', async () => {
+  it('ignores library and tree failures superseded by a refresh', async () => {
     const pendingLibraries = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
-    const pendingSaved = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
     const pendingTree = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
     let first = true
     const browse = vi.fn<LibraryFeedFace['browse']>(async (request) => {
       if (first)
-        return request.kind === 'libraries'
-          ? pendingLibraries.promise
-          : request.kind === 'savedSearches'
-            ? pendingSaved.promise
-            : pendingTree.promise
+        return request.kind === 'libraries' ? pendingLibraries.promise : pendingTree.promise
       return {
         ok: true,
-        value:
-          request.kind === 'libraries'
-            ? LIBRARY_ROWS
-            : request.kind === 'savedSearches'
-              ? SAVED_SEARCHES
-              : ROOT_COLLECTIONS,
+        value: request.kind === 'libraries' ? LIBRARY_ROWS : ROOT_COLLECTIONS,
       }
     })
     const { result } = setup({ browse })
-    await waitFor(() => expect(browse).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(browse).toHaveBeenCalledTimes(2))
     first = false
     act(() => result.current.refresh())
     await waitFor(() => expect(result.current.libraries.phase).toBe('ready'))
     await act(async () => {
       pendingLibraries.reject(new Error('old library error'))
-      pendingSaved.reject(new Error('old saved error'))
       pendingTree.reject(new Error('old tree error'))
     })
     expect(result.current.libraries.phase).toBe('ready')
-    expect(result.current.savedSearches.phase).toBe('ready')
     expect(result.current.treeLane(undefined)?.phase).toBe('ready')
   })
 
