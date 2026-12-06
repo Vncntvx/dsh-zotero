@@ -150,6 +150,20 @@ describe('live configuration', () => {
     for (const name of ZOTERO_WRITE_TOOL_NAMES) expect(lane.tool(name)).toBeUndefined()
   })
 
+  it('does not let a write-enabled listener veto the committed registration state', async () => {
+    lane = await setupHostLane()
+    const dispose = lane.ctx.on('zotero/write-enabled', () => {
+      throw new Error('listener boom')
+    })
+    try {
+      await commitLive(lane as HostLane, { writeEnabled: true })
+      expect(lane.ctx.zotero.config.writeEnabled).toBe(true)
+      expect(lane.tool('zotero_create_note')).toBeDefined()
+    } finally {
+      dispose()
+    }
+  })
+
   it('live-applies result budgets without truncating the underlying data', async () => {
     lane = await setupHostLane(
       { maxInlineResultBytes: 65536 },

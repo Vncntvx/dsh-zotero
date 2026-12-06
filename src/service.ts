@@ -824,10 +824,20 @@ export class ZoteroService extends Service {
       this.writeToolDisposes = []
     }
     const active = this.writeToolDisposes.length > 0
-    if (this.lastWriteSurfaceActive !== undefined && this.lastWriteSurfaceActive !== active) {
-      this.ctx.emit('zotero/write-enabled', active)
-    }
+    const changed =
+      this.lastWriteSurfaceActive !== undefined && this.lastWriteSurfaceActive !== active
+    // Record the surface before notifying listeners: the host runs every
+    // listener and then throws an AggregateError for synchronous failures, so
+    // a throwing listener must leave the committed state intact.
     this.lastWriteSurfaceActive = active
+    if (changed) {
+      try {
+        this.ctx.emit('zotero/write-enabled', active)
+      } catch (error) {
+        this.ctx.logger.warn('zotero: a zotero/write-enabled listener failed')
+        this.ctx.logger.warn(error)
+      }
+    }
   }
 
   /**
