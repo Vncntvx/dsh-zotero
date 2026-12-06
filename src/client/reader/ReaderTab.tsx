@@ -801,6 +801,10 @@ function ReaderDocument({
           next.push({
             text:
               t('annotationCreateUnverified', { page: entry.pageIndex + 1 }) +
+              ` ${t('annotationCreateReceiptIdentity', {
+                attachment: creationResult.attachmentRef,
+                serverId: creationResult.serverId,
+              })}` +
               (entry.ref === undefined
                 ? ''
                 : ` ${t('annotationUnverifiedRef', { ref: entry.ref })}`),

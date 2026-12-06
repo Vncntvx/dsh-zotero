@@ -142,6 +142,9 @@ it('reviews the page texts and comment through both approvals before issuing one
     expect(plan).toContain(excerpt)
   expect(result).toEqual({
     kind: 'settled',
+    operation: 'createAnnotations',
+    attachmentRef: `${input.ref}?server=${SERVER_ID}`,
+    serverId: SERVER_ID,
     pages: [
       {
         pageIndex: 0,
@@ -210,6 +213,9 @@ it('returns a failed page and an unverified missing page without retrying', asyn
   )
   expect(result).toMatchObject({
     kind: 'settled',
+    operation: 'createAnnotations',
+    attachmentRef: `${input.ref}?server=${SERVER_ID}`,
+    serverId: SERVER_ID,
     pages: [
       { pageIndex: 0, status: 'applied' },
       { pageIndex: 1, status: 'failed', message: expect.stringContaining('Page refused') },

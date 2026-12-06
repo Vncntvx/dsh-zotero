@@ -182,6 +182,9 @@ it('retains per-page receipts and forwards versioned annotation writes without r
   const edit = { ...row, set: { annotationType: 'underline' } } as const
   const receipt = {
     kind: 'settled',
+    operation: 'createAnnotations',
+    attachmentRef: `${REF}?server=fixture`,
+    serverId: 'fixture',
     pages: [{ pageIndex: 1, status: 'committed-unverified' }],
   }
   const conflict = { code: 'ZOTERO_WRITE_CONFLICT', message: 'Annotation changed.' }

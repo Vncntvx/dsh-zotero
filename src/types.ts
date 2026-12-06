@@ -1676,7 +1676,7 @@ export type ZoteroBatchItemsOutcome = ZoteroBatchItemsResult | ZoteroWriteDeclin
 export type ZoteroCreateAnnotationsResult = Pick<
   ZoteroBatchItemsResult,
   'created' | 'unverified' | 'failed'
->
+> & { readonly serverId: string }
 
 /** Read-only checks required before asking the user to approve these writes. */
 export type ZoteroWritePreflight =

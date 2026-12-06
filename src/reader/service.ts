@@ -605,6 +605,9 @@ export class ReaderService extends TypertRemoteService {
       if ('kind' in result) return { kind: 'declined' }
       return {
         kind: 'settled',
+        operation: 'createAnnotations',
+        attachmentRef: formatRef({ ...attachment, serverId: result.serverId }),
+        serverId: result.serverId,
         pages: input.pages.map(({ pageIndex }, index) => {
           const created = result.created.find((entry) => entry.index === index)
           if (created) return { pageIndex, status: 'applied', ref: created.ref }

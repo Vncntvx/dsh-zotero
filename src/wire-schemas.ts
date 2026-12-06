@@ -1013,6 +1013,9 @@ const zoteroReaderCreateAnnotationsResultSchema = lazySchema(() => {
 /** Wire schema: one child page, discriminated by the kind it carries. */
 const zoteroChildPageSchema = lazySchema(() =>
   z.discriminatedUnion('kind', [
+        operation: z.literal('createAnnotations'),
+        attachmentRef: z.string(),
+        serverId: z.string().min(1),
     z
       .object({ kind: z.literal('notes'), page: childRowsSchema(zoteroNoteRowSchema) })
       .strict()

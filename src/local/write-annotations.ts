@@ -111,7 +111,12 @@ export async function createAnnotations(
   )
     invalidArgs('The annotation parent must be a personal-library PDF file attachment.')
 
-  const result: ZoteroCreateAnnotationsResult = { created: [], failed: [], unverified: [] }
+  const result: ZoteroCreateAnnotationsResult = {
+    created: [],
+    failed: [],
+    unverified: [],
+    serverId,
+  }
   try {
     const batch = await withWriteKey(deps, serverId, signal, (apiKey) =>
       deps.writer.batch(`${libraryPrefix(PERSONAL_LIBRARY)}/items`, entries, {

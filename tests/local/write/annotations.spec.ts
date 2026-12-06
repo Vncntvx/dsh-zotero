@@ -252,6 +252,23 @@ describe('native PDF annotation creation', () => {
     ).toHaveLength(1)
   })
 
+  it('rejects linked PDF attachments before submitting annotations', async () => {
+    grantAuthorize(mock)
+    serveItemRead(mock, {
+      data: { itemType: 'attachment', contentType: 'application/pdf', linkMode: 'linked_url' },
+    })
+    const { deps } = writeDeps(mock)
+
+    await expect(createAnnotations(deps, selection)).rejects.toMatchObject({
+      code: 'INVALID_ARGS',
+    })
+    expect(
+      mock.requests.some(
+        ({ method, pathname }) => method === 'POST' && pathname === '/api/users/0/items',
+      ),
+    ).toBe(false)
+  })
+
   it.each([
     { problem: 'no pages', pages: [] },
     { problem: 'duplicate pages', pages: [selectedPage, selectedPage] },
@@ -266,6 +283,33 @@ describe('native PDF annotation creation', () => {
     await expect(createAnnotations(deps, { ...selection, pages })).rejects.toMatchObject({
       code: 'INVALID_ARGS',
     })
+    expect(mock.requests).toHaveLength(0)
+  })
+
+  it('rejects unsupported types, malformed colors, and oversized position payloads', async () => {
+    const { deps } = writeDeps(mock)
+    await expect(
+      createAnnotations(deps, { ...selection, type: 'comment' as never }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' })
+    await expect(createAnnotations(deps, { ...selection, color: 'red' })).rejects.toMatchObject({
+      code: 'INVALID_ARGS',
+    })
+    await expect(
+      createAnnotations(deps, {
+        ...selection,
+        pages: [
+          {
+            ...selectedPage,
+            rects: Array.from({ length: 1024 }, () => ({
+              x: 0.000001234567890123456,
+              y: 0.000001234567890123456,
+              width: 0.000001234567890123456,
+              height: 0.000001234567890123456,
+            })),
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' })
     expect(mock.requests).toHaveLength(0)
   })
 })
@@ -301,6 +345,14 @@ describe('versioned native PDF annotation deletion', () => {
       code: 'ZOTERO_WRITE_CONFLICT',
     })
     expect(mock.requests.every(({ method }) => method === 'GET')).toBe(true)
+  })
+
+  it('rejects a missing expected version before reading the annotation', async () => {
+    const { deps } = writeDeps(mock)
+    await expect(
+      deleteAnnotation(deps, { annotation: item, expectedVersion: -1 }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGS' })
+    expect(mock.requests).toHaveLength(0)
   })
 
   it('returns an unverified receipt and never repeats an ambiguous DELETE', async () => {

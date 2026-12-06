@@ -179,6 +179,7 @@ export const readerEn = {
   annotationCreateFailed: 'Physical page {page}: {message}',
   annotationCreateUnverified:
     'Physical page {page}: The write may have committed. Check Zotero before submitting another write.',
+  annotationCreateReceiptIdentity: 'Attachment {attachment}, Zotero instance {serverId}',
   annotationUnverifiedDetail: 'Reference details',
   annotationUnverifiedRef: 'Zotero reference: {ref}',
   annotationSave: 'Save annotation',
@@ -518,6 +519,7 @@ export const readerZh: typeof readerEn = {
   annotationCreated: '物理页 {page}：标注已保存',
   annotationCreateFailed: '物理页 {page}：{message}',
   annotationCreateUnverified: '物理页 {page}：写入可能已经提交。再次提交前请在 Zotero 核对。',
+  annotationCreateReceiptIdentity: '附件 {attachment}，Zotero 实例 {serverId}',
   annotationUnverifiedDetail: '引用详情',
   annotationUnverifiedRef: 'Zotero 记录：{ref}',
   annotationSave: '保存标注',

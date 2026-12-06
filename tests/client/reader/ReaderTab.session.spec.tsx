@@ -190,6 +190,9 @@ describe('ReaderTab session identity', () => {
     })
     const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({
       kind: 'settled',
+      operation: 'createAnnotations',
+      attachmentRef: `${REF}?server=fixture`,
+      serverId: 'fixture',
       pages: [
         { pageIndex: 0, status: 'applied', ref: 'zotero://user/0/annotation/ANNO0001' },
         { pageIndex: 1, status: 'failed', message: 'Page refused' },
@@ -239,7 +242,10 @@ describe('ReaderTab session identity', () => {
     expect(
       screen.getByText(t('annotationCreateFailed', { page: 2, message: 'Page refused' })),
     ).toBeTruthy()
-    expect(screen.getByText(t('annotationCreateUnverified', { page: 3, ref: REF }))).toBeTruthy()
+    const statusText = screen.getByRole('status').textContent ?? ''
+    expect(statusText).toContain(t('annotationCreateUnverified', { page: 3 }))
+    expect(statusText).toContain(`${REF}?server=fixture`)
+    expect(statusText).toContain('fixture')
     expect(annotations).toHaveBeenCalledTimes(2)
   })
 

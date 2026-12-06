@@ -352,7 +352,6 @@ it('reports a declined highlight without trying to verify or resubmit the write'
   expect(annotations).toHaveBeenCalledOnce()
   expect(screen.queryByRole('form', { name: readerZh.addHighlight })).toBeNull()
 })
-
 it('refuses to save a selection after the mounted PDF identity changes', async () => {
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>()
   const { menu, runtime, notify } = await openSelection(selection, {
@@ -375,12 +374,14 @@ it('refuses to save a selection after the mounted PDF identity changes', async (
   expect(notify).toHaveBeenCalledWith(expect.stringContaining(readerZh.quoteAttachmentChanged))
   expect(screen.queryByRole('form', { name: readerZh.addHighlight })).toBeNull()
 })
-
 it('shows the exact ref for a highlight committed without a verified readback', async () => {
   const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
   const ref = 'zotero://user/0/annotation/ANNO0001?server=fixture'
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({
     kind: 'settled',
+    operation: 'createAnnotations',
+    attachmentRef: `${REF}?server=fixture`,
+    serverId: 'fixture',
     pages: [{ pageIndex: 0, status: 'committed-unverified', ref }],
   })
   const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })

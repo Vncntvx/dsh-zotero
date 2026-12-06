@@ -1462,6 +1462,9 @@ export type ZoteroReaderCreateAnnotationsView =
   | { readonly kind: 'declined' }
   | {
       readonly kind: 'settled'
+      readonly operation: 'createAnnotations'
+      readonly attachmentRef: string
+      readonly serverId: string
       readonly pages: readonly (
         | { readonly pageIndex: number; readonly status: 'applied'; readonly ref: string }
         | {
