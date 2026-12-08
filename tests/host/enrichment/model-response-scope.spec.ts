@@ -218,7 +218,7 @@ describe('model response consumption scope', () => {
         headers: {
           get: (name) =>
             name === 'location'
-              ? 'https://huggingface.co/test/wp4-tiny/resolve/' +
+              ? 'https://cdn-lfs.hf-mirror.com/test/wp4-tiny/resolve/' +
                 tinyModel.revision +
                 '/config.json'
               : null,

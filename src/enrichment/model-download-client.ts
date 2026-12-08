@@ -64,6 +64,24 @@ export const DEFAULT_SOURCE_ORDER: readonly SemanticDownloadSource[] = Object.fr
   'huggingface',
 ])
 
+/**
+ * The host families one mirror may use across redirects. A host is allowed
+ * when it equals the family or is a subdomain of it; subdomains stay owned by
+ * the mirror operator, while a redirect to any other public host is a policy
+ * failure.
+ */
+export const MODEL_SOURCE_HOSTS: Record<SemanticDownloadSource, readonly string[]> = Object.freeze({
+  'hf-mirror': ['hf-mirror.com'],
+  huggingface: ['huggingface.co', 'hf.co'],
+})
+
+/** Whether `hostname` belongs to the configured mirror's fixed host family. */
+export function isModelSourceHost(source: SemanticDownloadSource, hostname: string): boolean {
+  return MODEL_SOURCE_HOSTS[source].some(
+    (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
+  )
+}
+
 /** Maximum redirect hops, matching the other public-HTTP paths in the plugin. */
 const MAX_REDIRECTS = 5
 
@@ -195,18 +213,27 @@ async function gatedFetch(
   url: string,
   deps: Required<Pick<DownloadClientDeps, 'fetch' | 'resolver' | 'dispatcher'>>,
   signal: AbortSignal,
+  source: SemanticDownloadSource,
 ): Promise<GatedResponse> {
-  if (!isPublicUrl(url)) {
-    let host = '(invalid URL)'
-    try {
-      host = new URL(url).hostname
-    } catch {}
+  const { hostname, origin, protocol } = new URL(url)
+  if (protocol !== 'https:') {
     throw new PublicAddressError(
-      `Model download refused a non-public address (${host}). Use a public HTTPS model source.`,
+      'Model download refused a source that is not HTTPS (insecure HTTP).',
       'policy',
     )
   }
-  const { hostname, origin } = new URL(url)
+  if (!isPublicUrl(url)) {
+    throw new PublicAddressError(
+      `Model download refused a non-public address (${hostname}). Use a public HTTPS model source.`,
+      'policy',
+    )
+  }
+  if (!isModelSourceHost(source, hostname)) {
+    throw new PublicAddressError(
+      `Model download refused host ${hostname}: it is outside the configured mirror's seed hosts.`,
+      'policy',
+    )
+  }
   // The harness proxy policy decides the transport: proxied, the route's
   // shared dispatcher performs the DNS and is never closed; direct, the pinned
   // closed set keeps the check-then-connect guarantee. Seed-host scoping and
@@ -237,6 +264,18 @@ async function gatedFetch(
       if (next.protocol !== 'https:') {
         throw new PublicAddressError(
           'model download redirect downgraded to insecure HTTP',
+          'policy',
+        )
+      }
+      if (!isPublicUrl(next.toString())) {
+        throw new PublicAddressError(
+          `model download redirect reached a non-public address (${next.hostname})`,
+          'policy',
+        )
+      }
+      if (!isModelSourceHost(source, next.hostname)) {
+        throw new PublicAddressError(
+          `model download redirect left the seed hosts (${next.hostname})`,
           'policy',
         )
       }
@@ -341,7 +380,7 @@ export async function downloadPinnedFile(
         let url = mirror.url(options.model, options.file.path)
         for (let hop = 0; ; hop += 1) {
           attempt.throwIfAborted()
-          const response = await gatedFetch(url, gatedDeps, attempt)
+          const response = await gatedFetch(url, gatedDeps, attempt, source)
           if (response.location === null) {
             current = response
             break

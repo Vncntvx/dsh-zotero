@@ -143,6 +143,22 @@ describe('MineruClient resilience', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('throws the last service error after every retry, never a budget sentinel', async () => {
+    let attempts = 0
+    const { client, calls } = clientOf(async () => {
+      attempts += 1
+      return new Response(`unavailable ${attempts}`, {
+        status: 503,
+        headers: { 'retry-after': '0' },
+      })
+    })
+    await expect(
+      client.json('https://mineru.net/api/v4/extract-results/batch/b1', { method: 'GET' }),
+    ).rejects.toMatchObject({ status: 503 })
+    expect(attempts).toBe(3)
+    expect(calls).toHaveLength(3)
+  })
+
   it('retries a signed PUT with identical bytes and no headers', async () => {
     let attempts = 0
     const { client, calls } = clientOf(async () =>

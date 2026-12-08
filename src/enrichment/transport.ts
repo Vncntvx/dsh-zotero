@@ -342,6 +342,7 @@ export class MineruClient {
     // Cache revalidation is one HEAD operation; a failed probe cannot create
     // extra network requests or silently acquire the document with GET.
     const attempts = options.method === 'POST' || options.method === 'HEAD' ? 1 : 3
+    if (attempts < 1) throw new Error('MinerU attempts must be positive')
     for (let attempt = 0; attempt < attempts; attempt++) {
       signal.throwIfAborted()
       if (this.blockedUntil > Date.now()) await pause(this.blockedUntil - Date.now(), signal)
@@ -373,7 +374,7 @@ export class MineruClient {
       }
       await pause(retryMs, signal)
     }
-    throw new Error('MinerU retry budget exhausted')
+    throw new Error('unreachable: MinerU request loop exited without a result')
   }
 
   /** JSON request/response with a bounded body. */

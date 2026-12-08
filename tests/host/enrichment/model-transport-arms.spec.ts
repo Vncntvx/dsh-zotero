@@ -287,7 +287,9 @@ describe('downloadPinnedFile source and redirect arms', () => {
       return {
         ok: false,
         status: 302,
-        headers: { get: (name) => (name === 'location' ? 'https://cdn.example.com/loop' : null) },
+        headers: {
+          get: (name) => (name === 'location' ? 'https://cdn-lfs.hf-mirror.com/loop' : null),
+        },
         body: null,
       }
     }

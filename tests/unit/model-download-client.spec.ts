@@ -173,7 +173,7 @@ describe('downloadPinnedFile', () => {
     const bytes = Buffer.from('model!')
     const origin = `https://hf-mirror.com/acme/test-model/resolve/${'a'.repeat(40)}/onnx/model_quantized.onnx`
     const { fetch } = fetchScript({
-      [origin]: { location: 'http://evil.example.com/file' },
+      [origin]: { location: 'http://cdn-lfs.hf-mirror.com/file' },
     })
     await expect(
       downloadPinnedFile({
@@ -192,8 +192,8 @@ describe('downloadPinnedFile', () => {
     const bytes = Buffer.from('model!')
     const origin = `https://hf-mirror.com/acme/test-model/resolve/${'a'.repeat(40)}/onnx/model_quantized.onnx`
     const { fetch } = fetchScript({
-      [origin]: { location: 'https://cdn.example.com/file' },
-      'https://cdn.example.com/file': { bytes },
+      [origin]: { location: 'https://cdn-lfs.hf-mirror.com/file' },
+      'https://cdn-lfs.hf-mirror.com/file': { bytes },
     })
     const result = await downloadPinnedFile({
       model: specOf(),
