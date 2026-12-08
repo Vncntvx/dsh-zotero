@@ -19,6 +19,8 @@ export interface RecordedRequest {
   readonly headers: Record<string, string | string[] | undefined>
   /** The full request body, decoded as UTF-8; empty when none was sent. */
   readonly body: string
+  /** The number of payload bytes emitted by the response. */
+  responseBytes: number
 }
 
 /** Response-writing helpers handed to route handlers. */
@@ -142,13 +144,37 @@ export class MockZotero {
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-    this.requests.push({
+    const request: RecordedRequest = {
       method: req.method ?? 'GET',
       pathname: url.pathname,
       search: url.searchParams,
       headers: req.headers,
       body: await readRequestBody(req),
-    })
+      responseBytes: 0,
+    }
+    this.requests.push(request)
+    const writeBody = (chunk: unknown, encoding: unknown): void => {
+      if (typeof chunk === 'string') {
+        request.responseBytes += Buffer.byteLength(
+          chunk,
+          typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8',
+        )
+      } else if (ArrayBuffer.isView(chunk)) {
+        request.responseBytes += chunk.byteLength
+      }
+    }
+    const write = res.write.bind(res)
+    const end = res.end.bind(res)
+    res.write = ((...args: Parameters<typeof res.write>) => {
+      if (req.method !== 'HEAD' && res.statusCode !== 204 && res.statusCode !== 304)
+        writeBody(args[0], args[1])
+      return write(...args)
+    }) as typeof res.write
+    res.end = ((...args: Parameters<typeof res.end>) => {
+      if (req.method !== 'HEAD' && res.statusCode !== 204 && res.statusCode !== 304)
+        writeBody(args[0], args[1])
+      return end(...args)
+    }) as typeof res.end
     const helpers: ResponseHelpers = {
       json: (body, headers) => {
         res.writeHead(200, { 'Content-Type': 'application/json', ...headers })

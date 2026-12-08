@@ -26,7 +26,6 @@ interface ReaderTranslationProps extends PropsLocale<'zoteroReader'> {
   readonly cache: Map<string, string>
   readonly onClose: () => void
   readonly onQuote?: (translated: ReaderTranslationResult) => boolean
-  readonly onModelRequest?: (language: string) => boolean
   readonly modelTranslation?: (
     text: string,
     target: TargetLanguage,
@@ -43,7 +42,6 @@ export function ReaderTranslation({
   cache,
   onClose,
   onQuote,
-  onModelRequest,
   modelTranslation: requestModelTranslation,
   notify,
 }: ReaderTranslationProps) {
@@ -220,20 +218,6 @@ export function ReaderTranslation({
               onClick={() => void translate('model')}
             >
               {modelLabel}
-            </Button>
-          )}
-          {onModelRequest && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={pending}
-              onClick={() => {
-                if (onModelRequest(languages.of(target) ?? target)) onClose()
-                else notify?.(t('quoteFailed'))
-              }}
-            >
-              {t('translateInChat')}
             </Button>
           )}
         </div>

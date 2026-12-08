@@ -67,6 +67,7 @@ describe('the browser-half entry', () => {
       'plugins.row.config',
       'plugins.detail.section',
       'conversation.user.text.node',
+      'conversation.session.panel.section',
       'conversation.chat.turnTail',
       'conversation.view',
       'sidebar.right.pane.tab',
@@ -83,6 +84,7 @@ describe('the browser-half entry', () => {
       'sidebar.right.tab.document.unpreviewable',
       'contextMenu.icon',
       'contextMenu.icon',
+      'sidebar.right.pane.tab',
     ])
   })
 
@@ -234,16 +236,14 @@ describe('the browser-half entry', () => {
     ])
     await applyEntry(worldServed)
     expect(worldServed.whileServedRegistrations).toEqual([
-      // Resource provider and parse capability source follow enrichment.
+      { namespaces: [READER_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [SCHOLARLY_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [ZOTERO_LIBRARY_SETTINGS_NAMESPACE] },
       { namespaces: [READER_SETTINGS_NAMESPACE] },
-      // The panel gate: the library surfaces follow the same served watch.
       { namespaces: [ZOTERO_LIBRARY_SETTINGS_NAMESPACE] },
-      // The parsed-document manager tab follows enrichment inside the panel gate.
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
     ])
     const rowEntries = worldServed.injected.filter((e) => e.name === 'plugins.row.config')
@@ -335,6 +335,7 @@ describe('the browser-half entry', () => {
       ['remote.workspaceFiles'],
       ['inputTriggers'],
       ['uiConversation'],
+      ['uiConversation', 'uiSession'],
       ['contextMenus'],
     ])
     const tab = world.injected.find((entry) => entry.name === 'conversation.view')
@@ -468,9 +469,7 @@ describe('the browser-half entry', () => {
     const world = fakeWorld()
     await applyEntry(world)
 
-    // Right sidebar surfaces: the library panel, one parsed-document page and
-    // the parsed-document manager.
-    expect(world.sidebarRightTabDefinitions).toHaveLength(3)
+    expect(world.sidebarRightTabDefinitions).toHaveLength(4)
     const [rightTabDef, parsedTabDef, managerTabDef] = world.sidebarRightTabDefinitions as {
       id: string
       kind: string
@@ -616,7 +615,7 @@ describe('the browser-half entry', () => {
     expect(world.mountDisposes).toBe(1)
   })
 
-  it('materializes all three right-sidebar tab bodies', async () => {
+  it('materializes all right-sidebar tab bodies', async () => {
     const world = fakeWorld()
     await applyEntry(world)
     for (const entry of world.injected.filter((item) => item.name === 'sidebar.right.pane.tab'))
@@ -627,6 +626,7 @@ describe('the browser-half entry', () => {
     expect(keys).toContain('dsh-zotero#library')
     expect(keys).toContain('dsh-zotero#parsed')
     expect(keys).toContain('dsh-zotero#parsed-manager')
+    expect(keys).toContain('dsh-zotero.abstract')
     const manager = world.registered.find(
       (entry) => entry.options.key === 'dsh-zotero#parsed-manager',
     )

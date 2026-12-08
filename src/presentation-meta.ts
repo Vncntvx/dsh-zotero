@@ -537,19 +537,34 @@ export function projectRetrieveMeta(
   }
   const items = value.evidence.slice(0, MAX_PRESENTATION_EVIDENCE_PASSAGES).map((entry) => {
     const preview = truncateChars(entry.text, MAX_PRESENTATION_EVIDENCE_CHARS)
+    const comment = entry.source === 'annotation' ? entry.comment : undefined
+    const commentPreview = comment
+      ? truncateChars(comment, MAX_PRESENTATION_EVIDENCE_CHARS)
+      : undefined
     return {
       source: entry.source,
       sourceRef: entry.sourceRef,
       preview,
       previewTruncated: entry.text.length > preview.length,
+      ...(commentPreview === undefined || comment === undefined
+        ? {}
+        : {
+            commentPreview,
+            commentPreviewTruncated: comment.length > commentPreview.length,
+          }),
+      ...(entry.source === 'note' && entry.noteVersion !== undefined
+        ? { noteVersion: entry.noteVersion }
+        : {}),
+      ...((entry.source !== 'note' && entry.source !== 'fulltext') ||
+      entry.start === undefined ||
+      entry.end === undefined
+        ? {}
+        : { start: entry.start, end: entry.end }),
       ...(entry.source !== 'fulltext'
         ? {}
         : {
             ...(entry.textFormat === undefined ? {} : { textFormat: entry.textFormat }),
             ...(entry.artifact === undefined ? {} : { artifact: entry.artifact }),
-            ...(entry.start === undefined || entry.end === undefined
-              ? {}
-              : { start: entry.start, end: entry.end }),
           }),
       matchKind: entry.matchKind,
       ...(entry.pageLabel === undefined ? {} : { pageLabel: entry.pageLabel }),

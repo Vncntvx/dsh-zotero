@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
-import { findParsedPassage, findParsedRegion } from '../../../src/client/reader/parsed-passage.ts'
+import {
+  findParsedPassage,
+  findParsedRegion,
+  parsedMarkdownRange,
+} from '../../../src/client/reader/parsed-passage.ts'
+import { noteRenderedRanges } from '../../../src/client/reader/rendered-range.ts'
 import type {
   ZoteroArtifactLocationView,
   ZoteroArtifactMetadataView,
@@ -13,6 +18,43 @@ const metadata = {
   fingerprint: 'fingerprint',
   sourceRef: 'zotero://user/0/attachment/ABCD1234',
 } as ZoteroArtifactMetadataView
+
+it('uses the Markdown span to select the second rendered occurrence across inline formatting', () => {
+  const markdown = 'Same **formatted** passage\n\nSame **formatted** passage'
+  const start = markdown.lastIndexOf('Same')
+  const body = document.createElement('div')
+  body.innerHTML =
+    '<p>Same <strong>formatted</strong> passage</p><p>Same <strong>formatted</strong> passage</p>'
+  const located = parsedMarkdownRange(body, markdown, { start, end: markdown.length })
+  expect(located?.toString()).toBe('Same formatted passage')
+  expect(located?.startContainer.parentElement).toBe(body.lastElementChild)
+  expect(parsedMarkdownRange(body, markdown, { start, end: markdown.length + 1 })).toBeUndefined()
+})
+
+it('maps note coordinates to the second quotation across rendered block boundaries', () => {
+  const source = 'Repeated title\nSecond paragraph\nRepeated title\nSecond paragraph'
+  const quote = 'Repeated title\nSecond paragraph'
+  const start = source.lastIndexOf(quote)
+  const body = document.createElement('div')
+  body.innerHTML =
+    '<h2>Repeated title</h2><p>Second paragraph</p><h2>Repeated title</h2><p>Second paragraph</p>'
+  const [located] = noteRenderedRanges(body, source, quote, { start, end: source.length })
+  expect(located?.startContainer.parentElement).toBe(body.children[2])
+  expect(located?.endContainer.parentElement).toBe(body.children[3])
+  expect(noteRenderedRanges(body, source, quote, { start: start + 1, end: source.length })).toEqual(
+    [],
+  )
+})
+
+it('marks each verified note passage when the evidence has no recorded offset', () => {
+  const quote = 'A recorded result'
+  const body = document.createElement('div')
+  body.innerHTML = '<p>A recorded result</p><p>Another A recorded result</p>'
+  const ranges = noteRenderedRanges(body, 'A recorded result\nAnother A recorded result', quote)
+  expect(ranges.map((range) => range.toString())).toEqual([quote, quote])
+  expect(ranges[1]?.startContainer.parentElement).toBe(body.lastElementChild)
+  expect(noteRenderedRanges(body, body.textContent!, 'Unknown')).toEqual([])
+})
 
 it('matches only a unique region that agrees with the artifact identity', () => {
   expect(findParsedRegion([location(1, [10, 20, 30, 40])], { pageIndex: 1 })).toBeUndefined()

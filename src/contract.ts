@@ -575,6 +575,76 @@ export interface ZoteroSourcePageResultView {
   readonly workspace: SourceWorkspace
 }
 
+/** One selected-text locate request for the conversation answer-to-source action. */
+export interface ZoteroLocatePassageRequestView {
+  readonly sessionId: string
+  readonly scope: 'session' | 'library'
+  /** The selected text; bounded before it reaches any index. */
+  readonly text: string
+  /** Maximum candidates to return. */
+  readonly limit?: number
+}
+
+interface PassageCandidateCommon {
+  readonly ref: string
+  readonly sourceRef: string
+  readonly title?: string
+  /** Bounded excerpt from the matching source field. */
+  readonly text: string
+  readonly previewTruncated: boolean
+  readonly matchKind?: 'lexical' | 'semantic' | 'hybrid'
+}
+
+type PassageCandidateLocation =
+  | {
+      readonly source: 'annotation'
+      readonly attachmentRef?: string
+      readonly matchedField: 'text' | 'comment'
+      readonly pageLabel?: string
+      readonly position?: PdfPageRegion
+    }
+  | {
+      readonly source: 'note'
+      readonly noteVersion?: number
+      readonly start?: number
+      readonly end?: number
+    }
+  | {
+      readonly source: 'fulltext'
+      readonly attachmentRef?: string
+      readonly start?: number
+      readonly end?: number
+    }
+  | { readonly source: 'abstract' }
+  | {
+      readonly source: 'parsed'
+      readonly attachmentRef?: string
+      readonly artifactId: string
+      readonly fingerprint: string
+      readonly start: number
+      readonly end: number
+    }
+
+type PassageLocationKeys<T> = T extends unknown ? keyof T : never
+type PassageCandidateShape<T> = T extends PassageCandidateLocation
+  ? PassageCandidateCommon &
+      T & {
+        readonly [K in Exclude<PassageLocationKeys<PassageCandidateLocation>, keyof T>]?: never
+      }
+  : never
+
+/** One passage the host proved for the selected text. */
+export type ZoteroLocatePassageCandidateView = PassageCandidateShape<PassageCandidateLocation>
+
+export interface ZoteroLocatePassageResultView {
+  readonly candidates: readonly ZoteroLocatePassageCandidateView[]
+}
+
+const ZOTERO_LOCATE_PASSAGE_METHOD = 'locatePassage'
+const ZOTERO_LOCATE_PASSAGE_INVOCATION_ID = 'dsh-zotero#zotero/locatePassage'
+export const ZOTERO_LOCATE_PASSAGE_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLocatePassageRequestView'
+export const ZOTERO_LOCATE_PASSAGE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLocatePassageResultView'
+
 const ZOTERO_SOURCE_PAGE_METHOD = 'sourcePage'
 const ZOTERO_SOURCE_PAGE_INVOCATION_ID = 'dsh-zotero#zotero/sourcePage'
 export const ZOTERO_SOURCE_PAGE_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroSourcePageRequestView'
@@ -599,6 +669,32 @@ export function zoteroSourcePageInvocation(
     service: ZOTERO_STATUS_SERVICE_KEY,
     namespace: ZOTERO_SETTINGS_NAMESPACE,
     method: ZOTERO_SOURCE_PAGE_METHOD,
+    invocation: { kind: ZOTERO_STATUS_INVOCATION_KIND },
+    cancellation: { parameter: 'signal' },
+    parameters: [{ name: 'request', wire: 'request', source: 'json', codec: param }],
+    result,
+  }
+}
+
+/**
+ * Build one locatePassage invocation descriptor around parameter and result codecs.
+ *
+ * The endpoint rides the core service: the answer-to-source action is a
+ * conversation surface and must work whether or not the optional library or
+ * enrichment rows are mounted.
+ * @param param - the strict parameter codec for the locate request.
+ * @param result - the strict result codec for the locate result.
+ * @returns a complete invocation descriptor.
+ */
+export function zoteroLocatePassageInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return {
+    id: ZOTERO_LOCATE_PASSAGE_INVOCATION_ID,
+    service: ZOTERO_STATUS_SERVICE_KEY,
+    namespace: ZOTERO_SETTINGS_NAMESPACE,
+    method: ZOTERO_LOCATE_PASSAGE_METHOD,
     invocation: { kind: ZOTERO_STATUS_INVOCATION_KIND },
     cancellation: { parameter: 'signal' },
     parameters: [{ name: 'request', wire: 'request', source: 'json', codec: param }],
@@ -2211,6 +2307,10 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: ZoteroSourcePageRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroSourcePageResultView>>
+  locatePassage: (
+    request: ZoteroLocatePassageRequestView,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroLocatePassageResultView>>
   releaseUrlPdf: (
     request: ZoteroReleaseUrlPdfRequestView,
   ) => Promise<RemoteResult<ZoteroPdfReleaseResultView>>
@@ -2227,12 +2327,18 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroJournalMetricsRefreshView>>
   status: (signal?: AbortSignal) => Promise<RemoteResult<ZoteroStatusView>>
-  resolveAttachment: (ref: string) => Promise<RemoteResult<ZoteroAttachmentLocationView>>
+  resolveAttachment: (
+    ref: string,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroAttachmentLocationView>>
   diagnostics: () => Promise<RemoteResult<ZoteroDiagnosticsView>>
   reportClientError: (
     report: ZoteroClientErrorReport,
   ) => Promise<RemoteResult<ZoteroReportResultView>>
-  openProtocol: (url: string) => Promise<RemoteResult<ZoteroOpenProtocolResultView>>
+  openProtocol: (
+    url: string,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroOpenProtocolResultView>>
   revokeWriteGrant: () => Promise<RemoteResult<ZoteroWriteGrantRevokeView>>
   collectionPath: (
     request: ZoteroCollectionPathRequestView,

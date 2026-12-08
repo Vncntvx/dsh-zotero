@@ -35,7 +35,7 @@ import {
   type PartitionedChildren,
   type ZoteroChildKind,
 } from '../normalize-children.js'
-import { plainNoteText, truncateText } from '../normalize-context.js'
+import { plainNoteText, recordVersionOf, truncateText } from '../normalize-context.js'
 import { loadChildRows } from './detail.js'
 import {
   assertFulltextContinuation,
@@ -113,6 +113,7 @@ interface RetrievePassage extends Pick<
   source: ZoteroEvidenceSource
   sourceRef: string
   text: string
+  noteVersion?: number
   chunkIndex?: number
   chunkCount?: number
   comment?: string
@@ -762,7 +763,7 @@ async function retrieveWithScope(
           ...(wantsNotes ? (['note'] as const) : []),
           ...(wantsAnnotations ? (['annotation'] as const) : []),
         ]),
-        wantsAnnotations,
+        true,
       )
     : { notes: [], annotations: [], attachments: [] }
   if (wantsAnnotations) {
@@ -822,9 +823,10 @@ async function retrieveWithScope(
   }
   if (wantsNotes) {
     const noteRef = refStringFor(ref.library as SupportedLocalLibrary, 'item', ref.key, serverId)
-    const noteSources: { ref: string; text: string }[] = isNoteItem
-      ? [{ ref: noteRef, text: plainNoteText(data?.note) }]
-      : partitioned.notes.map((note) => ({ ref: note.ref, text: note.text }))
+    const version = recordVersionOf(record?.version)
+    const noteSources = isNoteItem
+      ? [{ ref: noteRef, text: plainNoteText(data?.note), version }]
+      : partitioned.notes
     // A note item's own body is its note source, so only a non-note item
     // without child notes cannot provide the source.
     if (!isNoteItem && partitioned.notes.length === 0) skipped.push('note')
@@ -847,6 +849,9 @@ async function retrieveWithScope(
           source: 'note',
           sourceRef: note.ref,
           text: chunk.text,
+          ...(note.version === undefined ? {} : { noteVersion: note.version }),
+          start: chunk.start,
+          end: chunk.end,
           chunkIndex: chunk.index,
           chunkCount: chunks.length,
         })
@@ -925,6 +930,7 @@ async function retrieveWithScope(
       ...(passage.start === undefined || passage.end === undefined
         ? {}
         : { start: passage.start, end: passage.end }),
+      ...(passage.noteVersion === undefined ? {} : { noteVersion: passage.noteVersion }),
       ...(passage.chunkIndex !== undefined ? { chunkIndex: passage.chunkIndex } : {}),
       ...(passage.chunkCount !== undefined ? { chunkCount: passage.chunkCount } : {}),
       ...(passage.comment !== undefined ? { comment: passage.comment } : {}),

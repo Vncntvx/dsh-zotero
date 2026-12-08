@@ -5,6 +5,7 @@ import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage
 import { ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import type { Session } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-workspace'
 import { researchCommit, researchSearchAttempt, researchSource } from './sources/research-model.js'
 import type {
   ResearchCommit,
@@ -446,12 +447,7 @@ export async function resolveResearchLocation(
 ): Promise<ResearchLocation> {
   if (scope === 'session') return { scope, id: String(session.header.id) }
   if (scope === 'profile') return { scope, id: 'default' }
-  const registry = (
-    ctx as unknown as {
-      get(name: string): unknown
-    }
-  ).get('workspaceRegistry') as
-    { list(): readonly { id: string; sessionIds: readonly unknown[] }[] } | undefined
+  const registry = ctx.get('workspaceRegistry')
   const workspace = registry
     ?.list()
     .find(({ sessionIds }) => sessionIds.includes(session.header.id))

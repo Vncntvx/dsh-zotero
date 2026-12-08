@@ -168,6 +168,7 @@ const EVIDENCE_RECORD = {
     artifact: ARTIFACT_RECORD,
     start: { type: 'integer' },
     end: { type: 'integer' },
+    noteVersion: { type: 'integer' },
     chunkIndex: { type: 'integer' },
     chunkCount: { type: 'integer' },
     comment: { type: 'string' },

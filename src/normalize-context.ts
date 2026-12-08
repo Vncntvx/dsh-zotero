@@ -20,6 +20,10 @@ export function resolveNormalizeContext(context?: NormalizeContext): NormalizeCo
 
 export const ITEM_WITHOUT_KEY_MESSAGE = 'Zotero returned an item without a valid object key.'
 
+export function recordVersionOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
 export function parentKeyOf(data: Record<string, unknown> | undefined): string | undefined {
   const parentKey = asString(data?.parentItem)
   return parentKey !== undefined && isObjectKey(parentKey) ? parentKey : undefined

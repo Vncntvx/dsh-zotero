@@ -215,9 +215,8 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
 
   const definition: SourceLedgerProjectionDefinition = {
     key: SOURCE_LEDGER_KEY,
-    // Version 7 rebuilds earlier checkpoints so budget admission and
-    // producer settlement replay from the log.
-    stateVersion: 7,
+    // Rebuild checkpoints from durable events to recover the current evidence coordinates.
+    stateVersion: 8,
     stateSchema,
     init: () => ({
       ledger: emptyLedgerState() satisfies SourceLedgerState,

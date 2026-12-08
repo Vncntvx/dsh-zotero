@@ -54,6 +54,8 @@ import { SEMANTIC_DOWNLOAD_SOURCES, SEMANTIC_MODEL_KEYS } from './enrichment-mod
 import type {
   ZoteroSourcePageRequestView,
   ZoteroSourcePageResultView,
+  ZoteroLocatePassageRequestView,
+  ZoteroLocatePassageResultView,
   ZoteroStartDocumentParseRequestView,
   ZoteroStartDocumentParseResultView,
   ZoteroDocumentArtifactRequestView,
@@ -86,7 +88,10 @@ import {
 import {
   ZOTERO_SOURCE_PAGE_REQUEST_TYPE_SYMBOL,
   ZOTERO_SOURCE_PAGE_RESULT_TYPE_SYMBOL,
+  ZOTERO_LOCATE_PASSAGE_REQUEST_TYPE_SYMBOL,
+  ZOTERO_LOCATE_PASSAGE_RESULT_TYPE_SYMBOL,
   zoteroSourcePageInvocation,
+  zoteroLocatePassageInvocation,
   type ZoteroSemanticModelStatusRequestView,
   type ZoteroSemanticModelStatusResultView,
   type ZoteroSemanticModelDownloadRequestView,
@@ -453,6 +458,92 @@ export const zoteroSourcePageResultSchema = lazySchema(() =>
       { message: 'Source pages must remain bounded.' },
     ),
 ) satisfies z.ZodType<ZoteroSourcePageResultView>
+
+export const zoteroLocatePassageRequestSchema = lazySchema(() =>
+  z
+    .object({
+      sessionId: z.string().min(1).max(256),
+      scope: z.enum(['session', 'library']),
+      text: z.string().min(12).max(2_000),
+      limit: z.number().int().min(1).max(5).optional(),
+    })
+    .strict(),
+) satisfies z.ZodType<ZoteroLocatePassageRequestView>
+
+const zoteroLocatePassageCandidateSchema = lazySchema(() => {
+  const reference = z.string().min(1).max(2_048)
+  const identity = z.string().regex(/^[a-f0-9]{64}$/u)
+  const start = z.number().int().nonnegative()
+  const end = z.number().int().positive()
+  const optionalRange = { start: start.optional(), end: end.optional() }
+  const common = {
+    ref: reference,
+    sourceRef: reference,
+    title: z.string().max(500).optional(),
+    text: z.string().min(1).max(2_000),
+    previewTruncated: z.boolean(),
+    matchKind: z.enum(['lexical', 'semantic', 'hybrid']).optional(),
+  }
+  return z.discriminatedUnion('source', [
+    z
+      .strictObject({
+        ...common,
+        source: z.literal('annotation'),
+        attachmentRef: reference.optional(),
+        matchedField: z.enum(['text', 'comment']),
+        pageLabel: z.string().min(1).max(256).optional(),
+        position: z
+          .strictObject({
+            pageIndex: z.number().int().nonnegative().max(1_000_000),
+            rects: z.array(pdfRectSchema).max(1024),
+          })
+          .optional(),
+      })
+      .refine(
+        ({ position, attachmentRef }) => position === undefined || attachmentRef !== undefined,
+      ),
+    z
+      .strictObject({
+        ...common,
+        ...optionalRange,
+        source: z.literal('note'),
+        noteVersion: z.number().int().nonnegative().optional(),
+      })
+      .refine(({ start, end }) =>
+        start === undefined ? end === undefined : end !== undefined && start < end,
+      ),
+    z
+      .strictObject({
+        ...common,
+        ...optionalRange,
+        source: z.literal('fulltext'),
+        attachmentRef: reference.optional(),
+      })
+      .refine(({ start, end }) =>
+        start === undefined ? end === undefined : end !== undefined && start < end,
+      ),
+    z.strictObject({ ...common, source: z.literal('abstract') }),
+    z
+      .strictObject({
+        ...common,
+        source: z.literal('parsed'),
+        attachmentRef: reference.optional(),
+        artifactId: identity,
+        fingerprint: identity,
+        start,
+        end,
+      })
+      .refine(({ start, end }) => start < end),
+  ])
+})
+
+export const zoteroLocatePassageResultSchema = lazySchema(() =>
+  z
+    .object({
+      candidates: z.array(zoteroLocatePassageCandidateSchema).max(5),
+    })
+    .strict(),
+) satisfies z.ZodType<ZoteroLocatePassageResultView>
 
 // ── Library panel endpoints ────────────────────────────────────────────────
 
@@ -2317,6 +2408,10 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
   sourcePage: zoteroSourcePageInvocation(
     strictCodec(ZOTERO_SOURCE_PAGE_REQUEST_TYPE_SYMBOL, zoteroSourcePageRequestSchema),
     strictCodec(ZOTERO_SOURCE_PAGE_RESULT_TYPE_SYMBOL, zoteroSourcePageResultSchema),
+  ),
+  locatePassage: zoteroLocatePassageInvocation(
+    strictCodec(ZOTERO_LOCATE_PASSAGE_REQUEST_TYPE_SYMBOL, zoteroLocatePassageRequestSchema),
+    strictCodec(ZOTERO_LOCATE_PASSAGE_RESULT_TYPE_SYMBOL, zoteroLocatePassageResultSchema),
   ),
   releaseUrlPdf: zoteroReleaseUrlPdfInvocation(
     strictCodec(ZOTERO_RELEASE_URL_PDF_REQUEST_TYPE_SYMBOL, zoteroReleaseUrlPdfSchema),

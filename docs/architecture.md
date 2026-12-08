@@ -16,7 +16,7 @@
 | `dsh-zotero/scholarly`  | `scholarly`                               | `scholarly`  | 关闭 | 外部学术索引检索与全文读取           |
 | `dsh-zotero/enrichment` | `enrichment`                              | `enrichment` | 关闭 | 主动解析、产物查询与本地语义模型管理 |
 
-核心持有数据面与 Agent 能力。Library、阅读器、scholarly 和 enrichment 均依赖核心。Library 将本地文库请求转发给核心，阅读器复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer` 和 `EvidenceRanker` 两个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。
+核心持有数据面与 Agent 能力。Library、阅读器、scholarly 和 enrichment 均依赖核心。Library 将本地文库请求转发给核心，阅读器复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer`、`EvidenceRanker` 和 `PassageLocator` 三个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。`PassageLocator` 用解析索引定位 `locatePassage` 的候选，未安装时回退到 Zotero 全文检索。
 
 ### 挂载、配置与卸载
 
@@ -44,7 +44,7 @@
 
 历史 PDF 引用从已完成轮次中已接收的用户及引导消息的 Composer 引用块读取。阅读器按当前会话权限再次解析完整限定的附件 ref，即使同一附件已打开也重新读取当前文件。PDF.js 可在独立 Worker 校验整份 PDF 的 SHA-256 期间显示页面。仅在指纹一致时复用页码和坐标。旧指纹仍可打开附件，并显示版本无法核验提示。阅读器导航和引用测试覆盖权限收回、版本不符和引用页缺失。
 
-文献轨迹用全文检索结果自带的限定附件 ref 和片段预览定位原文。阅读器在会话文件权限下读取当前 PDF。若片段来自 MinerU 产物，先核对产物记录的 SHA-256 与当前 PDF 一致。阅读器最多扫描 256 个物理页，每页上限为 16,000 个 UTF-16 代码单元，扫描时限为五秒。匹配区分大小写，归一化空白和常见连字。只有完整扫描才能确认唯一命中。唯一命中会打开对应页，文本层可用时绘制临时证据区域。跨页命中从第一个已核验页打开，重复命中显示候选页，未完成或未找到时显示相应状态。跳转、取消和卸载均会停止扫描。客户端证据测试覆盖附件路由、匹配、产物版本、取消和迟到的响应，Chromium PDF smoke 核对叠加层与已渲染文字的位置。
+文献轨迹用全文检索结果自带的限定附件 ref 和片段预览定位原文。阅读器在会话文件权限下读取当前 PDF。若片段来自 MinerU 产物，先核对产物记录的 SHA-256 与当前 PDF 一致。阅读器最多扫描 256 个物理页，每页上限为 16,000 个 UTF-16 代码单元，扫描时限为五秒。匹配区分大小写，归一化空白和常见连字。只有完整扫描才能确认唯一命中。唯一命中会打开对应页，文本层可用时绘制临时证据区域。跨页命中从第一个已核验页打开，并在各页文本层渲染时标出对应文字。重复命中分别显示各个出现位置，包含同页的重复位置。未完成或未找到时显示相应状态。跳转、取消和卸载均会停止扫描。客户端证据测试覆盖附件路由、匹配、产物版本、取消和迟到的响应，Chromium PDF smoke 核对叠加层与已渲染文字的位置。
 
 模型选区翻译只在用户明确提交后发送限长选段。宿主在准备适配器调用后复查会话访问权限，只返回完整结果。模型翻译使用固定 provider 与模型配置。固定路由通过 `ctx.llm` 调用，只要求会话访问授权，跟随会话模型时还要求原 Agent 持续拥有该会话。单边配置在模型调用前拒绝。整篇 Markdown 的分块、重试、输出预算与浏览器缓存见[文档阅读器](reader.md#预算与上限)。
 
@@ -106,7 +106,9 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 ### 文献轨迹
 
-轨迹只展示本会话读类工具与导出产生的事实，不记录写入或库外文献。投影状态版本为 7。`zoteroSources` 投影是浏览器读取轨迹的唯一来源；投影缺失、pending 或 failed 时只呈现对应状态，不从 `ChatSnapshot` 或会话事件重建。分块 ledger 记录需要去重的 PTC 调用和未完成调用，旧 checkpoint 由宿主从持久事件重放。活动分支复用分块累计计数和 PTC 去重集合，分页从增量索引读取。`tests/host/source-ledger-cache.spec.ts` 检查历史、分叉和长会话追加。运行中、失败、已停止的调用只计入 `operations`，不进入成果；没有条目 ref 的检索另计入 `searchOperations`。检索 episode 按 identity 折叠；`evidenceMatch` 由客户端用状态探针物化。完整事件与正文由宿主保留，分页读取不截断正文。
+轨迹只展示本会话读类工具与导出产生的事实，不记录写入或库外文献。投影状态版本为 8。`zoteroSources` 投影是浏览器读取轨迹的唯一来源；投影缺失、pending 或 failed 时只呈现对应状态，不从 `ChatSnapshot` 或会话事件重建。分块 ledger 记录需要去重的 PTC 调用和未完成调用，旧 checkpoint 由宿主从持久事件重放。活动分支复用分块累计计数和 PTC 去重集合，分页从增量索引读取。`tests/host/source-ledger-cache.spec.ts` 检查历史、分叉和长会话追加。运行中、失败、已停止的调用只计入 `operations`，不进入成果；没有条目 ref 的检索另计入 `searchOperations`。检索 episode 按 identity 折叠；`evidenceMatch` 由客户端用状态探针物化。完整事件与正文由宿主保留，分页读取不截断正文。
+
+定位出处的会话查询从宿主完整投影读取已记录的证据预览。批注评论与 PDF 引文分别保存，笔记坐标以其规范纯文本为准。全库查询同时要求会话与全局调用权限，查询本机 Zotero 和已提交的解析缓存。解析索引只从本机核验链接附件的缓存身份。宿主在查询后再次核对授权和会话身份。解析索引未命中时，宿主搜索最多八个本地候选，同时读取最多两个条目的证据。缺失条目会跳过，其他读取失败会取消同批读取并返回错误。开启诊断后，`locate.passage` 记录回退耗时与成功状态。回退测试覆盖取消与错误处理，性能测试核对候选数、并发数和固定样本的 HTTP 请求数。
 
 ## 状态、存储与一致性
 
@@ -148,7 +150,7 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 
 ### 轨迹持久状态
 
-投影版本 7 在结算事实中保存 PTC 去重标记。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
+投影版本 8 在结算事实中保存 PTC 去重标记。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
 
 ### 外部缓存
 
@@ -203,7 +205,7 @@ URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重
 
 ## 端侧契约与界面表面
 
-宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`，以及 owner 直接提交的新建文献与合集、合集重命名与精确子树删除预览/确认、条目对象图移入 Trash 的预览/确认、链接笔记创建、保存检索创建/重命名/删除和 Trash 恢复。破坏性确认绑定 Zotero 实例、根对象版本及完整子对象清单，提交时由核心写入层重新读取并复核快照；变化时拒绝写入。`ReaderService` 负责 `readerTranslate`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。`domainCall` 保留领域错误码并区分取消与 Gateway 错误。只有确切的 `gateway/service-unavailable` 表示组件缺席。
+宿主通过四个 Typert 服务在 `zotero` wire 命名空间注册端点。`ZoteroRuntime` 负责 `status`、`resolveAttachment`、`diagnostics`、`reportClientError`、`openProtocol`、`revokeWriteGrant`、`sourcePage`、`locatePassage`。`ZoteroLibraryService` 负责 `browse`、`collectionPath`、`search`、`item`、`childPage`、`export`、`readUrlPdf`、`releaseUrlPdf`、`journalMetrics`、`refreshJournalMetrics`，以及 owner 直接提交的新建文献与合集、合集重命名与精确子树删除预览/确认、条目对象图移入 Trash 的预览/确认、链接笔记创建、保存检索创建/重命名/删除和 Trash 恢复。破坏性确认绑定 Zotero 实例、根对象版本及完整子对象清单，提交时由核心写入层重新读取并复核快照；变化时拒绝写入。`ReaderService` 负责 `readerTranslate`、`readerDetails`、`readerTitle`、`readerPdfDigest`、`readerNote`、`readerWriteNote`、`readerAnnotations`、`readerCreateAnnotations`、`readerUpdateAnnotation`、`readerDeleteAnnotation`。`EnrichmentService` 负责主动解析、产物回执、已解析文档管理与语义模型管理。统一的 Typert 实现适配器在结构化 Remote 错误中保留领域错误码。取消和传输错误由 Gateway 处理。只有确切的 `gateway/service-unavailable` 表示组件缺席。
 
 Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `#` 私有成员时，brand check 会在方法体执行前失败。`tests/host/reader-translation.spec.ts` 验证阅读器模型路由。
 
@@ -219,7 +221,7 @@ EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主�
 
 普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Agent 发起的 Zotero 原生写入须在 Harness 轮次中经过会话审批和计划审查。用户在阅读器中明确提交的写入由宿主验证 owner principal，并由 `userWriteEnabled` 独立授权，因而可在没有活动对话时使用。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
 
-表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定与导航状态以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
+表面包括文献轨迹（`conversation.view`，id `zotero`，order 30）、文献面板（`sidebarRightTabs` + `sidebar.right.pane.tab`）、会话面板文献段（`conversation.session.panel.section`）、对话选区的定位出处菜单（`conversation.chat.text-interaction`）、回合证据（`conversation.chat.turnTail`）、工具卡片（`tool.call.toolview`）、设置与插件管理（`plugins.bundle.config` 等）、右键菜单（`contextMenus`）、文档预览动作（`sidebar.right.tab.document.actions` / `.unpreviewable`）。面板的数据面、访问门禁、会话绑定与导航状态以 `src/client/**` 的实现为准；布局档位在 `library.module.css`，用户可见行为在 `features.md`。
 
 PDF、文本附件和 Zotero 笔记的选区操作由 `zoteroSelection` 菜单承载。文本附件与笔记在菜单打开时绑定选区文本和范围，供复制、引用、翻译与摘录图片使用。摘录图片的几何和文本布局同步捕获，预览首次遇到 KaTeX 公式时加载共享字体。字体加载或图像解码失败时使用标准文字排版。
 

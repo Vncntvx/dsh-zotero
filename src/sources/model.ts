@@ -112,7 +112,13 @@ export interface SearchOccurrence {
 /** One deduplicated evidence passage with the calls that returned it. */
 export interface EvidencePassage extends Pick<
   EvidenceItem,
-  'textFormat' | 'artifact' | 'start' | 'end'
+  | 'textFormat'
+  | 'artifact'
+  | 'start'
+  | 'end'
+  | 'noteVersion'
+  | 'commentPreview'
+  | 'commentPreviewTruncated'
 > {
   readonly source: string
   readonly sourceRef: string

@@ -18,11 +18,18 @@ import { sourceKeyOf } from '../../src/enrichment/source-stamp.ts'
 import { MineruClient } from '../../src/enrichment/transport.ts'
 import type { ParsedArtifact } from '../../src/enrichment/types.ts'
 import type { ZoteroEvidenceRetrieveResult } from '../../src/types.ts'
+import type { ZoteroService } from '../../src/service.ts'
 import { expectValue, setupHostLane, type HostLane } from '../helpers/lanes/host-lane.ts'
 import { requestLines } from '../helpers/server/assert.ts'
-import { attachment, paperItem } from '../helpers/server/objects.ts'
+import { attachment, listingVersionHeaders, paperItem } from '../helpers/server/objects.ts'
 import { serveFulltext, serveItemGraph } from '../helpers/server/serve.ts'
-import { ATTACHMENT_KEY, ITEM_KEY, attachmentRef } from '../helpers/server/keys.ts'
+import {
+  ATTACHMENT_KEY,
+  ITEM_KEY,
+  SERVER_ID,
+  apiPath,
+  attachmentRef,
+} from '../helpers/server/keys.ts'
 
 const pdf = new TextEncoder().encode('%PDF-1.7 previously parsed document')
 const pdfUrl = 'https://example.org/paper.pdf'
@@ -39,7 +46,7 @@ afterEach(async () => {
   tempDir = undefined
 })
 
-async function boot() {
+async function boot(serverId: string | null = null) {
   tempDir = mkdtempSync(join(tmpdir(), 'dsh-zotero-enrichment-e2e-'))
   const store = new ParsedArtifactStore(tempDir)
   const parse = vi.fn<typeof parseOnce>(async () => {
@@ -88,12 +95,24 @@ async function boot() {
     parent,
     attachmentItem: linked,
     children: [linked],
-    serverId: null,
+    serverId,
+  })
+  lane.mock.route('GET', new RegExp(`${apiPath()}/items(/top)?$`), (_req, _res, helpers, query) => {
+    const keys = query.get('itemKey')?.split(',')
+    const items = keys ? [parent, linked].filter((entry) => keys.includes(entry.key)) : [parent]
+    helpers.json(query.get('limit') === '0' ? [] : items, {
+      ...listingVersionHeaders(),
+      'Total-Results': String(items.length),
+    })
   })
   return { lane, store, parse, fetch, get, head, post }
 }
 
-async function seedArtifact(store: ParsedArtifactStore): Promise<ParsedArtifact> {
+async function seedArtifact(
+  store: ParsedArtifactStore,
+  sourceIdentity = identity,
+  indexUrlAlias = false,
+): Promise<ParsedArtifact> {
   // A prior explicit parse produced these exact bytes. Use the public durable
   // store writes; no private service parser or parseOnce substitute creates it.
   const fingerprint = createHash('sha256').update(pdf).digest('hex')
@@ -104,9 +123,9 @@ async function seedArtifact(store: ParsedArtifactStore): Promise<ParsedArtifact>
       version: 2,
       parser: 'mineru',
       format: 'markdown',
-      sourceId: sourceKeyOf(identity),
+      sourceId: sourceKeyOf(sourceIdentity),
       generation,
-      identity,
+      identity: sourceIdentity,
       mode,
       contentFingerprint: fingerprint,
       taskId: 'already-generated-task',
@@ -114,21 +133,23 @@ async function seedArtifact(store: ParsedArtifactStore): Promise<ParsedArtifact>
     },
   }
   const cacheKey = cacheKeyOf({
-    identity,
+    identity: sourceIdentity,
     mode,
     generation,
     fingerprint,
   })
   await store.put(cacheKey, artifact)
-  await store.putSource(sourceKeyOf(identity), {
-    version: 2,
+  const sourceRecord = {
+    version: 2 as const,
     generation,
-    parser: 'mineru',
-    format: 'markdown',
+    parser: 'mineru' as const,
+    format: 'markdown' as const,
     cacheKey,
     fingerprint,
-    stamp: { kind: 'url', url: pdfUrl, etag: '"v1"', contentLength: pdf.byteLength },
-  })
+    stamp: { kind: 'url' as const, url: pdfUrl, etag: '"v1"', contentLength: pdf.byteLength },
+  }
+  await store.putSource(sourceKeyOf(sourceIdentity), sourceRecord)
+  if (indexUrlAlias) await store.putSource(sourceKeyOf(pdfUrl), sourceRecord)
   return artifact
 }
 
@@ -194,4 +215,34 @@ describe('cached enrichment through a real ZoteroService', () => {
     expect(post).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it.each([true, false])(
+    'locates a linked PDF using committed local evidence when the URL alias is present = %s',
+    async (hasAlias) => {
+      const { lane, store, parse, fetch, get, head, post } = await boot(SERVER_ID)
+      fetch.mockRejectedValue(new Error('locating an evidence source must not use external I/O'))
+      await seedArtifact(store, `${identity}?server=${SERVER_ID}`, hasAlias)
+      serveFulltext(lane.mock, ATTACHMENT_KEY, {
+        content: 'Local index tiling evidence was independently verified here.',
+        indexedPages: 1,
+        totalPages: 1,
+      })
+      const service = lane.ctx.get('zotero') as ZoteroService
+      const { candidates } = await service.locatePassage(
+        { sessionId: 'locate-e2e', scope: 'library', text: 'tiling evidence' },
+        new AbortController().signal,
+      )
+      expect(candidates).toContainEqual(
+        expect.objectContaining({
+          source: hasAlias ? 'parsed' : 'fulltext',
+          text: expect.stringContaining('tiling evidence'),
+        }),
+      )
+      expect(
+        requestLines(lane.mock).includes(`${apiPath()}/items/${ATTACHMENT_KEY}/fulltext`),
+      ).toBe(!hasAlias)
+      for (const transport of [parse, fetch, get, head, post])
+        expect(transport).not.toHaveBeenCalled()
+    },
+  )
 })

@@ -27,6 +27,40 @@ export function canonicalTextRange(source: string, pane: string, range: TextRang
   }
 }
 
+/** Project a canonical note range across DOM whitespace and block boundaries. */
+export function noteRenderedRanges(
+  body: HTMLElement,
+  source: string,
+  quote: string,
+  span?: TextRange,
+): Range[] {
+  if (!quote) return []
+  const rendered = body.textContent ?? ''
+  const compact = (text: string) => text.replace(/\s/gu, '')
+  const needle = compact(quote)
+  if (!needle || !compact(rendered).startsWith(compact(source))) return []
+  const characters = [...rendered.matchAll(/\S/g)]
+  const project = (offset: number) => {
+    const prefix = compact(source.slice(0, offset)).length
+    const start = characters[prefix]?.index
+    const last = characters[prefix + needle.length - 1]?.index
+    return start !== undefined && last !== undefined
+      ? renderedRange(body, { start, end: last + 1 })
+      : undefined
+  }
+  if (span !== undefined) {
+    if (source.slice(span.start, span.end) !== quote) return []
+    const range = project(span.start)
+    return range ? [range] : []
+  }
+  const ranges: Range[] = []
+  for (let start = source.indexOf(quote); start !== -1; start = source.indexOf(quote, start + 1)) {
+    const range = project(start)
+    if (range) ranges.push(range)
+  }
+  return ranges
+}
+
 export function renderedRange(root: HTMLElement, { start, end }: TextRange) {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end)
     return

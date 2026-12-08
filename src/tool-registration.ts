@@ -39,9 +39,8 @@ export function registerReadTools(
   delivery: ResultDelivery,
 ): ReadToolRegistration {
   delivery.installJobs()
-  // Every read tool registers through the same delivery envelope, explicitly:
-  // the tool module still owns its schema and execute, and this is the one
-  // place that wraps them.
+  // Wrap these eight read tools in result delivery. Each tool module owns
+  // its schema and execute.
   const wrap: ToolWrapper = (definition) => delivery.wrap(definition)
   const disposers: Array<() => void> = []
   try {

@@ -38,6 +38,7 @@ import type { ZoteroStatusView } from '../remote.ts'
 import type { ReaderOpener } from '../reader/register.ts'
 import { formatTime } from '../../sources/presenters.js'
 import { withEvidenceMatch } from '../../sources/evidence-match.js'
+import { openEvidenceTarget } from '../actions/open-evidence.ts'
 import type {} from '../../session-projection/types.js'
 import { ZoteroSurfaceBoundary } from './ZoteroSurfaceBoundary.tsx'
 import { projectionGateOf, type ConnectionView } from './workspace/connection.ts'
@@ -245,40 +246,28 @@ function SourcesTabBody({
     openResource === undefined || !canResolve || resolveAttachment === undefined
       ? undefined
       : async (ref: string, evidence?: PdfEvidenceTarget): Promise<void> => {
-          const location = await resolveAttachment(ref)
-          if (!location.ok) throw location.error
-          if (location.value.kind === 'file') {
-            if (!location.value.path) throw new Error(t('pdfFileNotFound'))
-            if (
-              openReader &&
-              (await openReader(
-                sessionId,
-                location.value,
-                'sidebar',
-                new AbortController().signal,
-                { evidence },
-              ))
-            )
-              return
-            openResource(fileAddressFor(sessionId, cwd, location.value.path))
-            return
-          }
-          const preferences = libraryPreferences?.()
-          if (!preferences?.allowUrlPdfRead) throw new Error(t('libraryUrlPdfDisabled'))
-          if (!canReadUrlPdf || readUrlPdf === undefined || trackPdf === undefined) {
-            throw new Error(t('libraryPdfReaderUnavailable'))
-          }
-          const pdf = await readUrlPdf({ ref })
-          if (!pdf.ok) throw pdf.error
-          const address = fileAddressFor(sessionId, cwd, pdf.value.path)
-          trackPdf(address, pdf.value.lease, pdf.value.ref)
-          try {
-            openResource(address)
-          } catch (error) {
-            forgetPdf?.(address)
-            await releaseUrlPdf?.(pdf.value.lease)
-            throw error
-          }
+          await openEvidenceTarget(
+            {
+              openResource,
+              resolveAttachment,
+              openReader,
+              readUrlPdf,
+              releaseUrlPdf,
+              trackPdf,
+              forgetPdf,
+              libraryPreferences,
+              canReadUrlPdf,
+              labels: {
+                fileNotFound: t('pdfFileNotFound'),
+                urlDisabled: t('libraryUrlPdfDisabled'),
+                readerUnavailable: t('libraryPdfReaderUnavailable'),
+              },
+            },
+            sessionId,
+            cwd,
+            ref,
+            evidence,
+          )
         }
 
   return (

@@ -251,7 +251,7 @@ describe('cached enrichment attachment selection', () => {
     expect(enhancer.enhance).not.toHaveBeenCalled()
   })
 
-  it('does not attach fulltext artifact or offset facts to annotations, notes, or abstracts', async () => {
+  it('keeps note offsets separate from fulltext artifact facts', async () => {
     const server = await boot()
     const enhancer = enhancerOf(async () => cached('cached attention evidence'))
     const result = await providerOf(server, enhancer).retrieve({
@@ -266,8 +266,13 @@ describe('cached enrichment attachment selection', () => {
       new Set(['annotation', 'note', 'abstract', 'fulltext']),
     )
     for (const entry of result.evidence.filter((entry) => entry.source !== 'fulltext')) {
-      for (const field of ['textFormat', 'artifact', 'start', 'end']) {
+      for (const field of ['textFormat', 'artifact']) {
         expect(entry).not.toHaveProperty(field)
+      }
+      if (entry.source === 'note') expect(entry).toMatchObject({ start: 0, end: entry.text.length })
+      else {
+        expect(entry).not.toHaveProperty('start')
+        expect(entry).not.toHaveProperty('end')
       }
     }
     expect(enhancer.enhance).not.toHaveBeenCalled()

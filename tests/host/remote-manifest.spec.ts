@@ -28,6 +28,7 @@ describe('the zotero typert manifest', () => {
       'deleteSemanticModel',
       'verifySemanticModel',
       'sourcePage',
+      'locatePassage',
       'releaseUrlPdf',
       'readUrlPdf',
       'journalMetrics',

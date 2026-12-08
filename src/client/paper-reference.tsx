@@ -6,7 +6,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, UserTextRun } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { refFieldsOf, REF_PATTERN } from '../ref-grammar.js'
 import { ZOTERO_REMOTE_PACKAGE } from '../contract.js'
 import { selectUrlOf } from './actions/open-zotero.ts'
@@ -59,7 +59,7 @@ type Props = UserTextNodeProps<'zoteroPaper'> & PropsLocale<'zotero'> & InjectFa
 function PaperReference({ node, raw, interactive, openRef, t, useAccess }: Props) {
   const canRead = useAccess('zotero/item')
   const canOpen = useAccess('zotero/openProtocol')
-  if (!interactive || !canRead || !canOpen) return <span>{raw}</span>
+  if (!interactive || !canRead || !canOpen) return <UserTextRun text={raw} />
   return (
     <Button
       variant="ghost"

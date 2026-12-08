@@ -675,6 +675,18 @@ export class LocalApiProvider implements ZoteroProvider {
     )
   }
 
+  /** Retrieve evidence from Zotero alone, leaving parsed artifacts to the passage index. */
+  retrieveLocalEvidence(
+    request: ZoteroEvidenceRetrieveRequest,
+    signal: AbortSignal,
+  ): Promise<ZoteroEvidenceRetrieveResult> {
+    return retrieveDomain(
+      { ...this.deps(), enhancer: undefined, ranker: bm25EvidenceRanker },
+      request,
+      signal,
+    )
+  }
+
   /**
    * Export citations or formatted output for the requested items. The
    * domain logic lives in `local/export-domain`; this is the seam.

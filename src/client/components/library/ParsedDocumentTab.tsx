@@ -51,7 +51,11 @@ import {
   type ParsedTabTarget,
   type ParsedTextLane,
 } from '../../parsed-tab.ts'
-import { findParsedPassage, findParsedRegion } from '../../reader/parsed-passage.ts'
+import {
+  findParsedPassage,
+  findParsedRegion,
+  parsedMarkdownRange,
+} from '../../reader/parsed-passage.ts'
 import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'
 import {
@@ -952,7 +956,7 @@ function ParsedDocumentView(
       setPassageStatus(undefined)
       return
     }
-    if (passage.textRange) {
+    if (passage.textRange || passage.markdownRange) {
       if (
         passage.fingerprint !== document.metadata.fingerprint ||
         passage.attachmentRef !== document.metadata.sourceRef
@@ -976,7 +980,9 @@ function ParsedDocumentView(
         setPassageStatus('parsedPassageMissing')
         return
       }
-      const range = renderedRange(body, passage.textRange)
+      const range = passage.markdownRange
+        ? parsedMarkdownRange(body, document.text, passage.markdownRange)
+        : passage.textRange && renderedRange(body, passage.textRange)
       if (!range || (passage.textPrefix && !range.toString().startsWith(passage.textPrefix))) {
         setPassageStatus('parsedPassageMissing')
         return

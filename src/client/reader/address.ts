@@ -1,6 +1,11 @@
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { isPdfContentType } from '../../media-types.ts'
-import type { PdfArtifactEvidence, PdfEvidenceQuote, PdfPageRegion } from '../../reader/evidence.ts'
+import type {
+  PdfArtifactEvidence,
+  PdfEvidenceQuote,
+  PdfPageRegion,
+  TextRange,
+} from '../../reader/evidence.ts'
 import type { HistoricalTextCitation } from './historical-citations.ts'
 
 export const READER_TAB_KIND = 'zotero-reader'
@@ -17,6 +22,8 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
       readonly artifactEvidence?: PdfArtifactEvidence
       readonly expectedFingerprint?: string
       readonly noteVersion?: number
+      readonly noteQuote?: string
+      readonly noteRange?: TextRange
       readonly textCitation?: Pick<
         HistoricalTextCitation,
         'documentType' | 'textRange' | 'fingerprint' | 'textPrefix'

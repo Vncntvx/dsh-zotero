@@ -182,12 +182,25 @@ async function verifyPaperLayout(page) {
         { quote: 'Shared result', sourceType: 'bm25' },
         signal,
       )
+      const highlightedRepeated = Boolean(renderedPage.querySelector('.zoteroEvidenceRegion'))
+      if (repeated.kind !== 'ambiguous' || repeated.occurrences.length !== 2)
+        throw new Error('The two occurrences on the same page were not reported')
+      const selectedMarks = []
+      for (const occurrence of repeated.occurrences) {
+        if (occurrence.pageIndex !== 0 || occurrence.endPageIndex !== 0)
+          throw new Error('The repeated quote was associated with the wrong physical page')
+        const selected = await repeated.select(occurrence, signal)
+        const overlay = renderedPage.querySelector('.zoteroEvidenceRegion')
+        if (selected.kind !== 'region' || !overlay)
+          throw new Error('A selected occurrence did not render its evidence geometry')
+        selectedMarks.push((overlay.getBoundingClientRect().left - bounds.left) / bounds.width)
+      }
       return {
         text: excerpt.text,
         markLeft,
         bluePixels,
-        repeated,
-        highlightedRepeated: Boolean(renderedPage.querySelector('.zoteroEvidenceRegion')),
+        selectedMarks,
+        highlightedRepeated,
       }
     } finally {
       await reader.dispose()
@@ -199,8 +212,9 @@ async function verifyPaperLayout(page) {
   )
   assert.ok(Math.abs(paper.markLeft - 326 / 612) < 0.015)
   assert.ok(paper.bluePixels > 500, 'The region capture preserves the chart bars')
-  assert.deepEqual(paper.repeated, { kind: 'ambiguous', pages: [0] })
   assert.equal(paper.highlightedRepeated, false)
+  assert.ok(Math.abs(paper.selectedMarks[0] - 54 / 612) < 0.015)
+  assert.ok(Math.abs(paper.selectedMarks[1] - 326 / 612) < 0.015)
 }
 
 /** @param {import('playwright').Page} page */
@@ -874,6 +888,26 @@ try {
       fixture.readerViews?.at(-1)?.page !== 2
     )
       throw new Error('Centering the evidence changed the current page to its neighbor')
+    reader.setEvidence(undefined)
+    const acrossPages = await reader.locateEvidence(
+      { quote: 'Cropped passage Methods and findings', sourceType: 'bm25' },
+      new AbortController().signal,
+    )
+    if (acrossPages.kind !== 'region' || acrossPages.endPageIndex !== 1)
+      throw new Error('The quote did not resolve to regions spanning both physical pages')
+    reader.goTo(2)
+    const secondPage = viewerPages?.querySelector('.page[data-page-number="2"]')
+    const words = [...(secondPage?.querySelectorAll('.textLayer span') ?? [])].find(
+      (span) => span.textContent === 'Methods and findings',
+    )
+    const continuation = secondPage?.querySelector('.zoteroEvidenceRegion')
+    if (!words || !continuation)
+      throw new Error('The continuation on the second page did not paint its region')
+    range.selectNodeContents(words)
+    if (
+      Math.abs(continuation.getBoundingClientRect().width - range.getBoundingClientRect().width) > 2
+    )
+      throw new Error('The second-page evidence width did not match the verified glyphs')
     reader.setEvidence(undefined)
     const item = (await reader.getOutline())[0]
     if (!item?.destination || item.pageIndex !== 1)

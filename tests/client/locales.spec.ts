@@ -47,6 +47,8 @@ describe('locale bundles', () => {
     const panelLabels = Object.fromEntries(
       Object.entries(otherLabels).filter(
         ([key]) =>
+          !key.startsWith('turnZotero') &&
+          key !== 'sessionPanelCounts' &&
           !key.startsWith('researchSkill') &&
           !key.startsWith('researchWorkflowGroup') &&
           key !== 'researchSopGroup',

@@ -61,7 +61,7 @@ export async function mapWithConcurrency<T, R>(
   try {
     const tasks = Array.from({ length: Math.min(concurrency, items.length) }, () => run())
     await Promise.allSettled(tasks)
-    if (firstError !== undefined) {
+    if (failed) {
       throw firstError
     }
     if (outer?.aborted === true) {

@@ -69,10 +69,14 @@ export interface EvidenceItem {
   readonly sourceRef: string
   readonly preview: string
   readonly previewTruncated: boolean
+  /** Annotation comment text remains distinct from the PDF quotation. */
+  readonly commentPreview?: string
+  readonly commentPreviewTruncated?: boolean
   /** Fulltext facts from the exact source; absent on other source kinds. */
   readonly textFormat?: 'markdown' | 'text'
   readonly artifact?: FulltextArtifactProvenance
-  /** Original fulltext span [start, end), even when this preview is shortened. */
+  readonly noteVersion?: number
+  /** Original source span [start, end), even when this preview is shortened. */
   readonly start?: number
   readonly end?: number
   /** Zotero-owned page label (annotations only); never invented. */

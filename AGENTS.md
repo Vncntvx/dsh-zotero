@@ -1,6 +1,6 @@
 # AGENTS.md
 
-dsh-zotero is a DeepSeek Harness plugin: agents search, read, cite, and, when enabled and approved, write a local Zotero library through the loopback Local API (`127.0.0.1:23119/api`). It ships four Cordis components: core, `dsh-zotero/library` (on), `dsh-zotero/scholarly` (off), and `dsh-zotero/enrichment` (off). Consult `docs/product-model.md` before naming a component, surface, or scope.
+dsh-zotero is a DeepSeek Harness plugin: agents search, read, cite, and, when enabled and approved, write a local Zotero library through the loopback Local API (`127.0.0.1:23119/api`). It ships five Cordis components: core, `dsh-zotero/library` (on), `dsh-zotero/scholarly` (off), `dsh-zotero/enrichment` (off), and `dsh-zotero/reader` (off). Consult `docs/product-model.md` before naming a component, surface, or scope.
 
 ## Sources of truth
 

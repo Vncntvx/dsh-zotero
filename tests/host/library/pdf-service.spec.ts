@@ -67,8 +67,7 @@ it('resolves the attachment once before fetching the URL PDF', async () => {
 it('refuses disabled permission before any download', async () => {
   const { service, resolveAttachment } = await boot(true, false)
   await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
-    code: 'zotero/url-pdf',
-    details: { code: 'ZOTERO_URL_PDF_DISABLED' },
+    code: 'ZOTERO_URL_PDF_DISABLED',
   })
   expect(resolveAttachment).not.toHaveBeenCalled()
   expect(vi.mocked(publicFetch)).not.toHaveBeenCalled()
@@ -89,8 +88,7 @@ it('keeps unknown lease release idempotent and records a debug diagnostic', asyn
 it('refuses a missing filesystem before any download', async () => {
   const { service } = await boot(false)
   await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
-    code: 'zotero/file-unreadable',
-    details: { code: 'ZOTERO_FILE_UNREADABLE' },
+    code: 'ZOTERO_FILE_UNREADABLE',
   })
   expect(vi.mocked(publicFetch)).not.toHaveBeenCalled()
 })
@@ -98,8 +96,7 @@ it('removes a staged file if the filesystem cannot map its host path', async () 
   const { service, ctx } = await boot()
   const mapping = vi.spyOn(ctx.fs, 'processPathFromHostPath').mockReturnValue(undefined)
   await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
-    code: 'zotero/file-unreadable',
-    details: { code: 'ZOTERO_FILE_UNREADABLE' },
+    code: 'ZOTERO_FILE_UNREADABLE',
   })
   await expect(stat(mapping.mock.calls[0]![0])).rejects.toMatchObject({ code: 'ENOENT' })
 })
@@ -108,8 +105,7 @@ it('refuses a filesystem mapping to different bytes and removes the temporary fi
   const mapping = vi.spyOn(ctx.fs, 'processPathFromHostPath')
   vi.spyOn(ctx.fs, 'fileUrl').mockReturnValue('file:///different.pdf')
   await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
-    code: 'zotero/file-unreadable',
-    details: { code: 'ZOTERO_FILE_UNREADABLE' },
+    code: 'ZOTERO_FILE_UNREADABLE',
   })
   await expect(stat(mapping.mock.calls[0]![0])).rejects.toMatchObject({ code: 'ENOENT' })
 })
@@ -122,8 +118,7 @@ it('rechecks permission after staging instead of exposing bytes after revocation
     return original(...args)
   })
   await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
-    code: 'zotero/url-pdf',
-    details: { code: 'ZOTERO_URL_PDF_DISABLED' },
+    code: 'ZOTERO_URL_PDF_DISABLED',
   })
   await expect(stat(mapping.mock.calls[0]![0])).rejects.toMatchObject({ code: 'ENOENT' })
 })

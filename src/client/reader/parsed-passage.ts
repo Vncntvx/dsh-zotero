@@ -1,5 +1,8 @@
+import { extractMarkdownPlainText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { parsedDisplayMarkdown } from '../parsed-markdown.ts'
 import type { ZoteroArtifactLocationView, ZoteroArtifactMetadataView } from '../../contract.ts'
-import type { PdfArtifactRegion } from '../../reader/evidence.ts'
+import { renderedRange } from './rendered-range.ts'
+import type { PdfArtifactRegion, TextRange } from '../../reader/evidence.ts'
 import type { ParsedPassage } from '../parsed-tab.ts'
 
 export function findParsedRegion(
@@ -51,4 +54,32 @@ export function findParsedPassage(
   return block
     ? ({ status: 'parsedPassageFound', block } as const)
     : ({ status: 'parsedPassageMissing' } as const)
+}
+
+/** Match a verified raw Markdown span to the same occurrence in the rendered text. */
+export function parsedMarkdownRange(body: HTMLElement, markdown: string, span: TextRange) {
+  if (
+    !Number.isSafeInteger(span.start) ||
+    !Number.isSafeInteger(span.end) ||
+    span.start < 0 ||
+    span.start >= span.end ||
+    span.end > markdown.length
+  )
+    return
+  const raw = markdown.slice(span.start, span.end)
+  const needle = extractMarkdownPlainText(parsedDisplayMarkdown(raw))
+  if (!needle) return
+  const rendered = body.textContent ?? ''
+  let sourceAt = -1
+  let renderedAt = -1
+  let target = -1
+  while (true) {
+    sourceAt = markdown.indexOf(raw, sourceAt + 1)
+    renderedAt = rendered.indexOf(needle, renderedAt + 1)
+    if (sourceAt < 0 || renderedAt < 0) {
+      if (sourceAt !== renderedAt || target < 0) return
+      return renderedRange(body, { start: target, end: target + needle.length })
+    }
+    if (sourceAt === span.start) target = renderedAt
+  }
 }

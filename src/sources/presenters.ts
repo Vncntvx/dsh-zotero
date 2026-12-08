@@ -175,14 +175,28 @@ export function evidenceItemsOf(meta: Record<string, unknown>): EvidenceItem[] |
     const attachmentRef = stringField(item, 'attachmentRef')
     const matchKind = matchKindOf(item['matchKind'])
     const matchedFields = matchedFieldsOf(item['matchedFields'])
-    const fulltextFacts = source === 'fulltext' ? fulltextFactsOf(item) : {}
-    if (fulltextFacts === null) return null
+    const commentPreview = source === 'annotation' ? stringField(item, 'commentPreview') : undefined
+    const noteVersion = source === 'note' ? item['noteVersion'] : undefined
+    if (
+      noteVersion !== undefined &&
+      (typeof noteVersion !== 'number' || !Number.isSafeInteger(noteVersion) || noteVersion < 0)
+    )
+      return null
+    const span = source === 'fulltext' || source === 'note' ? evidenceSpanOf(item) : {}
+    if (span === null) return null
     rows.push({
       source,
       sourceRef,
       preview,
       previewTruncated,
-      ...fulltextFacts,
+      ...span,
+      ...(noteVersion === undefined ? {} : { noteVersion }),
+      ...(commentPreview === undefined
+        ? {}
+        : {
+            commentPreview,
+            commentPreviewTruncated: boolField(item, 'commentPreviewTruncated') === true,
+          }),
       ...(pageLabel === undefined ? {} : { pageLabel }),
       ...(position === undefined ? {} : { position }),
       ...(attachmentRef === undefined ? {} : { attachmentRef }),
@@ -221,14 +235,15 @@ function evidencePositionOf(value: unknown): EvidenceItem['position'] | undefine
   return { pageIndex, rects }
 }
 
-/** Decode optional fulltext facts without accepting partial or conflicting provenance. */
-function fulltextFactsOf(
+/** Decode optional source coordinates and fulltext provenance. */
+function evidenceSpanOf(
   item: Record<string, unknown>,
 ): Pick<EvidenceItem, 'textFormat' | 'artifact' | 'start' | 'end'> | null {
-  const textFormat = item['textFormat']
+  const textFormat = item['source'] === 'fulltext' ? item['textFormat'] : undefined
   if (textFormat !== undefined && textFormat !== 'markdown' && textFormat !== 'text') return null
-  const artifact = artifactOf(item['artifact'])
-  if (item['artifact'] !== undefined && (artifact === undefined || textFormat !== 'markdown')) {
+  const rawArtifact = item['source'] === 'fulltext' ? item['artifact'] : undefined
+  const artifact = artifactOf(rawArtifact)
+  if (rawArtifact !== undefined && (artifact === undefined || textFormat !== 'markdown')) {
     return null
   }
   const start = item['start']

@@ -1,3 +1,9 @@
+import {
+  ABSTRACT_KIND,
+  ABSTRACT_PATTERN,
+  EvidenceAbstract,
+  abstractAddress,
+} from './components/EvidenceAbstract.tsx'
 import { createStatusProbe } from './status-probe.ts'
 import { ParsedDocuments } from './parsed-documents.ts'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
@@ -151,6 +157,13 @@ import { ZoteroSurfaceToast, ZoteroToast } from './components/ZoteroToast.tsx'
 import { selectUrlOf } from './actions/open-zotero.ts'
 import { registerPaperReferences } from './paper-reference.tsx'
 import { TurnZoteroEvidence } from './components/TurnZoteroEvidence.tsx'
+import {
+  ChatEvidenceActions,
+  targetOf,
+  type ChatEvidenceFace,
+} from './components/ChatEvidenceActions.tsx'
+import { SessionZoteroSection, type SessionZoteroFace } from './components/SessionZoteroSection.tsx'
+import { openEvidenceTarget } from './actions/open-evidence.ts'
 import { en, zh } from './locales.ts'
 
 /** Dictionary namespace owned by this plugin. */
@@ -574,15 +587,187 @@ function registerPluginManagerSurfaces(ctx: ClientContext, surfaces: UiSurfaces)
   )
 }
 
+/** Native conversation context-menu entry for session evidence and explicit library lookup. */
+function registerChatEvidence(ctx: ClientContext, surfaces: UiSurfaces): void {
+  const t = ctx.locale.bind(NS)
+  const face: ChatEvidenceFace = {
+    locatePassage: (request, signal) => ctx.remote.zotero.locatePassage(request, signal),
+    async openEvidence(sessionId, cwd, candidate, signal, canReadUrlPdf) {
+      signal.throwIfAborted()
+      if (candidate.source === 'parsed') {
+        ctx.sidebarRight.openResourceIn(
+          sessionId,
+          parsedArtifactTabAddress({ sessionId, artifactId: candidate.artifactId }),
+          {
+            destination: 'sidebar',
+            params: {
+              title: candidate.title,
+              parsedPassage: {
+                attachmentRef: candidate.attachmentRef,
+                fingerprint: candidate.fingerprint,
+                quote: candidate.text,
+                markdownRange: { start: candidate.start, end: candidate.end },
+              },
+            },
+          },
+        )
+        return
+      }
+      if (candidate.source === 'note') {
+        if (
+          await surfaces.openReaderNote(
+            sessionId,
+            candidate.sourceRef,
+            candidate.title ?? '',
+            signal,
+            candidate.noteVersion,
+            candidate.text,
+            candidate.start === undefined || candidate.end === undefined
+              ? undefined
+              : { start: candidate.start, end: candidate.end },
+          )
+        )
+          return
+        throw new Error(t('libraryPdfReaderUnavailable'))
+      }
+      if (candidate.source === 'abstract') {
+        if (!sidebarEnabledOf(surfaces.libraryForm, 'rightSidebarEnabled'))
+          throw new Error(t('chatEvidenceLookupFailed'))
+        ctx.sidebarRight.openResourceIn(
+          sessionId,
+          abstractAddress(sessionId, candidate.sourceRef),
+          {
+            destination: 'sidebar',
+            params: { title: candidate.title, quote: candidate.text },
+          },
+        )
+        return
+      }
+      const ref = candidate.attachmentRef ?? candidate.ref
+      await openEvidenceTarget(
+        {
+          openResource: (url: string) => ctx.sidebarRight.openResourceIn(sessionId, url),
+          resolveAttachment: (target, callSignal) =>
+            ctx.remote.zotero.resolveAttachment(target, callSignal),
+          openReader: surfaces.openReader,
+          readUrlPdf: (request, callSignal) => ctx.remote.zotero.readUrlPdf(request, callSignal),
+          releaseUrlPdf: (lease) =>
+            ctx.remote.zotero.releaseUrlPdf({ lease }).then((result) => {
+              if (!result.ok) throw result.error
+            }),
+          trackPdf: surfaces.pdfReaders.track,
+          discardPdf: surfaces.pdfReaders.discard,
+          libraryPreferences: surfaces.libraryPreferences,
+          canReadUrlPdf,
+          requireReader: true,
+          labels: {
+            fileNotFound: t('pdfFileNotFound'),
+            urlDisabled: t('libraryUrlPdfDisabled'),
+            readerUnavailable: t('libraryPdfReaderUnavailable'),
+          },
+        },
+        sessionId,
+        cwd,
+        ref,
+        targetOf(candidate),
+        signal,
+      )
+    },
+    notify: (text) => surfaces.client.notifySurface(text),
+  }
+  ctx.inject(['uiConversation', 'uiSession'], (scope) => {
+    const interactions = scope.uiConversation.interactions
+    if (interactions === undefined) return
+    scope.effect(
+      () =>
+        interactions.register({
+          id: 'zotero-evidence',
+          onInteraction(request) {
+            if (request.trigger !== 'contextmenu' || !request.readText()?.trim()) return
+            const dispose = scope.uiSession.whenAccess(
+              request.sessionId,
+              'zotero/locatePassage',
+              () => {
+                request.preventDefault()
+                request.open()
+                return () => {}
+              },
+            )
+            dispose()
+          },
+        }),
+      'dsh-zotero: chat evidence interaction',
+    )
+    scope.effect(
+      () =>
+        scope.slots.inject('conversation.chat.text-interaction', () =>
+          scope.slots.register(
+            {
+              name: 'conversation.chat.text-interaction',
+              key: 'zotero-evidence',
+              locale: NS,
+              registrant: REGISTRANT,
+              inject: () => face,
+            },
+            ChatEvidenceActions,
+          ),
+        ),
+      'dsh-zotero: chat evidence surface',
+    )
+  })
+}
+
 /**
  * The conversation surfaces: the Sources panel gated by `webEnabled`.
  */
+/**
+ * The Session panel's Literature section: library identity, connection and
+ * write state, and the session's proved source/passage counts. The section
+ * opens the Literature Panel tab; the section owner props expose no
+ * `selectView`, so it does not try to switch to the Literature Trail view.
+ */
+function registerSessionPanelSurfaces(
+  ctx: ClientContext,
+  surfaces: UiSurfaces,
+  probe: () => Promise<RemoteResult<ZoteroStatusView>>,
+): void {
+  const t = ctx.locale.bind(NS)
+  const face: SessionZoteroFace = {
+    probe,
+    libraryEnabled: () => sidebarEnabledOf(surfaces.libraryForm, 'rightSidebarEnabled'),
+    subscribeLibrary: (listener) => surfaces.libraryForm.subscribe(listener),
+    openLibrary: () => ctx.sidebarRight.openTab(LIBRARY_TAB_KIND),
+  }
+  ctx.effect(
+    () =>
+      ctx.remoteAccess.whenAccess('zotero/status', () =>
+        ctx.slots.inject('conversation.session.panel.section', () =>
+          ctx.slots.register(
+            {
+              name: 'conversation.session.panel.section',
+              id: 'zotero',
+              order: 150,
+              locale: NS,
+              registrant: REGISTRANT,
+              label: () => t('sessionPanelLiterature'),
+              inject: () => face,
+            },
+            SessionZoteroSection,
+          ),
+        ),
+      ),
+    'dsh-zotero: session panel literature section',
+  )
+}
+
 function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces): void {
   const { form, probe } = surfaces
   const tabT = ctx.locale.bind(NS)
   const openRef = registerPaperReferences(ctx, surfaces.client.openProtocol, () =>
     surfaces.client.notifySurface(tabT('paperLookupFailed')),
   )
+  registerChatEvidence(ctx, surfaces)
+  registerSessionPanelSurfaces(ctx, surfaces, () => probe())
   registerGatedSurfaces(
     ctx,
     'dsh-zotero: turn evidence',
@@ -1275,7 +1460,32 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
       }
     })
 
+    const id = `${REGISTRANT}.abstract`
+    const disposeAbstractTab = ctx.sidebarRightTabs.register({
+      id,
+      kind: ABSTRACT_KIND,
+      patterns: [ABSTRACT_PATTERN],
+      title: () => panelT('libraryMetaAbstract'),
+    })
+    const disposeAbstractBody = ctx.slots.inject('sidebar.right.pane.tab', () =>
+      ctx.slots.register(
+        {
+          name: 'sidebar.right.pane.tab',
+          key: id,
+          locale: NS,
+          registrant: REGISTRANT,
+          inject: () => ({
+            item: (ref: string, signal: AbortSignal) =>
+              ctx.remote.zotero.item({ ref, include: [] }, signal),
+          }),
+        },
+        EvidenceAbstract,
+      ),
+    )
+
     return () => {
+      disposeAbstractBody()
+      disposeAbstractTab()
       disposeMenus()
       void menuFiber.dispose()
       disposeContextIcon()
@@ -1372,19 +1582,20 @@ function registerUi(ctx: ClientContext): void {
   const scholarlyCard = new ScholarlyFormController(scholarlyForm, credentialPort)
   const enrichmentCard = new EnrichmentFormController(enrichmentForm, credentialPort, modelPort)
   const citationCard = new CitationFormController(form)
-  const readerCard = new ReaderSettingsController(readerForm, async () => {
-    const models = ctx.remote.models
-    if (models === undefined) throw new Error('The model catalog is unavailable.')
-    const result = await models.catalog()
-    if (!result.ok) throw result.error
-    return {
-      groups: result.value.groups.map((group) => ({
-        id: group.id,
-        name: group.name,
-        models: group.models.map((model) => ({ id: model.id, name: model.name })),
-      })),
-      failures: result.value.failures.length,
-    }
+  const readerCard = new ReaderSettingsController(readerForm)
+  ctx.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
+    readerCard.setModelCatalog(undefined)
+    const catalog = ctx.inject(['remote.models'], (scope) =>
+      scope.remoteAccess.whenAccess('models/catalog', () => {
+        readerCard.setModelCatalog(async () => {
+          const result = await scope.remote.models.catalog()
+          if (!result.ok) throw result.error
+          return { groups: result.value.groups, failures: result.value.failures.length }
+        })
+        return () => readerCard.setModelCatalog(undefined)
+      }),
+    )
+    return () => void catalog.dispose()
   })
   // Live connectivity for the conversation tab's status strip. This fiber is
   // only created once `$mount` published the namespace, so the call site reads
@@ -1586,8 +1797,11 @@ function registerUi(ctx: ClientContext): void {
     )
     parsePort = parse
   }
-  const reader = registerReader(ctx, preferenceSource, (text, tone) =>
-    client.notifySurface(text, tone),
+  const reader = registerReader(
+    ctx,
+    preferenceSource,
+    (text, tone) => client.notifySurface(text, tone),
+    pdfReaders,
   )
   const surfaces: UiSurfaces = {
     ...(parsePort === undefined ? {} : { parse: parsePort }),

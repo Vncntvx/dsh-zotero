@@ -13,6 +13,7 @@ import type { ZoteroReaderNoteView, ZoteroReaderWriteNoteRequest } from '../../c
 import { ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
+import type { TextRange } from '../../reader/evidence.ts'
 import { messageOf } from '../error-text.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'
@@ -27,6 +28,7 @@ import { inertDocumentHtml } from './inert-document-html.tsx'
 import { ReaderExcerptActions, type ReaderTextSelection } from './ReaderExcerptActions.tsx'
 import { ReaderIssues, type ReaderIssue } from './ReaderIssues.tsx'
 import type { ReaderTranslationResult } from './ReaderTranslation.tsx'
+import { noteRenderedRanges, scrollToRenderedRange } from './rendered-range.ts'
 import css from './reader.module.css'
 
 const IMAGE_KEY = new RegExp(`^${REF_KEY_SOURCE}$`)
@@ -39,6 +41,8 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
   readonly read: ReaderTabFace['readNote']
   readonly readImage?: ReaderTabFace['readNoteImage']
   readonly expectedVersion?: number
+  readonly locatedQuote?: string
+  readonly locatedRange?: TextRange
   readonly write?: ReaderTabFace['writeNote']
   readonly translate?: ReaderTabFace['translate']
   readonly onBack?: () => void
@@ -62,6 +66,8 @@ export function ReaderNote({
   read,
   readImage,
   expectedVersion,
+  locatedQuote,
+  locatedRange,
   write,
   translate,
   onBack,
@@ -94,6 +100,32 @@ export function ReaderNote({
   )
   const noteRoot = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const body = bodyRef.current
+    if (
+      !body ||
+      !locatedQuote ||
+      !note ||
+      (expectedVersion !== undefined && note.version !== expectedVersion)
+    )
+      return
+    const ranges = noteRenderedRanges(body, note.text, locatedQuote, locatedRange)
+    const first = ranges[0]
+    if (!first) {
+      notify?.(t('notePassageMissing'))
+      return
+    }
+    scrollToRenderedRange(first, noteRoot.current)
+    if (!globalThis.CSS?.highlights || typeof Highlight !== 'function') return
+    const name = 'zotero-reader-cited-text'
+    const marks = CSS.highlights.get(name) ?? new Highlight()
+    for (const range of ranges) marks.add(range)
+    CSS.highlights.set(name, marks)
+    return () => {
+      for (const range of ranges) marks.delete(range)
+      if (marks.size === 0 && CSS.highlights.get(name) === marks) CSS.highlights.delete(name)
+    }
+  }, [expectedVersion, note, locatedQuote, locatedRange, notify, t])
   const imageLabel = t('noteImage')
   const content = useMemo(() => {
     if (note?.html === undefined) return undefined

@@ -228,7 +228,7 @@ export interface ReaderCardFace extends SettingsFormActions {
 export class ReaderSettingsController {
   private readonly model: SettingsFormModel<Record<string, unknown>>
   private readonly store: SnapshotStore<ReaderCardState>
-  private readonly loadModels?: () => Promise<ReaderModelCatalog>
+  private loadModels: (() => Promise<ReaderModelCatalog>) | undefined
   private catalog: readonly ReaderModelCandidate[] = []
   private catalogStatus: ReaderCardState['translationModelsStatus'] = 'idle'
   private catalogPartial = false
@@ -261,6 +261,16 @@ export class ReaderSettingsController {
   dispose(): void {
     this.catalogGeneration += 1
     this.model.dispose()
+  }
+
+  setModelCatalog(load: (() => Promise<ReaderModelCatalog>) | undefined): void {
+    this.catalogGeneration += 1
+    this.loadModels = load
+    this.catalog = []
+    this.catalogPartial = false
+    this.catalogStatus = load === undefined ? 'error' : 'idle'
+    this.publish()
+    if (load !== undefined) this.refreshTranslationModels()
   }
 
   private publish(): void {

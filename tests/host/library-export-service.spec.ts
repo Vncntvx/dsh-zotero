@@ -107,7 +107,7 @@ describe('the zoteroLibrary export endpoint', () => {
     const refs = Array.from({ length: 3 }, (_, index) => `zotero://user/0/item/ABC0000${index}`)
 
     await expect(service.export({ refs, format: 'citation' }, LIVE_SIGNAL)).rejects.toMatchObject({
-      details: { code: ZOTERO_INVALID_ARGUMENT },
+      code: ZOTERO_INVALID_ARGUMENT,
       // The tool and the endpoint refuse with one shared message.
       message: exportRefsOverCapMessage(2, 3),
     })
@@ -160,7 +160,7 @@ describe('the zoteroLibrary export endpoint', () => {
     })
   })
 
-  it('surfaces a domain failure as its typed wire reason with its stable code', async () => {
+  it('preserves the domain error code and message', async () => {
     const { lane, service } = await setupExportService()
     vi.spyOn(lane.ctx.zotero, 'exportText').mockRejectedValueOnce(
       new ZoteroError('Zotero did not return an item for the ref.', ZOTERO_NOT_FOUND),
@@ -169,9 +169,8 @@ describe('the zoteroLibrary export endpoint', () => {
     await expect(
       service.export({ refs: [ITEM_REF], format: 'citation' }, LIVE_SIGNAL),
     ).rejects.toMatchObject({
-      code: 'zotero/not-found',
+      code: ZOTERO_NOT_FOUND,
       message: 'Zotero did not return an item for the ref.',
-      details: { code: ZOTERO_NOT_FOUND },
     })
   })
 
@@ -183,7 +182,7 @@ describe('the zoteroLibrary export endpoint', () => {
     // grammar; the shared parser owns the refusal.
     await expect(
       service.export({ refs: ['not-a-zotero-ref'], format: 'bibtex' }, LIVE_SIGNAL),
-    ).rejects.toMatchObject({ details: { code: ZOTERO_INVALID_REF } })
+    ).rejects.toMatchObject({ code: ZOTERO_INVALID_REF })
     expect(exportSpy).not.toHaveBeenCalled()
   })
 })

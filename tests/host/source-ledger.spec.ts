@@ -288,7 +288,7 @@ describe('the host literature-trail fold', () => {
   })
 
   it.each(['annotation', 'note', 'abstract'] as const)(
-    'omits fulltext artifact and offset fields from a projected or replayed %s',
+    'keeps only source-specific coordinates from a projected or replayed %s',
     (source) => {
       const canonical = {
         mode: 'evidence' as const,
@@ -314,9 +314,9 @@ describe('the host literature-trail fold', () => {
         workspaceOf(retrieveState([{ ...FULLTEXT_ITEM, source, start: 1, end: 10 }])),
       )
       for (const entry of [projected, workspace.sources[0]!.evidence[0]!]) {
-        for (const field of ['textFormat', 'artifact', 'start', 'end']) {
-          expect(entry).not.toHaveProperty(field)
-        }
+        for (const field of ['textFormat', 'artifact']) expect(entry).not.toHaveProperty(field)
+        expect(entry.start).toBe(source === 'note' ? 1 : undefined)
+        expect(entry.end).toBe(source === 'note' ? 10 : undefined)
       }
     },
   )

@@ -1,4 +1,12 @@
-/** Published tool evidence and explicit references in the finalized turn answer. */
+/**
+ * Published tool evidence and explicit references in the finalized turn answer.
+ *
+ * Scope guard: this is a turn-tail aggregate over the currently loaded
+ * ChatSnapshot window, not the Literature Trail and not a trail substitute.
+ * It must never be used to rebuild or page trail history — the trail reads
+ * only the `zoteroSources` projection (`SourcesTab.tsx`); a turn outside the
+ * loaded window legitimately shows nothing here.
+ */
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ChatSnapshot,

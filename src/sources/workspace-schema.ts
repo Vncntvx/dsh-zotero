@@ -94,6 +94,9 @@ const evidencePassageSchema = lazySchema(() =>
       sourceRef: z.string(),
       text: z.string(),
       previewTruncated: z.boolean(),
+      commentPreview: z.string().max(400).optional(),
+      commentPreviewTruncated: z.boolean().optional(),
+      noteVersion: z.number().int().nonnegative().optional(),
       textFormat: z.enum(['markdown', 'text']).optional(),
       artifact: artifactProvenanceSchema.optional(),
       start: z.number().int().nonnegative().optional(),
@@ -127,17 +130,24 @@ const evidencePassageSchema = lazySchema(() =>
       (value) =>
         (value.start === undefined && value.end === undefined) ||
         (value.start !== undefined && value.end !== undefined && value.end >= value.start),
-      { message: 'Fulltext offsets must include both start and end' },
+      { message: 'Evidence offsets must include both start and end' },
     )
     .refine(
       (value) =>
         value.source === 'fulltext' ||
         (value.textFormat === undefined &&
           value.artifact === undefined &&
-          value.start === undefined &&
-          value.end === undefined),
-      { message: 'Only fulltext evidence carries artifact and offset facts' },
+          (value.source === 'note' || value.start === undefined)),
+      { message: 'Only fulltext evidence carries artifacts. Fulltext and notes carry offsets.' },
     )
+    .refine(
+      (value) =>
+        value.commentPreview === undefined
+          ? value.commentPreviewTruncated === undefined
+          : value.source === 'annotation' && value.commentPreviewTruncated !== undefined,
+      { message: 'A comment preview must identify an annotation and include its truncation flag' },
+    )
+    .refine((value) => value.noteVersion === undefined || value.source === 'note')
     .refine((value) => value.artifact === undefined || value.textFormat === 'markdown', {
       message: 'An artifact identifies Markdown fulltext',
     }),

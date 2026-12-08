@@ -179,25 +179,20 @@ it('aborts an outstanding translation when the panel closes', () => {
   pending.reject(signal?.reason)
 })
 
-it('offers a Composer request in the chosen language when the browser translator is absent', () => {
+it('offers only the session-model action when the browser translator is absent', () => {
   vi.stubGlobal('Translator', undefined)
-  const onModelRequest = vi.fn(() => true)
-  const onClose = vi.fn()
   render(
     <ReaderTranslation
       t={t}
       text={text}
       tabSignal={new AbortController().signal}
       cache={new Map()}
-      onClose={onClose}
-      onModelRequest={onModelRequest}
+      onClose={vi.fn()}
+      modelTranslation={vi.fn()}
     />,
   )
   expect(screen.queryByRole('button', { name: readerEn.translate })).toBeNull()
-  fireEvent.change(screen.getByLabelText(readerEn.translationTarget), { target: { value: 'ja' } })
-  fireEvent.click(screen.getByRole('button', { name: readerEn.translateInChat }))
-  expect(onModelRequest).toHaveBeenCalledExactlyOnceWith('Japanese')
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: readerEn.translationModel })).toBeTruthy()
 })
 
 it('sends just the excerpt to the session model after an explicit click and displays both texts', async () => {

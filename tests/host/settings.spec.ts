@@ -176,6 +176,42 @@ describe('live configuration', () => {
     }
   })
 
+  it('keeps a listener failure latched across a transport failure and retries the listener', async () => {
+    lane = await setupHostLane()
+    const service = lane.ctx.zotero
+    const original = service['buildTransport'].bind(service)
+    const signal = AbortSignal.timeout(1000)
+    let notifications = 0
+    let failListener = true
+    const dispose = lane.ctx.on('zotero/write-enabled', () => {
+      notifications += 1
+      if (failListener) throw new Error('listener unavailable')
+    })
+    try {
+      await commitLive(lane, { writeEnabled: true })
+      service['buildTransport'] = () => {
+        throw new Error('transport unavailable')
+      }
+      await commitLive(lane, { timeoutMs: 999 })
+      expect(await service.status(signal)).toMatchObject({
+        transport: { state: 'failed' },
+        writeSurface: { state: 'degraded' },
+      })
+      service['buildTransport'] = original
+      await commitLive(lane, { timeoutMs: 5_000 })
+      expect(notifications).toBe(2)
+      expect(service.writeSurfaceEnabled()).toBe(false)
+      expect((await service.status(signal)).transport).toBeUndefined()
+      failListener = false
+      await commitLive(lane, { timeoutMs: 5_000 })
+      expect(notifications).toBe(3)
+      expect(service.writeSurfaceEnabled()).toBe(true)
+    } finally {
+      service['buildTransport'] = original
+      dispose()
+    }
+  })
+
   it('live-applies result budgets without truncating the underlying data', async () => {
     lane = await setupHostLane(
       { maxInlineResultBytes: 65536 },

@@ -1,5 +1,6 @@
 /** Resource-tab inventory owns leases; durable metadata contains source refs only. */
 import { z } from 'zod'
+import type { ZoteroAttachmentLocationView } from '../contract.ts'
 const CATALOG_KEY = 'dsh-zotero:url-pdf-readers:2'
 const MAX_CATALOG_ROWS = 256
 const catalogSchema = z
@@ -11,7 +12,9 @@ interface PdfReaderInventory {
   subscribe(listener: () => void): () => void
 }
 export interface PdfReaderRegistry {
-  track(address: string, lease: string, ref?: string): void
+  track(address: string, lease: string, ref?: string, location?: ZoteroAttachmentLocationView): void
+  discard(address: string, lease: string): Promise<void>
+  location(address: string): ZoteroAttachmentLocationView | undefined
   /** Detach address/source metadata. The registry retains lease cleanup ownership until disposal. */
   forget(address: string): void
   source(address: string): string | undefined
@@ -20,6 +23,7 @@ export interface PdfReaderRegistry {
 }
 interface ReadingLease {
   readonly lease: string
+  readonly location?: ZoteroAttachmentLocationView
   releasing?: Promise<void>
 }
 interface ReadingSource {
@@ -101,12 +105,12 @@ export function createPdfReaderRegistry(port: {
   const unsubscribe = port.inventory.subscribe(update)
   update()
   return {
-    track(address, lease, ref) {
+    track(address, lease, ref, location) {
       if (closed) throw new Error('PDF reader registry is closed')
       const before = new Map(files)
       const previous = files.get(address)
       if (previous?.read?.lease === lease) return
-      const read: ReadingLease = { lease }
+      const read: ReadingLease = { lease, location }
       files.delete(address)
       files.set(address, { ref, read, opened: false })
       try {
@@ -129,6 +133,13 @@ export function createPdfReaderRegistry(port: {
       if (!files.delete(address)) return
       persistReported()
     },
+    async discard(address, lease) {
+      const read = [...owned].find(
+        ([file, target]) => target === address && file.lease === lease,
+      )?.[0]
+      if (read) await release(address, read)
+    },
+    location: (address) => files.get(address)?.read?.location,
     source: (address) => files.get(address)?.ref,
     recoveryError: () => storageError,
     async dispose() {

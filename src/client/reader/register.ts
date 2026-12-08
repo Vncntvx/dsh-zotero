@@ -1,3 +1,4 @@
+import type { PdfReaderRegistry } from '../url-pdf-readers.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -10,7 +11,7 @@ import {
   type ReaderTranslationPreferences,
   type ZoteroAttachmentLocationView,
 } from '../../contract.ts'
-import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
+import type { PdfEvidenceTarget, TextRange } from '../../reader/evidence.ts'
 import { isPdfContentType } from '../../media-types.ts'
 import {
   ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
@@ -58,6 +59,7 @@ export function registerReader(
   ctx: Context,
   libraryPreferences?: LibraryPreferenceSource,
   notify?: (text: string, tone?: 'success') => void,
+  pdfReaders?: PdfReaderRegistry,
 ) {
   let open: ReaderOpener | undefined
   let openNote: ReaderNoteOpener | undefined
@@ -264,12 +266,16 @@ export function registerReader(
             readerValue(scope.remote.zotero.readerCreateAnnotations(request, signal)),
           deleteAnnotation: (request, signal) =>
             readerValue(scope.remote.zotero.readerDeleteAnnotation(request, signal)),
-          async resolve(ref, signal) {
+          async resolve(ref, signal, sessionId) {
             signal.throwIfAborted()
-            const resolved = await scope.remote.zotero.resolveAttachment(ref)
+            const registered =
+              sessionId === undefined
+                ? undefined
+                : pdfReaders?.location(readerAddress(sessionId, ref))
+            const location =
+              registered ?? (await readerValue(scope.remote.zotero.resolveAttachment(ref, signal)))
             signal.throwIfAborted()
-            if (!resolved.ok) throw resolved.error
-            const { kind, path, contentType, ref: resolvedRef, parentRef } = resolved.value
+            const { kind, path, contentType, ref: resolvedRef, parentRef } = location
             if (
               kind !== 'file' ||
               !path ||
@@ -400,7 +406,7 @@ export function registerReader(
           location,
           destination,
           signal,
-          { evidence, expectedFingerprint, textCitation } = {},
+          { evidence, expectedFingerprint, textCitation, bindDownloadedPdf } = {},
         ) => {
           if (location.kind !== 'file' || !location.path) return false
           const pdf = isPdfContentType(location.contentType)
@@ -437,6 +443,7 @@ export function registerReader(
                 ? location.title.trim()
                 : location.path.split(/[\\/]/).pop() || t('title')
             rememberReaderTabTitle(address, title)
+            bindDownloadedPdf?.(address)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination,
               params: {
@@ -458,7 +465,7 @@ export function registerReader(
             return false
           }
         }
-        openNote = async (sessionId, ref, title, signal, noteVersion) => {
+        openNote = async (sessionId, ref, title, signal, noteVersion, noteQuote, noteRange) => {
           const access = scope.remoteAccess.source('session', sessionId, 'zotero/readerNote')
           const address = readerAddress(sessionId, ref, 'note')
           if (!readerTarget(address) || !access.getSnapshot()) return false
@@ -470,7 +477,7 @@ export function registerReader(
             rememberReaderTabTitle(address, title)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination: 'sidebar',
-              params: { title, ...(noteVersion !== undefined && { noteVersion }) },
+              params: { title, noteVersion, noteQuote, noteRange },
             })
             return true
           } catch {
@@ -625,6 +632,7 @@ export function registerReader(
 }
 
 interface ReaderOpenOptions {
+  readonly bindDownloadedPdf?: (address: string) => void
   readonly evidence?: PdfEvidenceTarget
   readonly expectedFingerprint?: string
   readonly textCitation?: Pick<
@@ -647,4 +655,6 @@ export type ReaderNoteOpener = (
   title: string,
   signal: AbortSignal,
   noteVersion?: number,
+  noteQuote?: string,
+  noteRange?: TextRange,
 ) => Promise<boolean>

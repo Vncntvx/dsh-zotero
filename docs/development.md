@@ -427,7 +427,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；
-5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`copy:audit`、`lint:test`、`lint:hooks`、`tokens:check`、`recipes:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
+5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`sync-host-math.mjs --check`、`copy:audit`、`lint:test`、`lint:hooks`、`lint:deprecated`、`tokens:check`、`recipes:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
 6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm` 与 `standard_fonts` 资产已内联进 `lib/client.reader-pdf.js`，`readerPdfPackPaths` 逐个核对 chunk、`lib/reader-pdf.LICENSE` 与 `lib/reader-pdf.NOTICE`，缺失任一文件都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
 8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。
@@ -455,7 +455,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 发布与 harness 升级的浏览器验收：在完整 `release:check` 之后运行 `npm run smoke:web-composition`，保留临时 profile、浏览器报告和错误日志；保证范围按实际测试的精确 pin 计。
 
-`build:client` 按 UTF-8 字节检查前端包是否超过 804 KiB 上限。CSS Modules 使用相对包根目录的路径生成类名，因此在源码和构建元数据一致时，临时目录与工作区构建的类名和字节数相同。
+`build:client` 按 UTF-8 字节检查构建产物大小。启动包 `client.js` 的上限为 804 KiB，按需加载的 Reader 界面 `client.reader-ui.js` 单独使用 1,200 KiB 上限。CSS Modules 使用相对包根目录的路径生成类名，因此在源码和构建元数据一致时，临时目录与工作区构建的类名和字节数相同。
 
 要同时验收从文献面板打开阅读器，在隔离的 Zotero profile 中为一个具名条目导入至少两页的可搜索 PDF。运行 `npm run smoke:web-composition -- --reader-zotero-base-url http://127.0.0.1:24193/api --reader-fixture-title 'Synthetic Reader verification paper'`，填写隔离实例的端口和父条目完整标题。脚本在一次性的 Harness profile 中启用阅读器，经文献面板打开条目，将 PDF 选区及页段加入草稿，并验证关闭阅读器后恢复第 2 页。环回测试模型完成合成对话轮次。脚本重新加载会话后从历史引用打开第 2 页，再停用阅读器并验证原生预览。样本超过隔离 Harness profile 的整文件预览上限时传入 `--reader-native-pdf-limit`。脚本验证阅读器渲染后，原生预览对同一文件返回 `workspace-file/too-large`。用 `shasum -a 256` 计算样本的指纹，将十六进制摘要传给 `--reader-pdf-sha256`，可同时核对持久化指纹及关闭后的 Worker 和画布清理。浏览器验收会输出该样本从点击到画布可见的耗时。
 

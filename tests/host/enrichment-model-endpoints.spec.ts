@@ -138,19 +138,17 @@ describe('the enrichment model endpoints', () => {
     expect(manager.remove).toHaveBeenCalledWith('lightweight', '/request/models', LIVE)
   })
 
-  it('refuses an unknown model at the wire boundary', async () => {
+  it('refuses an unknown model before calling the model manager', async () => {
     const service = serviceOf({})
     await expect(
       service.semanticModelStatus({ model: 'nope' as never }, LIVE),
     ).rejects.toMatchObject({
-      code: 'zotero/invalid-argument',
-      details: { code: ZOTERO_INVALID_ARGUMENT },
+      code: ZOTERO_INVALID_ARGUMENT,
     })
     await expect(
       service.downloadSemanticModel({ source: 'gitee' as never }, LIVE),
     ).rejects.toMatchObject({
-      code: 'zotero/invalid-argument',
-      details: { code: ZOTERO_INVALID_ARGUMENT },
+      code: ZOTERO_INVALID_ARGUMENT,
     })
   })
 })

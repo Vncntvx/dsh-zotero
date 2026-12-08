@@ -370,11 +370,11 @@ describe('component and settings docs stay in lockstep', () => {
     }
 
     const agents = docOf('AGENTS.md')
-    expect(agents).toMatch(/four Cordis (?:bundle )?components/)
+    expect(agents).toMatch(/five Cordis (?:bundle )?components/)
     expect(agents).toContain('`dsh-zotero/enrichment` (off)')
+    expect(agents).toContain('`dsh-zotero/reader` (off)')
     expect(agents).toContain('mineru.net')
     expect(agents).toContain('MinerU')
-
     for (const [path, marker] of [
       ['README.md', '文档解析'],
       ['README.en.md', 'document parsing component'],

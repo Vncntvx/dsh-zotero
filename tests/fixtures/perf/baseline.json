@@ -3,6 +3,9 @@
     "requests": 1,
     "responseBytes": 65536
   },
+  "locate": {
+    "requests": 25
+  },
   "archive": {
     "images": 2,
     "imageBytes": 136,

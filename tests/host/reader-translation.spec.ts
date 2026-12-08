@@ -259,7 +259,7 @@ it.each([
 ])('refuses invalid input before preparing a provider request', async (invalid) => {
   const { reader, prepareCall } = host([])
   await expect(reader.readerTranslate(invalid, new AbortController().signal)).rejects.toMatchObject(
-    { code: 'zotero/invalid-argument' },
+    { code: 'ZOTERO_INVALID_ARGUMENT' },
   )
   expect(prepareCall).not.toHaveBeenCalled()
 })
@@ -299,7 +299,7 @@ it('rejects incomplete routing before resolving any model', async () => {
   const { reader, prepareCall, resolveAgent } = host([], { partialProvider: 'pinned' })
   await expect(reader.readerTranslate(request, new AbortController().signal)).rejects.toMatchObject(
     {
-      code: 'zotero/invalid-argument',
+      code: 'ZOTERO_INVALID_ARGUMENT',
       message: expect.stringContaining('translationProvider and translationModel'),
     },
   )

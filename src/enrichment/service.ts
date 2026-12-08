@@ -41,7 +41,6 @@ import { LRUCache } from 'lru-cache'
 import { TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import {
   errorMessageOf,
-  domainCall,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_FILE_UNREADABLE,
   ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE,
@@ -106,7 +105,8 @@ import {
   publicFetch,
 } from '../transport/connections.js'
 import { MineruClient } from './transport.js'
-import { hostSourceBytesDeps, probeSource } from './source-bytes.js'
+import { canonicalSourceUrl, hostSourceBytesDeps, probeSource } from './source-bytes.js'
+import { passagePreview } from '../sources/evidence-locate.js'
 import { resolveOutputDir } from './output-dir.js'
 import {
   ParsedArtifactStore,
@@ -729,59 +729,46 @@ export class EnrichmentService extends TypertRemoteService {
       registerParsedSearchTool(
         scoped,
         async (request, signal) => {
-          const config = resolveEnrichmentConfig(this.config)
-          const store = await this.storeFactory(config, false)
-          return await this.parsedIndex.search(
-            {
-              store,
-              sink: ctx.get('zotero')?.diagnostics?.sink,
-              provider: () => {
-                const core = ctx.get('zotero')
-                if (core === undefined)
-                  throw new ZoteroError(
-                    'The Zotero service is unavailable.',
-                    ZOTERO_PROVIDER_UNAVAILABLE,
-                  )
-                return core.parsedSearchProvider()
-              },
-              probe: async (ref, record, meta, callSignal) => {
-                const target = parseTargetOf({ kind: 'attachment', ref })
-                const maxBytes = limitsFor(meta.mode).maxBytes
-                const resolved = await this.resolveAttachment(ref, callSignal)
-                const stamp = await probeSource(
-                  { ...target.input, resolvedAttachment: resolved },
-                  maxBytes,
-                  hostSourceBytesDeps(this.resolveAttachment, this.client),
-                  callSignal,
-                )
-                if (!stampMatches(record.stamp, stamp)) return false
-                if (refFieldsOf(meta.identity)?.serverId !== undefined) return true
-                // A legacy, unqualified ref is not proof of instance identity.
-                // Verify its local PDF before binding the artifact to this instance.
-                if (
-                  resolved.kind !== 'file' ||
-                  resolved.path === undefined ||
-                  stamp.kind !== 'file'
-                )
-                  return false
-                const hash = createHash('sha256')
-                let bytes = 0
-                for await (const chunk of createReadStream(resolved.path, {
-                  end: maxBytes,
-                  signal: callSignal,
-                })) {
-                  bytes += chunk.byteLength
-                  hash.update(chunk)
-                }
-                return bytes === stamp.size && hash.digest('hex') === meta.contentFingerprint
-              },
-            },
-            request,
-            signal,
-          )
+          return await this.parsedIndex.search(await this.parsedSearchDeps(), request, signal)
         },
         scoped.zotero.wrapReadTool,
       )
+      scoped.effect(() => {
+        scoped.zotero.setPassageLocator({
+          locate: async ({ query, limit, signal }) => {
+            const result = await this.parsedIndex.search(
+              await this.parsedSearchDeps(true),
+              {
+                query,
+                scope: { kind: 'library', library: { type: 'user', id: 0 } },
+                limit,
+              },
+              signal ?? new AbortController().signal,
+            )
+            return result.passages.flatMap((passage) => {
+              const ref = passage.itemRef ?? passage.attachmentRef
+              if (ref === undefined || !passage.text.trim()) return []
+              return [
+                {
+                  ref,
+                  sourceRef: passage.attachmentRef ?? ref,
+                  source: 'parsed',
+                  ...(passage.attachmentRef === undefined
+                    ? {}
+                    : { attachmentRef: passage.attachmentRef }),
+                  ...passagePreview(passage.text, query),
+                  matchKind: 'lexical',
+                  artifactId: passage.artifactId,
+                  fingerprint: passage.fingerprint,
+                  start: passage.start,
+                  end: passage.end,
+                },
+              ]
+            })
+          },
+        })
+        return () => scoped.zotero.setPassageLocator(undefined)
+      }, 'enrichment: parsed passage locator')
     })
 
     // Install the enhancer and the ranking strategy into the core, and
@@ -883,47 +870,37 @@ export class EnrichmentService extends TypertRemoteService {
     request: ZoteroStartDocumentParseRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroStartDocumentParseResultView> {
-    return await domainCall(
-      async () => await this.parsing.startDocumentParse(request, signal, this.ctx),
-    )
+    return await (async () => await this.parsing.startDocumentParse(request, signal, this.ctx))()
   }
 
   async documentArtifact(
     request: ZoteroDocumentArtifactRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroDocumentArtifactResultView> {
-    return await domainCall(
-      async () => await this.parsing.documentArtifact(request, signal, this.ctx),
-    )
+    return await (async () => await this.parsing.documentArtifact(request, signal, this.ctx))()
   }
 
   async documentParseReceipt(
     request: ZoteroDocumentParseReceiptRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroDocumentParseReceiptResultView> {
-    return await domainCall(
-      async () => await this.parsing.documentParseReceipt(request, signal, this.ctx),
-    )
+    return await (async () => await this.parsing.documentParseReceipt(request, signal, this.ctx))()
   }
 
   async listParsedDocuments(
     request: ZoteroListParsedDocumentsRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroListParsedDocumentsResultView> {
-    return await domainCall(async () => {
-      this.parsing.authorizeManagement(request.sessionId, 'listParsedDocuments', this.ctx)
-      return await listParsedDocuments(this.management, request, signal)
-    })
+    this.parsing.authorizeManagement(request.sessionId, 'listParsedDocuments', this.ctx)
+    return await listParsedDocuments(this.management, request, signal)
   }
 
   async discardParsedDocument(
     request: ZoteroDiscardParsedDocumentRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroDiscardParsedDocumentResultView> {
-    return await domainCall(async () => {
-      this.parsing.authorizeManagement(request.sessionId, 'discardParsedDocument', this.ctx)
-      return await this.discardArtifact(request.artifactId, signal)
-    })
+    this.parsing.authorizeManagement(request.sessionId, 'discardParsedDocument', this.ctx)
+    return await this.discardArtifact(request.artifactId, signal)
   }
 
   async *discardParsedDocuments(
@@ -987,86 +964,147 @@ export class EnrichmentService extends TypertRemoteService {
     }
   }
 
+  /**
+   * The parsed-index search dependencies: the output store, diagnostics sink,
+   * core parsed-search provider, and the attachment revalidation probe. One
+   * builder serves both the model-facing parsed-search tool and the optional
+   * passage locator, so their authority checks cannot drift.
+   * @returns the dependencies for one parsed-index search.
+   */
+  private async parsedSearchDeps(
+    committedOnly = false,
+  ): Promise<Parameters<ParsedIndex['search']>[0]> {
+    const config = resolveEnrichmentConfig(this.config)
+    const store = await this.storeFactory(config, false)
+    return {
+      store,
+      sink: this.ctx.get('zotero')?.diagnostics?.sink,
+      provider: () => {
+        const core = this.ctx.get('zotero')
+        if (core === undefined)
+          throw new ZoteroError('The Zotero service is unavailable.', ZOTERO_PROVIDER_UNAVAILABLE)
+        return core.parsedSearchProvider()
+      },
+      probe: async (ref, record, meta, callSignal) => {
+        const target = parseTargetOf({ kind: 'attachment', ref })
+        const maxBytes = limitsFor(meta.mode).maxBytes
+        const resolved = await this.resolveAttachment(ref, callSignal)
+        if (committedOnly && resolved.kind === 'url') {
+          if (
+            resolved.url === undefined ||
+            record.stamp.kind !== 'url' ||
+            refFieldsOf(ref)?.serverId === undefined
+          )
+            return false
+          const canonical = canonicalSourceUrl(resolved.url)
+          const alias = await store.sourceRecord(sourceKeyOf(canonical))
+          callSignal.throwIfAborted()
+          return (
+            alias?.cacheKey === record.cacheKey &&
+            alias.generation === record.generation &&
+            alias.fingerprint === record.fingerprint
+          )
+        }
+        const stamp = await probeSource(
+          { ...target.input, resolvedAttachment: resolved },
+          maxBytes,
+          hostSourceBytesDeps(this.resolveAttachment, this.client),
+          callSignal,
+        )
+        if (!stampMatches(record.stamp, stamp)) return false
+        if (!committedOnly && refFieldsOf(meta.identity)?.serverId !== undefined) return true
+        // A legacy, unqualified ref is not proof of instance identity.
+        // Verify its local PDF before binding the artifact to this instance.
+        if (resolved.kind !== 'file' || resolved.path === undefined || stamp.kind !== 'file')
+          return false
+        const hash = createHash('sha256')
+        let bytes = 0
+        for await (const chunk of createReadStream(resolved.path, {
+          end: maxBytes,
+          signal: callSignal,
+        })) {
+          bytes += chunk.byteLength
+          hash.update(chunk)
+        }
+        return bytes === stamp.size && hash.digest('hex') === meta.contentFingerprint
+      },
+    }
+  }
+
   async parsedIndexStatus(
     request: ZoteroSessionRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroParsedIndexStatusView> {
-    return await domainCall(async () => {
-      this.parsing.authorizeManagement(request.sessionId, 'parsedIndexStatus', this.ctx)
-      const store = await this.storeFactory(resolveEnrichmentConfig(this.config), false)
-      const status = await this.parsedIndex.status(store, signal)
-      this.parsing.authorizeManagement(request.sessionId, 'parsedIndexStatus', this.ctx)
-      const rebuild = this.parsing.indexRebuildStatus(request.sessionId, store.root)
-      return rebuild === undefined ? status : { ...status, rebuild }
-    })
+    this.parsing.authorizeManagement(request.sessionId, 'parsedIndexStatus', this.ctx)
+    const store = await this.storeFactory(resolveEnrichmentConfig(this.config), false)
+    const status = await this.parsedIndex.status(store, signal)
+    this.parsing.authorizeManagement(request.sessionId, 'parsedIndexStatus', this.ctx)
+    const rebuild = this.parsing.indexRebuildStatus(request.sessionId, store.root)
+    return rebuild === undefined ? status : { ...status, rebuild }
   }
 
   async rebuildParsedIndex(
     request: ZoteroSessionRequestView,
     signal: AbortSignal,
   ): Promise<{ jobId: string }> {
-    return await domainCall(async () => {
-      this.parsing.authorizeManagement(request.sessionId, 'rebuildParsedIndex', this.ctx)
-      const store = await this.storeFactory(resolveEnrichmentConfig(this.config), false)
-      return await this.parsing.startIndexRebuild(
-        request.sessionId,
-        store.root,
-        (jobSignal, authorize, report) =>
-          this.parsedIndex.rebuild(store, jobSignal, authorize, report),
-        signal,
-        this.ctx,
-      )
-    })
+    this.parsing.authorizeManagement(request.sessionId, 'rebuildParsedIndex', this.ctx)
+    const store = await this.storeFactory(resolveEnrichmentConfig(this.config), false)
+    return await this.parsing.startIndexRebuild(
+      request.sessionId,
+      store.root,
+      (jobSignal, authorize, report) =>
+        this.parsedIndex.rebuild(store, jobSignal, authorize, report),
+      signal,
+      this.ctx,
+    )
   }
 
   async batchPdfCatalog(
     request: ZoteroBatchCatalogRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroBatchCatalogView> {
-    return await domainCall(async () => {
-      const authorize = () =>
-        this.parsing.authorizeManagement(request.sessionId, 'batchPdfCatalog', this.ctx)
+    const authorize = () =>
+      this.parsing.authorizeManagement(request.sessionId, 'batchPdfCatalog', this.ctx)
+    authorize()
+    const core = this.ctx.get('zotero')
+    if (core === undefined)
+      throw new ZoteroError('The Zotero service is unavailable.', ZOTERO_PROVIDER_UNAVAILABLE)
+    if (request.kind === 'libraries') {
+      const libraries = await core.parsePdfProvider().parsePdfLibraries(signal)
       authorize()
-      const core = this.ctx.get('zotero')
-      if (core === undefined)
-        throw new ZoteroError('The Zotero service is unavailable.', ZOTERO_PROVIDER_UNAVAILABLE)
-      if (request.kind === 'libraries') {
-        const libraries = await core.parsePdfProvider().parsePdfLibraries(signal)
-        authorize()
-        return { kind: 'libraries', libraries }
-      }
-      const { source } = request
-      let catalogId: string
-      let pdfs: readonly ZoteroBatchPdfView[]
-      if ('catalogId' in source) {
-        catalogId = source.catalogId
-        pdfs = this.pdfCatalog(request.sessionId, catalogId)
-      } else {
-        pdfs = await core.parsePdfProvider().parsePdfCatalog(source.library, signal)
-        authorize()
-        signal.throwIfAborted()
-        catalogId = randomUUID()
-        this.pdfCatalogs.set(catalogId, { sessionId: request.sessionId, pdfs })
-      }
-      const query = request.query.trim().toLowerCase()
-      const matches =
-        query === ''
-          ? pdfs
-          : pdfs.filter(({ title, authors, venue, year, fileLabel }) =>
-              [title, authors, venue, year, fileLabel].some((field) =>
-                String(field ?? '')
-                  .toLowerCase()
-                  .includes(query),
-              ),
-            )
-      return {
-        kind: 'pdfs',
-        catalogId,
-        rows: matches.slice(request.offset, request.offset + 50),
-        matching: matches.length,
-        total: pdfs.length,
-      }
-    })
+      return { kind: 'libraries', libraries }
+    }
+    const { source } = request
+    let catalogId: string
+    let pdfs: readonly ZoteroBatchPdfView[]
+    if ('catalogId' in source) {
+      catalogId = source.catalogId
+      pdfs = this.pdfCatalog(request.sessionId, catalogId)
+    } else {
+      pdfs = await core.parsePdfProvider().parsePdfCatalog(source.library, signal)
+      authorize()
+      signal.throwIfAborted()
+      catalogId = randomUUID()
+      this.pdfCatalogs.set(catalogId, { sessionId: request.sessionId, pdfs })
+    }
+    const query = request.query.trim().toLowerCase()
+    const matches =
+      query === ''
+        ? pdfs
+        : pdfs.filter(({ title, authors, venue, year, fileLabel }) =>
+            [title, authors, venue, year, fileLabel].some((field) =>
+              String(field ?? '')
+                .toLowerCase()
+                .includes(query),
+            ),
+          )
+    return {
+      kind: 'pdfs',
+      catalogId,
+      rows: matches.slice(request.offset, request.offset + 50),
+      matching: matches.length,
+      total: pdfs.length,
+    }
   }
 
   private pdfCatalog(sessionId: string, catalogId: string): readonly ZoteroBatchPdfView[] {
@@ -1083,32 +1121,30 @@ export class EnrichmentService extends TypertRemoteService {
     request: ZoteroStartBatchParseRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView> {
-    return await domainCall(async () => {
-      const { sessionId, catalogId, operationId, selection } = request
-      const refs = new Set(selection.refs)
-      const binding = createHash('sha256')
-        .update(JSON.stringify([catalogId, selection.all, [...refs].sort()]))
-        .digest('hex')
-      return await this.parsing.startBatchParse(
-        sessionId,
-        operationId,
-        binding,
-        () => {
-          const catalog = this.pdfCatalog(sessionId, catalogId)
-          const targets = catalog.filter((pdf) => refs.has(pdf.ref) !== selection.all)
-          const expected = selection.all ? catalog.length - refs.size : refs.size
-          if (targets.length === 0 || targets.length !== expected)
-            throw new ZoteroError(
-              'Select at least one PDF from the current listing.',
-              ZOTERO_INVALID_ARGUMENT,
-            )
-          this.pdfCatalogs.delete(catalogId)
-          return targets
-        },
-        signal,
-        this.ctx,
-      )
-    })
+    const { sessionId, catalogId, operationId, selection } = request
+    const refs = new Set(selection.refs)
+    const binding = createHash('sha256')
+      .update(JSON.stringify([catalogId, selection.all, [...refs].sort()]))
+      .digest('hex')
+    return await this.parsing.startBatchParse(
+      sessionId,
+      operationId,
+      binding,
+      () => {
+        const catalog = this.pdfCatalog(sessionId, catalogId)
+        const targets = catalog.filter((pdf) => refs.has(pdf.ref) !== selection.all)
+        const expected = selection.all ? catalog.length - refs.size : refs.size
+        if (targets.length === 0 || targets.length !== expected)
+          throw new ZoteroError(
+            'Select at least one PDF from the current listing.',
+            ZOTERO_INVALID_ARGUMENT,
+          )
+        this.pdfCatalogs.delete(catalogId)
+        return targets
+      },
+      signal,
+      this.ctx,
+    )
   }
 
   async batchParseStatus(
@@ -1116,9 +1152,8 @@ export class EnrichmentService extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView | null> {
     signal.throwIfAborted()
-    return await domainCall(async () =>
-      this.parsing.batchParseStatus(request.sessionId, request.offset, this.ctx),
-    )
+    return await (async () =>
+      this.parsing.batchParseStatus(request.sessionId, request.offset, this.ctx))()
   }
 
   async cancelBatchParse(
@@ -1126,9 +1161,8 @@ export class EnrichmentService extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView> {
     signal.throwIfAborted()
-    return await domainCall(async () =>
-      this.parsing.cancelBatchParse(request.sessionId, request.operationId, this.ctx),
-    )
+    return await (async () =>
+      this.parsing.cancelBatchParse(request.sessionId, request.operationId, this.ctx))()
   }
 
   /** The model endpoints live here, on the component: unmounting the row
@@ -1149,32 +1183,28 @@ export class EnrichmentService extends TypertRemoteService {
     request: ZoteroSemanticModelStatusRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSemanticModelStatusResultView> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      const parsed = this.parseWire(zoteroSemanticModelStatusRequestSchema, request)
-      const cfg = resolveEnrichmentConfig(this.config)
-      return await this.downloads.status(
-        parsed.model ?? cfg.semanticModel,
-        parsed.modelDir ?? cfg.semanticModelDir,
-      )
-    })
+    signal.throwIfAborted()
+    const parsed = this.parseWire(zoteroSemanticModelStatusRequestSchema, request)
+    const cfg = resolveEnrichmentConfig(this.config)
+    return await this.downloads.status(
+      parsed.model ?? cfg.semanticModel,
+      parsed.modelDir ?? cfg.semanticModelDir,
+    )
   }
 
   async downloadSemanticModel(
     request: ZoteroSemanticModelDownloadRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSemanticModelDownloadResultView> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      const parsed = this.parseWire(zoteroSemanticModelDownloadRequestSchema, request)
-      const cfg = resolveEnrichmentConfig(this.config)
-      return await this.downloads.start({
-        model: parsed.model ?? cfg.semanticModel,
-        source: parsed.source ?? cfg.semanticDownloadSource,
-        modelDir: parsed.modelDir ?? cfg.semanticModelDir,
-        force: parsed.force,
-        onInstalled: (dir) => this.loader?.forgetBundleFailures(dir),
-      })
+    signal.throwIfAborted()
+    const parsed = this.parseWire(zoteroSemanticModelDownloadRequestSchema, request)
+    const cfg = resolveEnrichmentConfig(this.config)
+    return await this.downloads.start({
+      model: parsed.model ?? cfg.semanticModel,
+      source: parsed.source ?? cfg.semanticDownloadSource,
+      modelDir: parsed.modelDir ?? cfg.semanticModelDir,
+      force: parsed.force,
+      onInstalled: (dir) => this.loader?.forgetBundleFailures(dir),
     })
   }
 
@@ -1182,64 +1212,58 @@ export class EnrichmentService extends TypertRemoteService {
     request: ZoteroSemanticModelCancelRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSemanticModelCancelResultView> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      const parsed = this.parseWire(zoteroSemanticModelCancelRequestSchema, request)
-      const cfg = resolveEnrichmentConfig(this.config)
-      return {
-        cancelled: await this.downloads.cancel(
-          parsed.model ?? cfg.semanticModel,
-          parsed.modelDir ?? cfg.semanticModelDir,
-        ),
-      }
-    })
+    signal.throwIfAborted()
+    const parsed = this.parseWire(zoteroSemanticModelCancelRequestSchema, request)
+    const cfg = resolveEnrichmentConfig(this.config)
+    return {
+      cancelled: await this.downloads.cancel(
+        parsed.model ?? cfg.semanticModel,
+        parsed.modelDir ?? cfg.semanticModelDir,
+      ),
+    }
   }
 
   async deleteSemanticModel(
     request: ZoteroSemanticModelDeleteRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSemanticModelDeleteResultView> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      const parsed = this.parseWire(zoteroSemanticModelDeleteRequestSchema, request)
-      const cfg = resolveEnrichmentConfig(this.config)
-      const model = parsed.model ?? cfg.semanticModel
-      const modelDir = parsed.modelDir ?? cfg.semanticModelDir
-      const result = await this.downloads.remove(model, modelDir, signal)
-      // The pinned files are gone. A resident embedder would keep serving them
-      // from memory, so the deletion would be invisible to the next read while
-      // the settings page says the model is not installed; retire the instance
-      // and the vectors it validated, and let the next admission re-open from
-      // disk (where it now fails closed).
-      if (result.success) {
-        const target = semanticTargetOf(
-          { semanticModel: model, semanticModelDir: modelDir },
-          (physicalKey, configuredDir) => resolveSemanticModelDir(physicalKey, configuredDir),
-        )
-        this.loader?.retire(target)
-        this.loader?.forgetBundleFailures(result.path)
-        // Only the deleted tier's vectors are invalidated: deleting an unused
-        // tier must not flush the warm cache of the configured model.
-        const deletedDigest = vectorCacheIdentityDigestOf(vectorCacheIdentityOf(target.spec))
-        if (this.vectorCache?.digest === deletedDigest) this.retireActiveCache()
-      }
-      return result
-    })
+    signal.throwIfAborted()
+    const parsed = this.parseWire(zoteroSemanticModelDeleteRequestSchema, request)
+    const cfg = resolveEnrichmentConfig(this.config)
+    const model = parsed.model ?? cfg.semanticModel
+    const modelDir = parsed.modelDir ?? cfg.semanticModelDir
+    const result = await this.downloads.remove(model, modelDir, signal)
+    // The pinned files are gone. A resident embedder would keep serving them
+    // from memory, so the deletion would be invisible to the next read while
+    // the settings page says the model is not installed; retire the instance
+    // and the vectors it validated, and let the next admission re-open from
+    // disk (where it now fails closed).
+    if (result.success) {
+      const target = semanticTargetOf(
+        { semanticModel: model, semanticModelDir: modelDir },
+        (physicalKey, configuredDir) => resolveSemanticModelDir(physicalKey, configuredDir),
+      )
+      this.loader?.retire(target)
+      this.loader?.forgetBundleFailures(result.path)
+      // Only the deleted tier's vectors are invalidated: deleting an unused
+      // tier must not flush the warm cache of the configured model.
+      const deletedDigest = vectorCacheIdentityDigestOf(vectorCacheIdentityOf(target.spec))
+      if (this.vectorCache?.digest === deletedDigest) this.retireActiveCache()
+    }
+    return result
   }
 
   async verifySemanticModel(
     request: ZoteroSemanticModelVerifyRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSemanticModelStatusResultView> {
-    return await domainCall(async () => {
-      signal.throwIfAborted()
-      const parsed = this.parseWire(zoteroSemanticModelVerifyRequestSchema, request)
-      const cfg = resolveEnrichmentConfig(this.config)
-      return await this.downloads.verify(
-        parsed.model ?? cfg.semanticModel,
-        parsed.modelDir ?? cfg.semanticModelDir,
-      )
-    })
+    signal.throwIfAborted()
+    const parsed = this.parseWire(zoteroSemanticModelVerifyRequestSchema, request)
+    const cfg = resolveEnrichmentConfig(this.config)
+    return await this.downloads.verify(
+      parsed.model ?? cfg.semanticModel,
+      parsed.modelDir ?? cfg.semanticModelDir,
+    )
   }
 
   /**

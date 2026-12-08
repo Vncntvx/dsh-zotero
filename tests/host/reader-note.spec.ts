@@ -95,7 +95,7 @@ it('rejects item refs that resolve to a non-note', async () => {
   await expect(
     host.ctx.reader.readerNote(request, new AbortController().signal),
   ).rejects.toMatchObject({
-    code: 'zotero/invalid-argument',
+    code: 'ZOTERO_INVALID_ARGUMENT',
   })
 })
 
@@ -129,7 +129,7 @@ it('keeps Agent note writes gated when the resolved session turn is idle', async
       { ...request, operation: 'create', markdown: 'Private' },
       new AbortController().signal,
     ),
-  ).rejects.toMatchObject({ code: 'zotero/write' })
+  ).rejects.toMatchObject({ code: 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE' })
   expect(approvalAsks).toHaveLength(0)
   expect(host.mock.requests).toHaveLength(0)
 })

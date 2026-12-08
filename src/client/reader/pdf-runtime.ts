@@ -34,6 +34,8 @@ import {
   pdfQuoteRects,
   pdfTextRect,
   type PdfEvidenceMatch,
+  type PdfQuoteOccurrence,
+  type PdfQuoteSegment,
 } from './pdf-evidence.ts'
 import { excerptPrefix, MAX_EXCERPT_TEXT, readPdfExcerpt } from './pdf-excerpt.ts'
 import { detectPdfOutline, type PdfOutlineTextPage } from './pdf-outline-detection.ts'
@@ -254,9 +256,23 @@ export interface PdfPasswordRequest {
   readonly submit: (password: string) => void
 }
 
+type PdfVerifiedLocation = {
+  readonly kind: 'region' | 'page'
+  readonly pageIndex: number
+  readonly endPageIndex?: number
+}
+
 export type PdfEvidenceLocation =
-  | Exclude<PdfEvidenceMatch, { kind: 'unique' }>
-  | { readonly kind: 'region' | 'page'; readonly pageIndex: number; readonly endPageIndex?: number }
+  | Extract<PdfEvidenceMatch, { kind: 'missing' | 'incomplete' }>
+  | PdfVerifiedLocation
+  | {
+      readonly kind: 'ambiguous'
+      readonly occurrences: readonly PdfQuoteOccurrence[]
+      readonly select: (
+        occurrence: PdfQuoteOccurrence,
+        selection: AbortSignal,
+      ) => Promise<PdfVerifiedLocation>
+    }
 
 interface PdfInteractions {
   readonly onPassword?: (request: PdfPasswordRequest) => void
@@ -805,6 +821,7 @@ export async function mountPdf(
     let annotationPages = new Map<string, number>()
     let selectedAnnotation: string | undefined
     let evidence: PdfPageRegion | undefined
+    let quoteEvidence: ReadonlyMap<number, PdfQuoteSegment> | undefined
     // Both layers take their chrome from the shadow theme block that the PDF
     // chunk build appends, so only geometry is set here.
     const paintAnnotations = (pageNumber: number) => {
@@ -875,12 +892,20 @@ export async function mountPdf(
       const view = viewer.getPageView(pageNumber - 1) as PDFPageView | undefined
       if (!view?.pdfPage) return
       view.div.querySelector('.zoteroEvidence')?.remove()
-      if (evidence?.pageIndex !== pageNumber - 1) return
+      const segment = quoteEvidence?.get(pageNumber - 1)
+      const textLayer = segment && evidenceTextLayer(pageNumber)
+      const rects =
+        segment && textLayer
+          ? pdfQuoteRects(textLayer, view.viewport, segment.text, segment.offset)
+          : evidence?.pageIndex === pageNumber - 1
+            ? evidence.rects
+            : undefined
+      if (!rects?.length) return
       const layer = document.createElement('div')
       layer.className = 'zoteroEvidence'
       layer.setAttribute('aria-hidden', 'true')
       const { viewport } = view
-      for (const { x, y, width, height } of evidence.rects) {
+      for (const { x, y, width, height } of rects) {
         const [x1, y1] = viewport.convertToViewportPoint(x, y) as [number, number]
         const [x2, y2] = viewport.convertToViewportPoint(x + width, y + height) as [number, number]
         const left = Math.max(0, Math.min(x1, x2))
@@ -905,6 +930,13 @@ export async function mountPdf(
       paintAnnotations(pageNumber)
       paintEvidence(pageNumber)
     }
+    const evidenceTextLayer = (pageNumber: number) =>
+      pageElement(pageNumber)?.querySelector<HTMLElement>('.textLayer:not([hidden])')
+    eventBus.on(
+      'textlayerrendered',
+      ({ pageNumber }: { pageNumber: number }) => paintEvidence(pageNumber),
+      { signal: lifetime.signal },
+    )
     async function locateEvidence(
       { quote }: PdfEvidenceQuote,
       request: AbortSignal,
@@ -913,25 +945,40 @@ export async function mountPdf(
       const navigationAtStart = navigationRevision
       const match = await locatePdfQuote(pdf, quote, signal)
       signal.throwIfAborted()
-      if (match.kind !== 'unique') return match
-      const { pageIndex, endPageIndex } = match
+      if (match.kind === 'ambiguous')
+        return {
+          ...match,
+          select: (occurrence, selection) =>
+            showOccurrence(
+              occurrence,
+              quote,
+              AbortSignal.any([signal, selection]),
+              navigationRevision,
+            ),
+        }
+      if (match.kind === 'unique') return showOccurrence(match, quote, signal, navigationAtStart)
+      return match
+    }
+    async function showOccurrence(
+      { pageIndex, endPageIndex, offset, segments }: PdfQuoteOccurrence,
+      quote: string,
+      signal: AbortSignal,
+      navigationAtStart: number,
+    ): Promise<PdfVerifiedLocation> {
+      signal.throwIfAborted()
       if (navigationRevision !== navigationAtStart) return { kind: 'page', pageIndex, endPageIndex }
       const pageNumber = pageIndex + 1
       goTo(pageNumber)
-      if (endPageIndex !== pageIndex) return { kind: 'page', pageIndex, endPageIndex }
-      const currentTextLayer = () =>
-        pageElement(pageNumber)?.querySelector<HTMLElement>('.textLayer:not([hidden])')
-      let layer = currentTextLayer()
-      if (!layer) {
+      if (!evidenceTextLayer(pageNumber)) {
         const listener = new AbortController()
         let timer: number | undefined
         try {
-          layer = await raceWithSignal(
-            new Promise<HTMLElement | undefined>((resolve) => {
+          await raceWithSignal(
+            new Promise<void>((resolve) => {
               eventBus.on(
                 'textlayerrendered',
                 (event: { pageNumber: number }) => {
-                  if (event.pageNumber === pageNumber) resolve(currentTextLayer() ?? undefined)
+                  if (event.pageNumber === pageNumber) resolve()
                 },
                 { signal: listener.signal },
               )
@@ -947,19 +994,22 @@ export async function mountPdf(
       signal.throwIfAborted()
       if (navigationRevision !== navigationAtStart) return { kind: 'page', pageIndex, endPageIndex }
       const view = viewer.getPageView(pageIndex) as PDFPageView | undefined
-      if (!layer || !view) return { kind: 'page', pageIndex }
-      const rects = pdfQuoteRects(layer, view.viewport, quote)
-      if (!rects.length) return { kind: 'page', pageIndex }
-      evidence = { pageIndex, rects }
-      paintEvidence(pageNumber)
-      const mark = view.div.querySelector('.zoteroEvidenceRegion')
-      if (mark && viewer.currentPageNumber === pageNumber) {
+      evidence = undefined
+      quoteEvidence = new Map(
+        (segments ?? [{ pageIndex, offset, text: quote }]).map((segment) => [
+          segment.pageIndex,
+          segment,
+        ]),
+      )
+      repaintOverlays()
+      const mark = view?.div.querySelector('.zoteroEvidenceRegion')
+      if (view && mark && viewer.currentPageNumber === pageNumber) {
         const pane = container.getBoundingClientRect()
         const pageTop = view.div.getBoundingClientRect().top
         const markTop = mark.getBoundingClientRect().top
         container.scrollTop += Math.max(pageTop, markTop - pane.height / 3) - pane.top
       }
-      return { kind: 'region', pageIndex }
+      return { kind: mark ? 'region' : 'page', pageIndex, ...(segments && { endPageIndex }) }
     }
     async function artifactViewport(pageIndex: number, request: AbortSignal) {
       if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= pdf.numPages) return
@@ -1191,6 +1241,7 @@ export async function mountPdf(
       },
       setEvidence: (position?: PdfPageRegion) => {
         evidence = position
+        quoteEvidence = undefined
         if (position) goTo(position.pageIndex + 1)
         repaintOverlays()
       },

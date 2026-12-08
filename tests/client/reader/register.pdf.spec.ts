@@ -139,7 +139,7 @@ it('drops an attachment resolution that finishes after its tab closes', async ()
 
   await expect(resolved).rejects.toBe(reason)
   await expect(face.resolve(REF, controller.signal)).rejects.toBe(reason)
-  expect(reader.zotero.resolveAttachment).toHaveBeenCalledExactlyOnceWith(REF)
+  expect(reader.zotero.resolveAttachment).toHaveBeenCalledExactlyOnceWith(REF, controller.signal)
   reader.dispose()
 })
 

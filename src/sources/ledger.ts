@@ -347,6 +347,8 @@ function evidenceKeyOf(item: import('../evidence-item.js').EvidenceItem): string
     item.matchedFields,
     item.pageLabel,
     item.preview,
+    item.commentPreview,
+    item.noteVersion,
     item.textFormat,
     item.start,
     item.end,
@@ -1199,6 +1201,13 @@ export class SourceWorkspaceIndex {
               sourceRef: item.sourceRef,
               text: item.preview,
               previewTruncated: item.previewTruncated,
+              ...(item.commentPreview === undefined
+                ? {}
+                : {
+                    commentPreview: item.commentPreview,
+                    commentPreviewTruncated: item.commentPreviewTruncated,
+                  }),
+              ...(item.noteVersion === undefined ? {} : { noteVersion: item.noteVersion }),
               ...(item.textFormat === undefined ? {} : { textFormat: item.textFormat }),
               ...(item.artifact === undefined ? {} : { artifact: item.artifact }),
               ...(item.start === undefined || item.end === undefined

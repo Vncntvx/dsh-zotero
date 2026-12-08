@@ -14,7 +14,7 @@ The agent has nine read-only tools. Parameters and error codes are in the [tool 
 - `zotero_get_batch` reads up to 50 known refs in input order and reports each result independently; use `zotero_get` for one ref.
 - `zotero_match_references` reconciles DOI, BibTeX keys, and reference fingerprints with the local library, returning refs, citekeys, confidence, and reviewable field differences; citekey conflicts are explicitly flagged.
 - `zotero_retrieve` finds passages in annotations, notes, the abstract, and the full-text index and ranks them by BM25 term frequency. Each passage carries its source and a page label; only annotations have page numbers, taken from Zotero. The result marks whether a hit landed in body text or an annotation comment. Full-text coverage is in `coverage`, sources that are unindexed or unreadable go into `sourcesSkipped`, and attachment status is `indexed`, `unindexed`, or `unread`. Whole-document reading uses `mode="fulltext"`: source-order character windows by default, with `complete=true` reading the whole bounded document in one call and returning the complete text or a whole-document spill handle.
-- `zotero_export` supports six formats. Every format except `citation` takes at most 50 items per call, the request limit of Zotero's `itemKey`; `citation` batches in groups of 50.
+- `zotero_export` supports seven formats. Every format except `citation` takes at most 50 items per call, the request limit of Zotero's `itemKey`; `citation` batches in groups of 50.
 
   | Format                | Output                                                              |
   | --------------------- | ------------------------------------------------------------------- |
@@ -22,6 +22,7 @@ The agent has nine read-only tools. Parameters and error codes are in the [tool 
   | `bibliography`        | A merged bibliography in CSL order                                  |
   | `bibtex` / `biblatex` | BibTeX / BibLaTeX entries, with each entry's citation key available |
   | `ris` / `csljson`     | RIS text / CSL-JSON                                                 |
+  | `csv`                 | Zotero's whole-table export, without per-item entries               |
 
   Style and language default to `defaultStyle` and `defaultLocale` from configuration and can be overridden with `style` and `locale`.
 
@@ -29,11 +30,13 @@ The agent has nine read-only tools. Parameters and error codes are in the [tool 
 
 Tool results appear as read-only cards in the conversation: collapsed cards show a one-line summary, while expanded cards show items, passages, export text, or a receipt according to the tool type, with copy actions and "Read PDF".
 
+Select text in an answer, open the native context menu, and choose “Locate source” to search literature recorded in this session. With library access, explicitly choose “Search Zotero library” to query the local Zotero instance and committed parse cache. Results show the title, excerpt, and available page labels or annotation comments. Choose a result to locate it in the relevant PDF, archived text, note, or abstract. Lookup uses local data. Opening a linked PDF separately checks download access and the Literature Panel’s URL PDF setting.
+
 Research Workflows provide 18 professional SOPs and five composite workflows; the model loads a matching Skill on demand. A standalone SOP saves its artifacts to the session, a composite workflow to the current workspace, and `promote` or `import` moves them across scopes. The Literature Trail pages artifacts, revision history, upstream inputs, gaps and observed evidence, with session, workspace, and profile filters; a source whose Zotero instance or attachment fingerprint cannot be verified stays visible and is marked unverified. See the [skill reference](skills.en.md).
 
 ## Checking the Literature Trail
 
-The literature trail sits at the top of the conversation and groups literature found and read in the current session by item, with filters for session, workspace, and profile research artifacts. Tool-call data comes from a host projection folded over the full session log, so a long session preserves early items; when the projection is unavailable it falls back to the tool-call snapshot of the currently loaded window. Durable artifacts name their originating session, and a source whose Zotero instance or attachment fingerprint cannot be verified keeps its evidence with a marked status.
+The literature trail sits at the top of the conversation and groups literature found and read in the current session by item, with filters for session, workspace, and profile research artifacts. Tool-call data comes from a host projection folded over the full session log, so a long session preserves early items. The trail shows the corresponding status when the projection is missing, loading, or failed. Durable artifacts name their originating session, and a source whose Zotero instance or attachment fingerprint cannot be verified keeps its evidence with a marked status.
 
 The literature trail records the results of read tools and exports. Write operations are recorded on approval cards, and scholarly retrieval results appear after being saved to the library.
 
@@ -51,6 +54,8 @@ The literature panel appears in the right sidebar when both of these are on:
 
 - the `dsh-zotero/library` row under "Included components" is enabled;
 - the component's `rightSidebarEnabled` is on.
+
+The Session panel's Literature section shows the connected Zotero instance, the write mode, and the session's proved source and evidence counts, with an Open Literature Panel button.
 
 `webEnabled` governs the literature trail at the top of the conversation; `rightSidebarEnabled` controls the literature panel.
 

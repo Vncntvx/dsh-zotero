@@ -14,7 +14,7 @@ describe('the literature panel access gate', () => {
     await applyEntry(world)
 
     // The panel and the parsed-document page it opens are one surface group.
-    expect(world.sidebarRightTabDefinitions).toHaveLength(3)
+    expect(world.sidebarRightTabDefinitions).toHaveLength(4)
     expect(world.contextMenuRegistrations.length).toBeGreaterThan(0)
   })
 

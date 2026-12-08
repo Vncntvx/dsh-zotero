@@ -33,18 +33,53 @@ it('waits for the matched page to render before painting precise quote geometry'
   expect(mark.style.width).toBe('25%')
 })
 
-it('keeps ambiguous passages and cross-page passages from receiving a misleading box', async () => {
+it('leaves an unselected ambiguous passage and a missing passage unmarked', async () => {
   const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
   await expect(
     controls.locateEvidence({ sourceType: 'bm25', quote: 'Text for page' }, lifetime.signal),
-  ).resolves.toEqual({ kind: 'ambiguous', pages: [0, 1] })
-  await expect(
-    controls.locateEvidence({ sourceType: 'bm25', quote: 'page 1 Text for' }, lifetime.signal),
-  ).resolves.toEqual({ kind: 'page', pageIndex: 0, endPageIndex: 1 })
+  ).resolves.toEqual({
+    kind: 'ambiguous',
+    occurrences: [
+      { pageIndex: 0, endPageIndex: 0, offset: 0 },
+      { pageIndex: 1, endPageIndex: 1, offset: 0 },
+    ],
+    select: expect.any(Function),
+  })
   await expect(
     controls.locateEvidence({ sourceType: 'bm25', quote: 'absent excerpt' }, lifetime.signal),
   ).resolves.toEqual({ kind: 'missing' })
   expect(host.shadowRoot!.querySelector('.zoteroEvidenceRegion')).toBeNull()
+})
+
+it('paints the exact segment on each page and adds marks as later text layers render', async () => {
+  const controls = await mountPdf(host, bytes, lifetime.signal, sawPage)
+  const laterPage = host.shadowRoot!.querySelector('[data-page-number="2"] .textLayer')!
+  laterPage.setAttribute('hidden', '')
+  const makeRange = document.createRange.bind(document)
+  const painted = new Map<string, string>()
+  vi.spyOn(document, 'createRange').mockImplementation(() => {
+    const range = makeRange()
+    return Object.defineProperty(range, 'getClientRects', {
+      value: () => {
+        const page = range.startContainer.parentElement!.closest('[data-page-number]')!
+        painted.set(page.getAttribute('data-page-number')!, range.toString())
+        return [new DOMRect(12, 20, 40, 8)]
+      },
+    })
+  })
+  await expect(
+    controls.locateEvidence({ sourceType: 'bm25', quote: 'page 1 Text for' }, lifetime.signal),
+  ).resolves.toEqual({ kind: 'region', pageIndex: 0, endPageIndex: 1 })
+  expect([...painted]).toEqual([['1', 'page 1']])
+  laterPage.removeAttribute('hidden')
+  pdf.bus!.dispatch('textlayerrendered', { pageNumber: 2 })
+  expect([...painted]).toEqual([
+    ['1', 'page 1'],
+    ['2', 'Text for'],
+  ])
+  expect(host.shadowRoot!.querySelectorAll('.zoteroEvidenceRegion')).toHaveLength(2)
+  controls.setEvidence()
+  expect(host.shadowRoot!.querySelectorAll('.zoteroEvidenceRegion')).toHaveLength(0)
 })
 
 it('converts a verified parser region back and forth in the upright source page space', async () => {

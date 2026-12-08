@@ -55,3 +55,16 @@ it('keeps page precision when rendering duplicates the text or leaves part witho
   expect(pdfQuoteRects(layer, viewport, 'first finding')).toEqual([])
   expect(rects).toHaveBeenCalledTimes(2)
 })
+
+it('paints the selected physical offset when a quote appears twice on a page', () => {
+  const { layer, rects } = renderedText()
+  layer.textContent = 'A finding then another finding'
+  rects.mockImplementation((range) =>
+    range.startOffset === 23 ? [new DOMRect(160, 220, 40, 10)] : [],
+  )
+  expect(pdfQuoteRects(layer, viewport, 'finding', 23)).toEqual([
+    { x: 40, y: 90, width: 10, height: 40 },
+  ])
+  expect(pdfQuoteRects(layer, viewport, 'finding', 22)).toEqual([])
+  expect(rects).toHaveBeenCalledOnce()
+})

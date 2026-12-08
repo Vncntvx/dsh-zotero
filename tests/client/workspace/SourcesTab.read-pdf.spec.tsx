@@ -88,7 +88,10 @@ describe('SourcesTab readPdf flow', () => {
       fireEvent.click(jumpBtn)
     })
 
-    expect(resolveAttachment).toHaveBeenCalledWith('zotero://user/0/item/ATT1')
+    expect(resolveAttachment).toHaveBeenCalledWith(
+      'zotero://user/0/item/ATT1',
+      expect.any(AbortSignal),
+    )
     expect(openResource).toHaveBeenCalledWith(expect.stringContaining('papers/attention.pdf'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -153,7 +156,7 @@ describe('SourcesTab readPdf flow', () => {
       await act(async () =>
         fireEvent.click(screen.getByRole('button', { name: t('jumpToPageInSidebar') })),
       )
-      expect(resolveAttachment).toHaveBeenCalledExactlyOnceWith(ref)
+      expect(resolveAttachment).toHaveBeenCalledExactlyOnceWith(ref, expect.any(AbortSignal))
       expect(openReader).toHaveBeenCalledExactlyOnceWith(
         's1',
         location,
@@ -265,6 +268,7 @@ describe('SourcesTab readPdf flow', () => {
       resolveAttachment,
       libraryPreferences,
       readUrlPdf,
+      releaseUrlPdf: vi.fn(async () => {}),
       trackPdf,
     })
     const jumpBtn = screen.getByRole('button', { name: t('jumpToPageInSidebar') })
@@ -272,7 +276,10 @@ describe('SourcesTab readPdf flow', () => {
       fireEvent.click(jumpBtn)
     })
 
-    expect(readUrlPdf).toHaveBeenCalledWith({ ref: 'zotero://user/0/item/ATT1' })
+    expect(readUrlPdf).toHaveBeenCalledWith(
+      { ref: 'zotero://user/0/item/ATT1' },
+      expect.any(AbortSignal),
+    )
     expect(trackPdf).toHaveBeenCalledWith(
       expect.stringContaining('downloads/attention.pdf'),
       'lease-123',
@@ -342,6 +349,7 @@ describe('SourcesTab readPdf flow', () => {
       resolveAttachment,
       libraryPreferences,
       readUrlPdf,
+      releaseUrlPdf: vi.fn(async () => {}),
       trackPdf,
     })
     const jumpBtn = screen.getByRole('button', { name: t('jumpToPageInSidebar') })

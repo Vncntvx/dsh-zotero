@@ -43,6 +43,7 @@ export interface ReaderTabFace {
   resolve: (
     ref: string,
     signal: AbortSignal,
+    sessionId?: SessionId,
   ) => Promise<{ path: string; ref: string; parentRef?: string; contentType: string }>
   read: (
     sessionId: SessionId,

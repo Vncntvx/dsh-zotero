@@ -16,10 +16,13 @@ import {
   resolveNormalizeContext,
   type NormalizeContext,
   truncateText,
+  recordVersionOf,
 } from './normalize-context.js'
 
+type EvidenceNoteRecord = ZoteroNoteRecord & { readonly version?: number }
+
 export interface PartitionedChildren {
-  readonly notes: readonly ZoteroNoteRecord[]
+  readonly notes: readonly EvidenceNoteRecord[]
   readonly annotations: readonly ZoteroAnnotationRecord[]
   readonly attachments: readonly ZoteroAttachmentCandidate[]
 }
@@ -32,7 +35,8 @@ export function normalizeNoteRecord(
   json: unknown,
   context: NormalizeContext | undefined,
   maxChars?: number,
-): ZoteroNoteRecord {
+  includeVersion = false,
+): EvidenceNoteRecord {
   const resolved = resolveNormalizeContext(context)
   const record = asRecord(json)
   const key = asString(record?.key)
@@ -43,10 +47,12 @@ export function normalizeNoteRecord(
   const raw = plainNoteText(data?.note)
   const { text, truncated } = truncateText(raw, maxChars ?? raw.length)
   const parent = parentKeyOf(data)
+  const version = includeVersion ? recordVersionOf(record?.version) : undefined
   return {
     ref: refStringFor(resolved.library, 'item', key, resolved.serverId),
     text,
     truncated,
+    ...(version === undefined ? {} : { version }),
     ...(parent !== undefined
       ? { parentRef: refStringFor(resolved.library, 'item', parent, resolved.serverId) }
       : {}),
@@ -133,16 +139,17 @@ export function partitionChildren(
   context: NormalizeContext | undefined,
   noteMaxChars?: number,
   kinds: ReadonlySet<ZoteroChildKind> = ALL_CHILD_KINDS,
-  includeAnnotationPosition = false,
+  includeEvidenceCoordinates = false,
 ): PartitionedChildren {
   const resolved = resolveNormalizeContext(context)
-  const notes: ZoteroNoteRecord[] = []
+  const notes: EvidenceNoteRecord[] = []
   const annotationRows: unknown[] = []
   const attachments: ZoteroAttachmentCandidate[] = []
   for (const row of rows) {
     const itemType = asString(asRecord(asRecord(row)?.data)?.itemType)
     if (itemType === 'note') {
-      if (kinds.has('note')) notes.push(normalizeNoteRecord(row, resolved, noteMaxChars))
+      if (kinds.has('note'))
+        notes.push(normalizeNoteRecord(row, resolved, noteMaxChars, includeEvidenceCoordinates))
     } else if (itemType === 'annotation') {
       if (kinds.has('annotation')) annotationRows.push(row)
     } else if (itemType === 'attachment' && kinds.has('attachment')) {
@@ -157,7 +164,7 @@ export function partitionChildren(
   return {
     notes,
     annotations: annotationRows.map((row) =>
-      normalizeAnnotationRecord(row, resolved, includeAnnotationPosition),
+      normalizeAnnotationRecord(row, resolved, includeEvidenceCoordinates),
     ),
     attachments,
   }

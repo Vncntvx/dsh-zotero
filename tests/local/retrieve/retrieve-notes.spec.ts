@@ -68,6 +68,9 @@ describe('note-first-class paths', () => {
       {
         source: 'note',
         sourceRef: 'zotero://user/0/item/NOTE9999',
+        start: 0,
+        end: 53,
+        noteVersion: 1,
         text: 'cascade failure chains\ninfrastructure interdependency',
         chunkIndex: 0,
         chunkCount: 1,
@@ -100,7 +103,7 @@ describe('note-first-class paths', () => {
     const narrow = makeProvider({ fulltextChunkWords: 2, maxEvidencePassages: 10 })
     serveItemGraph(mock, {
       parent: RETRIEVE_PARENT_WITHOUT_ATTACHMENT,
-      children: [noteRow({ data: { note: 'alpha beta gamma delta epsilon' } })],
+      children: [noteRow({ version: 12, data: { note: 'alpha beta gamma delta epsilon' } })],
       serverId: null,
     })
     const result = await narrow.retrieve(
@@ -117,6 +120,7 @@ describe('note-first-class paths', () => {
     ])
     expect(new Set(result.evidence.map((entry) => entry.chunkIndex))).toEqual(new Set([0, 1, 2]))
     expect(result.evidence.map((entry) => entry.chunkCount)).toEqual([3, 3, 3])
+    expect(result.evidence.map((entry) => entry.noteVersion)).toEqual([12, 12, 12])
     expect(
       result.evidence.every((entry) => entry.sourceRef === 'zotero://user/0/item/NOTE1111'),
     ).toBe(true)

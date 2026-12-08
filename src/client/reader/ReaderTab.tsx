@@ -167,6 +167,8 @@ export function ReaderTab(props: ReaderTabProps) {
             read={props.readNote}
             readImage={canResolve && canRead ? props.readNoteImage : undefined}
             expectedVersion={tab.navigation.params?.noteVersion}
+            locatedQuote={tab.navigation.params?.noteQuote}
+            locatedRange={tab.navigation.params?.noteRange}
             write={props.writeNote}
             translate={
               canTranslate && (session === 'open' || translationPreferences.route !== undefined)
@@ -227,7 +229,10 @@ export function ReaderTab(props: ReaderTabProps) {
   // when the same sidebar tab already holds an older version of it.
   const navigation = tab.navigation.params
   const checkSource =
-    navigation?.expectedFingerprint || navigation?.evidenceQuote || navigation?.artifactEvidence
+    navigation?.expectedFingerprint ||
+    navigation?.evidenceQuote ||
+    navigation?.artifactEvidence ||
+    navigation?.position
   const key = checkSource ? `${address}:${tab.navigation.revision}` : address
   return (
     <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
@@ -518,7 +523,7 @@ function ReaderDocument({
     saveReadingState.current = flush
     updateReadingVisibility.current = updateVisibility
     void (async () => {
-      const file = await resolve(documentRef, signal)
+      const file = await resolve(documentRef, signal, sessionId)
       signal.throwIfAborted()
       setPageFailures(new Map())
       setLocation(file)
@@ -731,20 +736,22 @@ function ReaderDocument({
   useEffect(() => {
     const location = evidenceLocation
     const text =
-      location?.kind === 'region'
-        ? targetArtifact
-          ? t('evidenceArtifactRegion')
-          : undefined
-        : location?.kind === 'page'
+      (location?.kind === 'region' || location?.kind === 'page') &&
+      location.endPageIndex !== undefined &&
+      location.endPageIndex > location.pageIndex
+        ? t('evidencePageSpan', {
+            first: location.pageIndex + 1,
+            last: location.endPageIndex + 1,
+          })
+        : location?.kind === 'region'
           ? targetArtifact
-            ? t('evidenceArtifactPage')
-            : location.endPageIndex !== undefined
-              ? t('evidencePageSpan', {
-                  first: location.pageIndex + 1,
-                  last: location.endPageIndex + 1,
-                })
+            ? t('evidenceArtifactRegion')
+            : undefined
+          : location?.kind === 'page'
+            ? targetArtifact
+              ? t('evidenceArtifactPage')
               : t('evidencePage')
-          : undefined
+            : undefined
     if (!text) {
       notifiedEvidence.current = undefined
       return
@@ -1110,8 +1117,8 @@ function ReaderDocument({
 
   const insertSelection = (
     excerpt: PdfSelection,
-    action: 'quote' | 'ask' | 'translateInChat' | 'translationQuote',
-    options?: { translation?: ReaderTranslationResult; language?: string },
+    action: 'quote' | 'ask' | 'translationQuote',
+    options?: { translation?: ReaderTranslationResult },
   ) => {
     if (!inputActions || tabSignal.aborted) return false
     const pages = excerpt.pages.slice(0, MAX_EXCERPT_PAGES)
@@ -1141,12 +1148,7 @@ function ReaderDocument({
         ...(withGeometry ? { rects } : {}),
       })),
     }
-    const intent =
-      action === 'ask'
-        ? t('askPrompt')
-        : options?.language !== undefined
-          ? t('translationPrompt', { language: options.language })
-          : undefined
+    const intent = action === 'ask' ? t('askPrompt') : undefined
     const body =
       translation === undefined
         ? excerpt.text
@@ -1504,11 +1506,6 @@ function ReaderDocument({
                   insertSelection(translation, 'translationQuote', { translation: result })
               : undefined
           }
-          onModelRequest={
-            inputActions
-              ? (language) => insertSelection(translation, 'translateInChat', { language })
-              : undefined
-          }
         />
       )}
       {passwordRequest && (
@@ -1565,24 +1562,44 @@ function ReaderDocument({
             setEvidenceLocation(undefined)
             controls.current?.setEvidence(undefined)
           }}
-          title={t('evidenceChoosePage')}
+          title={t('evidenceChooseOccurrence')}
           closeLabel={t('readerIssuesClose')}
         >
           <select
             className={css.field}
-            aria-label={t('evidenceChoosePage')}
+            aria-label={t('evidenceChooseOccurrence')}
             value=""
             onChange={(event) => {
-              controls.current?.goTo(Number(event.currentTarget.value))
-              setEvidenceLocation(undefined)
+              const occurrence = evidenceLocation.occurrences[Number(event.currentTarget.value)]
+              if (!occurrence) return
+              const request = new AbortController()
+              const pending = {
+                kind: 'locating' as const,
+                cancel: () => {
+                  request.abort()
+                  setEvidenceLocation(undefined)
+                },
+              }
+              setEvidenceLocation(pending)
+              const finish = (result: PdfEvidenceLocation | { kind: 'failed' }) =>
+                setEvidenceLocation((current) => (current === pending ? result : current))
+              void evidenceLocation
+                .select(occurrence, request.signal)
+                .then(finish, () => finish({ kind: 'failed' }))
             }}
           >
             <option value="" disabled>
-              {t('evidenceChoosePage')}
+              {t('evidenceChooseOccurrence')}
             </option>
-            {evidenceLocation.pages.map((pageIndex) => (
-              <option key={pageIndex} value={pageIndex + 1}>
-                {t('recentPage', { page: pageIndex + 1 })}
+            {evidenceLocation.occurrences.map(({ pageIndex, endPageIndex, offset }, index) => (
+              <option key={`${pageIndex}:${offset}`} value={index}>
+                {pageIndex === endPageIndex
+                  ? t('evidenceOccurrence', { number: index + 1, page: pageIndex + 1 })
+                  : t('evidenceOccurrenceSpan', {
+                      number: index + 1,
+                      first: pageIndex + 1,
+                      last: endPageIndex + 1,
+                    })}
               </option>
             ))}
           </select>

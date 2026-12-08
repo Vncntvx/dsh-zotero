@@ -53,11 +53,25 @@ import {
   diagnosticLevelOf,
   logMessageToPush,
   loggerNameMatches,
+  measurePerformance,
 } from './diagnostics.js'
 import { ZoteroHttpClient } from './http-client.js'
 import { ZoteroRuntime } from './remote.js'
-import { formatRef, parseRef } from './refs.js'
-import type { ZoteroAttachmentLocationView } from './contract.js'
+import { formatRef, parseRef, parseSupportedRef } from './refs.js'
+import type {
+  ZoteroAttachmentLocationView,
+  ZoteroLocatePassageRequestView,
+  ZoteroLocatePassageResultView,
+} from './contract.js'
+import type { PassageLocator, PassageLocateCandidate } from './local/passage-locator.js'
+import { mapWithConcurrency } from './concurrency.js'
+import {
+  locateProjectionEvidence,
+  evidenceLocation,
+  passageKey,
+  passageExcerpt,
+} from './sources/evidence-locate.js'
+import { clipUtf16Prefix } from './utf16.js'
 import { TYPERT_MANIFEST } from './typert.js'
 import { WriteAuthorizer, persistedGrantBoundTo, revokePersistedGrant } from './write-auth.js'
 import { WriteAuthorizationBudget } from './write-authorization-budget.js'
@@ -89,8 +103,8 @@ import {
   ZOTERO_PROVIDER_UNAVAILABLE,
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
   ZoteroError,
-  domainCall,
   errorMessageOf,
+  isNotFoundError,
 } from './errors.js'
 import {
   PARSED_SEARCH_TOOL,
@@ -252,6 +266,13 @@ export function requireZoteroService(ctx: Context, signal?: AbortSignal): Zotero
   return service
 }
 
+/** Lexical matches before hybrid before semantic; absent sorts with semantic. */
+function rankOf(candidate: PassageLocateCandidate): number {
+  if (candidate.matchKind === 'lexical') return 0
+  if (candidate.matchKind === 'hybrid') return 1
+  return 2
+}
+
 export class ZoteroService extends Service {
   private sourceProjectionState: Exclude<
     ZoteroStatusView['sourceProjection'],
@@ -321,6 +342,12 @@ export class ZoteroService extends Service {
    * while the slot is empty; installing a strategy replaces it.
    */
   private installedEvidenceRanker: EvidenceRanker | undefined
+  /**
+   * Optional cross-document passage locator installed by the enrichment
+   * component over its parsed Markdown index. The core owns the slot and falls
+   * back to Zotero fulltext search when the slot is empty.
+   */
+  private installedPassageLocator: PassageLocator | undefined
   /** Disposers of the conditionally registered write tools, tracked for the writeEnabled flip. */
   private writeToolDisposes: Array<() => void> = []
   /** Last write-tool registration state; `undefined` suppresses the constructor's initial emit. */
@@ -675,7 +702,134 @@ export class ZoteroService extends Service {
     request: ZoteroSourcePageRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSourcePageResultView> {
-    return domainCall(() => readSourcePage(this.ctx, request, signal))
+    return await readSourcePage(this.ctx, request, signal)
+  }
+
+  /**
+   * Locate the library passages behind one selected text.
+   *
+   * The installed locator (enrichment's parsed Markdown index) answers first;
+   * without it, the core searches Zotero's fulltext index, ranks each candidate
+   * item's evidence, and merges the results. Read-only and bounded: no writes,
+   * no uploads, no external requests, and no more than five candidates.
+   * @param request - the session, the selected text, and the display limit.
+   * @param signal - caller cancellation, forwarded to every read.
+   * @returns bounded candidates for the conversation's answer-to-source action.
+   */
+  async locatePassage(
+    request: ZoteroLocatePassageRequestView,
+    signal: AbortSignal,
+    session?: Session,
+  ): Promise<ZoteroLocatePassageResultView> {
+    const text = request.text.trim()
+    if (text.length < 12 || text.length > 2_000)
+      throw new ZoteroError('Locate text must be 12 to 2,000 characters.', ZOTERO_INVALID_ARGUMENT)
+    const limit = request.limit ?? 5
+    signal.throwIfAborted()
+    if (request.scope === 'session') {
+      const status = await this.sourceProjectionStatus(signal)
+      const handle = this.sourceProjectionHandle
+      if (session === undefined || status.state !== 'ready' || handle === undefined)
+        throw new ZoteroError(
+          'The literature-trail projection is unavailable.',
+          ZOTERO_CAPABILITY_UNAVAILABLE,
+        )
+      const workspace = this.sourceLedgerProjection.fullWorkspaceOf(handle.stateOf(session))
+      return { candidates: locateProjectionEvidence(workspace, text, limit) }
+    }
+    const provider = this.resolveProvider()
+    if (!(provider instanceof LocalApiProvider))
+      throw new ZoteroError(
+        'Passage location requires the Zotero Local API provider.',
+        ZOTERO_PROVIDER_UNAVAILABLE,
+      )
+    this.requireCapability(provider, 'retrieve')
+    const installed = this.installedPassageLocator
+    const located =
+      installed === undefined ? [] : await installed.locate({ query: text, limit, signal })
+    if (located.length > 0) return { candidates: located.slice(0, limit) }
+
+    return measurePerformance(this.diagnostics.sink, 'locate.passage', () =>
+      this.locateLibraryFallback(provider, text, limit, signal),
+    )
+  }
+
+  private async locateLibraryFallback(
+    provider: LocalApiProvider,
+    text: string,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<ZoteroLocatePassageResultView> {
+    signal.throwIfAborted()
+    const search = await this.search(
+      {
+        query: text,
+        mode: 'everything',
+        scope: { kind: 'library' },
+        sort: 'dateModified',
+        direction: 'desc',
+        offset: 0,
+        limit: 8,
+      },
+      signal,
+      { includeSupplemental: false },
+    )
+    const batches = await mapWithConcurrency(
+      search.items.slice(0, 8),
+      2,
+      async (item, workerSignal): Promise<PassageLocateCandidate[]> => {
+        workerSignal.throwIfAborted()
+        try {
+          const ref = parseSupportedRef(item.ref, ['item'])
+          const result = await provider.retrieveLocalEvidence(
+            {
+              mode: 'evidence',
+              ref,
+              query: text,
+              sources: ['annotation', 'note', 'fulltext', 'abstract'],
+              passages: 3,
+            },
+            workerSignal,
+          )
+          return result.evidence.flatMap((evidence): PassageLocateCandidate[] => {
+            const useComment =
+              evidence.matchedFields?.includes('comment') &&
+              !evidence.matchedFields.includes('text')
+            const matchedText = useComment ? evidence.comment : evidence.text
+            if (!matchedText?.trim()) return []
+            const excerpt = passageExcerpt(matchedText, text)
+            const location = evidenceLocation(evidence, useComment ? 'comment' : 'text', excerpt)
+            if (location === undefined) return []
+            return [
+              {
+                ref: item.ref,
+                sourceRef: evidence.sourceRef,
+                ...location,
+                title: clipUtf16Prefix(item.title, 500),
+                ...excerpt.preview,
+                matchKind: evidence.matchKind,
+              },
+            ]
+          })
+        } catch (error) {
+          workerSignal.throwIfAborted()
+          if (isNotFoundError(error)) return []
+          throw error
+        }
+      },
+      { signal },
+    )
+    const seen = new Set<string>()
+    const candidates = batches
+      .flat()
+      .filter((candidate) => {
+        const key = passageKey(candidate)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .sort((left, right) => rankOf(left) - rankOf(right))
+    return { candidates: candidates.slice(0, limit) }
   }
 
   /** Wait for the registration fiber, converting an aborted signal into a rejection. */
@@ -1043,6 +1197,25 @@ export class ZoteroService extends Service {
    */
   evidenceRanker(): EvidenceRanker {
     return this.installedEvidenceRanker ?? bm25EvidenceRanker
+  }
+
+  /**
+   * Install or withdraw the optional parsed-index passage locator. Called by
+   * `dsh-zotero/enrichment` from a fiber-scoped effect; passing `undefined`
+   * restores the core's Zotero-fulltext fallback.
+   * @param locator - the locator to use, or none.
+   */
+  setPassageLocator(locator: PassageLocator | undefined): void {
+    this.installedPassageLocator = locator
+  }
+
+  /**
+   * The passage locator in force, read per request so mounting or unmounting
+   * the enrichment row applies to the next call without a rebuild.
+   * @returns the installed locator, or undefined for the core fallback.
+   */
+  passageLocator(): PassageLocator | undefined {
+    return this.installedPassageLocator
   }
 
   /**

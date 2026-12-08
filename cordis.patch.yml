@@ -23,8 +23,9 @@
     # The enrichment component makes three independent capabilities available:
     # user-submitted MinerU document parsing, read-only reuse of existing
     # parsed artifacts, and local semantic passage ranking with its pinned
-    # embedding models. It ships off. Mounting the row registers no model
-    # tools and injects no prompt section. Enabling the component is the
+    # embedding models. It ships off. Mounting the row registers exactly one
+    # read-only model tool (zotero_search_parsed) and injects no prompt
+    # section. Enabling the component is the
     # deployment's acceptance of document egress to MinerU; it starts no work.
     # Ordinary reads use the core's read-only FulltextEnhancer.lookup slot to
     # reuse valid Markdown for the same source; a miss continues through the

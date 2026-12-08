@@ -29,7 +29,6 @@ const DICTIONARIES = [
       // Prompt text sent to the model.
       'askPrompt',
       'quoteReviewPrompt',
-      'translationPrompt',
       // Explanatory copy in forms and confirmation dialogs.
       'documentCaptureTextFallback',
       'noteDraftStale',

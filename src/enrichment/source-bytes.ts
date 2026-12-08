@@ -72,7 +72,7 @@ function validatedPdfBytes(bytes: Uint8Array, maxBytes: number): Uint8Array {
   return bytes
 }
 
-function canonicalSourceUrl(url: string): string {
+export function canonicalSourceUrl(url: string): string {
   const parsed = new URL(url)
   parsed.hash = ''
   return parsed.href

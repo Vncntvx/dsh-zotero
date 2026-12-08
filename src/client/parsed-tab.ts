@@ -29,6 +29,7 @@ export interface ParsedPassage {
   readonly fingerprint: string
   readonly attachmentRef?: string
   readonly textRange?: TextRange
+  readonly markdownRange?: TextRange
   readonly textPrefix?: string
   readonly textLane?: ParsedTextLane
 }

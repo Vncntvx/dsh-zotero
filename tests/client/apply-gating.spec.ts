@@ -104,6 +104,7 @@ describe('the browser-half entry behind the webEnabled gate', () => {
       'plugins.row.config',
       'plugins.detail.section',
       'conversation.user.text.node',
+      'conversation.session.panel.section',
     ])
   })
 
@@ -151,7 +152,7 @@ describe('the browser-half entry behind the webEnabled gate', () => {
       false,
     )
     // Every tab type in the group goes with the switch.
-    expect(world.sidebarRightTabDisposes).toBe(3)
+    expect(world.sidebarRightTabDisposes).toBe(4)
 
     // Re-enable right sidebar
     await world.libraryScope.set('rightSidebarEnabled', true)

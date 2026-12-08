@@ -70,6 +70,10 @@ describe('mapWithConcurrency', () => {
     ).rejects.toThrow('worker boom')
   })
 
+  it('propagates an undefined rejection reason', async () => {
+    await expect(mapWithConcurrency([1], 1, () => Promise.reject())).rejects.toBeUndefined()
+  })
+
   it('aborts the pool signal so in-flight cooperative workers can cancel', async () => {
     const started: number[] = []
     const aborted: number[] = []

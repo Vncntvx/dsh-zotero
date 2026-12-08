@@ -20,6 +20,7 @@ import { execFile } from 'node:child_process'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { domainCall, errorMessageOf, ZOTERO_NOT_COMPOSED_MESSAGE } from './errors.js'
+import { readLocatePassage } from './locate-passage.js'
 import { LOCAL_PROVIDER_ID } from './constants.js'
 import {
   DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS,
@@ -43,6 +44,8 @@ import {
   type ZoteroWriteGrantRevokeView,
   type ZoteroSourcePageRequestView,
   type ZoteroSourcePageResultView,
+  type ZoteroLocatePassageRequestView,
+  type ZoteroLocatePassageResultView,
 } from './contract.js'
 import type { ZoteroStatus } from './types.js'
 
@@ -281,6 +284,22 @@ export class ZoteroRuntime extends TypertRemoteService {
       const service = requireZoteroService(this.ctx, signal)
       return service.sourcePage(request, signal)
     })
+  }
+
+  /**
+   * Locate the library passages behind one selected conversation text.
+   *
+   * The endpoint is read-only and session-scoped: it never writes, uploads, or
+   * contacts a remote service. The core service owns the optional parsed-index
+   * locator and the Zotero-fulltext fallback.
+   * @param request - the session, selected text, and display limit.
+   * @returns bounded passage candidates.
+   */
+  async locatePassage(
+    request: ZoteroLocatePassageRequestView,
+    signal: AbortSignal,
+  ): Promise<ZoteroLocatePassageResultView> {
+    return await domainCall(() => readLocatePassage(this.ctx, request, signal))
   }
 
   /**

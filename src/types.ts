@@ -630,7 +630,8 @@ export interface ZoteroEvidence {
   textFormat?: ZoteroFulltextFormat
   /** Exact parsed artifact used by a fulltext cache hit; absent for Zotero index text. */
   artifact?: ZoteroArtifactProvenance
-  /** Original fulltext character span [start, end); reported only as a pair. */
+  noteVersion?: number
+  /** Original note or fulltext character span [start, end); reported only as a pair. */
   start?: number
   end?: number
   /** Position within a multi-chunk source (note/fulltext), so the Agent can locate the span. */

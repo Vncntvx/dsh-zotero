@@ -31,19 +31,31 @@ function propsForEvidence(
   })
 }
 
-it('lets the reader choose a physical page when a retrieved passage repeats', async () => {
+it('lets the reader choose a second passage on the same physical page', async () => {
   const runtime = pdfRuntime(undefined, { count: 6 })
-  runtime.controls.locateEvidence.mockResolvedValue({ kind: 'ambiguous', pages: [2, 5] })
+  const first = { pageIndex: 2, endPageIndex: 2, offset: 6 }
+  const second = { pageIndex: 2, endPageIndex: 2, offset: 81 }
+  const select = vi.fn(async () => ({ kind: 'region' as const, pageIndex: 2 }))
+  runtime.controls.locateEvidence.mockResolvedValue({
+    kind: 'ambiguous',
+    occurrences: [first, second],
+    select,
+  })
   render(<ReaderTab {...propsForEvidence(runtime)(quote, 1)} />)
 
-  const pages = await screen.findByRole('combobox', { name: t('evidenceChoosePage') })
+  const pages = await screen.findByRole('combobox', { name: t('evidenceChooseOccurrence') })
   expect(runtime.controls.locateEvidence).toHaveBeenCalledExactlyOnceWith(
     quote,
     expect.any(AbortSignal),
   )
   expect(runtime.controls.goTo).not.toHaveBeenCalled()
-  fireEvent.change(pages, { target: { value: '6' } })
-  expect(runtime.controls.goTo).toHaveBeenCalledExactlyOnceWith(6)
+  expect(
+    screen.getByRole<HTMLOptionElement>('option', {
+      name: t('evidenceOccurrence', { number: 2, page: 3 }),
+    }).value,
+  ).toBe('1')
+  await act(async () => fireEvent.change(pages, { target: { value: '1' } }))
+  expect(select).toHaveBeenCalledExactlyOnceWith(second, expect.any(AbortSignal))
   expect(runtime.controls.setEvidence).toHaveBeenCalledExactlyOnceWith(undefined)
 })
 
@@ -62,8 +74,8 @@ it('reopens the current bytes and drops earlier results when the same tab is ret
   await screen.findByText(t('evidenceMissing'))
   expect(firstSignal.aborted).toBe(true)
   expect(runtime.mountPdf).toHaveBeenCalledTimes(2)
-  await act(async () => previous.resolve({ kind: 'ambiguous', pages: [0] }))
-  expect(screen.queryByRole('combobox', { name: t('evidenceChoosePage') })).toBeNull()
+  await act(async () => previous.resolve({ kind: 'missing' }))
+  expect(screen.queryByRole('combobox', { name: t('evidenceChooseOccurrence') })).toBeNull()
 })
 
 it('cancels the search when the reader dismisses progress', async () => {
@@ -88,7 +100,7 @@ it('reports the verified page range when the text spans physical pages', async (
   await waitFor(() =>
     expect(notify).toHaveBeenCalledWith(t('evidencePageSpan', { first: 2, last: 3 })),
   )
-  expect(screen.queryByRole('combobox', { name: t('evidenceChoosePage') })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: t('evidenceChooseOccurrence') })).toBeNull()
 })
 
 it('shows a version warning and skips location for a parsed passage from an older PDF', async () => {

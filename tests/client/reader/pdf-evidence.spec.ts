@@ -25,27 +25,71 @@ it('locates the complete passage across PDF text whitespace and ligatures', asyn
     kind: 'unique',
     pageIndex: 1,
     endPageIndex: 1,
+    offset: 0,
   })
   expect(pdf.getPage.mock.calls).toEqual([[1], [2], [3]])
 })
 
 it.each([
-  { text: ['one result', 'one result'], pages: [0, 1] },
-  { text: ['one result and one result', ''], pages: [0] },
-])('reports repeated text with the candidate physical pages', async ({ text, pages }) => {
+  {
+    text: ['one result', 'one result', 'interlude', 'one result'],
+    positions: [
+      [0, 0],
+      [1, 0],
+      [3, 0],
+    ],
+  },
+  {
+    text: ['one result and one result', ''],
+    positions: [
+      [0, 0],
+      [0, 15],
+    ],
+  },
+])('keeps every physical occurrence of repeated text', async ({ text, positions }) => {
   const result = await locatePdfQuote(
     pdfWithText(...text),
     'one result',
     new AbortController().signal,
   )
-  expect(result).toEqual({ kind: 'ambiguous', pages })
+  expect(result).toEqual({
+    kind: 'ambiguous',
+    occurrences: positions.map(([pageIndex, offset]) => ({
+      pageIndex,
+      endPageIndex: pageIndex,
+      offset,
+    })),
+  })
 })
 
 it('locates a quote across adjacent physical pages', async () => {
   const pdf = pdfWithText('Begin the selected', 'passage. Afterwards')
   await expect(
     locatePdfQuote(pdf, 'the selected passage', new AbortController().signal),
-  ).resolves.toEqual({ kind: 'unique', pageIndex: 0, endPageIndex: 1 })
+  ).resolves.toEqual({
+    kind: 'unique',
+    pageIndex: 0,
+    endPageIndex: 1,
+    offset: 6,
+    segments: [
+      { pageIndex: 0, offset: 6, text: 'the selected' },
+      { pageIndex: 1, offset: 0, text: 'passage' },
+    ],
+  })
+})
+
+it('retains the exact text and offset on an intervening page', async () => {
+  const pdf = pdfWithText('Start carefully', 'check both', 'physical pages again')
+  await expect(
+    locatePdfQuote(pdf, 'carefully check both physical pages', new AbortController().signal),
+  ).resolves.toMatchObject({
+    kind: 'unique',
+    segments: [
+      { pageIndex: 0, offset: 6, text: 'carefully' },
+      { pageIndex: 1, offset: 0, text: 'check both' },
+      { pageIndex: 2, offset: 0, text: 'physical pages' },
+    ],
+  })
 })
 
 it('does not join text across a physical page without extractable text', async () => {
