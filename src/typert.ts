@@ -42,6 +42,7 @@ import {
   ZOTERO_ENRICHMENT_SERVICE_KEY,
   ZOTERO_READER_SERVICE_KEY,
 } from './contract.js'
+import { remoteImplementationOf } from './remote-service.js'
 import { ZOTERO_COMMON_INVOCATIONS } from './wire-schemas.js'
 
 /** Invocation codecs are the sole schema registry authority. */
@@ -132,5 +133,8 @@ export const TYPERT_MANIFEST: TypertContribution = {
     events: [],
     objects: [],
   },
-  invocations: ZOTERO_COMMON_INVOCATIONS,
+  invocations: ZOTERO_COMMON_INVOCATIONS.map((entry) => ({
+    ...entry,
+    implementation: remoteImplementationOf(entry.method),
+  })),
 }

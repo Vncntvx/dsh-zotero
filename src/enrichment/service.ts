@@ -1,3 +1,4 @@
+import { ZoteroRemoteService } from '../remote-service.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { refFieldsOf } from '../ref-grammar.js'
@@ -38,7 +39,7 @@ import { Context } from '@deepseek-ai/cordis'
 // Type-only: brings the `ctx.settings` Context merge into this program.
 import type {} from '@deepseek-ai/dsh-settings'
 import { LRUCache } from 'lru-cache'
-import { TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
+import { type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import {
   errorMessageOf,
   ZOTERO_INVALID_ARGUMENT,
@@ -87,7 +88,7 @@ import type {
   ZoteroStartBatchParseRequestView,
 } from '../contract.js'
 import type { EnrichmentPreferences } from '../enrichment-preferences.js'
-import { ZOTERO_ENRICHMENT_SERVICE_KEY, ZOTERO_SETTINGS_NAMESPACE } from '../settings-namespace.js'
+import { ZOTERO_ENRICHMENT_SERVICE_KEY } from '../settings-namespace.js'
 import {
   isPdfCandidateContentType,
   type FulltextArtifactProvenance,
@@ -359,7 +360,7 @@ class DocumentCache {
   }
 }
 
-export class EnrichmentService extends TypertRemoteService {
+export class EnrichmentService extends ZoteroRemoteService {
   static readonly Config = EnrichmentConfigSchema
 
   private readonly client: MineruClient
@@ -446,7 +447,7 @@ export class EnrichmentService extends TypertRemoteService {
     public config: EnrichmentConfig = {},
     deps: EnrichmentServiceDeps = {},
   ) {
-    super(ctx, ZOTERO_ENRICHMENT_SERVICE_KEY, { namespace: ZOTERO_SETTINGS_NAMESPACE })
+    super(ctx, ZOTERO_ENRICHMENT_SERVICE_KEY)
     this.parsedIndex = deps.parsedIndex ?? new ParsedIndex()
     ctx.on('agent/disposed', ({ agent }) => {
       for (const [id, catalog] of this.pdfCatalogs)

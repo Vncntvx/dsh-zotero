@@ -109,7 +109,7 @@ export function skillRegistration(sop: ResearchSop): SkillRegistration {
     description: sop.description,
     whenToUse: sop.whenToUse,
     source: 'runtime',
-    invocation: { modelInvocable: true, userInvocable: false },
+    invocation: { modelInvocable: true, userInvocable: true },
     metadata: { component: sop.component },
     content: [
       `# ${sop.name}`,

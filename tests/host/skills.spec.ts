@@ -54,7 +54,7 @@ describe('core research skills', () => {
     )
     for (const summary of catalog) {
       expect(summary.description.length).toBeLessThan(300)
-      expect(summary.invocation).toEqual({ modelInvocable: true, userInvocable: false })
+      expect(summary.invocation).toEqual({ modelInvocable: true, userInvocable: true })
       expect(summary).not.toHaveProperty('content')
       const loaded = await lane.ctx.skills.get(summary.name)
       if (loaded?.metadata?.workflow !== true) {

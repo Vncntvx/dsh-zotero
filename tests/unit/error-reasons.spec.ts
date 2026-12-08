@@ -11,16 +11,27 @@ import {
   ZOTERO_REMOTE_REASON,
   ZoteroError,
   ZoteroWriteCommitUnknownError,
-  domainCall,
+  zoteroRemoteError,
 } from '../../src/errors.js'
 
+/** Apply the shared typed conversion used by the Remote binding. */
+async function boundary<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (error) {
+    const remote = zoteroRemoteError(error)
+    if (remote !== undefined) throw remote
+    throw error
+  }
+}
+
 async function remoteFailureOf(call: () => Promise<unknown>): Promise<RemoteError> {
-  const failure = await domainCall(call).catch((error: unknown) => error)
+  const failure = await boundary(call).catch((error: unknown) => error)
   expect(failure).toBeInstanceOf(RemoteError)
   return failure as RemoteError
 }
 
-describe('domainCall wire reasons', () => {
+describe('Remote boundary wire reasons', () => {
   it('declares a reason for every stable code', () => {
     for (const code of ZOTERO_ERROR_CODES) {
       expect(ZOTERO_REMOTE_REASON[code], code).toBeTypeOf('string')
@@ -48,7 +59,7 @@ describe('domainCall wire reasons', () => {
 
   it('preserves a non-domain commit identity instead of relabeling it', async () => {
     const original = new ZoteroWriteCommitUnknownError('commit state unknown', 'TOOL_ABORTED')
-    const failure = await domainCall(async () => {
+    const failure = await boundary(async () => {
       throw original
     }).catch((error: unknown) => error)
     expect(failure).toBe(original)
@@ -57,7 +68,7 @@ describe('domainCall wire reasons', () => {
 
   it('lets a non-domain failure through unchanged', async () => {
     const original = new Error('not a domain failure')
-    const failure = await domainCall(async () => {
+    const failure = await boundary(async () => {
       throw original
     }).catch((error: unknown) => error)
     expect(failure).toBe(original)

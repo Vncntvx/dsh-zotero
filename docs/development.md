@@ -461,9 +461,9 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 传入 `--reader-note-fixture-title` 和独立笔记在文献列表中的完整标题，可同时验证打开笔记。若父条目恰有一个名为 `Synthetic saved snapshot` 的本地 HTML 附件，且正文含 `Captured methods` 标题，可将父条目完整标题传给 `--reader-snapshot-fixture-title`，验证快照标题可见且图片未激活。
 
-若快照所在条目还包含类型为 `text/markdown` 的 `Synthetic attachment Markdown` 和类型为 `text/plain` 的 `Synthetic attachment plain text`，加上 `--reader-text-attachments`。Markdown 样本包含 `# Structured methods`、`**bounded result**` 与 `![Source chart](https://example.invalid/chart.png)`。UTF-8 文本样本在两行分别包含 `Synthetic sample: 𝒳 and β` 和 `Second line, literally **written**.`。使用带图笔记样本及 `--reader-result-note-preview` 时，测试还验证空闲会话拒绝写入后保留选区格式，以及模拟存储配额错误后仍可恢复草稿。
+若快照所在条目还包含类型为 `text/markdown` 的 `Synthetic attachment Markdown` 和类型为 `text/plain` 的 `Synthetic attachment plain text`，加上 `--reader-text-attachments`。Markdown 样本包含 `# Structured methods`、`**bounded result**` 与 `![Source chart](https://example.invalid/chart.png)`。UTF-8 文本样本在两行分别包含 `Synthetic sample: 𝒳 and β` 和 `Second line, literally **written**.`。使用带图笔记样本及 `--reader-result-note-preview` 时，测试还验证关闭并重新打开编辑器后保留选区格式，以及模拟存储配额错误后仍可恢复草稿。
 
-传入 `--reader-parsed-fixture-dir` 指向隔离产物目录，其中应有已提交的 PDF 样本 Markdown 产物，带实例限定符的附件 ref 和完整 PDF SHA-256 必须一致。将样本第 2 页片段置于单独的 Markdown 段落。浏览器确认解析启用说明后，验证跳到缓存文本块以及返回 PDF 高亮。同一套样本还检查摘录 PNG、主动提交的会话模型翻译和发送后按引用高亮准确选区。加上 `--reader-result-note-preview` 可在隔离组合中启用写入界面，核验回答和附件出处已预填到可编辑笔记。预览测试在笔记表单取消。它还用合成模型保持会话轮次，接受标注会话审批、拒绝 Zotero 计划审查，并检查标注列表仍为空。若笔记样本带有替代文本为「Synthetic note figure」的 32 × 12 PNG 及外部图片，可同时传入 `--reader-note-fixture-title` 和 `--reader-note-embedded-image`，验证本地图片按需加载且外部图片保持惰性。
+传入 `--reader-parsed-fixture-dir` 指向隔离产物目录，其中应有已提交的 PDF 样本 Markdown 产物，带实例限定符的附件 ref 和完整 PDF SHA-256 必须一致。将样本第 2 页片段置于单独的 Markdown 段落。浏览器确认解析启用说明后，验证跳到缓存文本块以及返回 PDF 高亮。同一套样本还检查摘录 PNG、主动提交的会话模型翻译和发送后按引用高亮准确选区。加上 `--reader-result-note-preview` 可在隔离组合中启用写入界面，核验回答和附件出处已预填到可编辑笔记。预览测试取消两个表单，并检查标注列表仍为空。若笔记样本带有替代文本为「Synthetic note figure」的 32 × 12 PNG 及外部图片，可同时传入 `--reader-note-fixture-title` 和 `--reader-note-embedded-image`，验证本地图片按需加载且外部图片保持惰性。
 
 传入 `--reader-cached-region-text` 可验证截图按需读取同指纹的 MinerU 缓存文字。`content_list.json` 需在文字层空白区域放置一个合成 `text` 块；浏览器打开样本 PDF 并截取该区域，再将缓存文字和来源记录引用到草稿。
 
@@ -473,7 +473,7 @@ npm 发布与 GitHub Release 已自动化：推送 `v<version>` tag 时，`npm-r
 
 加上 `--reader-capture-image`，验证从输入区粘贴的已确认 PNG 和来源记录到达回环测试模型。用 `--reader-evidence-ref` 指定样本条目的限定 ref，验证检索证据和保存的论点链接可在阅读器中打开。加上 `--reader-semantic-model-dir` 指向已安装锁定 `lightweight` 模型的目录，要求检索实际发生 ONNX 匹配。已安装包检查还会向语义 Worker 提供一个缺失的模型目录，以核验错误回执。
 
-使用 `--reader-result-note-preview` 时，可用 `--reader-write-probe-attachment` 传入隔离配置中尚无标注的 `[dsh-zotero-reader-probe]` PDF 的实例限定 ref。浏览器在同意每个 Harness 计划前核对渲染出的目标。测试人员需在 Zotero 桌面端处理原生 Local API 授权提示。脚本会在创建和编辑后回读标注，再核验是否删除。加上 `--reader-result-note-write` 可审批将回答保存为样本 PDF 父条目的关联笔记。脚本从同一实例回读笔记，核验父条目、回答和附件完整 ref。样本数据会保留此笔记，因此请在一次性配置中运行。若写入中途停止，应先在 Zotero 检查样本，再开始新一轮。
+使用 `--reader-result-note-preview` 时，可用 `--reader-write-probe-attachment` 传入隔离配置中尚无标注的 `[dsh-zotero-reader-probe]` PDF 的实例限定 ref。浏览器核对所选 Reader 标签对应指定父条目下唯一同名的 PDF 后，再以 owner 身份提交直接写入。测试人员需在 Zotero 桌面端处理原生 Local API 授权提示。脚本会在创建和编辑后回读标注，再核验是否删除。加上 `--reader-result-note-write` 可将回答保存为样本 PDF 父条目的关联笔记。宿主测试覆盖 Agent 审批及计划审查。脚本从同一实例回读笔记，核验父条目、回答和附件完整 ref。样本数据会保留此笔记，因此请在一次性配置中运行。若写入中途停止，应先在 Zotero 检查样本，再开始新一轮。
 
 完成构建后，运行 `npm run smoke:reader-pdf` 默认测试 Chromium。设置 `READER_PDF_BROWSER=firefox` 或 `READER_PDF_BROWSER=webkit` 可改用另一种已安装的 Playwright 浏览器。Firefox 使用配置的临时目录下独立的应用数据和本地应用数据目录，使打包浏览器在 macOS 27 上无需访问用户的 Firefox 数据即可启动。退出时脚本会删除这些目录。发布流程在 Linux 上用三种引擎验证已安装包的 PDF 运行时，在 macOS 和 Windows 上用 Chromium 验证。样本包括带有表格的富文本摘录，以及包含公式、表格和图表的双栏论文。[Playwright 浏览器安装](https://playwright.dev/docs/browsers)
 

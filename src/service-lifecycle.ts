@@ -31,10 +31,12 @@ export function installServiceConfigLifecycle(
     readonly configOf: () => ResolvedConfig
     readonly invalidateConfig: () => void
     readonly applyTransportConfig: (config: ResolvedConfig) => void
+    readonly reconcileWriteSurface: (config: ResolvedConfig) => void
     readonly onApplyFailure?: (error: unknown) => void
   },
 ): void {
   let lastBuilt = options.initialConfig
+  let failed = false
   const { diagnostics } = options
   ctx.on('internal/config', (fiber, next) => {
     const raw = next()
@@ -51,13 +53,19 @@ export function installServiceConfigLifecycle(
     options.invalidateConfig()
     const config = options.configOf()
     diagnostics.setThreshold(config.debug ? 'debug' : 'info')
-    try {
-      if (!touchesTransport(paths) || sameTransportConfig(config, lastBuilt)) return
-      options.applyTransportConfig(config)
-      lastBuilt = config
-    } catch (error) {
-      diagnostics.sink.error('config.apply.failed', errorMessageOf(error))
-      options.onApplyFailure?.(error)
+    if (!touchesTransport(paths)) return
+    if (failed || !sameTransportConfig(config, lastBuilt)) {
+      try {
+        options.applyTransportConfig(config)
+        lastBuilt = config
+        failed = false
+      } catch (error) {
+        failed = true
+        diagnostics.sink.error('config.apply.failed', errorMessageOf(error))
+        options.onApplyFailure?.(error)
+        return
+      }
     }
+    options.reconcileWriteSurface(config)
   })
 }

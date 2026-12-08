@@ -493,31 +493,12 @@ export const ZOTERO_REMOTE_REASON: Record<
 
 const ZOTERO_CODE_SET: ReadonlySet<string> = new Set(ZOTERO_ERROR_CODES)
 
-/**
- * Preserve a domain failure as its own wire reason across the gateway's typed
- * error carrier. A caller that resolves the service inside `call` also has its
- * provider-unavailable failure classified instead of escaping raw.
- *
- * This is a deliberate boundary conversion rather than the Remote cookbook's
- * "throw RemoteError at the failure point": the same pipelines serve model
- * tools and the wire, so one conversion here keeps the two vocabularies from
- * drifting. A harness identity the domain vocabulary does not own (for
- * example `TOOL_ABORTED` carried by a commit-unknown) is rethrown unchanged
- * instead of being relabeled `ZOTERO_UNEXPECTED`.
- */
-export async function domainCall<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call()
-  } catch (error) {
-    if (
-      (error instanceof ZoteroError || error instanceof ZoteroWriteCommitUnknownError) &&
-      ZOTERO_CODE_SET.has(error.code)
-    ) {
-      const code = error.code as ZoteroErrorCode
-      throw new RemoteError(ZOTERO_REMOTE_REASON[code], error.message, { code }, { cause: error })
-    }
-    throw error
-  }
+/** Turn stable plugin failures into the wire reason owned by the Remote endpoint. */
+export function zoteroRemoteError(error: unknown): RemoteError | undefined {
+  if (!(error instanceof ZoteroError || error instanceof ZoteroWriteCommitUnknownError)) return
+  if (!ZOTERO_CODE_SET.has(error.code)) return
+  const code = error.code as ZoteroErrorCode
+  return new RemoteError(ZOTERO_REMOTE_REASON[code], error.message, { code }, { cause: error })
 }
 
 /** The error's chained cause, or the error itself when it has no cause. */

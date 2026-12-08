@@ -428,15 +428,10 @@ export class ZoteroService extends Service {
           this.fulltextSnapshots.clear()
       },
       applyTransportConfig: (config) => {
+        this.buildTransport(config)
         this.transportFailure = undefined
-        try {
-          this.buildTransport(config)
-        } catch (error) {
-          this.writeSurfaceFailure = undefined
-          throw error
-        }
-        this.reconcileWriteTools(config.writeEnabled)
       },
+      reconcileWriteSurface: (config) => this.reconcileWriteTools(config.writeEnabled),
       onApplyFailure: (error) => {
         this.transportFailure = errorMessageOf(error)
       },

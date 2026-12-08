@@ -16,10 +16,11 @@
  * @module dsh-zotero/remote
  */
 
+import { ZoteroRemoteService } from './remote-service.js'
 import { execFile } from 'node:child_process'
 import type { Context } from '@deepseek-ai/cordis'
-import { RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { domainCall, errorMessageOf, ZOTERO_NOT_COMPOSED_MESSAGE } from './errors.js'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { errorMessageOf, ZOTERO_NOT_COMPOSED_MESSAGE } from './errors.js'
 import { readLocatePassage } from './locate-passage.js'
 import { LOCAL_PROVIDER_ID } from './constants.js'
 import {
@@ -33,7 +34,6 @@ import { isObjectKey } from './json.js'
 import { isWsl, appendWslEnv, scrubbedEnvironment } from './environment.js'
 import {
   ZOTERO_DIAGNOSIS_OK,
-  ZOTERO_SETTINGS_NAMESPACE,
   ZOTERO_STATUS_SERVICE_KEY,
   type ZoteroAttachmentLocationView,
   type ZoteroClientErrorReport,
@@ -213,14 +213,14 @@ const SNAPSHOT_SERVE_LIMIT = 200
  * resolution, diagnostics, client-error reports, protocol wake-up, and the
  * write-grant revocation the settings plane needs.
  */
-export class ZoteroRuntime extends TypertRemoteService {
+export class ZoteroRuntime extends ZoteroRemoteService {
   /**
    * Register the service under the shared cordis key bound to the `zotero`
    * wire namespace.
    * @param ctx - owning cordis context.
    */
   constructor(ctx: Context) {
-    super(ctx, ZOTERO_STATUS_SERVICE_KEY, { namespace: ZOTERO_SETTINGS_NAMESPACE })
+    super(ctx, ZOTERO_STATUS_SERVICE_KEY)
   }
 
   /**
@@ -239,10 +239,16 @@ export class ZoteroRuntime extends TypertRemoteService {
     signal.throwIfAborted()
     const service = this.ctx.get('zotero')
     const [status, sourceProjection] = await Promise.all([
-      service === undefined ? undefined : domainCall(() => service.status(signal)),
+      service === undefined
+        ? undefined
+        : (async () => {
+            return await service.status(signal)
+          })(),
       service === undefined
         ? Promise.resolve({ state: 'not-composed' as const })
-        : domainCall(() => service.sourceProjectionStatus(signal)),
+        : (async () => {
+            return await service.sourceProjectionStatus(signal)
+          })(),
     ])
     signal.throwIfAborted()
     if (status === undefined) {
@@ -262,10 +268,8 @@ export class ZoteroRuntime extends TypertRemoteService {
    * @returns the resolved location view.
    */
   async resolveAttachment(ref: string, signal: AbortSignal): Promise<ZoteroAttachmentLocationView> {
-    return await domainCall(() => {
-      const service = requireZoteroService(this.ctx, signal)
-      return service.resolveAttachment(ref, signal)
-    })
+    const service = requireZoteroService(this.ctx, signal)
+    return service.resolveAttachment(ref, signal)
   }
 
   /**
@@ -280,10 +284,8 @@ export class ZoteroRuntime extends TypertRemoteService {
     request: ZoteroSourcePageRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroSourcePageResultView> {
-    return await domainCall(() => {
-      const service = requireZoteroService(this.ctx, signal)
-      return service.sourcePage(request, signal)
-    })
+    const service = requireZoteroService(this.ctx, signal)
+    return service.sourcePage(request, signal)
   }
 
   /**
@@ -299,7 +301,7 @@ export class ZoteroRuntime extends TypertRemoteService {
     request: ZoteroLocatePassageRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroLocatePassageResultView> {
-    return await domainCall(() => readLocatePassage(this.ctx, request, signal))
+    return await readLocatePassage(this.ctx, request, signal)
   }
 
   /**
@@ -343,23 +345,21 @@ export class ZoteroRuntime extends TypertRemoteService {
     report: ZoteroClientErrorReport,
     signal: AbortSignal,
   ): Promise<ZoteroReportResultView> {
-    return await domainCall(async () => {
-      const service = requireZoteroService(this.ctx, signal)
-      const detail: Record<string, string> = {}
-      if (report.stack !== undefined && report.stack !== '') {
-        detail.stack = clampText(report.stack, DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS)
-      }
-      if (report.componentStack !== undefined && report.componentStack !== '') {
-        detail.componentStack = clampText(report.componentStack, DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS)
-      }
-      const seq = service.diagnostics.push({
-        level: 'error',
-        event: 'client.render',
-        message: clampText(`${report.surface}: ${report.message}`, DIAGNOSTIC_MESSAGE_MAX_CHARS),
-        ...(Object.keys(detail).length > 0 ? { detail } : {}),
-      })
-      return { seq }
+    const service = requireZoteroService(this.ctx, signal)
+    const detail: Record<string, string> = {}
+    if (report.stack !== undefined && report.stack !== '') {
+      detail.stack = clampText(report.stack, DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS)
+    }
+    if (report.componentStack !== undefined && report.componentStack !== '') {
+      detail.componentStack = clampText(report.componentStack, DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS)
+    }
+    const seq = service.diagnostics.push({
+      level: 'error',
+      event: 'client.render',
+      message: clampText(`${report.surface}: ${report.message}`, DIAGNOSTIC_MESSAGE_MAX_CHARS),
+      ...(Object.keys(detail).length > 0 ? { detail } : {}),
     })
+    return { seq }
   }
 
   /**
@@ -384,7 +384,7 @@ export class ZoteroRuntime extends TypertRemoteService {
    */
   async revokeWriteGrant(signal: AbortSignal): Promise<ZoteroWriteGrantRevokeView> {
     signal.throwIfAborted()
-    return await domainCall(() => requireZoteroService(this.ctx, signal).revokeWriteGrant())
+    return await requireZoteroService(this.ctx, signal).revokeWriteGrant()
   }
 
   /** The live `debug` flag, so the snapshot names the verbosity it was taken at. */

@@ -88,16 +88,13 @@ const READER_EVIDENCE_REF = argAfter('--reader-evidence-ref')
 const READER_SEMANTIC_MODEL_DIR = argAfter('--reader-semantic-model-dir')
 const READER_WRITE_PROBE_REF = argAfter('--reader-write-probe-attachment')
 const READER_ANSWER = 'Synthetic citation receipt.'
-const READER_APPROVAL_PROMPT = 'Hold a synthetic turn open for the Zotero approval checks.'
-const READER_APPROVAL_ANSWER = 'The isolated approval turn is open.'
-const READER_NOTE_APPROVAL_PROMPT = 'Hold a synthetic turn open for the linked note approval.'
-const READER_NOTE_APPROVAL_ANSWER = 'The isolated note approval turn is open.'
+const READER_WRITE_PROBE_TITLE = '[dsh-zotero-reader-probe]'
 const READER_NOTE_MARKER = 'Synthetic Reader result-note write probe'
 const READER_EVIDENCE_PROMPT = 'Retrieve the methods and findings passage from the Reader fixture.'
 const READER_EVIDENCE_ANSWER = 'Synthetic evidence receipt.'
 const READER_CAPTURE_ANSWER = 'Synthetic PNG received with source provenance.'
 const READER_CAPTURE_FAILURE = 'Synthetic image or source provenance missing.'
-const READER_ANNOTATION_SUGGESTION = 'A suggested comment on the fixture excerpt.'
+const READER_ANNOTATION_COMMENT = 'Synthetic Reader browser write probe'
 const READER_TRANSLATION = '合成文献段落译文。'
 
 /** @param {string[]} args */
@@ -144,7 +141,7 @@ async function readerWriteProbe() {
   if (
     attachment.key !== key ||
     attachment.data?.itemType !== 'attachment' ||
-    attachment.data.title !== '[dsh-zotero-reader-probe]' ||
+    attachment.data.title !== READER_WRITE_PROBE_TITLE ||
     attachment.data.contentType !== 'application/pdf'
   )
     throw new Error('The browser write probe requires the designated synthetic PDF attachment')
@@ -158,15 +155,21 @@ async function readerWriteProbe() {
       'The browser write probe requires an empty annotation list. Reconcile prior writes in Zotero.',
     )
   const parentKey = attachment.data.parentItem
-  const parentRef = `zotero://user/0/item/${parentKey}?server=${server}`
-  if (READER_RESULT_NOTE_WRITE) {
-    if (
-      !/^[A-Z0-9]{8}$/.test(parentKey) ||
-      (await get(parentKey)).data?.title !== READER_FIXTURE_TITLE
-    )
-      throw new Error('The result-note probe requires the designated synthetic parent')
-  }
-  return { ref: READER_WRITE_PROBE_REF, key, server, annotations, parentKey, parentRef, get }
+  if (
+    !/^[A-Z0-9]{8}$/.test(parentKey) ||
+    (await get(parentKey)).data?.title !== READER_FIXTURE_TITLE
+  )
+    throw new Error('The browser write probe requires the designated synthetic parent')
+  const siblings = await get(`${parentKey}/children?itemType=attachment`)
+  if (
+    siblings.filter(
+      (/** @type {{ data: { contentType?: string, title?: string } }} */ sibling) =>
+        sibling.data.contentType === 'application/pdf' &&
+        sibling.data.title === READER_WRITE_PROBE_TITLE,
+    ).length !== 1
+  )
+    throw new Error('The synthetic PDF title must uniquely identify the probe attachment')
+  return { ref: READER_WRITE_PROBE_REF, key, server, annotations, parentKey, get }
 }
 
 /** Resolve and import the host entries from the consumer's fresh profile. */
@@ -547,7 +550,7 @@ async function pinDocumentsDirectory(readerModelPort) {
   ]
   if (READER_ZOTERO_BASE_URL !== undefined) {
     entries.push(
-      `- id: zotero\n  config:\n    baseUrl: ${JSON.stringify(READER_ZOTERO_BASE_URL)}\n    writeEnabled: ${READER_RESULT_NOTE_PREVIEW}${READER_EVIDENCE_REF === undefined ? '' : '\n    fulltextChunkWords: 4'}`,
+      `- id: zotero\n  config:\n    baseUrl: ${JSON.stringify(READER_ZOTERO_BASE_URL)}\n    userWriteEnabled: ${READER_RESULT_NOTE_PREVIEW}${READER_EVIDENCE_REF === undefined ? '' : '\n    fulltextChunkWords: 4'}`,
       '- id: reader\n  disabled: false',
     )
   }
@@ -607,7 +610,6 @@ async function startCitationModel() {
           : String(content ?? '')
       const last = messages.at(-1)
       const lastContent = JSON.stringify(last?.content ?? '')
-      const lastText = textOf(last?.content)
       // The one-shot capture probe checks the same user message for both the
       // source and the image. Harness may append reminders after that message.
       const capture =
@@ -620,25 +622,11 @@ async function startCitationModel() {
             text.includes('"sourceType":"screenshot"') && !text.includes('"documentType":"parsed"')
           )
         })
-      const suggestion = messages.some(
-        ({ role, content }) =>
-          role === 'system' &&
-          String(content).includes('Write a concise research annotation comment'),
-      )
       const translation = messages.some(
         ({ role, content }) =>
           role === 'system' &&
           String(content).includes('Translate the supplied excerpt into Chinese.'),
       )
-      const holdNoteTurn =
-        READER_RESULT_NOTE_WRITE &&
-        last?.role === 'user' &&
-        lastContent.includes(READER_NOTE_APPROVAL_PROMPT)
-      const holdTurn =
-        holdNoteTurn ||
-        (READER_RESULT_NOTE_PREVIEW &&
-          last?.role === 'user' &&
-          lastContent.includes(READER_APPROVAL_PROMPT))
       const captureContent = capture ? JSON.stringify(capture.content ?? '') : ''
       if (capture) captureReceived = true
       const answer = capture
@@ -647,24 +635,14 @@ async function startCitationModel() {
           captureContent.includes('sha256:')
           ? READER_CAPTURE_ANSWER
           : READER_CAPTURE_FAILURE
-        : holdTurn
-          ? holdNoteTurn
-            ? READER_NOTE_APPROVAL_ANSWER
-            : lastText.includes(READER_TRANSLATION) &&
-                lastText.includes('"attachmentRef":') &&
-                lastText.includes('"translation":{"target":"zh","engine":"model"}')
-              ? READER_APPROVAL_ANSWER
-              : 'Synthetic translation provenance missing.'
-          : suggestion
-            ? READER_ANNOTATION_SUGGESTION
-            : translation
-              ? READER_TRANSLATION
-              : last?.role === 'tool'
-                ? READER_SEMANTIC_MODEL_DIR === undefined ||
-                  /meaning only|query words and meaning/.test(lastContent)
-                  ? READER_EVIDENCE_ANSWER
-                  : 'Synthetic evidence receipt lacked a semantic match.'
-                : READER_ANSWER
+        : translation
+          ? READER_TRANSLATION
+          : last?.role === 'tool'
+            ? READER_SEMANTIC_MODEL_DIR === undefined ||
+              /meaning only|query words and meaning/.test(lastContent)
+              ? READER_EVIDENCE_ANSWER
+              : 'Synthetic evidence receipt lacked a semantic match.'
+            : READER_ANSWER
       const retrieve =
         READER_EVIDENCE_REF !== undefined &&
         last?.role === 'user' &&
@@ -707,14 +685,6 @@ async function startCitationModel() {
         response.write(
           `data: ${JSON.stringify({ id: 'reader-fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
         )
-        if (holdTurn) {
-          const ceiling = setTimeout(
-            () => response.end('data: [DONE]\n\n'),
-            READER_WRITE_PROBE_REF === undefined ? 30_000 : 180_000,
-          )
-          response.once('close', () => clearTimeout(ceiling))
-          return
-        }
       }
       response.end('data: [DONE]\n\n')
     })
@@ -1218,7 +1188,7 @@ async function verifyReaderNote(page, title) {
       const edit = note.getByRole('button', { name: 'Edit text', exact: true })
       const editor = page.getByRole('form', { name: 'Edit text', exact: true })
       const text = editor.getByRole('textbox', { name: 'Text 1', exact: true })
-      const sample = 'Synthetic edit for the idle approval check.'
+      const sample = 'Synthetic edit for the note draft check.'
       await edit.click()
       await text.fill(sample)
       await text.evaluate((field) => {
@@ -1234,18 +1204,16 @@ async function verifyReaderNote(page, title) {
         .locator('em')
       if ((await formatting.textContent()) !== 'edit')
         throw new Error('The note draft did not apply formatting to the selected word')
-      await editor.getByRole('button', { name: 'Save note', exact: true }).click()
-      await editor.getByText(/Zotero write approval requires an active conversation turn/).waitFor()
       await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
       await edit.click()
       if ((await text.inputValue()) !== sample || !(await text.isEditable()))
-        throw new Error('Idle approval refusal did not leave the note draft editable')
+        throw new Error('Closing the note editor did not leave the draft editable')
       if ((await formatting.textContent()) !== 'edit')
         throw new Error('The reopened draft did not retain the selected word formatting')
       await editor.getByRole('button', { name: 'Discard draft', exact: true }).click()
       await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
       console.log(
-        'browser reader ok: idle note approval refusal preserves the selected formatting draft',
+        'browser reader ok: a cancelled note edit preserves the selected formatting draft',
       )
 
       await page.evaluate(() => {
@@ -1513,25 +1481,6 @@ async function verifyNonPdfHistory(page, noteTitle) {
   console.log('browser reader ok: completed citations reopen Zotero notes and the exact HTML range')
 }
 
-/** @param {import('playwright').Page} page @param {string} title @param {string} [target] */
-async function reviewReaderWrite(page, title, target) {
-  await page.getByRole('button', { name: 'Allow once', exact: true }).click()
-  await page.getByRole('region', { name: title, exact: true }).waitFor()
-  if (target) await page.getByText(target, { exact: true }).waitFor()
-  const decision = page.getByRole('button', {
-    name: target ? 'Approve' : 'Request changes',
-    exact: true,
-  })
-  if (!(await decision.isVisible())) {
-    await page
-      .locator('[data-sidebar-right-session] [role="tab"][aria-selected="true"]')
-      .filter({ hasText: title })
-      .getByRole('button', { name: 'Close', exact: true })
-      .click()
-  }
-  await decision.click()
-}
-
 /** @param {import('playwright').Page} page @param {string} fixtureTitle */
 async function verifyReaderFlow(page, fixtureTitle) {
   await page.setViewportSize({ width: 1800, height: 900 })
@@ -1560,7 +1509,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
         if (await inspector.isVisible()) await inspector.click()
       }
     }
-    if (READER_SIBLING_PDF_TITLE === undefined) {
+    if (READER_SIBLING_PDF_TITLE === undefined && probe === undefined) {
       const start = performance.now()
       await read.click()
       return start
@@ -1570,9 +1519,18 @@ async function verifyReaderFlow(page, fixtureTitle) {
     const original = picker
       .getByRole('button', { name: / Read PDF$/ })
       .filter({ hasNotText: READER_SIBLING_PDF_TITLE })
-    await original.waitFor()
+    const dialogOrReader = picker.or(reader)
+    await dialogOrReader.first().waitFor()
+    if (!(await picker.isVisible())) {
+      if (probe === undefined) throw new Error('The PDF picker did not open')
+      return performance.now()
+    }
+    const selected = probe
+      ? picker.getByRole('button', { name: `${READER_WRITE_PROBE_TITLE} Read PDF`, exact: true })
+      : original
+    await selected.waitFor()
     const start = performance.now()
-    await original.click()
+    await selected.click()
     return start
   }
   const closeReader = async () => {
@@ -1596,9 +1554,14 @@ async function verifyReaderFlow(page, fixtureTitle) {
         throw new Error('Closing Reader left PDF workers or canvases behind')
     }
   }
+  const probe = await readerWriteProbe()
   const initialOpen = await openPdf()
   const firstCanvas = reader.locator('.page[data-page-number="1"] canvas').first()
   await firstCanvas.waitFor()
+  if (probe) {
+    const tab = page.locator('[data-sidebar-right-session] [role="tab"][aria-selected="true"]')
+    await tab.getByText(READER_WRITE_PROBE_TITLE, { exact: true }).waitFor()
+  }
   const initialMs = Math.round(performance.now() - initialOpen)
   const theme = async (/** @type {'light' | 'dark'} */ colorScheme) => {
     await page.emulateMedia({ colorScheme })
@@ -1834,7 +1797,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await page.mouse.up()
   await capture.getByRole('img', { name: 'Capture preview', exact: true }).waitFor()
   await capture.getByRole('button', { name: 'Copy image', exact: true }).click()
-  await capture.getByText('PNG copied. Paste it into the Composer to attach it.').waitFor()
+  await page.getByText('PNG copied. Paste it into the Composer to attach it.').waitFor()
   const signature = await page.evaluate(async () => {
     for (const item of await navigator.clipboard.read()) {
       if (!item.types.includes('image/png')) continue
@@ -1877,12 +1840,14 @@ async function verifyReaderFlow(page, fixtureTitle) {
     .filter({ hasText: /\S/ })
     .first()
   const selectFirst = () =>
-    firstText.evaluate((span) => {
+    firstText.evaluate(async (span) => {
       const node = span.firstChild
       const selection = document.getSelection()
       if (!(node instanceof Text) || !selection) throw new Error('PDF text selection unavailable')
       selection.setBaseAndExtent(node, 0, node, node.length)
       document.dispatchEvent(new Event('selectionchange'))
+      // PDF.js reports selection geometry on the next animation frame.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       return node.data.trim()
     })
   const excerpt = await selectFirst()
@@ -1902,69 +1867,15 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await openSelectionMenu()
     await page.getByRole('menuitem', { name: 'Add highlight', exact: true }).click()
     const form = reader.getByRole('form', { name: 'Add highlight', exact: true })
-    await form
-      .getByRole('button', { name: 'Send selection to session model for a comment', exact: true })
-      .click()
-    await form.getByText(READER_ANNOTATION_SUGGESTION, { exact: false }).waitFor()
-    await form.getByRole('button', { name: 'Use suggested comment', exact: true }).click()
     const comment = form.getByRole('textbox', { name: 'Comment', exact: true })
-    if ((await comment.inputValue()) !== READER_ANNOTATION_SUGGESTION)
-      throw new Error('Accepted annotation suggestion did not enter the editable draft')
-    await form.getByRole('button', { name: 'Save annotation', exact: true }).click()
-    await reader.getByText(/Zotero write approval requires an active conversation turn/).waitFor()
-    if ((await comment.inputValue()) !== READER_ANNOTATION_SUGGESTION)
-      throw new Error('Approval unavailable discarded the annotation draft')
-    await form.getByRole('button', { name: 'Cancel', exact: true }).click()
-    console.log(
-      'browser reader ok: idle annotation approval refusal retains the editable suggested comment',
-    )
-    await page.locator('[contenteditable="true"]:visible').press('End')
-    await page.keyboard.insertText(READER_APPROVAL_PROMPT)
-    await page.getByRole('button', { name: 'Send message', exact: true }).click()
-    await page.getByText(READER_APPROVAL_ANSWER, { exact: true }).waitFor()
-    const readerTabId = await reader
-      .locator('xpath=ancestor::*[@data-sidebar-right-tab][1]')
-      .getAttribute('data-sidebar-right-tab')
-    if (!readerTabId) throw new Error('Reader tab identity is unavailable')
-    const createTitle = 'Create 1 PDF highlight annotations'
-    /** @param {string} title @param {string} [target] */
-    const review = async (title, target) => {
-      await reviewReaderWrite(page, title, target)
-      if (!(await reader.isVisible())) {
-        const readerTab = page.getByRole('tab').filter({
-          has: page.locator(`[data-sidebar-right-tab=${JSON.stringify(readerTabId)}]`),
-        })
-        await readerTab.click()
-      }
-    }
-    const create = async (/** @type {string} */ message) => {
-      await selectFirst()
-      await openSelectionMenu()
-      await page.getByRole('menuitem', { name: 'Add highlight', exact: true }).click()
-      if (message) await comment.fill(message)
-      await form.getByRole('button', { name: 'Save annotation', exact: true }).click()
-    }
-    await create('')
-    await review(createTitle)
-    await reader.getByText('Annotation creation was declined.', { exact: true }).waitFor()
+    await comment.fill(READER_ANNOTATION_COMMENT)
     const annotations = reader.getByRole('button', { name: 'Zotero annotations', exact: true })
     const empty = reader.getByText('No Zotero annotations.', { exact: true })
-    await annotations.click()
-    await empty.waitFor()
-    await annotations.click()
-    console.log(
-      'browser reader ok: running turn shows session approval and Zotero plan review before any write',
-    )
-    const probe = await readerWriteProbe()
     if (probe) {
-      const original = 'Synthetic Reader browser write probe'
+      const original = READER_ANNOTATION_COMMENT
       const edited = 'Synthetic Reader browser write probe after edit'
-      await create(original)
-      await review(createTitle, `Attachment: ${probe.ref}`)
-      console.log(
-        'browser reader: approved synthetic annotation plan. Check the isolated Zotero authorization dialog.',
-      )
-      await reader.getByText('Physical page 1: Annotation saved.', { exact: true }).waitFor({
+      await form.getByRole('button', { name: 'Save annotation', exact: true }).click()
+      await page.getByText('Physical page 1: Annotation saved.', { exact: true }).waitFor({
         timeout: 90_000,
       })
       const rows = await probe.annotations()
@@ -1976,19 +1887,16 @@ async function verifyReaderFlow(page, fixtureTitle) {
         row.data.annotationComment !== original
       )
         throw new Error('The new annotation could not be verified in Zotero')
-      const ref = `zotero://user/0/annotation/${row.key}?server=${probe.server}`
       await annotations.click()
       await reader.getByRole('button', { name: 'Edit annotation', exact: true }).click()
       await reader.getByRole('textbox', { name: 'Comment', exact: true }).fill(edited)
       await reader.getByRole('button', { name: 'Save annotation', exact: true }).click()
-      await review('Update a Zotero item', `Item: ${ref}`)
       await reader.getByText(edited, { exact: true }).waitFor()
       const updated = (await probe.annotations())[0]
       if (updated?.key !== row.key || updated.data.annotationComment !== edited)
         throw new Error('The edited annotation could not be verified in Zotero')
       await reader.getByRole('button', { name: 'Delete annotation', exact: true }).click()
       await reader.getByRole('button', { name: 'Delete', exact: true }).click()
-      await review('Permanently delete a Zotero PDF annotation', `Annotation: ${ref}`)
       await empty.waitFor()
       if ((await probe.annotations()).length)
         throw new Error('The isolated Zotero fixture still contains annotations')
@@ -1996,9 +1904,13 @@ async function verifyReaderFlow(page, fixtureTitle) {
       console.log(
         'browser reader ok: created, edited and deleted the synthetic annotation in Zotero',
       )
+    } else {
+      await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await annotations.click()
+      await empty.waitFor()
+      await annotations.click()
+      console.log('browser reader ok: cancelled the editable annotation draft without writing')
     }
-    await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
-    await selectFirst()
   }
   await selectFirst()
   await openSelectionMenu()
@@ -2028,14 +1940,26 @@ async function verifyReaderFlow(page, fixtureTitle) {
     await reader.getByRole('button', { name: 'Next page', exact: true }).click()
   await secondPage.waitFor()
   await closeReader()
+  const scopes = page.getByRole('navigation', { name: 'Literature panel navigation' })
+  if (!(await scopes.isVisible())) {
+    const scopeTab = page.getByRole('tab', { name: 'Collections', exact: true })
+    if (await scopeTab.isVisible()) await scopeTab.click()
+  }
+  await scopes.getByRole('button', { name: 'Recently read', exact: true }).click()
   const itemsTab = page.getByRole('tab', { name: 'Items', exact: true })
-  const narrow = await itemsTab.isVisible()
-  if (narrow) await itemsTab.click()
-  const lastRead = item
-    .locator('xpath=ancestor::li[1]')
-    .locator('time')
-    .filter({ hasText: /^Last read/ })
-  await lastRead.waitFor()
+  if (await itemsTab.isVisible()) await itemsTab.click()
+  const recent = page.getByRole('region', { name: 'Recently read', exact: true })
+  const visit = recent.getByRole('listitem').filter({ hasText: fixtureTitle })
+  await visit.getByText('Page 2', { exact: true }).waitFor()
+  const lastRead = await visit.locator('time').getAttribute('datetime')
+  if (!lastRead || !Number.isFinite(Date.parse(lastRead)))
+    throw new Error('The recent PDF visit does not include a timestamp')
+  if (!(await scopes.isVisible())) {
+    const scopeTab = page.getByRole('tab', { name: 'Collections', exact: true })
+    if (await scopeTab.isVisible()) await scopeTab.click()
+  }
+  await scopes.getByRole('button', { name: 'All items', exact: true }).click()
+  if (await itemsTab.isVisible()) await itemsTab.click()
   if (READER_PDF_SHA256 !== undefined) {
     const fingerprint = await page.evaluate(() => {
       const history = JSON.parse(localStorage.getItem('dsh-zotero:reader:history:v1') ?? '[]')
@@ -2045,8 +1969,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
       throw new Error('Persisted Reader fingerprint disagrees with the independent file digest')
     console.log('browser reader ok: independent file digest, worker exit and canvas cleanup')
   }
-  if (narrow) await page.getByRole('tab', { name: 'Inspector', exact: true }).click()
-  console.log('browser reader ok: Library shows the last read time')
+  console.log('browser reader ok: Library lists the PDF visit with its last read time and page')
   const reopen = await openPdf()
   await secondPage.waitFor()
   await reader.locator('.page[data-page-number="2"] canvas').first().waitFor()
@@ -2077,12 +2000,6 @@ async function verifyReaderFlow(page, fixtureTitle) {
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByText('PDF citations (2)', { exact: true }).click()
   if (READER_RESULT_NOTE_PREVIEW) {
-    const probe = READER_RESULT_NOTE_WRITE ? await readerWriteProbe() : undefined
-    if (probe) {
-      await page.locator('[contenteditable="true"]:visible').fill(READER_NOTE_APPROVAL_PROMPT)
-      await page.getByRole('button', { name: 'Send message', exact: true }).click()
-      await page.getByText(READER_NOTE_APPROVAL_ANSWER, { exact: true }).waitFor()
-    }
     await page.getByRole('button', { name: 'Save response to Zotero', exact: true }).first().click()
     const markdown = page.getByRole('textbox', { name: 'Markdown', exact: true })
     await markdown.waitFor()
@@ -2092,12 +2009,11 @@ async function verifyReaderFlow(page, fixtureTitle) {
         'The result note preview did not include the answer and attachment provenance',
       )
     const form = page.getByRole('form', { name: 'New note', exact: true })
-    if (probe) {
+    if (READER_RESULT_NOTE_WRITE && probe) {
       if (!body.includes(probe.ref))
         throw new Error('The result note did not cite the designated probe attachment')
       await markdown.fill(`${READER_NOTE_MARKER}\n\n${body}`)
       await form.getByRole('button', { name: 'Save note', exact: true }).click()
-      await reviewReaderWrite(page, 'Create a linked Zotero note', `Parent: ${probe.parentRef}`)
       const receiptPattern =
         /^Saved zotero:\/\/user\/0\/item\/([A-Z0-9]{8})\?server=([A-Za-z0-9_-]+)\.$/
       const receipt = page.getByRole('status').filter({ hasText: receiptPattern })
@@ -2112,9 +2028,8 @@ async function verifyReaderFlow(page, fixtureTitle) {
         ![READER_NOTE_MARKER, READER_ANSWER, probe.ref].every((value) => data.note.includes(value))
       )
         throw new Error('Zotero did not return the saved result note with complete provenance')
-      await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
       console.log(
-        'browser reader ok: approved result note verified in Zotero with its parent and citation',
+        'browser reader ok: saved result note verified in Zotero with its parent and citation',
       )
     } else {
       await form.getByRole('button', { name: 'Cancel', exact: true }).click()

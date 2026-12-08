@@ -112,7 +112,7 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('(×3)')
     expect(text).toContain('{"errorCode":"ZOTERO_TIMEOUT"}')
     await act(async () => write.resolve())
-    expect(screen.getByText(zh.copied)).toBeTruthy()
+    expect(await screen.findByText(zh.copied)).toBeTruthy()
   })
 })
 
