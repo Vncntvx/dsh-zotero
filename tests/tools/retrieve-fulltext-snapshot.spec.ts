@@ -80,7 +80,19 @@ describe('session fulltext snapshots', () => {
     const snapshot = await read()
     const legacy = await read({ consistency: undefined })
     const initialRequests = lane.mock.requests.length
-    const other = { id: 'other', session: { header: { id: 'other' } } } as unknown as Agent
+    const other = {
+      id: 'other',
+      session: {
+        header: { id: 'other' },
+        inheritedEventCount: 0,
+        seq: 0,
+        snapshotEvents: () => [],
+        eventAt: () => undefined,
+        readonlyView() {
+          return this
+        },
+      },
+    } as unknown as Agent
     const rejected = await lane.runTool('zotero_retrieve', { ...request, ...next(snapshot) }, other)
     expect(rejected.error?.info).toMatchObject({ code: 'ZOTERO_FULLTEXT_SNAPSHOT_EXPIRED' })
     const wrongMode = await lane.runTool('zotero_retrieve', {

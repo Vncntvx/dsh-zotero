@@ -1,11 +1,12 @@
 /**
  * The Sources panel: the plugin's conversation tab (id `zotero`, order 30).
  * This module is the controller: it reads the session's identity (the id
- * only, since lifecycle churn never re-renders the panel), the chat target's
- * tool-call rows, and the connectivity probe; it builds the source
- * workspace and renders the pure presentation
- * surface `ZoteroWorkspaceView` (fixture-renderable, no session or Zotero
- * needed). The probe runs once on mount and once per explicit refresh, with no
+ * only, since lifecycle churn never re-renders the panel), the required
+ * `zoteroSources` projection, and the connectivity probe; it decorates the
+ * projected workspace and renders the pure presentation surface
+ * `ZoteroWorkspaceView` (fixture-renderable, no session or Zotero needed).
+ * It never folds the chat window: a missing projection is a visible gate.
+ * The probe runs once on mount and once per explicit refresh, with no
  * timers, and its cancellation is ignore-stale: the Remote face carries no
  * signal by contract, so the aborted probe's result is dropped after settle.
  * Session switches reset the whole surface through the view's `key`; the
@@ -14,15 +15,12 @@
  * @module dsh-zotero/client/components/SourcesTab
  */
 
-import { ResultSessionContext, receiptOf } from '../result-reader.ts'
+import { ResultSessionContext } from '../result-reader.ts'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 // Session-scope standard props: `useSession` (lifecycle and identity) is
-// merged by ui-session, `useChat` (conversation data) by ui-chat; the named
-// type imports pull both merges into the program.
+// merged by ui-session; the named type imports pull that merge into the program.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { ChatNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -38,8 +36,7 @@ import type { LibraryPreferences } from '../../library-preferences.js'
 import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
 import type { ZoteroStatusView } from '../remote.ts'
 import type { ReaderOpener } from '../reader/register.ts'
-import { callNameOf, formatTime, isSettledTool } from '../../sources/presenters.js'
-import { buildSourceWorkspace } from '../../sources/ledger.js'
+import { formatTime } from '../../sources/presenters.js'
 import { withEvidenceMatch } from '../../sources/evidence-match.js'
 import type {} from '../../session-projection/types.js'
 import { ZoteroSurfaceBoundary } from './ZoteroSurfaceBoundary.tsx'
@@ -48,65 +45,6 @@ import { ZoteroWorkspaceView } from './workspace/ZoteroWorkspaceView.tsx'
 import { WorkspaceToolbar } from './workspace/WorkspaceToolbar.tsx'
 import { useZoteroProbe } from './useZoteroProbe.ts'
 import workspaceCss from './workspace/workspace.module.css'
-
-/** Defensive recursion bound for nested dispatch trees (the harness block type is unbounded). */
-const MAX_SUBCALL_DEPTH = 256
-
-/**
- * The visible tool-call rows in presentation order: one `order` walk shared
- * by the signature and the collector, so the traversal logic lives once.
- * @param snapshot - the chat snapshot, undefined while none is open.
- * @returns the visible tool roots with their stable order keys.
- */
-function visibleToolRoots(snapshot: ChatSnapshot | undefined): Array<{
-  readonly key: string
-  readonly root: ToolCallBlock
-}> {
-  if (snapshot === undefined) return []
-  const out: Array<{ readonly key: string; readonly root: ToolCallBlock }> = []
-  for (const key of snapshot.order) {
-    const node = snapshot.nodes.get(key) as ChatNode | undefined
-    if (node?.kind !== 'tool-call' || node.visibility !== 'visible') continue
-    out.push({ key, root: node.data.root })
-  }
-  return out
-}
-
-/** True for the plugin's own tool names (settled and running forms). */
-function isZoteroRoot(root: ToolCallBlock): boolean {
-  const name = callNameOf(root)
-  return (
-    name !== null &&
-    (name.startsWith('zotero_') ||
-      name.startsWith('scholarly_') ||
-      (name === 'job_output' && receiptOf(root) !== null))
-  )
-}
-
-/**
- * Walk the visible call tree once and hand each deduplicated Zotero call to
- * `visit`. The signature and the workspace collector must observe the same
- * recursion, depth bound, and order; keeping this traversal shared prevents a
- * nested call from appearing in one projection but not the other.
- */
-function visitVisibleZoteroCalls(
-  snapshot: ChatSnapshot | undefined,
-  visit: (block: ToolCallBlock, path: readonly string[]) => void,
-): void {
-  if (snapshot === undefined) return
-  const seen = new Set<string>()
-  const visitBlock = (block: ToolCallBlock, path: readonly string[], depth: number): void => {
-    if (depth > MAX_SUBCALL_DEPTH) return
-    if (isZoteroRoot(block) && !seen.has(block.callId)) {
-      seen.add(block.callId)
-      visit(block, path)
-    }
-    for (const child of block.subCalls) {
-      visitBlock(child, [...path, child.callId], depth + 1)
-    }
-  }
-  for (const { key, root } of visibleToolRoots(snapshot)) visitBlock(root, [key], 1)
-}
 
 /** The inject face the tab's slot entry provides. */
 export interface SourcesTabFace {
@@ -157,43 +95,6 @@ export function currentTime(): string {
 }
 
 /**
- * A cheap content signature of the zotero-relevant slice: the visible
- * zotero tool-call row order as structured call-id/path entries plus each
- * in-flight call's `callId` and lifecycle `phase`. `snapshot.order` is already
- * the harness's presentation order, so the signature tracks it directly.
- * Streaming chunk publications
- * keep order and phase stable and are skipped; a preparing→start transition
- * changes `phase` (and with it the signature) so the workspace re-renders and
- * reads the call's grown argument view. Settled roots leave `running`.
- * Only zotero rows contribute. Nested Zotero dispatches are included in the
- * same walk as their visible roots, so their arrival or lifecycle change
- * rebuilds the workspace. A settled block whose content changes without an
- * order/running change (late presentation meta) waits one publication:
- * harness evidence blocks are frozen at settle. Encoded with
- * `JSON.stringify` so arbitrary order keys and call ids cannot collide.
- * @param snapshot - the chat snapshot, undefined while none is open.
- * @returns the signature string.
- */
-const SNAPSHOT_SIGNATURE_CACHE = new WeakMap<ChatSnapshot, string>()
-
-export function sessionSignatureOf(snapshot: ChatSnapshot | undefined): string {
-  if (snapshot === undefined) return ''
-  const cached = SNAPSHOT_SIGNATURE_CACHE.get(snapshot)
-  if (cached !== undefined) return cached
-
-  const running: Array<{ callId: string; phase: 'preparing' | 'start' }> = []
-  const order: Array<{ callId: string; path: readonly string[] }> = []
-  visitVisibleZoteroCalls(snapshot, (block, path) => {
-    order.push({ callId: block.callId, path })
-    // Settled roots carry `kind`; running arms carry the `phase` discriminant.
-    if (!isSettledTool(block)) running.push({ callId: block.callId, phase: block.phase })
-  })
-  const signature = JSON.stringify({ order, running })
-  SNAPSHOT_SIGNATURE_CACHE.set(snapshot, signature)
-  return signature
-}
-
-/**
  * Project one settled Remote result into the connection view. The component
  * checks its own signal before calling this, so an aborted request never
  * reaches it.
@@ -207,54 +108,6 @@ export function stateOf(result: RemoteResult<ZoteroStatusView>, checkedAt: strin
     return { kind: 'connected', data: result.value, checkedAt }
   }
   return { kind: 'unavailable', data: result.value, checkedAt }
-}
-
-/**
- * Collect the session's Zotero tool calls: settled results and in-flight
- * calls, including nested dispatch (PTC mode), deduplicated by callId and
- * in transcript order. Only visible tool rows contribute, the same set the
- * harness's own chat projection carries (hidden rows never appear). Iterates
- * `snapshot.order` (already presentation order) instead of re-sorting. Pure
- * over the snapshot: the same log slice renders the same list.
- * @param snapshot - the chat snapshot, undefined while none is open.
- * @returns the ordered zotero call blocks.
- */
-export function collectZoteroCalls(snapshot: ChatSnapshot | undefined): ToolCallBlock[] {
-  const out: ToolCallBlock[] = []
-  visitVisibleZoteroCalls(snapshot, (block) => {
-    out.push(block)
-  })
-  return out
-}
-
-/**
- * Signature-gated Zotero call collection for the Sources panel.
- * @param chat - the chat snapshot, undefined while none is open.
- * @param sessionId - the owning session identity; forked sessions must not share blocks.
- * @returns the ordered zotero call blocks.
- */
-function useZoteroBlocks(chat: ChatSnapshot | undefined, sessionId?: string): ToolCallBlock[] {
-  const signature = useMemo(
-    () => `${sessionId ?? ''}:${sessionSignatureOf(chat)}`,
-    [chat, sessionId],
-  )
-  // Keyed on the signature, not on `chat`: streaming publications keep the
-  // zotero order and in-flight set stable, so the deep collection below skips
-  // them. Nested dispatch arrivals and lifecycle changes are part of that
-  // signature (see `sessionSignatureOf`).
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- signature is the intentional gate
-  return useMemo(() => collectZoteroCalls(chat), [signature])
-}
-
-/**
- * The chat-subscription equality the panel subscribes with: two snapshots are
- * equivalent when their zotero-visible slice signs the same. Streaming
- * publications (assistant tokens, streamed argument prefixes) then keep the
- * previous snapshot identity, so the panel neither re-renders nor re-walks the
- * tree for content that cannot change its output.
- */
-function sameZoteroProjection(a: ChatSnapshot | undefined, b: ChatSnapshot | undefined): boolean {
-  return sessionSignatureOf(a) === sessionSignatureOf(b)
 }
 
 interface SourcesTabBodyProps extends SourcesTabProps {
@@ -293,7 +146,6 @@ function SourcesTabBody({
   openReader,
   t,
   sessionId,
-  useChat,
   useSessions,
   useProjection,
   useRemoteAccess,
@@ -306,7 +158,6 @@ function SourcesTabBody({
   // resolves to the host `SessionStore` (both client and host share the program,
   // and the host `ISessions` declaration takes precedence).
   const cwd = useSessions((snapshot) => snapshot.byId[sessionId]?.cwd)
-  const chat = useChat((snapshot) => snapshot, sameZoteroProjection)
   // The trail itself is local session data; only its wire-backed controls are
   // gated. A refused action would fail at the gateway, so the panel skips the
   // request and says why instead of rendering a permanent error.
@@ -343,11 +194,6 @@ function SourcesTabBody({
   }, [canStatus, probeState.data, probeState.error, checkedAt])
 
   const serverId = probeState.data?.connected ? probeState.data.serverId : undefined
-  // Streaming-stable zotero rows reuse the previous block array (signature gate).
-  const blocks = useZoteroBlocks(chat, sessionId)
-  // The host projection folds the whole session log; the chat snapshot only
-  // holds the opening window. Local folding is valid only when the host status
-  // endpoint says the projection registry is not composed.
   const projected = useProjection('zoteroSources')
   const setDraft = useMemo(
     () => (inputActions === undefined ? undefined : inputActions.setDraft.bind(inputActions)),
@@ -356,18 +202,13 @@ function SourcesTabBody({
 
   const projection = probeState.data?.sourceProjection
   const projectionState = projection?.state
-  // A useMemo must precede the early return below: hooks may not follow a
-  // conditional return, and the fold must keep a stable identity across probe
-  // refreshes — withEvidenceMatch materializes a fresh object on every call,
-  // and the workspace views memoize off its sources and exports. A projection
-  // present while the registry is declared not composed is a contradictory
-  // stub state; the fold answers it locally rather than trusting the value.
-  const workspace = useMemo(() => {
-    if (projected !== undefined && projectionState !== 'not-composed') {
-      return withEvidenceMatch(projected, serverId)
-    }
-    return buildSourceWorkspace(blocks, { currentServerId: serverId })
-  }, [projected, projectionState, blocks, serverId])
+  // The host projection is the only source of trail facts. A missing value
+  // renders the gate below; the chat window, which sees only the opening
+  // slice, is never folded.
+  const workspace = useMemo(
+    () => (projected === undefined ? undefined : withEvidenceMatch(projected, serverId)),
+    [projected, serverId],
+  )
   const projectionProblem = projectionGateOf({
     projection,
     hasProjected: projected !== undefined,
@@ -377,7 +218,7 @@ function SourcesTabBody({
     t,
   })
 
-  if (projectionProblem !== undefined) {
+  if (projectionProblem !== undefined || workspace === undefined) {
     return (
       <ResultSessionContext.Provider value={sessionId}>
         <>
@@ -387,7 +228,7 @@ function SourcesTabBody({
               role={projectionState === 'failed' ? 'alert' : 'status'}
               className={workspaceCss.emptyText}
             >
-              {projectionProblem}
+              {projectionProblem ?? t('sourceProjectionStatusUnavailable')}
             </p>
           </div>
         </>

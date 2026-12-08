@@ -39,7 +39,19 @@ it('forwards a standard file context on nested PTC dispatch without copying the 
     arguments: { refs: ['zotero://user/0/item/ABCD1234'], format: 'ris' },
     signal: new AbortController().signal,
     parent: { token: parent.exec.token, environment: parent.exec.environment },
-    agent: { id: 's', session: { header: { id: 's' } } } as never,
+    agent: {
+      id: 's',
+      session: {
+        header: { id: 's' },
+        seq: 0,
+        inheritedEventCount: 0,
+        snapshotEvents: () => [],
+        eventAt: () => undefined,
+        readonlyView() {
+          return this
+        },
+      },
+    } as never,
   }
   const prepared = await pipeline.prepare(input)
   if (prepared.kind !== 'dispatch') throw new Error('nested prepare failed')

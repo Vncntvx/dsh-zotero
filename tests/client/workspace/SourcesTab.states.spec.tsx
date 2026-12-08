@@ -11,14 +11,14 @@
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ChatConversationViewNode, ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SourcesTab, type SourcesTabProps } from '../../../src/client/components/SourcesTab.tsx'
 import { zh } from '../../../src/client/locales.ts'
 import { ZOTERO_SOURCE_PROJECTION_FAILED } from '../../../src/contract.ts'
 import { statusView } from '../../helpers/status-view.ts'
-import { preparing, running, settled } from '../helpers/blocks.ts'
+import { settled } from '../helpers/blocks.ts'
 import {
   CONNECTED,
   chatOf,
@@ -146,6 +146,11 @@ describe('connectivity strip states', () => {
 })
 
 describe('sources states', () => {
+  const withoutProjection = (
+    chat: ReturnType<typeof chatOf>,
+    status: Parameters<typeof mountTab>[1],
+  ) => mountTab(chat, status, undefined, undefined, undefined, undefined, null)
+
   it('shows a registration failure instead of falling back to the loaded chat window', async () => {
     const status = vi.fn(async () => ({
       ok: true as const,
@@ -153,7 +158,7 @@ describe('sources states', () => {
         sourceProjection: { state: 'failed', code: ZOTERO_SOURCE_PROJECTION_FAILED },
       }),
     }))
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), status)
+    const { view } = withoutProjection(chatOf([toolRow(searchResult())]), status)
     await act(async () => {})
     // Format pin: the rendered alert is the localized sentence plus the stable
     // wire code, asserted by identity so a wording or code change edits one place.
@@ -169,7 +174,7 @@ describe('sources states', () => {
       ok: true as const,
       value: statusView({ sourceProjection: { state: 'ready' } }),
     }))
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), status)
+    const { view } = withoutProjection(chatOf([toolRow(searchResult())]), status)
     await act(async () => {})
     expect(screen.getByText(zh.sourceProjectionSyncing)).toBeDefined()
     expect(view.container.querySelector('[data-evidence-match]')).toBeNull()
@@ -181,7 +186,7 @@ describe('sources states', () => {
       ok: true as const,
       value: statusView({ sourceProjection: { state: 'pending' } }),
     }))
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), status)
+    const { view } = withoutProjection(chatOf([toolRow(searchResult())]), status)
     await act(async () => {})
     expect(screen.getByText(zh.sourceProjectionLoading)).toBeDefined()
     expect(view.container.querySelector('[data-evidence-match]')).toBeNull()
@@ -193,7 +198,7 @@ describe('sources states', () => {
     // loaded chat window is not a fallback while the status endpoint has not
     // spoken about the registry yet.
     const status = vi.fn(() => new Promise<{ ok: boolean; value?: unknown }>(() => {}))
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), status)
+    const { view } = withoutProjection(chatOf([toolRow(searchResult())]), status)
     await act(async () => {})
     expect(screen.getByText(zh.sourceProjectionLoading)).toBeDefined()
     expect(view.container.querySelector('[data-evidence-match]')).toBeNull()
@@ -325,32 +330,6 @@ describe('sources states', () => {
       '1',
     )
     view.unmount()
-  })
-
-  it('subscribes with the zotero signature as its equality gate', () => {
-    // The panel hands the signature function to the chat hook as the equality
-    // comparator, so a streaming publication keeps the previous snapshot (no
-    // rebuild), while a phase or order change replaces it.
-    let eq: ((a: ChatSnapshot | undefined, b: ChatSnapshot | undefined) => boolean) | undefined
-    const base = chatOf([
-      toolRow(settled({ seq: 3, callId: 'a' })),
-      toolRow(running({ callId: 'b' })),
-    ])
-    const streamed = chatOf([
-      toolRow(settled({ seq: 3, callId: 'a' })),
-      { kind: 'assistant', anchorSeq: 4 } as ChatConversationViewNode,
-      toolRow(running({ callId: 'b', argsRaw: '{"query":"a longer streamed prefix"}' })),
-    ])
-    const phaseMoved = chatOf([
-      toolRow(settled({ seq: 3, callId: 'a' })),
-      toolRow(preparing({ callId: 'b' })),
-    ])
-    mountTab(base, connectedProbe(), undefined, undefined, {
-      onChatEquality: (given) => (eq = given),
-    })
-    expect(eq).toBeDefined()
-    expect(eq!(base, streamed)).toBe(true)
-    expect(eq!(base, phaseMoved)).toBe(false)
   })
 
   it('renders the sources list with a fallback key when the session id is missing', async () => {

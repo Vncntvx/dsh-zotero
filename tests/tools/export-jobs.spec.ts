@@ -228,6 +228,13 @@ describe('zotero_export jobs', () => {
       const appendedEvents: Array<{ type: string; data: unknown }> = []
       const fakeSession = {
         header: { id: 'session-deliv', cwd: '/workspace' },
+        seq: 0,
+        inheritedEventCount: 0,
+        snapshotEvents: () => [],
+        eventAt: () => undefined,
+        readonlyView() {
+          return this
+        },
         append: (type: string, data: unknown) => {
           appendedEvents.push({ type, data })
         },

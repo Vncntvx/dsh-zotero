@@ -25,6 +25,7 @@
 import { Context, Service, type Fiber } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
 import { createVolatile, updateVolatile, volatileEntries } from '@deepseek-ai/cosmokit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -75,9 +76,19 @@ export interface HostLaneOptions {
  * `session.header`, and, where a scope is involved, `ctx`) and asserts the
  * published handle once, here, instead of at every call site.
  */
+const DEFAULT_SESSION = {
+  header: { id: 'test-session' },
+  inheritedEventCount: 0,
+  seq: 0,
+  snapshotEvents: () => [],
+  eventAt: () => undefined,
+  readonlyView() {
+    return this
+  },
+}
 const DEFAULT_AGENT = {
   id: 'test-session',
-  session: { header: { id: 'test-session' } },
+  session: DEFAULT_SESSION,
 } as never
 
 /** One booted lane: the mounted context, the scripted server, and the call surface. */
@@ -137,6 +148,10 @@ export async function setupHostLane(
       }
     }
     await ctx.plugin(StubSettings, undefined)
+    // The required registry must live where the plugin mounts. The prompt is
+    // still composed in an isolated fork so its own copy cannot shadow this
+    // registry.
+    await ctx.plugin(SessionProjectionRegistry)
     await mountSystemPrompt(ctx.isolate('sessionProjections'))
     await ctx.plugin(ToolRuntime, {})
     ctx.tools.setRoot(new NativeToolRegistry())

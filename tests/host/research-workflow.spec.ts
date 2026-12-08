@@ -1,4 +1,11 @@
-import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import {
+  buildSessionHeader,
+  SessionId,
+  SessionLogOffset,
+  SessionSeq,
+  type SessionEvent,
+  type SessionEventMap,
+} from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { describe, expect, it } from 'vitest'
@@ -7,9 +14,124 @@ import { createSourceLedgerProjection } from '../../src/session-projection/sourc
 import type { ResearchCommit, ResearchRow } from '../../src/sources/research-model.js'
 import { createEventFactory } from './support/source-ledger-events.js'
 import { resultReceipt } from '../helpers/result-receipts.js'
+import { setupCompositionLane } from '../helpers/lanes/composition-lane.js'
 
 const hash = (n: number) => n.toString(16).padStart(64, '0')
 const change = (rowId: string, row: ResearchRow) => ({ op: 'upsert' as const, rowId, row })
+it('rebuilds scholarly receipts from v7, checkpoint tails and a fork prefix', async () => {
+  const lane = await setupCompositionLane()
+  try {
+    const registry = lane.context.sessionProjections
+    const owner = SessionId('scholarly-parent')
+    const other = SessionId('scholarly-other')
+    const header = buildSessionHeader(owner)
+    const zero = SessionLogOffset(0)
+    const events: SessionEvent[] = [
+      { seq: SessionSeq(0), time: 0, type: 'turn/start', data: { turn: 1 } },
+    ]
+    const event = createEventFactory()
+    const append = (entry: SessionEvent) =>
+      events.push({ ...entry, seq: SessionSeq(events.length) })
+    const completed = (name: string, patch: Partial<SessionEventMap['job/settled']> = {}) => {
+      append(event('tool/call', { callId: name, name: 'scholarly_read', arguments: '{}' }))
+      append(
+        event('tool/result', {
+          message: { toolCallId: name, content: [] },
+          meta: { kind: 'background', jobId: name },
+        }),
+      )
+      append({
+        type: 'job/settled',
+        seq: SessionSeq(0),
+        time: 10,
+        data: {
+          jobId: JobId(name),
+          owner,
+          kind: 'scholarly',
+          label: 'read',
+          startedAt: 1,
+          finishedAt: 10,
+          toolCall: { callId: ToolCallId(name), rootCallId: ToolCallId(name) },
+          status: 'completed',
+          cause: 'producer',
+          producerReported: true,
+          ...patch,
+        },
+      })
+    }
+    const collect = (name: string, patch: Parameters<typeof resultReceipt>[0] = {}) => {
+      const receipt = resultReceipt({
+        tool: 'scholarly_read',
+        sessionId: owner,
+        jobId: name,
+        callId: name,
+        facts: {
+          researchSources: [{ kind: 'fulltext', ref: '10.1000/a', text: 'Result' }],
+        },
+        ...patch,
+      })
+      const callId = `collect-${name}`
+      append(
+        event('tool/call', {
+          callId,
+          name: 'job_output',
+          arguments: JSON.stringify({ job_id: name }),
+        }),
+      )
+      append(
+        event('tool/result', {
+          message: {
+            toolCallId: callId,
+            content: [
+              { type: 'text', text: RESULT_RECEIPT_PREFIX + JSON.stringify(receipt) },
+              { type: 'file', attachment: receipt.file as never },
+            ],
+          },
+        }),
+      )
+    }
+    append(event('tool/call', { callId: 'valid', name: 'scholarly_read', arguments: '{}' }))
+    append(event('tool/result', { message: { toolCallId: 'valid', content: [] } }))
+    completed('valid')
+    const cut = SessionLogOffset(events.length)
+    const prefix = registry.restore({}, events, zero, header, zero).checkpoint
+    collect('valid')
+    completed('wrong-owner')
+    collect('wrong-owner', { sessionId: other })
+    completed('wrong-producer')
+    collect('wrong-producer', { callId: 'another-call' })
+    completed('unreported', { producerReported: false })
+    collect('unreported')
+    completed('unsuccessful', { status: 'failed' })
+    collect('unsuccessful')
+    completed('disallowed-tool')
+    collect('disallowed-tool', { tool: 'unrecognized_tool' })
+    const stale = { zoteroSources: { ...prefix.zoteroSources!, ver: 7 } }
+    expect(registry.restoreFloor(stale)).toBe(zero)
+    const full = registry.restore(stale, events, zero, header, zero)
+    const incremental = registry.restore(prefix, events.slice(cut), cut, header, zero)
+    expect(full.checkpoint).toEqual(incremental.checkpoint)
+    expect(full.snapshot).toEqual(incremental.snapshot)
+    const projection = createSourceLedgerProjection()
+    expect(
+      projection.definition.stateSchema.parse(prefix.zoteroSources?.val).ledger.researchJobs,
+    ).toHaveProperty([':valid'], { callId: 'valid', owner, kind: 'scholarly' })
+    const sources = (checkpoint: typeof prefix) => [
+      ...projection
+        .researchOf(projection.definition.stateSchema.parse(checkpoint.zoteroSources?.val))
+        .sources.keys(),
+    ]
+    expect(sources(full.checkpoint)).toEqual(['valid:0'])
+    const child = buildSessionHeader(SessionId('scholarly-child'), { isSeeded: true })
+    const fork = registry.restore({}, events, zero, child, SessionLogOffset(events.length))
+    expect(sources(fork.checkpoint)).toEqual(['valid:0'])
+    const end = SessionLogOffset(events.length)
+    const reopened = registry.restore(fork.checkpoint, [], end, child, end)
+    expect(sources(reopened.checkpoint)).toEqual(['valid:0'])
+  } finally {
+    await lane.dispose()
+  }
+})
 
 describe('research handoffs', () => {
   it('only indexes a Scholarly background result when a matching collection settles', () => {

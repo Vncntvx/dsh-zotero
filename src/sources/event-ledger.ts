@@ -334,10 +334,6 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
         raw.data['producerReported'] !== true
       )
         return state
-      const producer =
-        state.pending[callId]?.name ??
-        factsOf(state).find((fact) => fact.callId === callId && !fact.isError)?.name
-      if (!SCHOLARLY_RESEARCH_TOOLS.some((tool) => tool === producer)) return state
       return {
         ...state,
         researchJobs: { ...state.researchJobs, [':' + jobId]: { callId, owner, kind } },

@@ -7,6 +7,7 @@ export { fileSchema, receiptSchema, isFileAttachmentRef } from './result-contrac
  * downloads, nested context, and durable job receipts.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { createHash } from 'node:crypto'
 import { isAttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -237,6 +238,10 @@ export class ResultDelivery {
     private readonly ctx: Context,
     private readonly config: () => ResolvedConfig,
     private readonly diagnostics?: DiagnosticSink,
+    private readonly researchJobOf?: (
+      session: Session,
+      jobId: string,
+    ) => { readonly callId: string; readonly owner: string } | undefined,
   ) {
     ctx.effect(() => async () => {
       this.stopping = true
@@ -619,16 +624,8 @@ export class ResultDelivery {
       )
         return next()
       if (job.kind === 'scholarly') {
-        const origin = [...exec.agent.session.snapshotEvents()]
-          .reverse()
-          .find((event) => event.type === 'job/settled' && event.data.jobId === jobId)
-        if (
-          origin?.type !== 'job/settled' ||
-          origin.data.status !== 'completed' ||
-          origin.data.toolCall?.callId !== receipt.callId ||
-          origin.data.owner !== session ||
-          !origin.data.producerReported
-        )
+        const origin = this.researchJobOf?.(exec.agent.session, jobId)
+        if (origin === undefined || origin.callId !== receipt.callId || origin.owner !== session)
           return next()
       }
       const decision = await next()

@@ -23,6 +23,7 @@ import {
   connectedProbe,
   exportOf,
   mountTab,
+  projectionOfChat,
   retrieveOf,
   searchResult,
   sessionOf,
@@ -154,7 +155,7 @@ describe('filters', () => {
     const holder = { chat: chatOf([toolRow(searchResult())]) }
     const props = {
       t,
-      useProjection: () => undefined,
+      useProjection: () => projectionOfChat(holder.chat),
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: () => zoteroClientStub(),
@@ -194,7 +195,7 @@ describe('filters', () => {
     const chat = chatOf([toolRow(searchResult()), toolRow(retrieve)])
     const props = {
       t,
-      useProjection: () => undefined,
+      useProjection: () => projectionOfChat(chat),
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: () => zoteroClientStub(),

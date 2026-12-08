@@ -35,7 +35,13 @@ function prepare(
   outputFile = 'references.ris',
 ) {
   const append = vi.fn()
-  const session = { header: { id: 'delivery-session', cwd: directory }, append }
+  const session = {
+    header: { id: 'delivery-session', cwd: directory },
+    append,
+    seq: 0,
+    snapshotEvents: () => [],
+    readonlyView: () => session,
+  }
   const policy = vi.fn(() => ({ mode, workspaceRoot: directory }))
   // External service stubs model the owning session and its policy; the actual
   // filesystem below performs atomic writes and enforces this policy.

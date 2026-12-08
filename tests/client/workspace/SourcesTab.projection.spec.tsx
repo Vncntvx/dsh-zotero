@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Sources panel consumes the host projection when it is present and keeps
- * the chat-window fold only when host status says the registry is not
- * composed; absence while registration is pending is not a fallback.
+ * The Sources panel consumes the host projection when it is present. A missing
+ * projection is a syncing or unavailable state; it is never reconstructed
+ * from the loaded chat window.
  * @module tests/client/workspace/SourcesTab.projection
  */
 
@@ -40,9 +40,19 @@ describe('the Sources panel projection path', () => {
     view.unmount()
   })
 
-  it('folds the loaded chat window once the registry is not composed', async () => {
-    const { view } = mountTab(undefined, connectedProbe())
-    expect(await screen.findByText(mockT('noSources'))).toBeDefined()
+  it('never folds the loaded chat window when no projection value arrives', async () => {
+    // `null` asks the harness for an explicitly absent projection; the tab
+    // must render its unavailable gate rather than reading chat rows.
+    const { view } = mountTab(
+      undefined,
+      connectedProbe(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      null,
+    )
+    expect(await screen.findByText(mockT('sourceProjectionStatusUnavailable'))).toBeDefined()
     view.unmount()
   })
 })

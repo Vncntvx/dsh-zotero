@@ -83,7 +83,8 @@ graph LR
     LS --> S
     S --> Z[Zotero 本地 API]
     Z --> L[本地 Zotero 文献库]
-    A -.->|工具调用快照| TR[文献轨迹]
+    A -.->|会话事件| HP[宿主会话投影]
+    HP --> TR[文献轨迹]
     U --> TR
     A --> X[学术检索组件] --> E[外部学术索引]
     S -.->|只读 lookup| PA[文档解析组件]

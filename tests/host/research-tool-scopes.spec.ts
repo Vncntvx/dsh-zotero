@@ -281,18 +281,17 @@ describe('research tool scopes', () => {
       expect(
         (await execute({ action: 'promote', id: 'session-artifact' })).error?.message,
       ).toContain('requires storageDomain')
-      await expect(
-        (lane.ctx.get('zotero') as ZoteroService).sourceWorkspacePage(
-          session,
-          AbortSignal.timeout(1000),
-          {
-            sessionId: String(session.header.id),
-            target: { kind: 'research-list' },
-          },
-          0,
-          10,
-        ),
-      ).rejects.toThrow('literature-trail projection is unavailable')
+      const page = await (lane.ctx.get('zotero') as ZoteroService).sourceWorkspacePage(
+        session,
+        AbortSignal.timeout(1000),
+        {
+          sessionId: String(session.header.id),
+          target: { kind: 'research-list' },
+        },
+        0,
+        10,
+      )
+      expect(page.page?.workspace.sourceTotal).toBe(0)
     } finally {
       await lane.teardown()
     }

@@ -83,7 +83,8 @@ graph LR
     LS --> S
     S --> Z[Zotero local API]
     Z --> L[Local Zotero library]
-    A -.->|tool-call snapshots| TR[Literature trail]
+    A -.->|session events| HP[Host session projection]
+    HP --> TR[Literature trail]
     U --> TR
     A --> X[Scholarly retrieval component] --> E[External scholarly indexes]
     S -.->|read-only lookup| PA[Document parsing component]

@@ -25,7 +25,6 @@ const LIVE_SIGNAL = new AbortController().signal
 
 /** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
-
 afterEach(async () => {
   await lane?.ctx.fiber.dispose()
   await lane?.teardown()
@@ -49,6 +48,7 @@ describe('the zotero status endpoint', () => {
     // the row the user just refreshed.
     expect(status).toEqual(
       statusView({
+        sourceProjection: { state: 'ready' },
         userWriteEnabled: false,
         endpoint: new URL(lane.mock.baseUrl).host,
         apiVersion: '3',

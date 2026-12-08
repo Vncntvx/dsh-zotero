@@ -15,6 +15,8 @@ import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/cl
 import { vi, type Mock } from 'vitest'
 import type { ZoteroStatusView } from '../../../src/client/remote.ts'
 import type { SourceWorkspace } from '../../../src/sources/model.ts'
+import { projectionOfChat } from './sources-tab-projection.ts'
+export { projectionOfChat }
 import { SourcesTab, type SourcesTabProps } from '../../../src/client/components/SourcesTab.tsx'
 import { zoteroClientStub } from './zotero-client.ts'
 import { settled } from './blocks.ts'
@@ -247,7 +249,8 @@ export function sessionsOf(sessionId = 's1', cwd?: string): SessionsStub {
  *   file address resolves against.
  * @param sessions - the catalog snapshot `useSessions` answers from.
  * @param projection - the composed projection value `useProjection` answers
- *   with; undefined mounts the tab without one (the not-composed default).
+ *   with; `undefined` builds a fixture projection from `chat` for legacy view
+ *   specs, and `null` explicitly mounts without one to exercise the gate.
  */
 export function mountTab(
   chat: ChatSnapshot | undefined,
@@ -260,8 +263,12 @@ export function mountTab(
     ) => void
   },
   sessions: SessionsStub = sessionsOf(),
-  projection?: SourceWorkspace,
+  projection?: SourceWorkspace | null,
 ): { view: ReturnType<typeof render> } {
+  const fixtureProjection =
+    projection === null
+      ? undefined
+      : (projection ?? (chat === undefined ? undefined : projectionOfChat(chat)))
   const props = {
     t: mockT,
     status,
@@ -279,7 +286,7 @@ export function mountTab(
       return chat === undefined ? undefined : sel(chat)
     },
     ...(inputActions === undefined ? {} : { inputActions }),
-    useProjection: () => projection,
+    useProjection: () => fixtureProjection,
     useRemoteAccess: () => true,
     useAccess: () => true,
     useZoteroClient: () => zoteroClientStub(),

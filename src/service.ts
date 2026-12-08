@@ -26,7 +26,7 @@ import type { ZoteroCollectionPathRequestView, ZoteroCollectionPathResultView } 
 import { ZOTERO_SOURCE_PROJECTION_FAILED, type ZoteroStatusView } from './contract.js'
 import { FulltextSnapshots, snapshotExpired } from './local/fulltext-snapshots.js'
 import type { FulltextEnhancer } from './local/fulltext-enhancer.js'
-import { Service, type Context, type Fiber, type LoggerLevel } from '@deepseek-ai/cordis'
+import { Service, type Context, type LoggerLevel } from '@deepseek-ai/cordis'
 import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
 import { FIBER_STATE } from './fiber-state.js'
 // Type-only: brings the loader `loader/volatile-update` Events merge into
@@ -40,14 +40,7 @@ import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import { SessionLogOffset, type Session } from '@deepseek-ai/dsh-session'
-import {
-  emptyLedgerState,
-  factsOf,
-  foldLedgerEvent,
-  appendedFactOf,
-  settledBlockOf,
-} from './sources/event-ledger.js'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { ResearchIndex } from './sources/research-index.js'
 import { ResearchStore } from './research-store.js'
 import { resolveResearchLocation } from './research-store.js'
@@ -258,8 +251,10 @@ export function requireZoteroService(ctx: Context, signal?: AbortSignal): Zotero
 }
 
 export class ZoteroService extends Service {
-  private sourceProjectionState: ZoteroStatusView['sourceProjection'] = { state: 'not-composed' }
-  private sourceProjectionFiber: (Fiber & PromiseLike<Fiber>) | undefined
+  private sourceProjectionState: Exclude<
+    ZoteroStatusView['sourceProjection'],
+    { state: 'not-composed' }
+  > = { state: 'pending' }
   private sourceProjectionReady: Promise<void> | undefined
   private sourceProjectionHandle: ProjectionHandle<SourceLedgerProjectionState> | undefined
   private sourceProjectionGeneration = 0
@@ -270,7 +265,7 @@ export class ZoteroService extends Service {
    * observes it unset.
    */
   private readonly sourceLedgerProjection: SourceLedgerProjection = createSourceLedgerProjection()
-  static inject = ['tools', 'systemPrompt']
+  static inject = ['tools', 'systemPrompt', 'sessionProjections']
 
   static Config = ConfigSchema
 
@@ -369,7 +364,13 @@ export class ZoteroService extends Service {
     const resolved = resolveConfig(config)
     this.diagnostics.setThreshold(resolved.debug ? 'debug' : 'info')
     this.entry = toLiveEntry(config)
-    this.resultDelivery = new ResultDelivery(ctx, () => this.config, this.diagnostics.sink)
+    this.resultDelivery = new ResultDelivery(
+      ctx,
+      () => this.config,
+      this.diagnostics.sink,
+      (session, jobId) =>
+        this.sourceProjectionHandle?.stateOf(session).ledger.researchJobs?.[`:` + jobId],
+    )
     this.researchStore = new ResearchStore(ctx)
     ctx.effect(() => () => this.researchStore.close(), 'zotero: research store teardown')
     this.jobRunner = new ZoteroJobRunner(
@@ -419,51 +420,38 @@ export class ZoteroService extends Service {
       },
       'zotero: job teardown',
     )
-    // The literature trail is served as a session projection when the harness
-    // composes the registry: the fold sees the whole log, not the bounded
-    // history window the browser chat store receives. Optional assembly: a
-    // headless composition without the registry reports not-composed.
-    this.sourceProjectionFiber = ctx.inject(['sessionProjections'], (host) => {
-      const generation = ++this.sourceProjectionGeneration
-      this.sourceProjectionState = { state: 'pending' }
-      host.effect(
-        () => () => {
-          if (this.sourceProjectionGeneration !== generation) return
-          if (this.sourceProjectionState.state !== 'failed') {
-            this.sourceProjectionState = { state: 'not-composed' }
-          }
-        },
-        'zotero: source projection registration state',
-      )
-      this.sourceProjectionReady = (async () => {
-        try {
-          const handle = await host.sessionProjections.register(
-            this.sourceLedgerProjection.definition,
-          )
-          if (this.sourceProjectionGeneration !== generation) {
-            await handle.dispose()
-            return
-          }
-          this.sourceProjectionHandle = handle
-          this.sourceProjectionState = { state: 'ready' }
-        } catch (error: unknown) {
-          if (this.sourceProjectionGeneration === generation) {
-            this.sourceProjectionState = {
-              state: 'failed',
-              code: ZOTERO_SOURCE_PROJECTION_FAILED,
-            }
-          }
-          this.diagnostics.sink.error('projection.register', errorMessageOf(error))
+    // The literature trail is a required session projection: the registry is
+    // declared in `static inject`, so a composition without it fails before
+    // this constructor runs. The handle is the only source of the fold; no
+    // headless or chat-window fallback exists.
+    const generation = ++this.sourceProjectionGeneration
+    this.sourceProjectionState = { state: 'pending' }
+    this.sourceProjectionReady = (async () => {
+      try {
+        const handle = await this.ctx.sessionProjections.register(
+          this.sourceLedgerProjection.definition,
+        )
+        if (this.sourceProjectionGeneration !== generation) {
+          await handle.dispose()
+          return
         }
-      })()
-      void this.sourceProjectionReady
-    })
+        this.sourceProjectionHandle = handle
+        this.sourceProjectionState = { state: 'ready' }
+      } catch (error: unknown) {
+        if (this.sourceProjectionGeneration === generation) {
+          this.sourceProjectionState = {
+            state: 'failed',
+            code: ZOTERO_SOURCE_PROJECTION_FAILED,
+          }
+        }
+        this.diagnostics.sink.error('projection.register', errorMessageOf(error))
+      }
+    })()
+    void this.sourceProjectionReady
     ctx.effect(
       () => () => {
         this.sourceProjectionGeneration++
-        const fiber = this.sourceProjectionFiber
         const handle = this.sourceProjectionHandle
-        this.sourceProjectionFiber = undefined
         this.sourceProjectionReady = undefined
         this.sourceProjectionHandle = undefined
         // The trail's fold cache goes with the registration: nothing can read
@@ -471,12 +459,6 @@ export class ZoteroService extends Service {
         // views past the plugin's lifetime is exactly what the ownership rule
         // forbids.
         this.sourceLedgerProjection.dispose()
-        const fiberDisposal = fiber?.dispose()
-        if (fiberDisposal !== undefined) {
-          void Promise.resolve(fiberDisposal).catch((error: unknown) => {
-            this.diagnostics.sink.error('projection.dispose', errorMessageOf(error))
-          })
-        }
         return handle?.dispose()
       },
       'zotero: source projection teardown',
@@ -558,43 +540,25 @@ export class ZoteroService extends Service {
   }
 
   /**
-   * Wait until the registration attempt behind a composed registry settles,
-   * then report its state. The registration callback never rethrows (it logs
-   * and latches `failed`), so the awaited fiber always settles normally.
+   * Wait until the required registration attempt settles, then report its
+   * state. Registration failures latch `failed`; the awaited promise always
+   * settles normally.
    */
   async sourceProjectionStatus(signal: AbortSignal): Promise<ZoteroStatusView['sourceProjection']> {
     signal.throwIfAborted()
-    if (this.ctx.get('sessionProjections') === undefined) return { state: 'not-composed' }
-    const fiber = this.sourceProjectionFiber
-    // Defensive: the fiber is assigned synchronously during composition, so
-    // no status call on a composed registry can observe it unset in practice.
-    if (fiber === undefined) return { state: 'pending' }
-    await this.awaitRegistrationOrAbort(fiber.await(), signal)
     const ready = this.sourceProjectionReady
-    if (ready !== undefined) await this.awaitRegistrationOrAbort(ready, signal)
+    if (ready === undefined) return { state: 'pending' }
+    await this.awaitRegistrationOrAbort(ready, signal)
     signal.throwIfAborted()
-    // Between composition and the callback's first tick the state is still
-    // the constructed `not-composed`; that reads as pending, not as absence.
-    if (this.sourceProjectionState.state === 'not-composed') return { state: 'pending' }
     return this.sourceProjectionState
   }
-
-  /** Per-session fold state for hosts that compose no session projection. */
-  private readonly headlessResearch = new WeakMap<
-    Session,
-    {
-      offset: number
-      ledger: ReturnType<typeof emptyLedgerState>
-      index?: ResearchIndex
-    }
-  >()
 
   async researchState(
     session: Session,
     signal: AbortSignal,
   ): Promise<{
     index: ResearchIndex
-    budget: ReturnType<typeof emptyLedgerState>['researchBudget']
+    budget: SourceLedgerProjectionState['ledger']['researchBudget']
   }>
   async researchState(
     session: Session,
@@ -602,48 +566,27 @@ export class ZoteroService extends Service {
     requireIndex: false,
   ): Promise<{
     index?: ResearchIndex
-    budget: ReturnType<typeof emptyLedgerState>['researchBudget']
+    budget: SourceLedgerProjectionState['ledger']['researchBudget']
   }>
   async researchState(session: Session, signal: AbortSignal, requireIndex = true) {
     const status = await this.sourceProjectionStatus(signal)
-    if (status.state === 'ready' && this.sourceProjectionHandle !== undefined) {
-      const state = this.sourceProjectionHandle.stateOf(session)
-      const index = requireIndex ? this.sourceLedgerProjection.researchOf(state) : undefined
-      index?.bindSession(String(session.header.id))
-      return {
-        ...(index && { index }),
-        budget: state.ledger.researchBudget,
-      }
-    }
-    if (status.state !== 'not-composed' && requireIndex)
+    const handle = this.sourceProjectionHandle
+    if (status.state !== 'ready' || handle === undefined) {
       throw new ZoteroError(
         'The literature-trail projection is unavailable.',
         ZOTERO_CAPABILITY_UNAVAILABLE,
       )
-    const current = this.headlessResearch.get(session) ?? {
-      offset: 0,
-      ledger: emptyLedgerState(),
     }
-    // Headless hosts omit SessionQuery, so the fold replays the new suffix
-    // of the session snapshot directly.
-    for (const event of session.snapshotEvents(SessionLogOffset(current.offset))) {
-      const next = foldLedgerEvent(current.ledger, event)
-      const fact = appendedFactOf(current.ledger, next)
-      if (fact !== undefined) current.index?.apply(settledBlockOf(fact))
-      current.ledger = next
-      current.offset++
+    const state = handle.stateOf(session)
+    const index = requireIndex ? this.sourceLedgerProjection.researchOf(state) : undefined
+    index?.bindSession(String(session.header.id))
+    return {
+      ...(index && { index }),
+      budget: state.ledger.researchBudget,
     }
-    if (requireIndex && current.index === undefined) {
-      const index = new ResearchIndex()
-      for (const fact of factsOf(current.ledger)) index.apply(settledBlockOf(fact))
-      current.index = index
-    }
-    current.index?.bindSession(String(session.header.id))
-    this.headlessResearch.set(session, current)
-    return { index: current.index, budget: current.ledger.researchBudget }
   }
 
-  /** Read a page from one synchronous session snapshot. */
+  /** Read a page from the required `zoteroSources` projection handle. */
   async sourceWorkspacePage(
     session: Session,
     signal: AbortSignal,

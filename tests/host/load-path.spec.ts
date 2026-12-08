@@ -50,7 +50,7 @@ describe('the Loader export path every host entry goes through', () => {
     const core = loader.unwrapExports(await import('../../src/index.js'))
     const library = loader.unwrapExports(await import('../../src/library/index.js'))
     const scholarly = loader.unwrapExports(await import('../../src/scholarly/index.js'))
-    expect(core.inject).toEqual(['tools', 'systemPrompt'])
+    expect(core.inject).toEqual(['tools', 'systemPrompt', 'sessionProjections'])
     expect(library.inject).toEqual(['zotero'])
     expect(scholarly.inject).toEqual(['tools', 'systemPrompt'])
   })

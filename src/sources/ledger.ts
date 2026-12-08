@@ -13,9 +13,9 @@
  * projection reads its view once per committed event on a session of any
  * length, so a per-view cost proportional to the whole log would make the
  * trail quadratic in the event count. `buildSourceWorkspace` keeps the
- * one-shot contract the browser fallback and the specs use: fold every block,
- * then freeze once. Both paths share the same fold and the same freeze, so the
- * incremental index cannot drift from the pure builder.
+ * one-shot contract the specs use: fold every block, then freeze once. Both
+ * paths share the same fold and the same freeze, so the incremental index
+ * cannot drift from the pure builder.
  * @module dsh-zotero/sources/ledger
  */
 
@@ -1486,9 +1486,9 @@ export class SourceWorkspaceIndex {
 
 /**
  * Build the source workspace in one pass over the session's zotero call
- * blocks. The browser fallback and the specs use this; the host projection
- * keeps a {@link SourceWorkspaceIndex} instead so a long session does not
- * refold its whole log on every event.
+ * blocks. The specs use this pure builder; the host projection keeps a
+ * {@link SourceWorkspaceIndex} instead, and the production browser consumes
+ * only the projection.
  * @param blocks - zotero tool call blocks in transcript order.
  * @param options - the connected instance's Server ID, when known.
  * @returns the aggregated workspace.

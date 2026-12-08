@@ -106,7 +106,7 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 ### 文献轨迹
 
-轨迹只展示本会话读类工具与导出产生的事实，不记录写入或库外文献。投影状态版本为 5。分块 ledger 记录需要去重的 PTC 调用和未完成调用，旧 checkpoint 由宿主从持久事件重放。活动分支复用分块累计计数和 PTC 去重集合，分页从增量索引读取。`tests/host/source-ledger-cache.spec.ts` 检查历史、分叉和长会话追加。运行中、失败、已停止的调用只计入 `operations`，不进入成果；没有条目 ref 的检索另计入 `searchOperations`。检索 episode 按 identity 折叠；`evidenceMatch` 由客户端用状态探针物化。完整事件与正文由宿主保留，分页读取不截断正文。
+轨迹只展示本会话读类工具与导出产生的事实，不记录写入或库外文献。投影状态版本为 7。`zoteroSources` 投影是浏览器读取轨迹的唯一来源；投影缺失、pending 或 failed 时只呈现对应状态，不从 `ChatSnapshot` 或会话事件重建。分块 ledger 记录需要去重的 PTC 调用和未完成调用，旧 checkpoint 由宿主从持久事件重放。活动分支复用分块累计计数和 PTC 去重集合，分页从增量索引读取。`tests/host/source-ledger-cache.spec.ts` 检查历史、分叉和长会话追加。运行中、失败、已停止的调用只计入 `operations`，不进入成果；没有条目 ref 的检索另计入 `searchOperations`。检索 episode 按 identity 折叠；`evidenceMatch` 由客户端用状态探针物化。完整事件与正文由宿主保留，分页读取不截断正文。
 
 ## 状态、存储与一致性
 
@@ -146,7 +146,7 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 
 ### 轨迹持久状态
 
-投影版本 5 在结算事实中保存 PTC 去重标记。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
+投影版本 7 在结算事实中保存 PTC 去重标记。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
 
 ### 外部缓存
 

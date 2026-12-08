@@ -17,11 +17,14 @@ import {
   chatOf,
   connectedProbe,
   mountTab,
+  projectionOfChat,
   searchResult,
   sessionsOf,
   toolRow,
   type SessionsStub,
 } from '../helpers/sources-tab-harness.tsx'
+import { workspaceOf } from '../helpers/source-fixtures.ts'
+import type { SourceWorkspace } from '../../../src/sources/model.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { zoteroClientStub } from '../helpers/zotero-client.ts'
 
@@ -155,16 +158,24 @@ describe('ZoteroSurfaceBoundary', () => {
 describe('the Sources tab keeps its registration when its body throws', () => {
   it('renders the panel fallback instead of propagating out of the component', () => {
     const logged = captureConsoleError()
-    // A snapshot whose presentation order throws is the minimal honest stand-in
+    // A projection whose source list throws is the minimal honest stand-in
     // for "the workspace build blew up on a block shape this build did not
-    // know": the collector walks `order` during the tab's own render.
-    const hostile = chatOf([toolRow(searchResult())])
-    Object.defineProperty(hostile, 'order', {
+    // know": the tab folds the projection during its own render.
+    const hostile = workspaceOf([])
+    Object.defineProperty(hostile, 'sources', {
       get() {
-        throw new Error('order unavailable: malformed snapshot')
+        throw new Error('sources unavailable: malformed projection')
       },
     })
-    const { view } = mountTab(hostile, connectedProbe())
+    const { view } = mountTab(
+      undefined,
+      connectedProbe(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      hostile,
+    )
     expect(view.container.querySelector('[data-zotero-surface-error]')).not.toBeNull()
     expect(view.container.textContent).toContain(zh.renderFailed)
     expect(
@@ -174,18 +185,18 @@ describe('the Sources tab keeps its registration when its body throws', () => {
 
   it('resets the error boundary when switching to another session', async () => {
     captureConsoleError()
-    const hostile = chatOf([toolRow(searchResult())])
-    Object.defineProperty(hostile, 'order', {
+    const hostile = workspaceOf([])
+    Object.defineProperty(hostile, 'sources', {
       get() {
-        throw new Error('order unavailable: malformed snapshot')
+        throw new Error('sources unavailable: malformed projection')
       },
     })
 
     let currentSessionId = 's1'
-    let currentChat: ChatSnapshot = hostile
+    let currentProjection: SourceWorkspace = hostile
     const props = {
       t: mockT,
-      useProjection: () => undefined,
+      useProjection: () => currentProjection,
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
@@ -196,7 +207,7 @@ describe('the Sources tab keeps its registration when its body throws', () => {
       // follows the session switch like the real store does.
       useSessions: (sel: (snapshot: SessionsStub) => unknown) =>
         sel(sessionsOf(currentSessionId, '/ws/project')),
-      useChat: (sel: (snap: ChatSnapshot) => unknown) => sel(currentChat),
+      useChat: (sel: (snap: ChatSnapshot) => unknown) => sel(chatOf()),
     } as unknown as SourcesTabProps
 
     const view = render(<SourcesTab {...props} />)
@@ -204,7 +215,7 @@ describe('the Sources tab keeps its registration when its body throws', () => {
 
     // Switch to a healthy session
     currentSessionId = 's2'
-    currentChat = chatOf([toolRow(searchResult())])
+    currentProjection = projectionOfChat(chatOf([toolRow(searchResult())]))
     view.rerender(<SourcesTab {...props} />)
 
     expect(view.container.querySelector('[data-zotero-surface-error]')).toBeNull()
@@ -218,9 +229,10 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     // tab hands it to the workspace as the plain `openFile(path)` seat the
     // components already speak, and this is where the root is applied.
     const openResource = vi.fn<(url: string) => void>()
+    const projection = projectionOfChat(chatOf([toolRow(attachmentResult('storage/paper.pdf'))]))
     const props = {
       t: mockT,
-      useProjection: () => undefined,
+      useProjection: () => projection,
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
@@ -248,9 +260,10 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     // address: `fileAddressFor` falls back to the absolute path, so the call
     // is never dropped and never leaves the Session's scope.
     const openResource = vi.fn<(url: string) => void>()
+    const projection = projectionOfChat(chatOf([toolRow(attachmentResult())]))
     const props = {
       t: mockT,
-      useProjection: () => undefined,
+      useProjection: () => projection,
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,

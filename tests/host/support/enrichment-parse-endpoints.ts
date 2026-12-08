@@ -164,7 +164,7 @@ export async function endpointFixture(
     {
       typert: true,
       compose: async (ctx) => {
-        await ctx.plugin(SessionProjectionRegistry)
+        if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
         await ctx.plugin(AgentRegistry)
         await ctx.plugin(RemoteAccessService)
         await ctx.plugin(TypertGatewayService)

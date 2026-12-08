@@ -68,7 +68,7 @@ Lexical retrieval ranks with BM25 (k1=1.2, b=0.75) over each item's own passage 
 
 A fulltext read first looks for valid same-source Markdown; on a miss, local reads use Zotero `/fulltext`, and scholarly reads download an authorized PDF and extract its text. `complete=true` returns the whole bounded document or a spill handle; a window chain continues losslessly with `nextStart`/`continuation`. Each continuation verifies the source stamp before using its offset; a changed source or generation invalidates it. Complete-content hashes use the original UTF-16 code units. An absent artifact or changed source stamp is a normal miss; permission, I/O, and corrupt-protocol failures are reported explicitly.
 
-The literature trail folds session events incrementally, delivers list heads by window with exact aggregates computed before truncation (filter counts, passage totals, deduplicated export count, and an exact total per list). Lists cut by the window are paged back through the core `sourcePage`; every continuation must carry the previous `revision`, and a moved trail is refused with `ZOTERO_SOURCE_PAGE_STALE`. Evidence facts keep the attachment, match kind, and matched fields; only successful, structurally valid calls produce facts.
+The literature trail folds session events incrementally. The `zoteroSources` projection is the browser's only source for the trail; a missing, pending, or failed projection renders its status and never reconstructs a workspace from `ChatSnapshot` or session events. It delivers list heads by window with exact aggregates computed before truncation (filter counts, passage totals, deduplicated export count, and an exact total per list). Lists cut by the window are paged back through the core `sourcePage`; every continuation must carry the previous `revision`, and a moved trail is refused with `ZOTERO_SOURCE_PAGE_STALE`. Evidence facts keep the attachment, match kind, and matched fields; only successful, structurally valid calls produce facts.
 
 Claim links are reader-authored. Browser session storage holds at most 32 claims with 24 links each and a combined 256 Ki UTF-16 code-unit limit. Each link retains an excerpt, source and attachment references, and the available retrieval and position identifiers. Reader location uses a unique match in the current projection and the same verifier as the source inspector.
 
@@ -106,7 +106,7 @@ A parse receipt carries target identity, generation, mode, cached or new artifac
 
 ### Literature Trail
 
-The trail shows only read and export facts produced in the current session; it records no writes and no out-of-library literature. Projection state version 5 records deduplicated PTC calls and pending calls in the chunked ledger. The host replays durable events for older checkpoints. The active branch reuses cumulative chunk counts and the PTC deduplication set. Paging reads from the incremental index. `tests/host/source-ledger-cache.spec.ts` covers history, forks, and long-session appends. Running, failed, and stopped calls count only toward `operations`; ref-less searches additionally count toward `searchOperations`. Search episodes fold by identity; the client materializes `evidenceMatch` from the status probe. The host retains complete events and bodies; paging never truncates their content.
+The trail shows only read and export facts produced in the current session; it records no writes and no out-of-library literature. Projection state version 7 records deduplicated PTC calls and pending calls in the chunked ledger. The host replays durable events for older checkpoints. The active branch reuses cumulative chunk counts and the PTC deduplication set. Paging reads from the incremental index. `tests/host/source-ledger-cache.spec.ts` covers history, forks, and long-session appends. Running, failed, and stopped calls count only toward `operations`; ref-less searches additionally count toward `searchOperations`. Search episodes fold by identity; the client materializes `evidenceMatch` from the status probe. The host retains complete events and bodies; paging never truncates their content.
 
 ## State, Storage, and Consistency
 
@@ -146,7 +146,7 @@ Browse cards keep at most 20 full prefix rows and count JSON separators inside a
 
 ### Trail Persistent State
 
-Projection version 5 persists PTC deduplication markers in settled facts. The host restores older checkpoints by replaying session events. Each active branch derives its own dispatch ID set and applies only newly settled facts to its index. Paging uses the same index, slices by offset, and reuses filtered positions while the view stays current. The host checks session permission before and after reading a page. `tests/host/source-page.spec.ts` covers paging and permission.
+Projection version 7 persists PTC deduplication markers in settled facts. The host restores older checkpoints by replaying session events. Each active branch derives its own dispatch ID set and applies only newly settled facts to its index. Paging uses the same index, slices by offset, and reuses filtered positions while the view stays current. The host checks session permission before and after reading a page. `tests/host/source-page.spec.ts` covers paging and permission.
 
 ### External Cache
 
