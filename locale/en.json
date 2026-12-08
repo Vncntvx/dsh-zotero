@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-zotero",
+    "description": "Core component: connects to the local Zotero library. In chat, the agent searches library items, locates source passages, checks reference lists against the library, and exports citations; the Literature Trail at the top of the session records search criteria, source passages, and exports. Write access must be enabled in settings, and each submission requires session approval.",
+    "detail": "docs/plugin-detail.en.md"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "dsh-zotero/enrichment",
+    "description": "Document enrichment: after a user explicitly submits a specific Zotero PDF attachment or public PDF link, MinerU parses the document into Markdown. Parsed output is stored locally and reused by later searches; semantic ranking runs locally, and models can be downloaded in settings. Enabling it authorizes sending documents to MinerU."
+  }
+}
