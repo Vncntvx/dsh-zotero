@@ -344,8 +344,8 @@ The following were not run this round and are marked "Not accepted". Before runn
 
 ### Gates actually run (real results)
 
-- `npm test` passed 875 of 877 spec files. Of 8,402 tests, 8,373 passed and 29 were skipped, including live Zotero and the write probe. The default suite uses local or simulated fixtures. Rerun these gates after the final batch of commits and record the counts (release checklist step 9).
-- `npm run release:check` exited with code 0. Formatting, the Harness pin, developer guards, styles, build, post-build type checking, coverage, the semantic calibration self-check, and package verification all passed. Global coverage reached 95.68% statements, 91.73% branches, 96.68% functions, and 97.33% lines. Research execution modules have dedicated coverage thresholds.
+- `npm test` passed 954 of 956 spec files. Of 8,798 tests, 8,769 passed and 29 were skipped, including live Zotero and the write probe. The default suite uses local or simulated fixtures. Rerun these gates after the final batch of commits and record the counts (release checklist step 9).
+- `npm run release:check` exited with code 0. Formatting, the Harness pin, developer guards, styles, build, post-build type checking, coverage, the semantic calibration self-check, and package verification all passed. Global coverage reached 95.41% statements, 91.33% branches, 96.33% functions, and 97.1% lines. Research execution modules have dedicated coverage thresholds.
 - The packaged `discovery-smoke.mjs --browser` passed component installation, the Literature Panel, settings persistence across reload, and the Reader's ranged PDF reading and fingerprint verification with a synthetic fixture in a temporary Harness profile.
 - `npm run test:integration` ran 22 read-only checks against local Zotero. Twenty passed. The saved-search and group-library checks failed because the library lacked those fixtures. The live write probe was not run.
 
