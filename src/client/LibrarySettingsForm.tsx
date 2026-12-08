@@ -68,7 +68,8 @@ function draftValue<K extends LibraryPreferenceKey>(
 ): LibraryPreferences[K] | undefined {
   if (state[key].invalid) return undefined
   const text = state[key].text
-  return (text === '' ? LIBRARY_DEFAULTS[key] : JSON.parse(text)) as LibraryPreferences[K]
+  if (text === '') return undefined
+  return JSON.parse(text) as LibraryPreferences[K]
 }
 function ChoiceField({
   field,
@@ -178,8 +179,7 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
     />
   )
   const sections = draftValue(state, 'detailExpandedSections')
-  const metricRules =
-    draftValue(state, 'journalMetricListOrder') ?? LIBRARY_DEFAULTS.journalMetricListOrder
+  const metricRules = draftValue(state, 'journalMetricListOrder')
   const detailFields =
     draftValue(state, 'journalMetricDetailFields') ?? LIBRARY_DEFAULTS.journalMetricDetailFields
   const boolean = (field: 'rightSidebarEnabled' | 'allowUrlPdfRead') => (
@@ -357,12 +357,16 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
                 </Button>
               )}
             </div>
-            <JournalMetricListSettings
-              t={t}
-              rules={metricRules}
-              disabled={disabled}
-              onChange={(rules) => actions.edit('journalMetricListOrder', JSON.stringify(rules))}
-            />
+            {metricRules === undefined ? (
+              <p className={fieldCss.hint}>{t('journalMetricsListInvalid')}</p>
+            ) : (
+              <JournalMetricListSettings
+                t={t}
+                rules={metricRules}
+                disabled={disabled}
+                onChange={(rules) => actions.edit('journalMetricListOrder', JSON.stringify(rules))}
+              />
+            )}
           </div>
           <div className={fieldCss.field}>
             <div className={fieldCss.fieldHead}>

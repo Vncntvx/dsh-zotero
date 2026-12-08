@@ -37,18 +37,20 @@ it('accepts every panel preference through a live entry update', async () => {
   expect(resolveLibraryConfig(config)).toEqual(changes)
 })
 
-it('loads the old metric order and keeps the accepted presets when a duplicate is rejected', async () => {
+it('rejects the legacy metric order and keeps accepted rules when a duplicate is rejected', async () => {
   lane = await setupCompositionLane()
   const entry = [...lane.context.loader.entries()].find((row) => row.options.id === 'library')!
   const config = lane.context.zoteroLibrary.config
+  const initial = resolveLibraryConfig(config).journalMetricListOrder
   await entry.update({ config: { journalMetricListOrder: ['cssci', 'ccf'] } })
-  const accepted = resolveLibraryConfig(config).journalMetricListOrder
-  expect(accepted).toEqual({
+  expect(resolveLibraryConfig(config).journalMetricListOrder).toEqual(initial)
+  const accepted = {
     international: ['ccf'],
     chineseCore: ['cssci', 'ccf'],
     dualPriority: 'international',
     limit: 2,
-  })
+  } as const
+  await entry.update({ config: { journalMetricListOrder: accepted } })
   await entry.update({
     config: { journalMetricListOrder: { ...accepted, chineseCore: ['pku', 'pku'] } },
   })

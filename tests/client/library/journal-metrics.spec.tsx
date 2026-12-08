@@ -11,6 +11,7 @@ import { ITEM_DETAIL, mountPanel, searchPage } from '../helpers/library-panel-ha
 import { zoteroClientStub } from '../helpers/zotero-client.ts'
 import libraryCss from '../../../src/client/components/library/library.module.css'
 
+const CCF_ORDER = { ...DEFAULT_JOURNAL_METRIC_LIST, international: ['ccf'], limit: 1 } as const
 const journal = 'Sample Journal & Science'
 const metrics = {
   status: 'ready',
@@ -76,18 +77,13 @@ it('updates list and header metrics independently and wraps every selected metri
   expect(within(info).queryByText('IF 5.2')).toBeNull()
   expect(within(header).getByText('IF 5.2')).toBeTruthy()
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-  act(() =>
-    settings.publish({ value: { journalMetricsEnabled: true, journalMetricListOrder: ['ccf'] } }),
-  )
+  const order = { journalMetricsEnabled: true, journalMetricListOrder: CCF_ORDER }
+  act(() => settings.publish({ value: order }))
   expect(screen.getAllByText('CCF B')).toHaveLength(2)
   expect(screen.getAllByText('JCR Q1')).toHaveLength(1)
   act(() =>
     settings.publish({
-      value: {
-        journalMetricsEnabled: true,
-        journalMetricListOrder: ['ccf'],
-        journalMetricDetailFields: ['custom', 'ccf', 'sci', 'sciif'],
-      },
+      value: { ...order, journalMetricDetailFields: ['custom', 'ccf', 'sci', 'sciif'] },
     }),
   )
   expect(within(header).getByText('DUFE A')).toBeTruthy()

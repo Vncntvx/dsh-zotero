@@ -4,12 +4,9 @@ import { isVolatile } from '@deepseek-ai/cosmokit'
 import Schema from '@deepseek-ai/schemastery'
 import {
   JOURNAL_METRIC_DETAIL_FIELDS,
-  JOURNAL_METRIC_FIELDS,
   JOURNAL_METRIC_LIST_CANDIDATES,
   JOURNAL_METRIC_LIST_LIMITS,
   JOURNAL_METRIC_LIST_PROFILES,
-  type JournalMetricField,
-  type JournalMetricListRules,
 } from '../journal-metrics.js'
 import {
   LIBRARY_CHOICES,
@@ -20,12 +17,8 @@ import {
   type LibraryPreferences,
 } from '../library-preferences.js'
 
-type StoredLibraryPreferences = Omit<LibraryPreferences, 'journalMetricListOrder'> & {
-  journalMetricListOrder: JournalMetricListRules | readonly JournalMetricField[]
-}
 export type LibraryConfig = {
-  [K in keyof StoredLibraryPreferences]?:
-    StoredLibraryPreferences[K] | Volatile<StoredLibraryPreferences[K]>
+  [K in keyof LibraryPreferences]?: LibraryPreferences[K] | Volatile<LibraryPreferences[K]>
 }
 const choices = (values: readonly (string | number)[]) =>
   Schema.union(values.map((value) => Schema.const(value)))
@@ -67,15 +60,12 @@ export const LibraryConfigSchema = Schema.object({
     .default(LIBRARY_DEFAULTS.easyScholarSecretKeyRef)
     .description('EasyScholar 的宿主凭据引用名。')
     .volatile(),
-  journalMetricListOrder: Schema.union([
-    Schema.object({
-      international: Schema.array(choices(JOURNAL_METRIC_LIST_CANDIDATES)).required(),
-      chineseCore: Schema.array(choices(JOURNAL_METRIC_LIST_CANDIDATES)).required(),
-      dualPriority: choices(JOURNAL_METRIC_LIST_PROFILES).required(),
-      limit: choices(JOURNAL_METRIC_LIST_LIMITS).required(),
-    }),
-    Schema.array(choices(JOURNAL_METRIC_FIELDS)),
-  ])
+  journalMetricListOrder: Schema.object({
+    international: Schema.array(choices(JOURNAL_METRIC_LIST_CANDIDATES)).required(),
+    chineseCore: Schema.array(choices(JOURNAL_METRIC_LIST_CANDIDATES)).required(),
+    dualPriority: choices(JOURNAL_METRIC_LIST_PROFILES).required(),
+    limit: choices(JOURNAL_METRIC_LIST_LIMITS).required(),
+  })
     .default({
       ...LIBRARY_DEFAULTS.journalMetricListOrder,
       international: [...LIBRARY_DEFAULTS.journalMetricListOrder.international],

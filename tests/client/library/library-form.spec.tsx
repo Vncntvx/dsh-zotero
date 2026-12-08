@@ -132,6 +132,20 @@ describe('LibrarySettingsSection', () => {
     controller.dispose()
   })
 
+  it('shows an invalid journal order instead of silently rendering the default', () => {
+    const scope = fakeScope({
+      value: {
+        journalMetricListOrder: ['sci', 'sciif'],
+      },
+    })
+    const controller = new LibraryFormController(scope)
+    render(<LibraryHarness face={controller.inject()} view="page" dictionary={zh} />)
+
+    expect(screen.getByText(zh.journalMetricsListInvalid)).toBeDefined()
+    expect(screen.queryByText(zh.journalMetricsListHint)).toBeNull()
+    controller.dispose()
+  })
+
   it('renders the overridden reset button and resets the field when clicked', () => {
     const scope = fakeScope({
       value: {

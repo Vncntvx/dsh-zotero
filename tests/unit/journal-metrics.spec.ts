@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   DEFAULT_JOURNAL_METRIC_LIST,
-  journalMetricListRulesOf,
+  isJournalMetricListRules,
   journalMetricListValues,
 } from '../../src/journal-metrics.js'
 
@@ -38,22 +38,17 @@ it('applies only configured candidates for journals outside either set and dedup
   )
 })
 
-it('migrates legacy defaults and preserves custom metric order and its display limit', () => {
-  expect(journalMetricListRulesOf(['sci', 'sciif', 'sciUp'])).toEqual(defaults)
-  expect(journalMetricListRulesOf(['sciif', 'ccf', 'pku'])).toEqual({
-    international: ['sciif', 'ccf'],
-    chineseCore: ['ccf', 'pku'],
-    dualPriority: 'international',
-    limit: 3,
-  })
-  expect(journalMetricListRulesOf(['pku'])).toEqual({
-    ...defaults,
-    chineseCore: ['pku'],
-    limit: 1,
-  })
-  expect(journalMetricListRulesOf(['sciif'])).toEqual({
-    ...defaults,
-    international: ['sciif'],
-    limit: 1,
-  })
+it('accepts only the object metric-list rules and rejects the legacy array', () => {
+  expect(isJournalMetricListRules(defaults)).toBe(true)
+  expect(
+    isJournalMetricListRules({
+      international: ['sciif', 'ccf'],
+      chineseCore: ['ccf', 'pku'],
+      dualPriority: 'international',
+      limit: 3,
+    }),
+  ).toBe(true)
+  expect(isJournalMetricListRules(['sci', 'sciif', 'sciUp'])).toBe(false)
+  expect(isJournalMetricListRules(['pku'])).toBe(false)
+  expect(isJournalMetricListRules({ ...defaults, limit: 4 })).toBe(false)
 })

@@ -21,7 +21,6 @@ import {
   isJournalMetricDetailFields,
   isJournalMetricListRules,
   journalMetricDetailFieldsOf,
-  journalMetricListRulesOf,
 } from '../journal-metrics.ts'
 import { CREDENTIAL_REFERENCE, type CredentialInfo } from './helpers/credential-reference.ts'
 import type { ScholarlyCredentialPort } from './scholarly-form-controller.ts'
@@ -64,14 +63,17 @@ function fieldSpecs(): SettingsFieldSpec[] {
       }
     return {
       field,
-      format: (value) =>
-        JSON.stringify(
-          field === 'journalMetricListOrder'
-            ? (journalMetricListRulesOf(value) ?? LIBRARY_DEFAULTS.journalMetricListOrder)
-            : field === 'journalMetricDetailFields' && isJournalMetricDetailFields(value)
-              ? journalMetricDetailFieldsOf(value)
-              : (value ?? LIBRARY_DEFAULTS[field]),
-        ),
+      format: (value) => {
+        if (field === 'journalMetricListOrder') {
+          if (value === undefined) return JSON.stringify(LIBRARY_DEFAULTS.journalMetricListOrder)
+          return isJournalMetricListRules(value) ? JSON.stringify(value) : ''
+        }
+        return JSON.stringify(
+          field === 'journalMetricDetailFields' && isJournalMetricDetailFields(value)
+            ? journalMetricDetailFieldsOf(value)
+            : (value ?? LIBRARY_DEFAULTS[field]),
+        )
+      },
       parse: (text) => {
         if (text.trim() === '') return { kind: 'clear' }
         try {

@@ -4,8 +4,8 @@ import {
   DEFAULT_JOURNAL_METRIC_LIST,
   EASYSCHOLAR_SECRET_KEY_REF,
   isJournalMetricDetailFields,
+  isJournalMetricListRules,
   journalMetricDetailFieldsOf,
-  journalMetricListRulesOf,
   type JournalMetricDetailField,
   type JournalMetricListRules,
 } from './journal-metrics.js'
@@ -69,8 +69,8 @@ export function libraryPreferencesOf(raw: Readonly<Record<string, unknown>>): Li
   ) {
     throw new Error('Invalid library preference: easyScholarSecretKeyRef')
   }
-  const list = journalMetricListRulesOf(result.journalMetricListOrder)
-  if (!list) {
+  const list = result.journalMetricListOrder
+  if (!isJournalMetricListRules(list)) {
     throw new Error('Invalid library preference: journalMetricListOrder')
   }
   if (!isJournalMetricDetailFields(result.journalMetricDetailFields)) {

@@ -21,6 +21,8 @@ export const libraryEn = {
   journalMetricsListFields: 'Metrics in the item list',
   journalMetricsListHint:
     'Metrics appear in this order when available. Compact lists show up to two.',
+  journalMetricsListInvalid:
+    'The saved metric order is invalid. Reset this field and choose the rules again.',
   journalMetricsInternational: 'International indexes',
   journalMetricsChineseCore: 'Chinese core journals',
   journalMetricsDualPriority: 'Priority for journals in both lists',
@@ -148,6 +150,7 @@ export const libraryZh: Record<keyof typeof libraryEn, string> = {
   journalMetricsSecretOpenSite: '打开 easyscholar.cc ↗',
   journalMetricsListFields: '列表展示指标',
   journalMetricsListHint: '按此顺序显示有结果的指标，紧凑列表最多两项',
+  journalMetricsListInvalid: '已保存的指标顺序无效，请重置此字段并重新选择规则',
   journalMetricsInternational: '国际索引',
   journalMetricsChineseCore: '中文核心',
   journalMetricsDualPriority: '双收录时优先',
