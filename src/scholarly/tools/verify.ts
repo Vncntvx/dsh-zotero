@@ -11,7 +11,7 @@
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { defineZoteroTool as defineTool } from '../../define-tool.js'
 import { mapWithConcurrency } from '../../concurrency.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import { titleKey, titleTokens } from '../normalize.js'
 import {
   crossrefMatchReference,
@@ -539,14 +539,13 @@ export function createScholarlyVerifyTool(
       // question than the one asked. It counts the list as submitted,
       // blanks included, matching the ids cap in scholarly_cite.
       if (args.references.length > SCHOLARLY_VERIFY_MAX_REFERENCES) {
-        throw new ZoteroError(
+        invalidArgs(
           `references accepts at most ${SCHOLARLY_VERIFY_MAX_REFERENCES} entries per call; got ${args.references.length}. Split the list across calls.`,
-          ZOTERO_INVALID_ARGUMENT,
         )
       }
       const list = args.references.map((r) => r.trim()).filter(Boolean)
       if (list.length === 0) {
-        throw new ZoteroError('references parameter cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+        invalidArgs('references parameter cannot be empty.')
       }
 
       return await runScholarlyJob({

@@ -6,7 +6,6 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { ZOTERO_INVALID_ARGUMENT } from '../../../src/errors.js'
 import {
   EXEC_CONTEXT,
   createMockHost,
@@ -388,7 +387,7 @@ describe('scholarly_cite value handling', () => {
     await expect(
       tool.execute({ ids, format: 'bibtex' }, EXEC_CONTEXT as never),
     ).rejects.toMatchObject({
-      code: ZOTERO_INVALID_ARGUMENT,
+      code: 'INVALID_ARGS',
       message: expect.stringContaining('at most 30'),
     })
     expect(seen).toHaveLength(0)

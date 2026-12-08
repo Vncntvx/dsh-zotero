@@ -16,7 +16,7 @@ import { routeQuery } from '../router.js'
 import { SOURCE_SEARCHERS } from '../sources/index.js'
 import { SCHOLARLY_SOURCE_IDS, SCHOLARLY_SOURCE_NAMES, type ScholarlyQuery } from '../types.js'
 import { annotateWithLibraryStatus } from '../zotero-link.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import {
   allSourcesFailedText,
   failureTextOf,
@@ -89,7 +89,7 @@ export function createScholarlySearchTool(
     timeoutMs: 180_000,
     async execute(args, exec) {
       const text = args.query.trim()
-      if (!text) throw new ZoteroError('query parameter cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+      if (!text) invalidArgs('query parameter cannot be empty.')
 
       const limit = Math.min(
         host.maxResults(),

@@ -37,8 +37,7 @@ import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../writ
 import {
   WRITE_LIST_SELECTION_MESSAGE,
   writeListTooLongMessage,
-  ZOTERO_INVALID_ARGUMENT,
-  ZoteroError,
+  invalidArgs,
 } from '../errors.js'
 import type { ZoteroService } from '../service.js'
 import { assertWritePayload } from '../write-bounds.js'
@@ -246,13 +245,10 @@ export function buildBatchItemsRequest(
   const total = creates.length + updates.length + deletes.length
 
   if (total === 0) {
-    throw new ZoteroError(WRITE_LIST_SELECTION_MESSAGE, ZOTERO_INVALID_ARGUMENT)
+    invalidArgs(WRITE_LIST_SELECTION_MESSAGE)
   }
   if (total > config.writeListMaxItems) {
-    throw new ZoteroError(
-      writeListTooLongMessage('batch items', config.writeListMaxItems),
-      ZOTERO_INVALID_ARGUMENT,
-    )
+    invalidArgs(writeListTooLongMessage('batch items', config.writeListMaxItems))
   }
 
   const deleteKeys = new Set<string>()
@@ -276,7 +272,7 @@ export function buildBatchItemsRequest(
       (!addCols || addCols.length === 0) &&
       (!removeCols || removeCols.length === 0)
     ) {
-      throw new ZoteroError(WRITE_LIST_SELECTION_MESSAGE, ZOTERO_INVALID_ARGUMENT)
+      invalidArgs(WRITE_LIST_SELECTION_MESSAGE)
     }
     return {
       ref,

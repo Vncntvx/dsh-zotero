@@ -484,6 +484,8 @@ export const ZOTERO_REMOTE_REASON: Record<
   ZOTERO_WRITE_UNAUTHORIZED: 'zotero/write',
   ZOTERO_WRITE_CONFLICT: 'zotero/write',
   ZOTERO_WRITE_RATE_LIMITED: 'zotero/write',
+  ZOTERO_SUBAGENT_WRITE_DENIED: 'zotero/write',
+  ZOTERO_RESEARCH_BUDGET_EXHAUSTED: 'zotero/capability-unavailable',
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE: 'zotero/write',
 }
 

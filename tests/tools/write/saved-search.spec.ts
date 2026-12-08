@@ -520,7 +520,7 @@ describe('saved-search execution through the approval seam', () => {
     })
     expect(result.isError).toBe(true)
     if (!result.isError) throw new Error('unreachable')
-    expect(result.error.info?.code).toBe(ZOTERO_INVALID_ARGUMENT)
+    expect(result.error.info?.code).toBe('INVALID_ARGS')
     expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
   })
 

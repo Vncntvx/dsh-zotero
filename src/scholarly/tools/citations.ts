@@ -9,7 +9,7 @@ import { formatPaperItem, fuseRankedLists } from '../fusion.js'
 import { openAlexIdOf, parsePaperIdentifier } from '../fulltext/resolve.js'
 import { lookupOpenAlex, openalexLinkedWorks } from '../sources/openalex.js'
 import { annotateWithLibraryStatus } from '../zotero-link.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import { allSourcesFailedText, failureTextOf, isLocalAddressRejection } from './failure.js'
 import {
   SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
@@ -51,10 +51,7 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
       const parsedId = parsePaperIdentifier(raw)
       const openAlexLookupId = parsedId ? openAlexIdOf(parsedId) : undefined
       if (!openAlexLookupId) {
-        throw new ZoteroError(
-          'Please provide a valid DOI, an arXiv ID, or a PMID.',
-          ZOTERO_INVALID_ARGUMENT,
-        )
+        invalidArgs('Please provide a valid DOI, an arXiv ID, or a PMID.')
       }
 
       const limit = Math.min(

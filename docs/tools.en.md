@@ -8,6 +8,8 @@ Read tools expose their declared domain result to Native and programmatic callin
 
 When argument validation fails (for example `refs` sent as `ref`), all dsh-zotero tools attach a parameter-correction hint after the `invalid arguments` error, indicating the rejected parameter and the intended name. Matching ignores case and `_`/`-`, and an adjacent character transposition counts as one edit. The hint appears only for a unique near-match.
 
+Constraints the parameter schema cannot express and tool bodies hand-check (empty query, empty identifier, empty batch, a contract cap, an unknown section) fail with `ToolArgsError` / `INVALID_ARGS`, so the host treats them as argument refusals and enables the correction hint. Domain layers, endpoints, and shared builders that serve both the tool and the wire keep `ZOTERO_INVALID_ARGUMENT`, so a failure crossing the wire retains its domain identity.
+
 All registered tools have closed root parameters: any undeclared name fails with `INVALID_ARGS` before execution, network access or approval.
 
 Every write tool’s `{kind:"declined"}` can carry `feedback`: the complete custom plan-review response reaches the model and renders as separate user feedback. Free text always declines the current plan; the model must revise the plan and request approval again.
@@ -964,7 +966,7 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_FILE_MISSING`                      | The recorded local attachment file does not exist on disk                                                                              |
 | `ZOTERO_FILE_UNREADABLE`                   | The local attachment path cannot be resolved or the file is unreadable (`zotero_get` with `locations` reports it as `location.reason`) |
 | `ZOTERO_INVALID_REF`                       | Ref format violates the `zotero://` grammar or targets an unsupported library                                                          |
-| `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints                                                                                                   |
+| `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints (domain layers, endpoints, and shared builders; tool hand checks use `INVALID_ARGS`)                |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | A collection or saved-search name matches several same-name objects                                                                    |
 | `ZOTERO_TIMEOUT`                           | Provider request timed out                                                                                                             |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API response stream exceeds the read cap                                                                                               |
@@ -993,6 +995,8 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_WRITE_APPROVAL_UNAVAILABLE`        | The plan review card cannot start interaction (no interactive channel or a system-level failure)                                       |
 | `ZOTERO_WRITE_CONFLICT`                    | Write version precondition conflict (412); the object was modified externally                                                          |
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero authorization or data write request rate limited (429)                                                                          |
+| `ZOTERO_SUBAGENT_WRITE_DENIED`             | A restricted subagent called a write tool; the refusal precedes execution and `info.name` is `zotero-subagent-guard`                     |
+| `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | The research workflow exhausted its discovery or read budget; the refusal precedes execution and `info.name` is `zotero-research`        |
 
 ---
 

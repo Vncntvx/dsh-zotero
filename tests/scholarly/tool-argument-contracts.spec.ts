@@ -38,7 +38,8 @@ it('refuses a bare landing-page URL before fetching any scholarly index', async 
     id: 'https://publisher.example/article/landing',
   })
   expect(result.isError).toBe(true)
-  expect(JSON.stringify(result)).toContain('ZOTERO_INVALID_ARGUMENT')
+  expect(JSON.stringify(result)).toContain('INVALID_ARGS')
+  expect(JSON.stringify(result)).not.toContain('ZOTERO_INVALID_ARGUMENT')
   expect(fetch).not.toHaveBeenCalled()
 })
 

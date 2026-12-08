@@ -24,6 +24,7 @@ import {
 } from '../skills/research-workflows.js'
 import { validateResearchStages } from '../skills/research-stages.js'
 import { resolveResearchLocation, type ResearchScope } from '../research-store.js'
+import { ZOTERO_RESEARCH_BUDGET_EXHAUSTED } from '../error-codes.js'
 
 function stableJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) =>
@@ -152,6 +153,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
         kind: 'deny',
         reason:
           'Workflow budget or batch limit reached. Discovery calls require limit <= 8. Reuse observed sources or record partial results and gaps.',
+        info: { name: 'zotero-research', code: ZOTERO_RESEARCH_BUDGET_EXHAUSTED },
       }
     return next()
   })

@@ -33,6 +33,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { LIBRARY_WRITE_TOOL_NAMES } from './constants.js'
 import type { DiagnosticsRecorder } from './diagnostics.js'
 import { errorMessageOf } from './errors.js'
+import { ZOTERO_SUBAGENT_WRITE_DENIED } from './error-codes.js'
 
 /** The model-facing denial. One constant, so a wording change edits one place. */
 export const SUBAGENT_WRITE_DENIAL_REASON =
@@ -59,7 +60,12 @@ export function createSubagentGuard(ctx: Context, diagnostics: DiagnosticsRecord
     if (disposed) return undefined
     if (!WRITE_NAME_SET.has(execution.name)) return undefined
     const agent = execution.agent
-    return agent !== undefined && isRestricted(agent) ? SUBAGENT_WRITE_DENIAL_REASON : undefined
+    return agent !== undefined && isRestricted(agent)
+      ? {
+          reason: SUBAGENT_WRITE_DENIAL_REASON,
+          info: { name: 'zotero-subagent-guard', code: ZOTERO_SUBAGENT_WRITE_DENIED },
+        }
+      : undefined
   })
 
   const registryInjection = ctx.inject(['agents'], (actx) => {

@@ -9,7 +9,7 @@ import { defineZoteroTool as defineTool } from '../../define-tool.js'
 import type { ScholarlyTextStore } from '../fulltext/store.js'
 import { extractOutline, findSection, rankPassages } from '../fulltext/evidence-bridge.js'
 import { parsePaperIdentifier, resolveScholarlyFullText } from '../fulltext/resolve.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import { requireEvidenceQueryWithinLimit } from '../../evidence-query.js'
 import { ZOTERO_MAX_QUERY_VARIANTS } from '../../constants.js'
 import { queryVariantsOf } from '../../tools/query-variants.js'
@@ -119,18 +119,12 @@ export function createScholarlyReadTool(
     async execute(args, exec) {
       const maxChars = host.maxContentChars ? host.maxContentChars() : 12_000
       if (args.max_chars !== undefined && (args.max_chars < 1 || args.max_chars > maxChars)) {
-        throw new ZoteroError(
-          `max_chars must be between 1 and ${maxChars}.`,
-          ZOTERO_INVALID_ARGUMENT,
-        )
+        invalidArgs(`max_chars must be between 1 and ${maxChars}.`)
       }
       const raw = args.id.trim()
       const parsedId = parsePaperIdentifier(raw)
       if (!parsedId) {
-        throw new ZoteroError(
-          'Please provide a valid arXiv ID, DOI, PMID, PMCID, or public PDF URL.',
-          ZOTERO_INVALID_ARGUMENT,
-        )
+        invalidArgs('Please provide a valid arXiv ID, DOI, PMID, PMCID, or public PDF URL.')
       }
       const queryVariants = queryVariantsOf(args.queryVariants)
       if (args.query !== undefined) requireEvidenceQueryWithinLimit(args.query)
@@ -228,11 +222,10 @@ export function createScholarlyReadTool(
                   .filter((s) => s.level <= 2)
                   .map((s) => `"${s.id}. ${s.title}"`)
                   .join(', ')
-                throw new ZoteroError(
+                invalidArgs(
                   sections.length === 0
                     ? NO_SECTION_HEADINGS_MESSAGE
                     : `Section "${args.section}" not found. Available main sections: ${available}`,
-                  ZOTERO_INVALID_ARGUMENT,
                 )
               }
               activeText = fullText.text.slice(sec.start, sec.end)

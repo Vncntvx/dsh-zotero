@@ -8,6 +8,8 @@ dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。�
 
 参数校验失败（例如把 `refs` 写成 `ref`）时，所有 dsh-zotero 工具都会在管线的 `invalid arguments` 错误后附一条纠错提示，同时指明被拒绝的参数名与声明的参数名。匹配忽略大小写与 `_`/`-`，相邻字符换位计为一次编辑。提示仅在存在唯一近似匹配时出现，标明拒绝与建议参数。
 
+参数 schema 无法表达、由工具体手检的约束（空查询、空标识、空批次、超出契约上限、找不到的章节等）以 `ToolArgsError` / `INVALID_ARGS` 拒绝，让宿主按参数拒绝处理并启用纠错提示。领域层、端点与同时服务工具和 wire 的共享 builder 仍使用 `ZOTERO_INVALID_ARGUMENT`，使跨 wire 的失败保留领域身份。
+
 全部注册工具的参数根对象均关闭：任何未声明参数都会在执行、网络请求和审批之前以 `INVALID_ARGS` 拒绝。
 
 所有写工具的 `{kind:"declined"}` 均可携带 `feedback`：用户在计划卡输入的修改意见会完整返回模型，并显示为独立的用户反馈正文。自由文本始终拒绝当前计划；模型需要根据意见重新制定计划并再次请求批准。
@@ -964,7 +966,7 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_FILE_MISSING`                      | 记录的本地附件文件在磁盘上不存在                                                               |
 | `ZOTERO_FILE_UNREADABLE`                   | 本地附件路径无法解析或文件不可读（`zotero_get` 的 `locations` 会把它降级为 `location.reason`） |
 | `ZOTERO_INVALID_REF`                       | ref 格式不符合 `zotero://` 语法规范或引用了不受支持的库                                        |
-| `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则                                                                           |
+| `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则（领域层、端点与共享 builder；工具手检使用 `INVALID_ARGS`）               |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | 合集或保存搜索名称匹配到多个同名对象                                                           |
 | `ZOTERO_TIMEOUT`                           | 提供方请求超时                                                                                 |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API 响应数据流超出读取上限                                                                     |
@@ -993,6 +995,8 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_WRITE_APPROVAL_UNAVAILABLE`        | 会话审批或计划审查无法完成交互（无交互通道或系统级异常）                                       |
 | `ZOTERO_WRITE_CONFLICT`                    | 写入版本前置条件冲突（412），对象已被外部修改                                                  |
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero 授权或数据写请求被限流（429）                                                           |
+| `ZOTERO_SUBAGENT_WRITE_DENIED`             | 受限子代理越权调用写工具；拒绝发生在执行前，`info.name` 为 `zotero-subagent-guard`              |
+| `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | 研究流程的发现或读取预算已耗尽；拒绝发生在执行前，`info.name` 为 `zotero-research`             |
 
 ---
 

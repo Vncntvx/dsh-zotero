@@ -7,7 +7,7 @@
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { defineZoteroTool as defineTool } from '../../define-tool.js'
 import { mapWithConcurrency } from '../../concurrency.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import { parsePaperIdentifier } from '../fulltext/resolve.js'
 import { httpStatusOf } from '../transport/http.js'
 import { lookupEuropePmc } from '../sources/pmc.js'
@@ -85,15 +85,14 @@ export function createScholarlyCiteTool(host: ScholarlyToolHost): ToolDefinition
           : FORMAT_MIME_TYPES[args.format]
 
       if (!args.ids || args.ids.length === 0) {
-        throw new ZoteroError('ids parameter cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+        invalidArgs('ids parameter cannot be empty.')
       }
       // The cap is part of the tool's contract, so exceeding it is a named
       // refusal: silently dropping ids would answer a different question
       // than the one asked.
       if (args.ids.length > SCHOLARLY_CITE_MAX_IDS) {
-        throw new ZoteroError(
+        invalidArgs(
           `ids accepts at most ${SCHOLARLY_CITE_MAX_IDS} identifiers per call; got ${args.ids.length}. Split the list across calls.`,
-          ZOTERO_INVALID_ARGUMENT,
         )
       }
 

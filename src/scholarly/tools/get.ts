@@ -21,7 +21,7 @@ import {
   isLocalAddressRejection,
   someSourcesFailedText,
 } from './failure.js'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../../errors.js'
+import { invalidArgs } from '../../errors.js'
 import {
   SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
   toCleanJsonRecords,
@@ -51,7 +51,7 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
     timeoutMs: 60_000,
     async execute(args, exec): Promise<ScholarlyToolOutput> {
       const raw = args.id.trim()
-      if (!raw) throw new ZoteroError('id parameter cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+      if (!raw) invalidArgs('id parameter cannot be empty.')
 
       const id = parsePaperIdentifier(raw)
       const keys = await host.keys()
@@ -104,10 +104,9 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
         // URL string as a title returns whatever happens to match, and the
         // result then reads like an exact hit, so point at the tool that reads
         // a URL instead of guessing.
-        throw new ZoteroError(
+        invalidArgs(
           'A URL has no scholarly record to look up. Use scholarly_read with that URL to read its text, ' +
             'or pass a DOI, arXiv ID, PMID, or PMCID instead.',
-          ZOTERO_INVALID_ARGUMENT,
         )
       }
 

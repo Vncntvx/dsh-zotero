@@ -7,7 +7,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { ZoteroError, ZOTERO_INVALID_ARGUMENT } from '../errors.js'
+import { invalidArgs } from '../errors.js'
 import { planValue, planBlock } from '../write-plan.js'
 import { requireUpdateField } from '../write-item-rules.js'
 import { assertWritePayload } from '../write-bounds.js'
@@ -194,7 +194,7 @@ export function registerSavedSearchTools(ctx: Context, service: ZoteroService): 
             // is the tool-layer fail-fast every other write tool keeps.
             const name = assertNonBlank('name', args.name)
             if (args.conditions.length === 0)
-              throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+              invalidArgs('conditions cannot be empty.')
             const request: ZoteroCreateSavedSearchRequest = { name, conditions: args.conditions }
             return await service.createSavedSearch(request, {
               exec,
@@ -232,7 +232,7 @@ export function registerSavedSearchTools(ctx: Context, service: ZoteroService): 
             assertWritePayload(args, service.config.writeFieldMaxChars)
             requireUpdateField({ name: args.name, conditions: args.conditions })
             if (args.conditions?.length === 0)
-              throw new ZoteroError('conditions cannot be empty.', ZOTERO_INVALID_ARGUMENT)
+              invalidArgs('conditions cannot be empty.')
             const request: ZoteroUpdateSavedSearchRequest = {
               search: parseWritableRef(args.search, ['search']),
               ...(args.name === undefined ? {} : { name: assertNonBlank('name', args.name) }),

@@ -10,7 +10,6 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { ZOTERO_INVALID_ARGUMENT } from '../../src/errors.js'
 import { createScholarlyCiteTool } from '../../src/scholarly/tools/cite.js'
 import {
   createScholarlyVerifyTool,
@@ -346,7 +345,7 @@ describe('scholarly_verify verdict details', () => {
     const tool = createScholarlyVerifyTool(host)
     const references = Array.from({ length: 50 }, (_, i) => `Author ${i} (2020). Title ${i}.`)
     await expect(tool.execute({ references }, EXEC_CONTEXT as never)).rejects.toMatchObject({
-      code: ZOTERO_INVALID_ARGUMENT,
+      code: 'INVALID_ARGS',
       message: expect.stringContaining('at most 40'),
     })
   })
@@ -359,7 +358,7 @@ describe('scholarly_verify verdict details', () => {
       ...Array.from({ length: 5 }, () => '   '),
     ]
     await expect(tool.execute({ references }, EXEC_CONTEXT as never)).rejects.toMatchObject({
-      code: ZOTERO_INVALID_ARGUMENT,
+      code: 'INVALID_ARGS',
       message: expect.stringContaining('got 45'),
     })
   })
