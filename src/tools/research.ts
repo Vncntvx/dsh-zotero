@@ -25,14 +25,7 @@ import {
 import { validateResearchStages } from '../skills/research-stages.js'
 import { resolveResearchLocation, type ResearchScope } from '../research-store.js'
 import { ZOTERO_RESEARCH_BUDGET_EXHAUSTED } from '../error-codes.js'
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    item !== null && typeof item === 'object' && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : item,
-  )
-}
+import { stableJson } from '../stable-json.js'
 
 function digest(value: unknown): string {
   return createHash('sha256').update(stableJson(value)).digest('hex')
@@ -144,7 +137,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
     if (
       exec.definition === undefined ||
       !isResearchBudgetTool(exec.name) ||
-      typeof exec.agent?.session?.snapshotEvents !== 'function'
+      exec.agent?.session === undefined
     )
       return next()
     const { budget } = await service.researchState(exec.agent.session, exec.signal, false)
@@ -275,7 +268,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             }),
           )
         }
-        if (typeof session?.snapshotEvents !== 'function')
+        if (session === undefined)
           throw new ToolContextUnavailableError('Research handoff requires an owning session.')
         const { index: sessionIndex, budget } = await service.researchState(session, exec.signal)
         exec.signal.throwIfAborted()

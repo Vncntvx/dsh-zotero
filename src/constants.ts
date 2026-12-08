@@ -101,15 +101,6 @@ export const ZOTERO_ITEMKEY_BATCH = 50
 export const ZOTERO_LIST_PAGE_ROWS = 100
 
 /**
- * How many normalized rows one filtered trash scan retains in-request so the
- * first page serve can skip the per-key read-back (an `itemKey=` listing
- * cannot see trashed rows, so the read-back is one `GET /items/{key}` per
- * page key). Past the cap the serve falls back to the read-back; the cap
- * bounds the request's transient memory.
- */
-export const ZOTERO_FILTERED_ROW_RETENTION = 1000
-
-/**
  * The literature-trail workspace's wire-view windows. The projection state
  * folds the whole session log (the trail is complete by contract); the VIEW
  * the client receives is windowed so a long session cannot grow the wire

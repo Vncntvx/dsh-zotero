@@ -13,9 +13,9 @@ type ParsedTranslationTarget = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[numb
  * detaches its view; the translator keeps going and stores its result.
  * @module dsh-zotero/client/components/library/parsed-translation-jobs
  */
-export type ParsedTranslationJobStatus = 'running' | 'completed' | 'failed' | 'cancelled'
+type ParsedTranslationJobStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 
-export interface ParsedTranslationJobResult {
+interface ParsedTranslationJobResult {
   readonly text: string
   readonly segments: readonly MarkdownTranslationSegment[]
 }
@@ -44,7 +44,7 @@ interface JobRecord extends Omit<ParsedTranslationJobView, 'result'> {
   readonly abort: AbortController
   result?: ParsedTranslationJobResult
 }
-export interface ParsedTranslationJobRequest {
+interface ParsedTranslationJobRequest {
   readonly sessionId: string
   readonly artifactId: string
   readonly fingerprint?: string

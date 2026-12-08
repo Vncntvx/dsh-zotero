@@ -157,7 +157,7 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 
 ## 工具一览
 
-插件注册 24 个本地工具（9 个读工具 + 15 个写工具）与 7 个学术检索工具。本地写入默认关闭、仅写个人库、每次写入需审批；学术检索工具随 `dsh-zotero/scholarly` 组件启用。
+插件注册 24 个本地工具（9 个读工具 + 15 个写工具）与 7 个学术检索工具；启用 `dsh-zotero/enrichment` 时另有 1 个解析检索工具。本地写入默认关闭、仅写个人库、每次写入需审批；学术检索工具随 `dsh-zotero/scholarly` 组件启用。
 
 ### 本地读取工具（9 个）
 
@@ -185,7 +185,13 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 | `scholarly_verify`         | 对照 Crossref 官方数据库核验参考文献真实性与撤稿状态                      |
 | `scholarly_save_to_zotero` | 将外部检索到的文献保存至本地 Zotero 个人库（写操作，需审批）              |
 
-另有 15 个写入工具，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作，见[工具参考](docs/tools.md)。
+### 解析检索工具（1 个，可选组件 `dsh-zotero/enrichment`）
+
+| 工具                   | 用途                                           |
+| ---------------------- | ---------------------------------------------- |
+| `zotero_search_parsed` | 检索已解析文档的 Markdown 段落并返回来源位置。 |
+
+15 个写入工具是这 24 个本地工具的一部分，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作，完整清单见[工具参考](docs/tools.md)。
 
 ## 说明文档
 

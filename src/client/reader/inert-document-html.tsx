@@ -123,9 +123,9 @@ const DOCUMENT_ATTRIBUTES = new Set([
 ])
 
 /** Maximum nodes rebuilt per document before the snapshot is marked truncated. */
-export const DOCUMENT_NODE_BUDGET = 20_000
+const DOCUMENT_NODE_BUDGET = 20_000
 /** Maximum element nesting rebuilt before the snapshot is marked truncated. */
-export const DOCUMENT_DEPTH_BUDGET = 32
+const DOCUMENT_DEPTH_BUDGET = 32
 
 function tableSpan(node: HTMLElement, name: 'colspan' | 'rowspan') {
   const span = Number(node.getAttribute(name))

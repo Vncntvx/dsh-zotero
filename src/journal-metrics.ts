@@ -63,7 +63,7 @@ export const DEFAULT_JOURNAL_METRIC_DETAIL_FIELDS = Object.freeze([
 export const JOURNAL_METRIC_LIST_CANDIDATES = ['jcr', ...JOURNAL_METRIC_FIELDS] as const
 export const JOURNAL_METRIC_LIST_PROFILES = ['international', 'chineseCore'] as const
 export const JOURNAL_METRIC_LIST_LIMITS = [1, 2, 3] as const
-export type JournalMetricListCandidate = (typeof JOURNAL_METRIC_LIST_CANDIDATES)[number]
+type JournalMetricListCandidate = (typeof JOURNAL_METRIC_LIST_CANDIDATES)[number]
 export type JournalMetricListProfile = (typeof JOURNAL_METRIC_LIST_PROFILES)[number]
 export interface JournalMetricListRules {
   readonly international: readonly JournalMetricListCandidate[]

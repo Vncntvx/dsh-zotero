@@ -377,7 +377,7 @@ export function fulltextContinuationOf(proof: FulltextContinuationProof): string
   return Buffer.from(JSON.stringify(proof), 'utf8').toString('base64url')
 }
 
-/** Parse the legacy v1 token before reading the source. */
+/** Parse the v1 continuation token; v1 is the only accepted version. */
 export function parseFulltextContinuation(token: string): FulltextContinuationProof {
   const invalid = () =>
     new ZoteroError(FULLTEXT_CONTINUATION_INVALID_MESSAGE, ZOTERO_INVALID_ARGUMENT)

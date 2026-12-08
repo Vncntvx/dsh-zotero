@@ -59,7 +59,7 @@ type AssertNever<T extends never> = T
 declare const _readerSurfaceComplete: AssertNever<MissingReaderField>
 
 /** The visible display groups; each is a locale key. */
-export type ReaderGroupKey =
+type ReaderGroupKey =
   'groupReaderHistory' | 'groupReaderView' | 'groupReaderAnnotations' | 'groupReaderTranslation'
 
 /**
@@ -84,7 +84,7 @@ export const READER_FIELD_GROUPS: readonly {
 ]
 
 /** One selectable provider/model route from the live model catalog. */
-export interface ReaderModelCandidate {
+interface ReaderModelCandidate {
   /** Opaque lookup key; callers never parse it. */
   readonly key: string
   /** Display label (`model · provider`). */
@@ -98,7 +98,7 @@ export interface ReaderModelCandidate {
 }
 
 /** The catalog facts the picker needs, detached from the Remote carrier. */
-export interface ReaderModelCatalog {
+interface ReaderModelCatalog {
   readonly groups: readonly {
     readonly id: string
     readonly name: string

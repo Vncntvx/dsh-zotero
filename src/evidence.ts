@@ -497,7 +497,7 @@ export function rankChunks(query: string, chunks: readonly EvidenceChunk[]): Ran
  * @param query - one query text.
  * @param corpus - the prepared corpus.
  */
-export function rankPrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
+function rankPrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
   return scorePrepared(query, corpus).sort((a, b) => {
     if (a.score !== b.score) return b.score - a.score
     return a.index - b.index

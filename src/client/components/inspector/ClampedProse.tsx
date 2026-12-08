@@ -6,7 +6,7 @@ import { Button, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-u
 import css from './inspector.module.css'
 
 /** Localized labels for the clamped-prose disclosure. */
-export interface ClampedProseLabels {
+interface ClampedProseLabels {
   /** Visible label while the prose is clamped. */
   readonly expand: string
   /** Visible label while the prose is expanded. */

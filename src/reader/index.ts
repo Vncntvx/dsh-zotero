@@ -13,6 +13,7 @@ export {
   type ReaderTranslationTarget,
   type ResolvedReaderConfig,
 } from './config.js'
-export * from './identity.js'
-export * from './evidence.js'
-export * from './reading-state.js'
+// Identity, evidence shapes, and reading state are internals of this
+// component. Code that needs them imports the owning module directly; the
+// public entry stays the component class, its config, and the translation
+// preferences that a host may resolve.

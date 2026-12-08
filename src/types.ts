@@ -112,6 +112,10 @@ export interface ZoteroStatus {
    */
   write?: { enabled: boolean; authorized: boolean }
   userWriteEnabled?: boolean
+  /** A committed transport configuration failed to build; calls fail closed. */
+  transport?: { state: 'failed'; code: 'ZOTERO_TRANSPORT_FAILED' }
+  /** The write tool surface failed to reconcile; writes fail closed. */
+  writeSurface?: { state: 'degraded'; code: 'ZOTERO_WRITE_SURFACE_FAILED' }
   diagnosis: string
 }
 
@@ -1203,10 +1207,17 @@ export interface ZoteroNoteTextFormatting {
 export interface ZoteroNoteTextEdit {
   readonly offset: number
   readonly text: string
+  /**
+   * Single-run format. `formatRange` may narrow it; `formatRange` without
+   * `format` is rejected. Mutually exclusive with `formatting`.
+   */
   readonly format?: (typeof import('./constants.js').ZOTERO_READER_NOTE_FORMATS)[number]
   /** Half-open UTF-16 range within text. Omit to format the whole run. */
   readonly formatRange?: TextRange
-  /** Multiple whole-run or selected-span formats. Mutually exclusive with legacy fields. */
+  /**
+   * One or more whole-run or selected-span formats. When present it is the
+   * only formatting representation: `format` and `formatRange` must be absent.
+   */
   readonly formatting?: readonly ZoteroNoteTextFormatting[]
 }
 

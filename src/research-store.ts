@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { stableJson } from './stable-json.js'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
@@ -81,16 +82,6 @@ type StoredResearchRecord = z.infer<typeof storedRecord>
 
 function key(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-}
-
-function stableJson(value: unknown): string {
-  return (
-    JSON.stringify(value, (_key, item: unknown) =>
-      item !== null && typeof item === 'object' && !Array.isArray(item)
-        ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-        : item,
-    ) ?? 'null'
-  )
 }
 
 function contentHash(value: unknown): string {

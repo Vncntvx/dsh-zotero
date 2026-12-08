@@ -56,7 +56,7 @@ export function noPassageMessage(
 
 export const PLAIN_TEXT_OUTLINE_MESSAGE =
   'This copy contains plain text extracted from a PDF and has no section headings. Read in chunks or search with query.'
-export const MARKDOWN_OUTLINE_MESSAGE =
+const MARKDOWN_OUTLINE_MESSAGE =
   'This Markdown copy has no section headings. Read in chunks or search with query.'
 export const NO_SECTION_HEADINGS_MESSAGE =
   'This copy has no section headings; read in chunks or use query.'

@@ -9,6 +9,7 @@ import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
 import type { FulltextArtifactProvenance } from '../../local/fulltext-enhancer.js'
+import { mapWithConcurrency } from '../../concurrency.js'
 import { readRegularFile } from '../../regular-file.js'
 import { errorDetailOf } from '../../errors.js'
 
@@ -63,6 +64,8 @@ const DEFAULT_MEMORY_ITEMS = 8
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const CACHE_MAX_RECORDS = 256
 const CACHE_MAX_BYTES = 128 * 1_048_576
+
+type FileStat = (path: string) => Promise<{ readonly size: number; readonly mtimeMs: number }>
 
 interface CachePolicy {
   readonly ttlMs: number
@@ -190,6 +193,7 @@ export class ScholarlyTextStore {
     public readonly root: string = dshCachePath('zotero-scholarly'),
     private readonly memoryItems: number = DEFAULT_MEMORY_ITEMS,
     policy: Partial<CachePolicy> = {},
+    private readonly statFile: FileStat = stat,
   ) {
     this.policy = {
       ttlMs: CACHE_TTL_MS,
@@ -347,18 +351,18 @@ export class ScholarlyTextStore {
     const root = join(this.root, CACHE_DIRECTORY)
     const entries = await readdir(root, { withFileTypes: true })
     const records = (
-      await Promise.all(
-        entries
-          .filter((entry) => entry.isFile() && /^[a-f0-9]{64}\.json$/.test(entry.name))
-          .map(async (entry) => {
-            try {
-              const info = await stat(join(root, entry.name))
-              return { name: entry.name, bytes: info.size, createdAt: info.mtimeMs }
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-              throw error
-            }
-          }),
+      await mapWithConcurrency(
+        entries.filter((entry) => entry.isFile() && /^[a-f0-9]{64}\.json$/.test(entry.name)),
+        8,
+        async (entry) => {
+          try {
+            const info = await this.statFile(join(root, entry.name))
+            return { name: entry.name, bytes: info.size, createdAt: info.mtimeMs }
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+            throw error
+          }
+        },
       )
     )
       .filter((record) => record !== undefined)

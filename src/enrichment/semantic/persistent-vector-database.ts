@@ -27,7 +27,7 @@ function fieldsOf(key: string) {
   return { model, digest, artifact, generation }
 }
 
-export interface PersistentVectorDatabase {
+interface PersistentVectorDatabase {
   read(
     keys: readonly string[],
     cancelled: Int32Array,

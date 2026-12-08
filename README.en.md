@@ -157,7 +157,7 @@ After installation, open a new conversation and replace `[research topic]` in th
 
 ## Tools
 
-The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieval tools. Local writes are off by default, target only the personal library, and need approval each time; scholarly tools follow the `dsh-zotero/scholarly` component.
+The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieval tools; enabling `dsh-zotero/enrichment` adds 1 parsed-search tool. Local writes are off by default, target only the personal library, and need approval each time; scholarly tools follow the `dsh-zotero/scholarly` component.
 
 ### Local read tools (9)
 
@@ -185,7 +185,13 @@ The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieva
 | `scholarly_verify`         | Verify reference list authenticity, DOI matches, and retraction notices against Crossref          |
 | `scholarly_save_to_zotero` | Save externally retrieved papers to the personal Zotero library (write operation, needs approval) |
 
-Another 15 write tools cover notes, tags and collection membership, collections, items, saved searches, Trash restore, library-wide tags, and batch operations; see the [tool reference](docs/tools.en.md).
+### Parsed-search tool (1, optional component `dsh-zotero/enrichment`)
+
+| Tool                   | Purpose                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| `zotero_search_parsed` | Search parsed Markdown passages and return their source locations. |
+
+The 15 write tools are part of those 24 local tools and cover notes, tags and collection membership, collections, items, saved searches, Trash restore, library-wide tags, and batch operations; see the [tool reference](docs/tools.en.md).
 
 ## Documentation
 

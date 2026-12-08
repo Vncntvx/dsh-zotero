@@ -196,7 +196,7 @@ MinerU API 主机固定为 `mineru.net`，`Authorization` 只发往该主机；�
 
 URL PDF 阅读由 `library.allowUrlPdfRead` 独立授权；下载检查逐跳重定向、HTTPS 降级、类型、PDF 文件头、32 MiB、60 秒与两并发；撤销授权取消在途请求。浏览器只保留来源附件 ref，恢复的阅读标签通过显式重载重新下载并替换原标签。
 
-模型下载只允许固定种子主机、按 revision 的 URL、逐跳重校验、字节上限与 SHA-256 校验；host 路径不支持代理，CLI 支持 `--proxy`。解析页远端图片在显示前转换为普通链接，只有产物携带的本地图片经受控 Blob URL 显示；代码块中的示例不改；上游 renderer 先接受远端图片再调用 pathImages，因此拒绝策略在本地语法树阶段完成。
+模型下载只允许固定种子主机、按 revision 的 URL，并在每一跳把主机回钉到所选镜像的种子域（`hf-mirror.com` 或 `huggingface.co`/`hf.co` 子域）；仍逐跳重校验 HTTPS 与公网地址，并执行字节上限与 SHA-256 校验；host 路径不支持代理，CLI 支持 `--proxy`。解析页远端图片在显示前转换为普通链接，只有产物携带的本地图片经受控 Blob URL 显示；代码块中的示例不改；上游 renderer 先接受远端图片再调用 pathImages，因此拒绝策略在本地语法树阶段完成。
 
 凭据：学术检索与 MinerU token 都是 `ctx.credentials` 的引用，每次调用解析；引用无效、服务缺失、值为空或含非法字符时 fail closed（`ZOTERO_SCHOLARLY_CREDENTIAL_UNRESOLVED`、`ZOTERO_SCHOLARLY_CREDENTIALS_UNAVAILABLE`、`ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED`），不降级为匿名或免费。上游 `resolveCredentialRef` 在未挂载 credentials 服务时会回落到启动环境，本仓库因此保留本地按调用解析装配，服务缺失仍是失败。Zotero 写授权存于 `dsh-credentials`，不进入插件配置。
 
@@ -239,6 +239,8 @@ FTS5 覆盖率按已提交产物的 artifactId、sourceId、generation 与 Markd
 ## 设计边界
 
 文献库默认只读；Agent 写工具由 `writeEnabled` 单独控制并要求会话审批与计划审查，面板和 Reader 用户提交由 `userWriteEnabled` 单独控制。两者都只修改个人库（`zotero://user/0/`）并经过共享写入领域层。本地请求严格限制在环回地址，拒绝重定向；外部学术检索由 scholarly 授权，用户主动的 URL PDF 阅读由文献面板独立授权；MinerU 请求只由用户针对具体目标主动提交的 enrichment 解析任务发起；本地语义不联系 MinerU，模型下载独立发起。
+
+通用助手不因存在上游近似物就增加依赖：代理对安全截断保留 `src/utf16.ts` 的本地实现，避免为单函数把 `dsh-output-retention` 提升为生产依赖并加入 client 图白名单；错误消息保留 `src/errors.ts` 的既有渲染，避免对象 reason 的可见文案变化；记录判定保留 `src/json.ts` 的 record-only 收窄，上游 `hasPlainPrototype` 同时接受数组，不能替代该守卫。
 
 无常驻轮询守护进程与遥测收集；核心、scholarly 与 enrichment 的长任务都由 `ctx.jobs` 承载。后台解析与下载在卸载时中止并等待清理，已接纳的前台读取作用域排空后释放。文献轨迹只展示本会话读类工具与导出产生的事实，不记录写入，也不含库外文献；回收站是文献面板专有范围，模型工具 schema 不提供。
 

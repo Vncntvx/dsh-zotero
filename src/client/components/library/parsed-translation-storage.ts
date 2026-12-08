@@ -19,10 +19,10 @@ const LEGACY_PREFIX = 'dsh-zotero:parsed-translation:v1:'
 const MAX_TEXT_CHARS = 3_000_000
 
 /** One source/translation pair persisted with the document result. */
-export type SavedParsedTranslationSegment = ParsedTranslationSegment
+type SavedParsedTranslationSegment = ParsedTranslationSegment
 
 /** One persisted full-document translation. */
-export type SavedParsedTranslation = Omit<ParsedTranslationEntry, 'key' | 'fingerprint'> & {
+type SavedParsedTranslation = Omit<ParsedTranslationEntry, 'key' | 'fingerprint'> & {
   readonly fingerprint?: string
 }
 
