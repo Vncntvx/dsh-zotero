@@ -115,6 +115,7 @@ export function ReaderQuote({
   close.current = onClose
   useReturnFocus(anchor)
   useLayoutEffect(() => {
+    // Read live geometry and place the panel before its first paint.
     const panel = popover.current
     const reader = boundary?.current
     if (!anchor || !reader || !panel) return

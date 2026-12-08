@@ -1,22 +1,25 @@
 /**
- * Parse image references with the plugin's local GFM/math grammar.
+ * Parse image references with the host's pinned GFM/math grammar.
  *
  * The host's `parseGfmWithMath` is not exported from `/client`, so this module
- * parses GFM plus `$...$` / `$$...$$` math locally. Image syntax inside math is
- * not treated as a figure; `\(...\)` is plain text to this grammar.
+ * uses a checked-in copy of the host math extension. Math is a node only when
+ * KaTeX parses it, exactly as the renderer decides; an invalid formula leaves
+ * its image syntax to GFM and the walk below extracts it.
  */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
-import { math } from 'micromark-extension-math'
 import type { Nodes } from 'mdast'
+import {
+  math as hostMath,
+  mathFromMarkdown as hostMathFromMarkdown,
+} from '../sources/vendor/host-math.js'
 import { artifactImageName } from '../artifact-images.js'
 
 export function markdownImageReferences(markdown: string): readonly string[] {
   const root = fromMarkdown(markdown, {
-    extensions: [gfm({ singleTilde: false }), math()],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+    extensions: [gfm({ singleTilde: false }), hostMath(markdown)],
+    mdastExtensions: [gfmFromMarkdown(), hostMathFromMarkdown()],
   })
   const definitions = new Map<string, string>()
   const visit = (node: Nodes, action: (node: Nodes) => void): void => {

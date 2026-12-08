@@ -58,6 +58,31 @@ it('transfers owned attachment bytes and releases the Worker after decoding Mark
   expect(revoke).toHaveBeenCalledExactlyOnceWith(active?.url)
 })
 
+it('gates Markdown even when no placeholder label is supplied', async () => {
+  workerPort()
+  const result = await prepareTextDocument(
+    new TextEncoder().encode('![figure](https://example.org/figure.png)'),
+    true,
+    new AbortController().signal,
+    undefined,
+    true,
+  )
+  expect(result.text).toBe('[figure](<https://example.org/figure.png>)')
+})
+
+it('leaves plain text untouched when the format is not Markdown', async () => {
+  workerPort()
+  const source = '![figure](https://example.org/figure.png)'
+  const result = await prepareTextDocument(
+    new TextEncoder().encode(source),
+    true,
+    new AbortController().signal,
+    undefined,
+    false,
+  )
+  expect(result.text).toBe(source)
+})
+
 it('rejects malformed UTF-8 and releases the Worker', async () => {
   const revoke = workerPort()
   await expect(

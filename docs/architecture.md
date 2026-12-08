@@ -167,6 +167,8 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 ## 并发、资源与隔离
 
 传输层持有跨传输重建的全局在途请求闸门（`maxInFlightRequests`，默认 8）：缩容时已接纳请求先排空，扩容时按顺序释放等待者；响应读取受 `maxResponseBytes` 限制；超时由融合 deadline 与调用方取消信号共同管理。
+进程级缓存只允许两种形态：有界纯 memo，或绑定窗口/会话生命周期的资源闸门。引用身份 memo 500 条、证据语料 8 条/1 MB、阅读器标签标题 64 条、笔记草稿 16 条都只保存派生值且逐出有界；PDF 前台队列由 `pdf-runtime` 的 lifetime 创建并在 teardown 中 abort，取消同时从 `pending` 移除；解析译文的 IndexedDB 单例可被测试注入替换并随页面生命周期结束。跨度超过单次调用、没有失效条件的可变业务状态不得放在模块级。
+
 
 解析任务收据与 artifact 来源指针分属两个提交，来源指针证明 generation、source 和 artifact ID。进程重启后读取仍为 pending 的收据时，宿主按收据中的来源、generation、解析模式与当前配置的输出目录检查该指针并校验 artifact；若主产物已提交，则原子补写 completed 收据并返回同一 artifact 回执；没有匹配产物时，任务结算为 cancelled。恢复只读已提交产物，不再次请求 MinerU。`tests/host/enrichment-parse-jobs-persistence.spec.ts` 验证收据写入缺口恢复。
 
@@ -210,9 +212,9 @@ Typert 经 Cordis traceable Proxy 调用服务方法；方法访问 ECMAScript `
 
 EasyScholar 返回 `40006` 表示密钥的累计查询额度已耗尽。宿主结束该密钥当前待处理的查询，保留已有缓存，并在一分钟内直接返回额度状态。更换密钥后可立即恢复查询。
 
-浏览器先加载 `lib/client.js`。文献面板及其直接写入控件分别按需加载 `client.library-panel.js` 和 `client.library-write.js`。打开阅读器标签页或展示带阅读引用的已完成轮次时加载阅读器界面，打开 PDF 时加载 PDF 运行时和 Worker。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
+浏览器先加载 `lib/client.js`。文献面板及其直接写入控件分别按需加载 `client.library-panel.js` 和 `client.library-write.js`。打开阅读器标签页或展示带阅读引用的已完成轮次时加载阅读器界面，打开 PDF 时加载 PDF 运行时和 Worker。阅读器界面因宿主未公开 `texParses` 而暂时携带 KaTeX parser，使用独立的懒加载体积上限；启动包仍受 804 KiB 上限约束。所有表面在 `remote.zotero` 挂载后注册。`whileServed('library')` 控制文献面板、配置行和请求。共享 DTO 不导入宿主执行上下文或全文 spill 实现。写入审批上下文和 job kinds 由宿主入口持有。浏览器单独编译且无 Node 全局。声明门禁检查 TypeScript 实际解析的文件清单，拒绝宿主 jobs、tools 和 agent 根入口。
 
-阅读器文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
+阅读器文本附件页和解析结果页在按需加载的界面代码中应用 Markdown 图片策略，再把文本交给宿主渲染器。图片策略使用与 pin 宿主同源的 math grammar（`src/sources/vendor`，由 pin 哈希锁定）：宿主判定为非法的 TeX 不再遮住其中的图片节点，远程目标会在渲染前变成显式链接。启动包负责准备资源和检查权限。解析页加载与图片测试覆盖界面代码加载失败，并验证远程图片仅呈现为链接，不发起图片请求。
 
 普通会话打开后，可在两个轮次之间编辑阅读器本地草稿或向模型提交选段。宿主为所属会话解析 Agent，随后复查权限。Agent 发起的 Zotero 原生写入须在 Harness 轮次中经过会话审批和计划审查。用户在阅读器中明确提交的写入由宿主验证 owner principal，并由 `userWriteEnabled` 独立授权，因而可在没有活动对话时使用。Harness 计划预览获得焦点时，阅读器标签页保持挂载，关闭标签页时取消工作。宿主测试验证请求结构和撤权，打包 Web 验收通过单次许可后拒绝计划，并核验 Zotero 未发生写入。
 

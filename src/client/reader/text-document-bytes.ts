@@ -5,6 +5,7 @@ export async function decodeTextDocument(
   data: Uint8Array<ArrayBuffer>,
   eof: boolean,
   markdownImageLabel?: string,
+  markdown = markdownImageLabel !== undefined,
 ) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data, { stream: !eof })
   if (text.includes('\0')) throw new Error('Invalid text document')
@@ -12,7 +13,7 @@ export async function decodeTextDocument(
     eof && globalThis.crypto?.subtle && (await globalThis.crypto.subtle.digest('SHA-256', data))
   const fingerprint = digest ? `sha256:${bytesToHex(new Uint8Array(digest))}` : undefined
   return {
-    text: markdownImageLabel === undefined ? text : remoteImageLinks(text, markdownImageLabel),
+    text: markdown ? remoteImageLinks(text, markdownImageLabel) : text,
     fingerprint,
   }
 }
@@ -95,7 +96,13 @@ export function* textMatchWindow(matches: TextMatches, first: number, limit: num
 }
 
 export type TextDocumentWorkerRequest =
-  | { kind: 'decode'; data: Uint8Array<ArrayBuffer>; eof: boolean; markdownImageLabel?: string }
+  | {
+      kind: 'decode'
+      data: Uint8Array<ArrayBuffer>
+      eof: boolean
+      markdown?: boolean
+      markdownImageLabel?: string
+    }
   | { kind: 'load'; text: string }
   | { kind: 'search'; query: string }
 
@@ -112,7 +119,12 @@ export async function textDocumentWorker(event: MessageEvent<TextDocumentWorkerR
       if (result.blocks) transfer.push(result.blocks.buffer)
       postMessage({ ok: true, result }, { transfer })
     } else {
-      const result = await decodeTextDocument(request.data, request.eof, request.markdownImageLabel)
+      const result = await decodeTextDocument(
+        request.data,
+        request.eof,
+        request.markdownImageLabel,
+        request.markdown,
+      )
       postMessage({ ok: true, result })
     }
   } catch {

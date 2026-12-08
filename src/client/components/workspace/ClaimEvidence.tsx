@@ -9,6 +9,7 @@ import {
   EVIDENCE_REVIEWS,
   claimLinkOf,
   claimPassageKey,
+  evidencePassageKey,
   linkClaim,
   readClaims,
   writeClaims,
@@ -68,12 +69,13 @@ export function ClaimEvidence({
         <details key={claim.id} className={css.disclosure}>
           <summary>{claim.text}</summary>
           <ul>
-            {claim.evidence.map((link, index) => {
-              const passage = projectedPassages.get(claimPassageKey(link))
+            {claim.evidence.map((link) => {
+              const key = claimPassageKey(link)
+              const passage = projectedPassages.get(key)
               const location = passage ? passagePdfTarget(passage, source) : undefined
               const ref = location?.ref
               return (
-                <li key={index}>
+                <li key={key} data-claim-evidence-key={key}>
                   <blockquote className={css.quoteBody}>{link.passage}</blockquote>
                   <p className={css.note}>
                     {t(RELATION_LABEL[link.relation])} · {t(REVIEW_LABEL[link.review])}
@@ -177,7 +179,11 @@ export function ClaimEvidence({
               <span>{t('claimPassage')}</span>
               <select className={css.claimControl} name="passage">
                 {source.evidence.map((passage, index) => (
-                  <option key={index} value={index}>
+                  <option
+                    key={evidencePassageKey(passage)}
+                    value={index}
+                    data-claim-passage-key={evidencePassageKey(passage)}
+                  >
                     {passage.text.slice(0, 100) || passage.sourceRef}
                   </option>
                 ))}

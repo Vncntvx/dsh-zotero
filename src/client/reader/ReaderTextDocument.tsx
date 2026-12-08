@@ -311,6 +311,7 @@ export function ReaderTextDocument({
           eof,
           signal,
           file.format === 'markdown' ? imageLabel : undefined,
+          file.format === 'markdown',
         )
         signal.throwIfAborted()
         setAttachment({ ...file, ...prepared, eof })

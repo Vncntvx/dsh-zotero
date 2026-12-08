@@ -33,3 +33,11 @@ it('accepts installed dependency, optional and peer contracts', () => {
     }),
   ).toEqual([])
 })
+it('accepts a type-only bare import backed by its @types package', () => {
+  expect(
+    declarationDependencyProblems(
+      [{ path: 'lib/math.d.ts', source: "import type { Literal } from 'mdast'" }],
+      { name: 'fixture', dependencies: { '@types/mdast': '4.0.4' } },
+    ),
+  ).toEqual([])
+})

@@ -26,7 +26,10 @@ export function declarationDependencyProblems(sources, manifest) {
       const name = specifier.startsWith('@')
         ? specifier.split('/').slice(0, 2).join('/')
         : specifier.split('/')[0]
-      if (!declared.has(name))
+      // A type-only import of `foo` is resolved from `@types/foo`; that types
+      // package is the dependency a consumer must install.
+      const typeName = name.startsWith('@') ? undefined : `@types/${name}`
+      if (!declared.has(name) && !(typeName !== undefined && declared.has(typeName)))
         problems.add(`${path} references undeclared consumer dependency ${name}`)
     }
     /** @param {any} node a Babel AST fragment; `@babel/parser` ships no usable node types. */

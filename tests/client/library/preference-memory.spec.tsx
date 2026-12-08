@@ -9,6 +9,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   LibraryPreferencesContext,
@@ -95,6 +96,24 @@ it('restores each content scroll position and saves user scrolling through the o
   )
   expect(screen.getByTestId('scroll').scrollTop).toBe(40)
   signal.abort()
+})
+it('restores the saved offset before passive effects observe the node', () => {
+  const memory = store.viewMemory(new AbortController().signal, 'S1', 's1')
+  memory.scroll = { list: 180 }
+  const observed: number[] = []
+  function Scroller() {
+    const scroll = useLibraryScroll('list', true)
+    useEffect(() => {
+      observed.push(scroll.ref.current?.scrollTop ?? -1)
+    }, [scroll])
+    return <div data-testid="scroll" {...scroll} />
+  }
+  render(
+    <LibraryPreferencesContext.Provider value={{ preferences: LIBRARY_DEFAULTS, memory }}>
+      <Scroller />
+    </LibraryPreferencesContext.Provider>,
+  )
+  expect(observed).toEqual([180])
 })
 it('isolates memories by session even when the tab signal is shared', () => {
   const signal = new AbortController()

@@ -208,6 +208,10 @@ export default defineConfig({
         'src/client/deliverables-turn-data.d.ts',
         'src/sources/model.ts',
         'src/sources/block-types.ts',
+        // Deterministic copies of the pinned host math grammar; their source
+        // hashes are asserted by tests/client/host-math-parity.spec.ts.
+        'src/sources/vendor/host-math.ts',
+        'src/sources/vendor/host-tex-parses.ts',
         'src/session-projection/types.ts',
       ],
       // Thresholds are **ratchets per layer**, not aspirations: each number is

@@ -241,7 +241,7 @@ interface UiSurfaces {
   readonly libraryPreferences: () => LibraryPreferences | undefined
   /** The one preference source; the panel publishes it through its context. */
   readonly preferenceSource: LibraryPreferenceSource
-  readonly parse: DocumentParseSurfacePort
+  readonly parse?: DocumentParseSurfacePort
   readonly parsedDocuments: ParsedDocuments
 }
 
@@ -595,7 +595,7 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
             id: 'zotero.evidence',
             locale: NS,
             registrant: REGISTRANT,
-            inject: () => ({ openRef, openParsed: surfaces.parse.openParsed }),
+            inject: () => ({ openRef, openParsed: surfaces.parse?.openParsed }),
           },
           TurnZoteroEvidence,
         ),
@@ -904,9 +904,11 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     const PARSED_MANAGER_TAB_ID = `${ZOTERO_REMOTE_PACKAGE}#parsed-manager`
     const disposeParsedManagerTab = ctx.effect(() =>
       ctx.configForms.whileServed([ENRICHMENT_SETTINGS_NAMESPACE], () => {
+        const parse = surfaces.parse
+        if (parse === undefined) return () => {}
         const managerFace = (): ParsedManagerTabFace => ({
-          management: surfaces.parse.management,
-          parse: surfaces.parse,
+          management: parse.management,
+          parse,
           openParsed: (sessionId, artifactId, title) =>
             void ctx.sidebarRight.openResourceIn(
               sessionId as SessionId,
@@ -1371,7 +1373,9 @@ function registerUi(ctx: ClientContext): void {
   const enrichmentCard = new EnrichmentFormController(enrichmentForm, credentialPort, modelPort)
   const citationCard = new CitationFormController(form)
   const readerCard = new ReaderSettingsController(readerForm, async () => {
-    const result = await ctx.remote.models.catalog()
+    const models = ctx.remote.models
+    if (models === undefined) throw new Error('The model catalog is unavailable.')
+    const result = await models.catalog()
     if (!result.ok) throw result.error
     return {
       groups: result.value.groups.map((group) => ({
@@ -1444,140 +1448,149 @@ function registerUi(ctx: ClientContext): void {
       parseTransitions.delete(key)
     }
   }
-  const parse = createDocumentParseSurface(
-    {
-      remote: ctx.remote,
-      jobs: ctx.jobs,
-      connection,
-      configForms: ctx.configForms,
-    },
-    {
-      form: enrichmentForm,
-      onClearSession: clearTransitions,
-      onCommitted: (sessionId, target, receipt) => {
-        const access = ctx.remoteAccess.source('session', sessionId, 'zotero/documentArtifact')
-        const deployment = parse.deployment.getSnapshot()
-        if (!access.getSnapshot() || !deployment.mounted || !deployment.connected) return
-        const artifactId = artifactIdOf(receipt.artifactId)
-        if (artifactId === undefined) return
-        const key = JSON.stringify([sessionId, receipt.sourceId])
-        parseTransitions.get(key)?.controller.abort()
-        const controller = new AbortController()
-        const { signal } = controller
-        parseTransitions.set(key, { sessionId, controller })
-        const detach = access.subscribe(() => {
-          if (!access.getSnapshot()) controller.abort()
-        })
-        const detachDeployment = parse.deployment.subscribe(() => {
-          const current = parse.deployment.getSnapshot()
-          if (!current.connected || !current.mounted || current.revision !== deployment.revision)
-            controller.abort()
-        })
-        const tabs = ctx.sidebarRight.openTabs
-          .getSnapshot()
-          .filter((tab) => tab.sessionId === sessionId && tab.kind === PARSED_TAB_KIND)
-        const readCurrent = async () => {
-          const result = await ctx.remote.zotero.documentArtifact(
-            { sessionId, op: 'meta', target: { kind: 'artifact', artifactId } },
-            signal,
-          )
-          signal.throwIfAborted()
-          if (!result.ok) throw result.error
-          const meta = result.value
-          return meta.kind === 'meta' && meta.sourceId === receipt.sourceId ? meta : undefined
-        }
-        void (async () => {
-          const meta = await readCurrent()
-          if (meta?.currentArtifactId === undefined) return
-          const { currentArtifactId: nextArtifactId } = meta
-          const ref = meta.targetLabel.startsWith('zotero://') ? meta.targetLabel : undefined
-          const matches = await Promise.allSettled(
-            tabs.map((tab) =>
-              parsedDocuments.belongsTo(
-                tab.contentId,
-                sessionId,
-                target,
-                receipt,
-                nextArtifactId,
-                signal,
-              ),
-            ),
-          )
-          if ((await readCurrent())?.currentArtifactId !== nextArtifactId) return
-          parsedDocuments.committed(sessionId, ref ? { kind: 'attachment', ref } : target, receipt)
-          const next = parsedArtifactTabAddress({ sessionId, artifactId: nextArtifactId })
-          for (const [index, tab] of tabs.entries()) {
-            const match = matches[index]!
-            if (match.status === 'rejected') {
-              ctx.logger.warn(
-                'Parsed document tab could not follow the committed reading',
-                match.reason,
-              )
-              continue
-            }
-            if (!match.value || signal.aborted) continue
-            const current = ctx.sidebarRight.openTabs.getSnapshot()
-            if (
-              !current.some(
-                (entry) =>
-                  entry.sessionId === tab.sessionId &&
-                  entry.tabId === tab.tabId &&
-                  entry.contentId === tab.contentId,
-              )
+  const jobs = ctx.get('jobs')
+  let parsePort: DocumentParseSurfacePort | undefined
+  if (jobs !== undefined) {
+    const parse = createDocumentParseSurface(
+      {
+        remote: ctx.remote,
+        jobs,
+        connection,
+        configForms: ctx.configForms,
+      },
+      {
+        form: enrichmentForm,
+        onClearSession: clearTransitions,
+        onCommitted: (sessionId, target, receipt) => {
+          const access = ctx.remoteAccess.source('session', sessionId, 'zotero/documentArtifact')
+          const deployment = parse.deployment.getSnapshot()
+          if (!access.getSnapshot() || !deployment.mounted || !deployment.connected) return
+          const artifactId = artifactIdOf(receipt.artifactId)
+          if (artifactId === undefined) return
+          const key = JSON.stringify([sessionId, receipt.sourceId])
+          parseTransitions.get(key)?.controller.abort()
+          const controller = new AbortController()
+          const { signal } = controller
+          parseTransitions.set(key, { sessionId, controller })
+          const detach = access.subscribe(() => {
+            if (!access.getSnapshot()) controller.abort()
+          })
+          const detachDeployment = parse.deployment.subscribe(() => {
+            const current = parse.deployment.getSnapshot()
+            if (!current.connected || !current.mounted || current.revision !== deployment.revision)
+              controller.abort()
+          })
+          const tabs = ctx.sidebarRight.openTabs
+            .getSnapshot()
+            .filter((tab) => tab.sessionId === sessionId && tab.kind === PARSED_TAB_KIND)
+          const readCurrent = async () => {
+            const result = await ctx.remote.zotero.documentArtifact(
+              { sessionId, op: 'meta', target: { kind: 'artifact', artifactId } },
+              signal,
             )
-              continue
-            if (
-              current.some(
-                (entry) =>
-                  entry.sessionId === tab.sessionId &&
-                  entry.kind === PARSED_TAB_KIND &&
-                  parseParsedTabAddress(entry.contentId)?.artifactId === nextArtifactId,
-              )
-            ) {
-              ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId)
-            } else {
-              ctx.sidebarRight.openResourceIn(tab.sessionId, next, { replaceTab: tab.tabId })
-            }
+            signal.throwIfAborted()
+            if (!result.ok) throw result.error
+            const meta = result.value
+            return meta.kind === 'meta' && meta.sourceId === receipt.sourceId ? meta : undefined
           }
-        })()
-          .catch((error) => {
-            if (!signal.aborted)
-              ctx.logger.warn('Parsed document tab could not follow the committed reading', error)
-          })
-          .finally(() => {
-            detach()
-            detachDeployment()
-            if (parseTransitions.get(key)?.controller === controller) parseTransitions.delete(key)
-          })
+          void (async () => {
+            const meta = await readCurrent()
+            if (meta?.currentArtifactId === undefined) return
+            const { currentArtifactId: nextArtifactId } = meta
+            const ref = meta.targetLabel.startsWith('zotero://') ? meta.targetLabel : undefined
+            const matches = await Promise.allSettled(
+              tabs.map((tab) =>
+                parsedDocuments.belongsTo(
+                  tab.contentId,
+                  sessionId,
+                  target,
+                  receipt,
+                  nextArtifactId,
+                  signal,
+                ),
+              ),
+            )
+            if ((await readCurrent())?.currentArtifactId !== nextArtifactId) return
+            parsedDocuments.committed(
+              sessionId,
+              ref ? { kind: 'attachment', ref } : target,
+              receipt,
+            )
+            const next = parsedArtifactTabAddress({ sessionId, artifactId: nextArtifactId })
+            for (const [index, tab] of tabs.entries()) {
+              const match = matches[index]!
+              if (match.status === 'rejected') {
+                ctx.logger.warn(
+                  'Parsed document tab could not follow the committed reading',
+                  match.reason,
+                )
+                continue
+              }
+              if (!match.value || signal.aborted) continue
+              const current = ctx.sidebarRight.openTabs.getSnapshot()
+              if (
+                !current.some(
+                  (entry) =>
+                    entry.sessionId === tab.sessionId &&
+                    entry.tabId === tab.tabId &&
+                    entry.contentId === tab.contentId,
+                )
+              )
+                continue
+              if (
+                current.some(
+                  (entry) =>
+                    entry.sessionId === tab.sessionId &&
+                    entry.kind === PARSED_TAB_KIND &&
+                    parseParsedTabAddress(entry.contentId)?.artifactId === nextArtifactId,
+                )
+              ) {
+                ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId)
+              } else {
+                ctx.sidebarRight.openResourceIn(tab.sessionId, next, { replaceTab: tab.tabId })
+              }
+            }
+          })()
+            .catch((error) => {
+              if (!signal.aborted)
+                ctx.logger.warn('Parsed document tab could not follow the committed reading', error)
+            })
+            .finally(() => {
+              detach()
+              detachDeployment()
+              if (parseTransitions.get(key)?.controller === controller) parseTransitions.delete(key)
+            })
+        },
+        management: {
+          maintenance: ctx.remote.zotero,
+          listParsedDocuments: ctx.remote.zotero.listParsedDocuments,
+          discardParsedDocuments: ctx.remote.zotero.discardParsedDocuments,
+        },
+        // The parse dialog's "Read Markdown" action opens the same address the
+        // manager and library use: one artifact-addressed tab per document, so a
+        // completed parse reveals its reading panel instead of a bounded preview.
+        openParsed: (sessionId, artifactId, title) =>
+          void ctx.sidebarRight.openResourceIn(
+            sessionId as SessionId,
+            parsedArtifactTabAddress({ sessionId, artifactId }),
+            { params: { title } },
+          ),
       },
-      management: {
-        maintenance: ctx.remote.zotero,
-        listParsedDocuments: ctx.remote.zotero.listParsedDocuments,
-        discardParsedDocuments: ctx.remote.zotero.discardParsedDocuments,
+    )
+    ctx.effect(
+      () => () => {
+        clearTransitions()
+        parse.dispose()
       },
-      // The parse dialog's "Read Markdown" action opens the same address the
-      // manager and library use: one artifact-addressed tab per document, so a
-      // completed parse reveals its reading panel instead of a bounded preview.
-      openParsed: (sessionId, artifactId, title) =>
-        void ctx.sidebarRight.openResourceIn(
-          sessionId as SessionId,
-          parsedArtifactTabAddress({ sessionId, artifactId }),
-          { params: { title } },
-        ),
-    },
-  )
-  ctx.effect(
-    () => () => {
-      clearTransitions()
-      parse.dispose()
-    },
-    'dsh-zotero: document parsing surface',
-  )
+      'dsh-zotero: document parsing surface',
+    )
+    parsePort = parse
+  }
   const reader = registerReader(ctx, preferenceSource, (text, tone) =>
     client.notifySurface(text, tone),
   )
   const surfaces: UiSurfaces = {
-    parse,
+    ...(parsePort === undefined ? {} : { parse: parsePort }),
     parsedDocuments,
     form,
     card,
@@ -1652,8 +1665,6 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const ui = ctx.inject(
     [
       'remote.zotero',
-      'remote.models',
-      'jobs',
       'connection',
       'remote.credentials',
       'remoteAccess',

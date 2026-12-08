@@ -18,6 +18,11 @@ describe('parsedDisplayMarkdown', () => {
     )
     expect(parsedDisplayMarkdown('![unknown][missing]')).toBe('![unknown][missing]')
   })
+  it('keeps markup-like characters inside valid TeX', () => {
+    expect(parsedDisplayMarkdown('$a<b>c$')).toBe('$a<b>c$')
+    expect(parsedDisplayMarkdown('$\\text{a<b>c}$')).toBe('$\\text{a<b>c}$')
+  })
+
   it('turns affiliation superscripts into TeX text', () => {
     expect(parsedDisplayMarkdown('Weilan Suo <sup>a,*</sup>, Lin Wang <sup>b</sup>')).toBe(
       'Weilan Suo $^{\\text{a,*}}$, Lin Wang $^{\\text{b}}$',
@@ -60,6 +65,15 @@ describe('parsedDisplayMarkdown', () => {
     expect(display).toContain('`![code](https://example.org/code)`')
     expect(parsedDisplayMarkdown('![private](http://127.0.0.1:23119/api/items)')).toBe(
       '[private](<http://127.0.0.1:23119/api/items>)',
+    )
+  })
+
+  it('keeps inline code literal while projecting the surrounding prose', () => {
+    expect(parsedDisplayMarkdown('Use `<b>x</b>` and <sup>a</sup>')).toBe(
+      'Use `<b>x</b>` and $^{\\text{a}}$',
+    )
+    expect(parsedDisplayMarkdown('`$x$ <sub>y</sub>` stays <i>literal</i>')).toBe(
+      '`$x$ <sub>y</sub>` stays *literal*',
     )
   })
 

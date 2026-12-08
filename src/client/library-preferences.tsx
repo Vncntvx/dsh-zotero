@@ -104,6 +104,7 @@ export function useLibraryScroll(key: string, ready: boolean, revision?: unknown
   const { memory } = useLibraryPreferences()
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    // Paint must start at the restored offset; a passive effect would flash the top.
     if (ready && ref.current) ref.current.scrollTop = memory?.scroll[key] ?? 0
   }, [key, ready, memory, revision])
   return {

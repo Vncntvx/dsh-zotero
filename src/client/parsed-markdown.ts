@@ -7,6 +7,10 @@
  * keeping their text. Code fences pass through untouched.
  * @module dsh-zotero/client/parsed-markdown
  */
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { gfmFromMarkdown } from 'mdast-util-gfm'
+import { gfm } from 'micromark-extension-gfm'
+import type { Nodes } from 'mdast'
 import { remoteImageLinks } from './remote-image-links.ts'
 
 /** Escape the characters that would end a KaTeX `\text{}` group early. */
@@ -33,7 +37,22 @@ const REWRITES: readonly (readonly [RegExp, (match: string, inner: string) => st
 
 /** One block of prose, without code fences or their contents. */
 function rewriteProse(source: string): string {
-  let text = source.replace(/<!--[\s\S]*?-->/gu, '').replace(/<br\s*\/?>/giu, '  \n')
+  const protectedSpans: string[] = []
+  const placeholder = (span: string): string => `\u0000${protectedSpans.push(span) - 1}\u0000`
+  let text = source
+  // Inline code is literal Markdown. Protect its exact source ranges before
+  // the HTML pass so `<sub>` or `$x$` inside a code span is never projected.
+  for (const range of inlineCodeRanges(source).sort((left, right) => right[1] - left[1])) {
+    text =
+      text.slice(0, range[0]) + placeholder(source.slice(range[0], range[1])) + text.slice(range[1])
+  }
+  // Protect TeX spans before the HTML pass: `<b>` inside `$a<b>c$` is formula
+  // text, not markup, and stripping it would change the formula.
+  text = text.replace(
+    /\$\$[\s\S]*?\$\$|\$(?!\$)[^$\n]*\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/gu,
+    (span) => placeholder(span),
+  )
+  text = text.replace(/<!--[\s\S]*?-->/gu, '').replace(/<br\s*\/?>/giu, '  \n')
   // Nested inline tags resolve one level per pass; three passes cover the
   // depth a paper's affiliation markers reach.
   for (let pass = 0; pass < 3; pass++) {
@@ -43,7 +62,30 @@ function rewriteProse(source: string): string {
   }
   // Artifact figures retain their destination; remote figures become explicit
   // links in the syntax pass after HTML projection.
-  return text.replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/giu, '')
+  text = text.replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/giu, '')
+  return text.replace(
+    /\u0000(\d+)\u0000/gu,
+    (_match, index: string) => protectedSpans[Number(index)]!,
+  )
+}
+
+/** Source ranges of inline code spans, using the same GFM grammar as the renderer. */
+function inlineCodeRanges(source: string): Array<readonly [number, number]> {
+  const root = fromMarkdown(source, {
+    extensions: [gfm({ singleTilde: false })],
+    mdastExtensions: [gfmFromMarkdown()],
+  })
+  const ranges: Array<readonly [number, number]> = []
+  const visit = (node: Nodes): void => {
+    if (node.type === 'inlineCode' && node.position !== undefined) {
+      const start = node.position.start.offset
+      const end = node.position.end.offset
+      if (start !== undefined && end !== undefined) ranges.push([start, end])
+    }
+    if ('children' in node) for (const child of node.children) visit(child)
+  }
+  visit(root)
+  return ranges
 }
 
 /**

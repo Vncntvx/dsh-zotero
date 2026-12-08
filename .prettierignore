@@ -14,3 +14,8 @@ package-lock.json
 # Model bundles are byte-pinned by SHA-256 in the catalog; `manifest.json` is
 # compared verbatim by the loader, so prettier must never touch it.
 assets/semantic/models/
+
+# Vendored host math grammar is generated from the pinned package; its exact
+# bytes are hash-locked by src/sources/vendor/host-math.lock.json.
+src/sources/vendor/host-math.ts
+src/sources/vendor/host-tex-parses.ts

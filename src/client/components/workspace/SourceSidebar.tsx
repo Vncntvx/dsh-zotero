@@ -104,6 +104,7 @@ export function SourceSidebar({
   }, [])
 
   useLayoutEffect(() => {
+    // Before paint, so focus cannot target a row the last render detached.
     // Trim the tail the last render left behind: a shrinking filter unmounts
     // its rows (their callbacks arrive as null), but indices past the new
     // length keep stale detached nodes that focusVisible could otherwise land on.
@@ -111,6 +112,7 @@ export function SourceSidebar({
   }, [visible.length])
 
   useLayoutEffect(() => {
+    // Measure before paint so the fade controls never show a stale frame.
     updateFilterEdges()
   }, [counts, filter, updateFilterEdges])
 

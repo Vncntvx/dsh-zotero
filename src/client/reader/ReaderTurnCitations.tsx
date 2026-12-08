@@ -166,12 +166,13 @@ export function ReaderTurnCitations({
     >
       <div className={css.disclosureBody}>
         <ul className={css.citationList}>
-          {readable.map((citation, index) => {
+          {readable.map((citation) => {
             const pdf =
               !('noteRef' in citation) && !('textRange' in citation) ? citation : undefined
             const ref = pdf && refFieldsOf(pdf.attachmentRef)
+            const key = JSON.stringify(citation)
             return (
-              <li key={index}>
+              <li key={key} data-citation-key={key}>
                 <Button size="sm" disabled={pending} onClick={() => void open(citation)}>
                   {pdf?.position
                     ? t('turnCitationPage', {

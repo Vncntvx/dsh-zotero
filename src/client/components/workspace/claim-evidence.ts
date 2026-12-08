@@ -95,6 +95,24 @@ export function claimPassageKey(link: ClaimEvidenceLink) {
   ])
 }
 
+/** Stable identity of a projected evidence passage for list keys. */
+export function evidencePassageKey(
+  passage: Pick<
+    EvidencePassage,
+    'source' | 'sourceRef' | 'artifact' | 'start' | 'end' | 'attachmentRef' | 'pageLabel'
+  >,
+) {
+  return JSON.stringify([
+    passage.source,
+    passage.sourceRef,
+    passage.artifact,
+    passage.start,
+    passage.end,
+    passage.attachmentRef,
+    passage.pageLabel,
+  ])
+}
+
 export function linkClaim(
   claims: readonly Claim[],
   claimId: string,

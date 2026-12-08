@@ -116,6 +116,17 @@ export const libraryPanelPackPaths = [
  */
 export const MAX_CLIENT_BUNDLE_BYTES = 804 * 1024
 
+/**
+ * The lazy reader UI carries KaTeX's parser because the pinned host does not
+ * export `texParses`; matching the host's invalid-TeX fallback requires the
+ * real parser, not a second approximation. This allowance applies only to
+ * `client.reader-ui.js`, which is loaded when a reader opens, never on boot;
+ * the boot bundle keeps the 804 KiB ceiling. Remove it when the host exports
+ * the parser and `remoteImages`, and the vendored grammar goes away.
+ * Measured after the P0 gate: 1,137,631 bytes; 1.2 MiB leaves 68,231 bytes.
+ */
+export const MAX_READER_UI_BUNDLE_BYTES = 1_200 * 1024
+
 /** The package version the bundle carries; `unknown` on an unreadable value. */
 function buildVersionOf() {
   if (typeof PLUGIN_MANIFEST.version === 'string' && PLUGIN_MANIFEST.version !== '') {
@@ -252,11 +263,18 @@ function verifyBundleSource(source, bundlePath, chunk) {
     throw new Error(
       `Unexpected KaTeX font payload in ${bundlePath}: ${mathFaces} faces, ${bytes} bytes`,
     )
-  if (bytes > MAX_CLIENT_BUNDLE_BYTES) {
+  if (bytes > MAX_CLIENT_BUNDLE_BYTES && chunk !== READER_UI_CHUNK) {
     throw new Error(
       `client bundle is ${bytes} bytes, over the ${MAX_CLIENT_BUNDLE_BYTES}-byte ceiling — ` +
         'a new runtime dependency or a duplicated module likely grew it; ' +
         'keep host-only code out of the browser graph or raise the ceiling with a measured reason',
+    )
+  }
+  if (bytes > MAX_READER_UI_BUNDLE_BYTES && chunk === READER_UI_CHUNK) {
+    throw new Error(
+      `reader UI bundle is ${bytes} bytes, over the ${MAX_READER_UI_BUNDLE_BYTES}-byte ceiling — ` +
+        'the lazy reader chunk carries the host-math parser until the host exports it; ' +
+        'keep unrelated code out or revisit the measured parser allowance',
     )
   }
   /** @type {LoaderHandoff | undefined} */

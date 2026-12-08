@@ -1,24 +1,28 @@
 /**
  * Display remote figures as explicit links instead of `<img>` elements.
  *
- * The parser is local because the host's `parseGfmWithMath` is not exported
- * from `/client`. Math nodes stay opaque: an image-looking run inside `$...$`
- * or `$$...$$` keeps its source text, while `\(...\)` is plain text to this
- * grammar and gets rewritten.
+ * This is the last remote-image gate before the host renderer sees Markdown.
+ * It parses with the host's pinned math grammar, not a local approximation:
+ * `$...$`/`$$...$$` only becomes a math node when KaTeX parses it, exactly as
+ * the host decides. An invalid formula therefore leaves its image syntax to
+ * GFM, where this walk rewrites it. Any new Markdown rendering surface must
+ * pass through this function, or the host must grow `remoteImages: 'block'`.
  */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
-import { math } from 'micromark-extension-math'
 import type { Nodes } from 'mdast'
+import {
+  math as hostMath,
+  mathFromMarkdown as hostMathFromMarkdown,
+} from '../sources/vendor/host-math.js'
 import { webUrlOf } from './actions/web-url.ts'
 
 export function remoteImageLinks(markdown: string, imagePlaceholder?: string): string {
   if (!markdown.includes('![')) return markdown
   const root = fromMarkdown(markdown, {
-    extensions: [gfm({ singleTilde: false }), math()],
-    mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
+    extensions: [gfm({ singleTilde: false }), hostMath(markdown)],
+    mdastExtensions: [gfmFromMarkdown(), hostMathFromMarkdown()],
   })
   const definitions = new Map<string, string>()
   const images: Extract<Nodes, { type: 'image' | 'imageReference' }>[] = []

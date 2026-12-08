@@ -22,8 +22,9 @@ export function createParseRuntimeStub() {
   return {
     jobs,
     get: (name: string) => {
-      if (name !== 'connection') throw new Error(`Missing client fixture service: ${name}`)
-      return connection
+      if (name === 'jobs') return jobs
+      if (name === 'connection') return connection
+      throw new Error(`Missing client fixture service: ${name}`)
     },
     connection,
   }

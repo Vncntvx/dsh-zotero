@@ -1,12 +1,5 @@
 /** Session-bound UI composition for explicit document parsing. */
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
@@ -372,8 +365,8 @@ export function useDocumentParseSurface(
   )
     scope.current = { port, sessionId, source: capabilitySource(next) }
   const capabilities = scope.current.source
-  useLayoutEffect(() => capabilities.update(next), [capabilities, next])
-  useLayoutEffect(() => {
+  useEffect(() => capabilities.update(next), [capabilities, next])
+  useEffect(() => {
     if (!sessionAllowed) port?.clearSession(sessionId)
   }, [port, sessionId, sessionAllowed])
   const [selection, setSelection] = useState<DocumentParseSelection>()

@@ -74,13 +74,12 @@ describe('canonical artifact figure names', () => {
     ).toEqual(['images/first.png'])
   })
 
-  it('keeps dollar math opaque and treats parenthesis delimiters as plain text', () => {
-    expect(markdownImageReferences('$![](images/inline.png)$')).toEqual([])
-    expect(markdownImageReferences('$$\n![](images/block.png)\n$$')).toEqual([])
-    // mdast-util-math recognizes dollar delimiters only: the plugin parser sees
-    // the image syntax inside \(...\) and extracts it, while the host renderer
-    // treats the span as math.
-    expect(markdownImageReferences('\\(![](images/paren.png)\\)')).toEqual(['images/paren.png'])
+  it('treats every invalid-TeX delimiter form as text, as the renderer does', () => {
+    expect(markdownImageReferences('$![a&b](images/inline.png)$')).toEqual(['images/inline.png'])
+    expect(markdownImageReferences('$$\n![a&b](images/block.png)\n$$')).toEqual([
+      'images/block.png',
+    ])
+    expect(markdownImageReferences('\\(![a&b](images/paren.png)\\)')).toEqual(['images/paren.png'])
   })
 
   it('reports a missing referenced figure but never expands an unreferenced image', () => {

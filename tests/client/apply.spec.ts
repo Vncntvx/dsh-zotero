@@ -323,8 +323,6 @@ describe('the browser-half entry', () => {
     expect(world.injectDeps).toEqual([
       [
         'remote.zotero',
-        'remote.models',
-        'jobs',
         'connection',
         'remote.credentials',
         'remoteAccess',

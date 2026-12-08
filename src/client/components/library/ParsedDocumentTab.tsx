@@ -598,12 +598,14 @@ function ParsedDocumentView(
     setDocumentTranslationPersisted(undefined)
   }, [documentArtifactId, documentFingerprint])
   useLayoutEffect(() => {
+    // Restore all three scroll offsets before paint to avoid a visible jump.
     const [page, source, translation] = viewScroll.current.get(documentView) ?? [0, 0, 0]
     if (documentRef.current) documentRef.current.scrollTop = page
     if (stackedSourceScroll.current) stackedSourceScroll.current.scrollTop = source
     if (stackedTranslationScroll.current) stackedTranslationScroll.current.scrollTop = translation
   }, [documentView])
   useLayoutEffect(() => {
+    // Capture rendered text in the same commit that renders the artifact.
     if (documentArtifactId && markdownRef.current)
       canonicalSource.current = {
         artifactId: documentArtifactId,
@@ -1573,41 +1575,45 @@ function ParsedDocumentView(
                         <span>{t('parsedViewTranslation')}</span>
                       </div>
                     )}
-                    {documentTranslation.segments.map((segment, index) => (
-                      <div
-                        className={css.compareRow}
-                        data-layout={mode}
-                        data-parsed-compare-row="true"
-                        key={index}
-                      >
-                        <div className={css.comparePane}>
-                          <div
-                            className={css.documentPane}
-                            data-parsed-text-lane="source"
-                            data-parsed-segment={index}
-                          >
-                            <ParsedMarkdown
-                              document={document}
-                              text={segment.source}
-                              labels={labels}
-                            />
+                    {documentTranslation.segments.map((segment, index) => {
+                      const segmentKey = JSON.stringify([segment.source, segment.translated])
+                      return (
+                        <div
+                          className={css.compareRow}
+                          data-layout={mode}
+                          data-parsed-compare-row="true"
+                          data-parsed-segment-key={segmentKey}
+                          key={segmentKey}
+                        >
+                          <div className={css.comparePane}>
+                            <div
+                              className={css.documentPane}
+                              data-parsed-text-lane="source"
+                              data-parsed-segment={index}
+                            >
+                              <ParsedMarkdown
+                                document={document}
+                                text={segment.source}
+                                labels={labels}
+                              />
+                            </div>
+                          </div>
+                          <div className={css.comparePane}>
+                            <div
+                              className={css.documentPane}
+                              data-parsed-text-lane="translation"
+                              data-parsed-segment={index}
+                            >
+                              <ParsedMarkdown
+                                document={document}
+                                text={segment.translated}
+                                labels={labels}
+                              />
+                            </div>
                           </div>
                         </div>
-                        <div className={css.comparePane}>
-                          <div
-                            className={css.documentPane}
-                            data-parsed-text-lane="translation"
-                            data-parsed-segment={index}
-                          >
-                            <ParsedMarkdown
-                              document={document}
-                              text={segment.translated}
-                              labels={labels}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 ) : (
                   <div className={css.compareGrid} data-layout={mode}>

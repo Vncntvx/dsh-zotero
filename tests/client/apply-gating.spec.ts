@@ -14,19 +14,20 @@ import { fakeScope } from './helpers/fake-scope.ts'
 // this wiring-level spec does not load the real bundle (katex css, shiki, …).
 
 describe('the browser-half entry behind the webEnabled gate', () => {
-  it('declares the remote models namespace for the UI fiber', async () => {
+  it('keeps optional models and jobs out of the core UI fiber dependencies', async () => {
     const world = fakeWorld()
     await applyEntry(world)
-    expect(world.injectDeps.flat()).toContain('remote.models')
+    expect(world.injectDeps.flat()).not.toContain('remote.models')
+    expect(world.injectDeps.flat()).not.toContain('jobs')
   })
 
-  it('parks the UI fiber when the remote models namespace is absent', async () => {
+  it('mounts the core UI when the optional model and job services are absent', async () => {
     const world = fakeWorld()
-    const ctx = world.ctx as { remote: { models?: unknown } }
+    const ctx = world.ctx as { remote: { models?: unknown }; get: (name: string) => unknown }
     ctx.remote.models = undefined
+    ctx.get = () => undefined
     await applyEntry(world)
-    expect(world.injectDeps.flat()).toContain('remote.models')
-    expect(world.injected).toEqual([])
+    expect(world.injected.some((entry) => entry.name === 'conversation.view')).toBe(true)
   })
 
   it('registers the Zotero conversation tab while webEnabled is not off', async () => {

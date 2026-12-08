@@ -51,10 +51,11 @@ export async function prepareTextDocument(
   eof: boolean,
   signal: AbortSignal,
   markdownImageLabel?: string,
+  markdown = markdownImageLabel !== undefined,
 ) {
   signal.throwIfAborted()
   if (typeof __DSH_ZOTERO_TEXT_WORKER__ === 'undefined')
-    return decodeTextDocument(data, eof, markdownImageLabel)
+    return decodeTextDocument(data, eof, markdownImageLabel, markdown)
   const active = openTextWorker()
   const cancel = () => active.close(signal.reason)
   signal.addEventListener('abort', cancel, { once: true })
@@ -62,7 +63,7 @@ export async function prepareTextDocument(
     const bytes =
       data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data : data.slice()
     return await active.request<Awaited<ReturnType<typeof decodeTextDocument>>>(
-      { kind: 'decode', data: bytes, eof, markdownImageLabel },
+      { kind: 'decode', data: bytes, eof, markdown, markdownImageLabel },
       [bytes.buffer],
     )
   } finally {
