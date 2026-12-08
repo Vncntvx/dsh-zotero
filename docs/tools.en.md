@@ -966,7 +966,7 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_FILE_MISSING`                      | The recorded local attachment file does not exist on disk                                                                              |
 | `ZOTERO_FILE_UNREADABLE`                   | The local attachment path cannot be resolved or the file is unreadable (`zotero_get` with `locations` reports it as `location.reason`) |
 | `ZOTERO_INVALID_REF`                       | Ref format violates the `zotero://` grammar or targets an unsupported library                                                          |
-| `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints (domain layers, endpoints, and shared builders; tool hand checks use `INVALID_ARGS`)                |
+| `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints (domain layers, endpoints, and shared builders; tool hand checks use `INVALID_ARGS`)              |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | A collection or saved-search name matches several same-name objects                                                                    |
 | `ZOTERO_TIMEOUT`                           | Provider request timed out                                                                                                             |
 | `ZOTERO_TRANSPORT_UNAVAILABLE`             | A committed transport configuration cannot be built; status and later reads fail until the next successful application                 |

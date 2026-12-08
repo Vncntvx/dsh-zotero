@@ -1,5 +1,5 @@
 /** Manual offline equivalence check against the actual installed Zotero source. */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
@@ -17,8 +17,23 @@ for (let index = 0; index < args.length; index += 2) {
   if (flags.has(args[index])) throw new Error(`Duplicate option ${args[index]}`)
   flags.set(args[index], args[index + 1])
 }
-if (flags.has('--source') === flags.has('--archive'))
+if (flags.has('--source') && flags.has('--archive'))
   throw new Error('Choose exactly one source or archive.')
+if (!flags.has('--source') && !flags.has('--archive')) {
+  const candidates = [
+    '/Applications/Zotero.app/Contents/Resources/app/omni.ja',
+    '/Applications/Zotero.app/Contents/Resources/omni.ja',
+    '/usr/lib/zotero/omni.ja',
+    '/usr/local/lib/zotero/omni.ja',
+    '/opt/zotero/omni.ja',
+  ]
+  const archive = candidates.find((candidate) => existsSync(candidate))
+  if (archive === undefined)
+    throw new Error(
+      `No Zotero archive found; pass --source <file> or --archive <omni.ja>. Searched: ${candidates.join(', ')}`,
+    )
+  flags.set('--archive', archive)
+}
 const entry = 'chrome/content/zotero/xpcom/utilities_internal.js'
 const source = flags.has('--source')
   ? readFileSync(flags.get('--source'), 'utf8')

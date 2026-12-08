@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTranslation } from '../../../src/client/reader/ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from '../../../src/client/reader/translation-preferences.ts'
@@ -320,7 +320,7 @@ it('reports a failed copy and omits quote/model actions when the reader provides
     fireEvent.click(screen.getByRole('button', { name: readerEn.translationCopy }))
     expect(writeText).toHaveBeenCalledExactlyOnceWith('An experiment')
     await act(async () => write.reject(new DOMException('blocked', 'NotAllowedError')))
-    expect(notify).toHaveBeenLastCalledWith(readerEn.translationCopyFailed)
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.translationCopyFailed))
   } finally {
     if (execCommand) Object.defineProperty(document, 'execCommand', execCommand)
     else Reflect.deleteProperty(document, 'execCommand')

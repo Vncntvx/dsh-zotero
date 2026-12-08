@@ -49,7 +49,7 @@ const sourceStampSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('file'),
       size: z.number().int().nonnegative(),
-      mtimeMs: z.number().finite().nonnegative(),
+      mtimeMs: z.number().nonnegative(),
     })
     .strict(),
   z.object({ kind: z.literal('bytes'), fingerprint: SHA256 }).strict(),

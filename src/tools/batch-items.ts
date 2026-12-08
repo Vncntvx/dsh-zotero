@@ -34,11 +34,7 @@ import {
 import { assertNonBlank, parseWritableRef, WRITE_REF_ARG_HINT } from './validate.js'
 import { parseRef, formatRef } from '../refs.js'
 import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
-import {
-  WRITE_LIST_SELECTION_MESSAGE,
-  writeListTooLongMessage,
-  invalidArgs,
-} from '../errors.js'
+import { WRITE_LIST_SELECTION_MESSAGE, writeListTooLongMessage, invalidArgs } from '../errors.js'
 import type { ZoteroService } from '../service.js'
 import { assertWritePayload } from '../write-bounds.js'
 import type {

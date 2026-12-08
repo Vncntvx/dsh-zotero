@@ -966,7 +966,7 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_FILE_MISSING`                      | 记录的本地附件文件在磁盘上不存在                                                               |
 | `ZOTERO_FILE_UNREADABLE`                   | 本地附件路径无法解析或文件不可读（`zotero_get` 的 `locations` 会把它降级为 `location.reason`） |
 | `ZOTERO_INVALID_REF`                       | ref 格式不符合 `zotero://` 语法规范或引用了不受支持的库                                        |
-| `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则（领域层、端点与共享 builder；工具手检使用 `INVALID_ARGS`）               |
+| `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则（领域层、端点与共享 builder；工具手检使用 `INVALID_ARGS`）                |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | 合集或保存搜索名称匹配到多个同名对象                                                           |
 | `ZOTERO_TIMEOUT`                           | 提供方请求超时                                                                                 |
 | `ZOTERO_TRANSPORT_UNAVAILABLE`             | 已提交的传输配置无法构建；状态与后续读取均失败，直到下一次成功应用配置                         |

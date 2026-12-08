@@ -12,14 +12,13 @@ import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
-import {
-  created,
-  setupLaneWithAgents,
-  useSubagentGuardLanes,
-} from './support/subagent-guard.js'
+import { created, setupLaneWithAgents, useSubagentGuardLanes } from './support/subagent-guard.js'
 import { setupHostLane } from '../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../helpers/research-storage.js'
-import { ZOTERO_RESEARCH_BUDGET_EXHAUSTED, ZOTERO_SUBAGENT_WRITE_DENIED } from '../../src/error-codes.js'
+import {
+  ZOTERO_RESEARCH_BUDGET_EXHAUSTED,
+  ZOTERO_SUBAGENT_WRITE_DENIED,
+} from '../../src/error-codes.js'
 
 useSubagentGuardLanes()
 

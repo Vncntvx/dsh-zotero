@@ -193,8 +193,7 @@ export function registerSavedSearchTools(ctx: Context, service: ZoteroService): 
             // the user approves a plan for. The domain keeps its own guard; this
             // is the tool-layer fail-fast every other write tool keeps.
             const name = assertNonBlank('name', args.name)
-            if (args.conditions.length === 0)
-              invalidArgs('conditions cannot be empty.')
+            if (args.conditions.length === 0) invalidArgs('conditions cannot be empty.')
             const request: ZoteroCreateSavedSearchRequest = { name, conditions: args.conditions }
             return await service.createSavedSearch(request, {
               exec,
@@ -231,8 +230,7 @@ export function registerSavedSearchTools(ctx: Context, service: ZoteroService): 
           async execute(args, exec): Promise<UpdateOutput> {
             assertWritePayload(args, service.config.writeFieldMaxChars)
             requireUpdateField({ name: args.name, conditions: args.conditions })
-            if (args.conditions?.length === 0)
-              invalidArgs('conditions cannot be empty.')
+            if (args.conditions?.length === 0) invalidArgs('conditions cannot be empty.')
             const request: ZoteroUpdateSavedSearchRequest = {
               search: parseWritableRef(args.search, ['search']),
               ...(args.name === undefined ? {} : { name: assertNonBlank('name', args.name) }),

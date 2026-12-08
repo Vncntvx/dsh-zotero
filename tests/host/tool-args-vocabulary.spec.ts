@@ -42,9 +42,7 @@ function domainCodeUses(path: string, source: string): string[] {
   return codeOnly(source)
     .split('\n')
     .flatMap((line, index) =>
-      /\bZOTERO_INVALID_ARGUMENT\b/u.test(line)
-        ? [`src/${relative(root, path)}:${index + 1}`]
-        : [],
+      /\bZOTERO_INVALID_ARGUMENT\b/u.test(line) ? [`src/${relative(root, path)}:${index + 1}`] : [],
     )
 }
 

@@ -1648,9 +1648,8 @@ export const zoteroParseTargetSchema = lazySchema(() =>
       .object({
         kind: z.literal('url'),
         url: z
-          .string()
-          .max(8192)
           .url()
+          .max(8192)
           .refine((value) => {
             try {
               const url = new URL(value)
@@ -1911,7 +1910,7 @@ export const zoteroDocumentArtifactResultSchema = lazySchema(() =>
       .extend({
         kind: z.literal('opened'),
         lease: z.uuid(),
-        expiresAt: z.number().finite(),
+        expiresAt: z.number(),
         policy: artifactPolicy,
         page: artifactPage,
         locations: z.array(artifactLocation).min(1).max(ZOTERO_ARTIFACT_LOCATION_LIMIT).optional(),
@@ -1991,7 +1990,7 @@ const parsedDocumentRow = lazySchema(() =>
       pageCount: z.number().int().positive().optional(),
       images: z.array(artifactImageMeta).max(ARCHIVE_MAX_IMAGES),
       markdownBytes: z.number().int().nonnegative(),
-      committedAt: z.number().finite().nonnegative(),
+      committedAt: z.number().nonnegative(),
       aliases: z.array(z.string().regex(ZOTERO_ARTIFACT_ID_PATTERN)).max(50_000),
       broken: z
         .object({

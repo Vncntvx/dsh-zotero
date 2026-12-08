@@ -241,20 +241,17 @@ const CONTENT_LIST_MAX_BYTES = 64 * 1024 * 1024
 
 const taskBase = z.object({
   taskId: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
-  createdAt: z.number().finite().nonnegative(),
+  createdAt: z.number().nonnegative(),
 })
 const taskReceipt = z.discriminatedUnion('uploaded', [
   taskBase.extend({ uploaded: z.literal(true) }).strict(),
   taskBase
     .extend({
       uploaded: z.literal(false),
-      uploadUrl: z
-        .string()
-        .url()
-        .refine((value) => {
-          const url = new URL(value)
-          return url.protocol === 'https:' && !url.username && !url.password
-        }),
+      uploadUrl: z.url().refine((value) => {
+        const url = new URL(value)
+        return url.protocol === 'https:' && !url.username && !url.password
+      }),
     })
     .strict(),
 ])

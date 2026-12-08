@@ -421,11 +421,13 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 发布机器另跑 `npm run perf:check`（需将 `TMPDIR` 指向规范的外置 scratch）：它调用两份合成基准并写出墙钟报告；CI 不比较毫秒，报告可用 `--baseline <path>` 与同机基线比较，任一 `*Ms` 指标回退超过 25% 即失败。
 
+`npm run copy:audit` 是确定性文案检查，已进入 `release:check`。`npm run verify:search` 是只读的手工核对：默认自动查找已安装的 Zotero 归档（macOS 先查 `Zotero.app/Contents/Resources/app/omni.ja`），也可用 `--source <file>` 或 `--archive <omni.ja>` 指定；它不联网，逐字符比对 `src/search-text.ts` 与 Zotero 的 `normalizeForSearch`，需要 Node 24。
+
 1. `npm run typecheck`：Node、宿主测试、浏览器端、浏览器测试、跨宿主浏览器测试与 CLI 六个工程的类型检查；
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；
 4. `npm run format:check`：Prettier 格式检查；
-5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`lint:test`、`lint:hooks`、`tokens:check`、`recipes:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
+5. `npm run release:check`：发布门禁，依次运行 `format:check`、`assets:readme:check`、`harness-state.mjs --strict`、`copy:audit`、`lint:test`、`lint:hooks`、`tokens:check`、`recipes:check`、`style:check`、`build`、`typecheck:after-build`、`test:coverage`、`test:calibration` 与 `verify:pack`；可直接从 `npm ci --ignore-scripts` 开始，无需预构建；
 6. 打包核对：`verify:pack` 已在第 5 步校验 tarball 的必需文件；PDF.js 的 `cmaps`、`wasm` 与 `standard_fonts` 资产已内联进 `lib/client.reader-pdf.js`，`readerPdfPackPaths` 逐个核对 chunk、`lib/reader-pdf.LICENSE` 与 `lib/reader-pdf.NOTICE`，缺失任一文件都会失败。如需人工确认可执行 `npm pack --dry-run`，核对产物包含 `lib/`、`cordis.patch.yml`、`locale/`、`README` 与 `docs/plugin-detail.md`；
 7. 走查核心流程：G1 至 G8 主流程必跑；改动涉及面板或轨迹时补 P 组用例，涉及写入时在启用写入的独立会话中补 W 组用例；
 8. 两份 README 的工作流概览与示例图使用 `docs/images/readme/` 下的双语 SVG，由 `scripts/draw-readme-illustrations.py` 生成。`assets:readme` 需要 python3；`assets:market` 另需 `rsvg-convert`。修改界面文案、插图数据或生成器后运行 `npm run assets:readme` 并提交 SVG diff；`release:check` 在 `format:check` 后运行 `assets:readme:check`，过期资产会直接失败。`verify:pack` 核对发布包中的插图。插件市场按仓库根目录的 `screenshots.json` 读取 `docs/images/market/` 下的 PNG。发布说明另行配图时，从当前 Web UI 截取并核对界面文案。

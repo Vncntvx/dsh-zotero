@@ -38,7 +38,7 @@ The visible controls total 60 (55 schema fields + 5 write-only secret controls).
 
 `webEnabled` sits under "General → Literature trail", and the toggle is named "Show literature trail"; it decides whether the literature trail tab appears at the top of the conversation. The literature panel also needs the `dsh-zotero/library` component row to be composed and this component's `rightSidebarEnabled` to be on, as described below in "Literature panel component configuration".
 
-## Core fields (`zotero`, 40)
+## Core fields (`zotero`, 42)
 
 | Field                      | Default                      | Description                                                                                                                                                                                                                                | Settings page     |
 | -------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |

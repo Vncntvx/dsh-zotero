@@ -171,7 +171,6 @@ SQLite 解析索引以 MinerU 已提交的 Markdown 为数据权威。每个解�
 传输层持有跨传输重建的全局在途请求闸门（`maxInFlightRequests`，默认 8）：缩容时已接纳请求先排空，扩容时按顺序释放等待者；响应读取受 `maxResponseBytes` 限制；超时由融合 deadline 与调用方取消信号共同管理。
 进程级缓存只允许两种形态：有界纯 memo，或绑定窗口/会话生命周期的资源闸门。引用身份 memo 500 条、证据语料 8 条/1 MB、阅读器标签标题 64 条、笔记草稿 16 条都只保存派生值且逐出有界；PDF 前台队列由 `pdf-runtime` 的 lifetime 创建并在 teardown 中 abort，取消同时从 `pending` 移除；解析译文的 IndexedDB 单例可被测试注入替换并随页面生命周期结束。跨度超过单次调用、没有失效条件的可变业务状态不得放在模块级。
 
-
 解析任务收据与 artifact 来源指针分属两个提交，来源指针证明 generation、source 和 artifact ID。进程重启后读取仍为 pending 的收据时，宿主按收据中的来源、generation、解析模式与当前配置的输出目录检查该指针并校验 artifact；若主产物已提交，则原子补写 completed 收据并返回同一 artifact 回执；没有匹配产物时，任务结算为 cancelled。恢复只读已提交产物，不再次请求 MinerU。`tests/host/enrichment-parse-jobs-persistence.spec.ts` 验证收据写入缺口恢复。
 
 解析索引和语义模型的子进程在启动时复用 Harness 的环境变量清理规则。
