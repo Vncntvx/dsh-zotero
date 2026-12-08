@@ -28,7 +28,7 @@ export interface ResearchSop {
  */
 const EXECUTION_CONTRACT_HEADING = '## Execution contract'
 const PHASE_ORDER_RULE =
-  'Follow phases in order. Recipes below are schema-checked examples: replace illustrative identifiers, text and cursors with observed values; never execute placeholders. Use only tools admitted in the current agent scope. A Skill grants no tool, network or write permission.'
+  'Follow phases in order. At each phase, verify its entry inputs, perform its named work, stop at its exit condition, and carry the stated artifact or unresolved input forward. Recipes below are schema-checked examples: replace illustrative identifiers, text and cursors with observed values; never execute placeholders. Use only tools admitted in the current agent scope. A Skill grants no tool, network or write permission.'
 const LEDGER_RULE =
   'Keep a compact ledger of input IDs, queries, selected refs, evidence locators, exclusions and unresolved issues. Reuse it when handing work to another SOP. Do not restart completed discovery. Report partial coverage when a budget or source fails; a stop budget is not proof of exhaustive search.'
 const BATCH_RULE =

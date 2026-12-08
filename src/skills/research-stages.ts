@@ -106,9 +106,9 @@ const extract = {
 export const workflows = {
   'systematic-review': {
     description:
-      'Conduct a systematic literature review with a protocol, eligibility screening, appraisal, synthesis and citation audit. Use for method-documented reviews of a research question.',
+      'Deliver a protocol-led systematic review with screening, appraisal, synthesis and citation audit. For condition-aware cross-study data, use cross-study analysis.',
     condition:
-      'Freeze eligibility, required extraction fields and scope before discovery. A user-supplied corpus is a scoped alternative. Describe actual coverage and use the systematic-review label only when its methodological conditions were met. Claim meta-analysis only after running and checking the statistical analysis.',
+      'Block discovery until eligibility, extraction fields and scope are fixed. A supplied corpus may replace discovery, with coverage scoped to that corpus. Partial source coverage may proceed with gaps recorded. Use the systematic-review label only when its methods were met; claim meta-analysis only after checked statistical analysis.',
     stages: [
       search,
       candidates,
@@ -143,9 +143,9 @@ export const workflows = {
   },
   'research-proposal': {
     description:
-      'Build a research proposal that connects a field map and open disagreements to hypotheses and verification designs. Use for planning new studies beyond simply identifying a gap.',
+      'Deliver a research proposal linking field evidence and disagreements to hypotheses and verification designs. For a bounded hypothesis without a field map, use research-gap hypothesis.',
     condition:
-      'Record the sources checked when discussing novelty, competing explanations, and observations that could overturn each hypothesis. User-supplied anchor papers can replace landscape discovery.',
+      'Use supplied anchor papers in place of optional discovery when provided. Record sources checked for novelty, rival explanations and falsifying observations. Missing optional discovery limits coverage; unresolved evidence must remain explicit.',
     stages: [
       {
         id: 'landscape',
@@ -189,9 +189,9 @@ export const workflows = {
   },
   'manuscript-writing': {
     description:
-      'Prepare or revise a manuscript with evidence-backed claims and a citation audit, using supplied research results. Use when the requested final deliverable is a manuscript or section draft.',
+      'Deliver an evidence-backed manuscript draft with a citation audit from supplied research results. For review prose without a manuscript deliverable, use review synthesis.',
     condition:
-      'Use the user’s actual results and writing scope. Label user findings separately from literature. Leave placeholders for missing data.',
+      'Use the user’s actual results and writing scope. Label user findings separately from literature. Missing required results block claims that depend on them; retain placeholders and audit the exact draft revision.',
     stages: [
       search,
       {
@@ -221,9 +221,9 @@ export const workflows = {
   },
   'peer-review': {
     description:
-      'Review a manuscript or address reviewer comments with issue-by-issue judgments, revision suggestions and reply drafts. Use when the requested output includes a peer review or response to reviewers.',
+      'Deliver issue-by-issue manuscript judgments, revision suggestions or reviewer replies. For citation support alone, use manuscript reference audit.',
     condition:
-      'Put each reviewer or review question in the protocol as a row with issueId. Say a revision was made only when its location is available in the supplied revised manuscript.',
+      'Block response drafting until each review issue has a stable issueId. Citation and search stages may be skipped with a reason when not requested. Claim a revision only when its location is present in the supplied revised manuscript; unresolved issue inputs remain open.',
     stages: [
       { id: 'appraise', sop: 'critical-appraisal', requires: [], produces: 'CriticalAppraisal' },
       {
@@ -246,9 +246,9 @@ export const workflows = {
   },
   'cross-study-analysis': {
     description:
-      'Compare experimental data across studies, starting with eligibility, methods and structured extraction. Use for a cross-study dataset or condition-aware comparison beyond a supplied evidence matrix.',
+      'Deliver a condition-aware cross-study dataset and comparison from screened papers and structured extraction. For an already fixed evidence matrix, use evidence synthesis.',
     condition:
-      'Define required extraction fields. Retain raw units and conversion rules. Separate non-comparable effects and explain exclusion from comparative groups.',
+      'Block screening until eligibility and required extraction fields are fixed. Retain raw units and conversion rules. Missing measurements remain unavailable; separate non-comparable effects and explain exclusions from comparison groups.',
     stages: [
       search,
       candidates,

@@ -5,9 +5,9 @@ export const libraryGovernance: ResearchSop = {
   produces: ['AuditReport'],
   component: 'core',
   description:
-    'Audit Zotero holdings, duplicate identities, tags, or collections to identify reviewable library changes. A request to import a selected reference goes through literature intake.',
+    'Deliver a scoped audit and, when requested and approved, reconciled changes to existing Zotero holdings. Use for library records, tags, or collections; use zotero-literature-intake for user-selected outside works.',
   whenToUse:
-    'Use for existing-library organization and quality checks. Default to a read-only difference report. No automatic merge, purge or inferred duplicate deletion.',
+    'Use when the target records already belong to the local library. To save selected external publications use zotero-literature-intake.',
   phases: [
     {
       name: 'Bound the audit',

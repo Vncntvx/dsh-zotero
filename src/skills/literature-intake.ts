@@ -14,9 +14,9 @@ export const literatureIntake: ResearchSop = {
   produces: ['AuditReport'],
   component: 'scholarly',
   description:
-    'Import user-selected works into a specified Zotero destination. Batch verification and deduplication before the existing write approvals. Topic discovery is a separate task.',
+    'Deliver verified, deduplicated Zotero records for works the user selected, with approved imports and receipts when enabled. Use for an explicit outside-work list; use zotero-library-governance for existing holdings.',
   whenToUse:
-    'Use after the user selects an explicit list of outside publications to save. Discovery alone does not authorize saving. Local core and writeEnabled are prerequisites for execution; otherwise return a proposal only.',
+    'Use when the user names outside works to save. For finding candidate works use zotero-targeted-search.',
   phases: [
     {
       name: 'Confirm selection',

@@ -104,13 +104,15 @@ const newSops = [
 
 const strategy = {
   'targeted-search': {
-    boundary:
-      'Choose for matching papers to constraints. Use landscape for field coverage and screening for eligibility on an existing corpus.',
+    phases: ['Freeze search scope', 'Run bounded discovery', 'Reconcile and hand off'],
+    boundary: 'Use landscape for topic coverage; screening for a fixed corpus.',
     scope:
       'Identify the target population or object, outcome, date range and acceptable source types. Reuse prior queries only when they cover this scope.',
     verify:
       'Return SearchManifest rows for actual attempts (query, database, filters, callId, returned, coverage), followed by candidate IDs and matching rationale.',
     stop: 'Stop once the relevance target is met, the scope is covered at the requested depth or three bounded discovery rounds are spent.',
+    output:
+      'Return actual query attempts, candidate IDs, matching rationale, source coverage and unresolved search gaps. Do not claim exhaustive coverage or novelty from bounded search.',
     recipes: [
       localSearch,
       {
@@ -122,120 +124,149 @@ const strategy = {
     ],
   },
   'literature-screening': {
-    boundary:
-      'Choose for eligibility against rules and a supplied candidate set. Use targeted search to find new candidates.',
+    phases: ['Freeze corpus and rules', 'Classify each candidate', 'Reconcile decisions'],
+    boundary: 'Use targeted search when candidates are not yet selected.',
     scope:
       'Freeze candidate IDs and a rule revision before screening. Ask once if criteria are underspecified.',
     verify:
       'Return one decision per candidate, including pending with reason. Duplicate rows point to a canonical candidate. Escalate only uncertain cases that can be resolved with text.',
     stop: 'Stop when candidate counts reconcile. Leave inaccessible eligibility evidence pending.',
+    output:
+      'Return one include, exclude, duplicate or pending decision per input, with rule revision and reason. Reconcile counts to the frozen corpus and do not claim eligibility for unread records.',
     recipes: [localRead],
   },
   'deep-reading': {
-    boundary:
-      'Choose for how an argument is established. Use paper digest for a brief, appraisal for reliability and method reconstruction for a repeatable procedure.',
+    phases: ['Select claims and source', 'Trace claim evidence', 'Map limits and hand off'],
+    boundary: 'Use paper digest for a brief; appraisal for study reliability.',
     scope:
       'Identify the paper and target claims. Map the relevant methods, results, discussion and supplements.',
     verify:
       'Connect each claim to supporting, limiting or refuting passages. Distinguish author observations, interpretations and your inferences.',
     stop: 'Stop when the target claims are mapped. Mark inaccessible methods, figures or supplements and respect the focused-read budget.',
+    output:
+      'Return claim IDs linked to evidence and locators, label observation versus author interpretation versus inference, and state limitations and inaccessible sections. Do not claim uninspected coverage.',
     recipes: [localRead],
   },
   'method-reconstruction': {
-    boundary:
-      'Choose for procedure, algorithm or repeatability. Use extraction for a structured table of reported quantities.',
+    phases: [
+      'Set reproducibility target',
+      'Recover ordered procedure',
+      'Check parameters and gaps',
+    ],
+    boundary: 'Use data extraction for reported quantities in a table.',
     scope:
       'Locate the target method, materials or inputs, control conditions and reported code/data availability.',
     verify:
       'Order steps, parameters, units and stop conditions with locations. Separate author-reported settings from optional adaptations the user supplied.',
     stop: 'A missing critical parameter blocks a reproducible protocol. Return all located steps and the missing information.',
+    output:
+      'Return ordered steps, reported parameters, units, stop conditions and locators, with missing critical settings marked. Do not call the procedure reproducible when a required parameter is unknown.',
     recipes: [localRead],
   },
   'data-extraction': {
-    boundary:
-      'Choose for reported fields and measurements. Use method reconstruction for ordered procedures and evidence comparison for synthesis.',
+    phases: ['Freeze fields and units', 'Extract reported values', 'Reconcile coverage'],
+    boundary: 'Use method reconstruction for ordered procedures.',
     scope:
       'Freeze required fields, types and units. In a workflow enumerate each included candidate against the requested field matrix.',
     verify:
       'Record raw values, units, availability, conditions and source. Record derived values and conversion rules separately.',
     stop: 'Finish once each included study and field has a reported value or an explicit missing state. Mark a limited pass partial.',
+    output:
+      'Return the frozen field matrix with raw values, units, conditions, availability and locators; separate normalized values and conversion rules. Do not present derived values as reported measurements.',
     recipes: [localRead],
   },
   'scientific-qa': {
-    boundary:
-      'Choose for a bounded question and an evidence-backed answer. Use comparison for a fixed evidence matrix and contradiction analysis for an identified disagreement.',
+    phases: ['Bound the question', 'Test against evidence', 'State answer and uncertainty'],
+    boundary: 'Use evidence synthesis for a fixed comparison matrix.',
     scope:
       'State the question and plausible boundary conditions. Start with evidence the user already supplied.',
     verify:
       'Return the answer, supporting and counterevidence, competing explanations and conditions that could change the answer.',
     stop: 'Stop when the available observations warrant a scoped answer or when uncertainty is the answer.',
+    output:
+      'Return a scoped answer, supporting evidence, counterevidence, conditions and material uncertainty. Do not generalize beyond studied conditions or claim an unsearched counterexample absent.',
     recipes: [localRead, localSearch],
   },
   'contradictory-evidence': {
-    boundary:
-      'Choose when findings disagree. Use evidence comparison when the task is general alignment, research gap when it asks for a new falsifiable hypothesis.',
+    phases: ['Name the disagreement', 'Match comparison conditions', 'Classify conflict'],
+    boundary: 'Use evidence synthesis for general alignment.',
     scope:
       'Name the conflicting claims and observed outcomes. Identify experiments or samples underlying them.',
     verify:
       'Match definitions and units, retain separate groups when conditions differ and state each explanation with evidence or a suggested check.',
     stop: 'Stop when the mismatch is explained, a conflict remains under matched conditions or information is insufficient.',
+    output:
+      'Return claims, matched and unmatched conditions, evidence for each explanation, remaining conflict and suggested verification. Do not label differing conditions a direct contradiction.',
     recipes: [localRead],
   },
   'research-gap-hypothesis': {
-    boundary:
-      'Choose for boundaries of current knowledge and falsifiable hypotheses. Use the research proposal workflow when a broader field map and design are required.',
+    phases: [
+      'Bound the evidence base',
+      'Locate supported gaps',
+      'Test hypotheses against falsifiers',
+    ],
+    boundary: 'Use research proposal for a field map and study design.',
     scope:
       'Freeze the coverage and time window where the gap is being assessed. Reuse prior comparisons and disagreements.',
     verify:
       'Distinguish under-studied conditions, incompatible results and sparse evidence. Tie each hypothesis to a prediction, alternative and falsifier.',
     stop: 'Report a scoped uncertainty if evidence is insufficient to claim a gap. Do not infer global novelty from a bounded search.',
+    output:
+      'Return searched scope, evidence-linked gap, prediction, alternative, falsifier and verification design. Do not claim global novelty from missing search hits.',
     recipes: [localRead],
   },
   'critical-appraisal': {
-    boundary:
-      'Choose for reliability of a study design. Use publication integrity to check bibliographic facts and citation audit to check support for a manuscript claim.',
+    phases: ['Set design and inference', 'Judge relevant criteria', 'Report reliability limits'],
+    boundary: 'Use publication integrity for registry and retraction checks.',
     scope:
       'Identify design, intended inference and comparison. Choose criterion families appropriate to the question and study.',
     verify:
       'Give criterion-level judgments with evidence and reasons. Separate unclear reporting, observed limitation and indeterminate bias.',
     stop: 'Unreported methods remain unclear. Do not collapse judgments into a universal score.',
+    output:
+      'Return design and intended inference, criterion judgments with observed reasons, and separate unclear reporting from observed flaws. Do not imply unreported methods were absent or reduce judgments to one score.',
     recipes: [localRead],
   },
   'review-synthesis': {
-    boundary:
-      'Choose for a review based on available evidence. Use a systematic-review workflow when the user requires a reproducible protocol and complete screening.',
+    phases: ['Set claim map and scope', 'Draft supported sections', 'Audit and hand off'],
+    boundary: 'Use systematic review when a reproducible screening protocol is required.',
     scope:
       'Inspect or build the claim map before writing. Align claim IDs, sections, audience and review scope.',
     verify:
       'Write sections against the claim map and preserve boundary conditions, counterevidence and source links. Pass exact draft revision to the audit.',
     stop: 'Return supported sections and unresolved gaps. Leave unsupported claims outside the draft.',
+    output:
+      'Return requested draft sections linked to claim IDs, followed by unsupported assertions and gaps. Do not say citations were audited until source checking is complete.',
     recipes: [],
   },
 } satisfies Record<
   (typeof newSops)[number][0],
-  Pick<ResearchSop, 'recipes'> & Record<'boundary' | 'scope' | 'verify' | 'stop', string>
+  Pick<ResearchSop, 'recipes'> &
+    Record<'boundary' | 'scope' | 'verify' | 'stop' | 'output', string> & {
+      phases: readonly [string, string, string]
+    }
 >
 
 export const NEW_RESEARCH_SOPS: readonly ResearchSop[] = newSops.map(
   ([name, description, kind, instruction]) => {
-    const { boundary, scope, verify, stop, recipes } = strategy[name]
+    const { boundary, scope, verify, stop, recipes, phases } = strategy[name]
     return {
       name: `zotero-${name}`,
       component: 'core',
       description: `${description} ${boundary}`,
-      whenToUse: description,
+      whenToUse: `${description} ${boundary}`,
       produces: [kind, ...(name === 'targeted-search' ? ['LiteratureSet' as const] : [])],
       phases: [
-        { name: 'Define the input', instruction: scope },
-        { name: 'Investigate', instruction },
-        { name: 'Validate the handoff', instruction: verify },
+        { name: phases[0], instruction: scope },
+        { name: phases[1], instruction },
+        { name: phases[2], instruction: verify },
       ],
       recipes,
       failureModes: [
         stop,
-        'Report the actual evidence coverage and unavailable inputs. Keep any usable partial result.',
+        'Keep unresolved inputs pending and report observed coverage; use partial only when the available rows remain traceable.',
       ],
-      output: `Return ${kind} with stable row IDs, sources, and gaps. Record a handoff when the workflow or user requests durable work.`,
+      output: `${strategy[name].output} Record ${kind} with stable row IDs.`,
     }
   },
 )
@@ -346,13 +377,13 @@ export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(
   invocation: { modelInvocable: true, userInvocable: false },
   metadata: { component: 'core', workflow: true },
   content: [
-    workflow.description,
+    'Run stages in dependency order. Missing required inputs block entry; accepted partial inputs carry their gaps forward. Record each output with exact source revisions.',
     `Create or resume a ResearchQuestion with a stable ID and a row named "protocol" with fields question, scope and workflow="zotero-${id}". Record profile, discipline, researchParadigm, appraisalCriteria and outputRequirements when supplied. That row may set searchLimit and readLimit after the user agrees to a larger scope. Call zotero_research guide with the protocol ID. For each eligible stage, load the exact leaf skill if available and use guide with the chosen discipline and output kind. Request missing material decisions with ask_user_question when available or in the conversation. Record artifacts with stage "<protocol ID>/<stage ID>" and exact input revisions, including the whole protocol in each stage. Pass activate=true to guide when starting or resuming a turn. Save skips and reasons. Read the current status and unresolved inputs from guide. Reuse valid revisions, preserve partial work, and ask when user input materially changes scope. Do not load other composite workflows.`,
     'When reporting a completed review, label which searched sources, eligibility decisions and critical appraisals substantiate it. Use a default limit of 3 discovery rounds with 8 candidates per round and a first reading batch of at most 12 papers. Use at most one focused query and one reformulation per paper unless a larger budget is explicitly agreed. Count failed attempts; do not loop on a failed or empty source.',
     workflow.condition,
     ...workflow.stages.map(
       (stage) =>
-        `- ${stage.id}: zotero-${stage.sop} → ${stage.produces}${stage.requires.length ? `; after ${stage.requires.join(', ')}` : ''}${stage.optional ? '; optional' : ''}`,
+        `- ${stage.id}: ${stage.requires.length ? `after ${stage.requires.join(', ')}` : 'with protocol and scope fixed'}, run zotero-${stage.sop}; record ${stage.produces}, exact inputs and coverage${stage.optional ? '; reason required to skip' : ''}.`,
     ),
   ].join('\n\n'),
 }))
@@ -365,10 +396,10 @@ export const RESEARCH_COORDINATOR_SKILL: SkillRegistration = {
   invocation: { modelInvocable: true, userInvocable: false },
   metadata: { component: 'core', workflow: true, coordinator: true },
   content: [
-    'Choose one of the five named workflows when it covers the request. Otherwise create a custom workflow plan with at most 20 stages, each using one registered leaf SOP, declared output kind and explicit dependencies. Never nest a composite workflow or add loops.',
-    'Create or resume a ResearchQuestion protocol with workflow="custom" and attach workflowPlan to its record. Record the profile and any user-supplied discipline, research paradigm, appraisal criteria and output requirements in its protocol row. Call zotero_research guide with protocol and scope="workspace". For each eligible stage, load the exact leaf Skill, record the exact protocol and upstream revisions, and use guide to inspect saved work and unresolved inputs.',
-    'A stage plan change creates a new protocol revision. Reuse only compatible outputs and leave downstream work needing review when its inputs changed. Keep user constraints, research profile and evidence gaps in the protocol.',
-    'Use activate=true when starting or resuming a turn. The workflow budget is shared across stages and turns in the active session. Preserve partial work and do not retry failed or empty retrievals beyond the recorded limit.',
+    'Route by requested intent to one of the five named templates first. If the request spans their stages but has no matching name, ask which outcome and scope the user wants. Define a custom workflow only when none fits, with at most 20 stages, each using one registered leaf SOP, declared output kind and explicit dependencies. Never silently replace a multi-stage request with one SOP, nest a composite workflow or add loops.',
+    'Create or resume a ResearchQuestion protocol with the selected workflow and stable scope. For a custom plan, use workflow="custom" and attach workflowPlan. Record supplied profile and constraints in the protocol row. Call zotero_research guide with protocol and scope="workspace". Activate the plan when starting or resuming, inspect current status, and invoke a leaf only when its required inputs are settled. Load that leaf Skill, pass exact protocol and upstream revisions, then record its output and status through guide.',
+    'Missing required inputs, unresolved identity, absent approval and unverified writes block the dependent stage. Partial upstream evidence, limited coverage and unavailable optional sources may continue only with the limitation recorded. On empty results or tool failure, preserve completed work, mark the affected stage pending or partial, and do not repeat beyond the shared recorded budget. A revised plan creates a new protocol revision. Reuse compatible outputs and flag downstream work for review when inputs changed.',
+    'At handoff, report completed stages and exact artifact revisions, remaining inputs, partial coverage and blocked stages. Downstream work reuses settled discovery and does not repeat it.',
   ].join('\n\n'),
 }
 

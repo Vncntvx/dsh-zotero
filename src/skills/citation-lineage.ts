@@ -5,9 +5,9 @@ export const citationLineage: ResearchSop = {
   produces: ['LiteratureSet'],
   component: 'scholarly',
   description:
-    'Trace references and citing works from an identified seed paper to explain intellectual lineage, follow-up work, or citation paths.',
+    'Deliver a directed citation graph and bounded account of a specified seed paper’s lineage. Use for reference or citing-work paths; use zotero-research-landscape for open-topic coverage.',
   whenToUse:
-    'Use when a known DOI, arXiv ID or PMID anchors a citation-network question. Related papers are similarity edges, never citation edges.',
+    'Use when a known DOI, arXiv ID, or PMID anchors the requested graph. For discovery across an open topic use zotero-research-landscape.',
   phases: [
     {
       name: 'Resolve seed',

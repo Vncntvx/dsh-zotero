@@ -5,9 +5,9 @@ export const paperDigest: ResearchSop = {
   produces: ['EvidenceSet'],
   component: 'core',
   description:
-    'Summarize one specified paper as a structured brief covering its contribution, located findings, limitations, and citation. A single metadata, citation, or passage request can use its tool directly.',
+    'Deliver a structured brief for one specified paper, with located findings, limitations, and a citation. Use for requests to digest or explain a named paper; a single metadata or citation lookup can use its tool directly.',
   whenToUse:
-    'Use when the user asks to quickly read, summarize, digest, or brief a specific paper in the library. Bounded to one paper at a time.',
+    'Use for a brief on one identified paper. For a fixed multi-paper corpus use zotero-evidence-synthesis.',
   phases: [
     {
       name: 'Identify and inspect metadata',

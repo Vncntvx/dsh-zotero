@@ -11,9 +11,9 @@ export const evidenceSynthesis: ResearchSop = {
   produces: ['ClaimEvidenceMap'],
   component: 'core',
   description:
-    'Synthesize evidence across a specified set of papers against shared questions or comparison axes. Start from the known refs and keep observed results and missing evidence separate. Choose this for comparison of a fixed corpus.',
+    'Deliver a source-linked comparison matrix across a fixed set of papers. Use when the user supplies a corpus and shared questions; use targeted search when candidate discovery is still required.',
   whenToUse:
-    'Use for a specified corpus of 2–12 papers and a comparison question. For more papers, agree a bounded subset before reading. Missing values remain unknown.',
+    'Use for comparison of a fixed corpus of 2–12 papers. For claim-by-claim checking of a supplied draft use zotero-manuscript-reference-audit.',
   phases: [
     {
       name: 'Fix corpus and axes',

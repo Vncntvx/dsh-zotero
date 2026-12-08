@@ -5,9 +5,9 @@ export const publicationIntegrity: ResearchSop = {
   produces: ['AuditReport'],
   component: 'scholarly',
   description:
-    'Check reported publication identity, bibliographic discrepancies, registry status, or retraction for specified works. Manuscript support questions use manuscript reference audit.',
+    'Deliver registry-backed identity, metadata, and reported retraction findings for specified works. Use for a publication-level concern; use zotero-manuscript-reference-audit when claims in a supplied draft need checking.',
   whenToUse:
-    'Use for an explicit integrity concern about known publications. For a supplied manuscript reference list, use the manuscript audit SOP, which batches routine verification itself.',
+    'Use when the concern is about the publication record itself. For claim-to-source support in a manuscript use zotero-manuscript-reference-audit.',
   phases: [
     {
       name: 'Freeze suspected records',

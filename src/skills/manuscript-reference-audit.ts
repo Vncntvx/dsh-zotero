@@ -12,9 +12,9 @@ export const manuscriptReferenceAudit: ResearchSop = {
   produces: ['AuditReport'],
   component: 'core',
   description:
-    'Audit a manuscript or specified claim-to-citation pairs. Reconcile the reference identities first, then examine whether the linked evidence supports each claim. Use publication integrity for a standalone registry or retraction check.',
+    'Deliver a claim-to-citation audit for a supplied draft or reference list, including identity and passage-level support. Use for manuscript-linked citations; use zotero-publication-integrity for a standalone publication-status concern.',
   whenToUse:
-    'Use for a provided draft/reference list. Audit claim → citation → record → supporting passage; request absent draft text or bibliographic fields rather than inventing them. Do not edit local manuscript files.',
+    'Use when the supplied draft or reference list defines the items to check. For a fixed corpus comparison without draft claims use zotero-evidence-synthesis.',
   phases: [
     {
       name: 'Inventory',

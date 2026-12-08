@@ -5,9 +5,9 @@ export const researchLandscape: ResearchSop = {
   produces: ['LiteratureSet', 'SearchManifest'],
   component: 'scholarly',
   description:
-    'Discover and synthesize the main approaches and representative papers for an open research topic. Start with a bounded topical search when the corpus has yet to be selected.',
+    'Deliver a scoped field map with themes, representative papers, and open questions. Use for an open topic before a corpus is selected; use zotero-citation-lineage when a known seed anchors the requested network.',
   whenToUse:
-    'Use for an open research question without a fixed paper corpus. Produce a scoped landscape, not an exhaustive systematic-review claim or a writing draft.',
+    'Use when the user needs topic coverage and representative anchors. For expansion from a specified seed paper use zotero-citation-lineage.',
   phases: [
     {
       name: 'Frame',
