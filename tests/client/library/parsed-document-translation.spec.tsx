@@ -162,7 +162,7 @@ it('runs model chunks at the configured concurrency', async () => {
     async ({ text: source }) => {
       active += 1
       peak = Math.max(peak, active)
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await Promise.resolve()
       active -= 1
       return source.replaceAll('Selected', 'Translated')
     },

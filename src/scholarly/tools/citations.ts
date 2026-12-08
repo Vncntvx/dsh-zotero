@@ -10,6 +10,7 @@ import { openAlexIdOf, parsePaperIdentifier } from '../fulltext/resolve.js'
 import { lookupOpenAlex, openalexLinkedWorks } from '../sources/openalex.js'
 import { annotateWithLibraryStatus } from '../zotero-link.js'
 import { invalidArgs } from '../../errors.js'
+import { abortError } from '../../abort-error.js'
 import { allSourcesFailedText, failureTextOf, isLocalAddressRejection } from './failure.js'
 import {
   SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
@@ -125,7 +126,7 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
           })),
         }
       } catch (error) {
-        if (exec.signal.aborted) throw exec.signal.reason ?? error
+        if (exec.signal.aborted) throw exec.signal.reason ?? abortError(exec.signal, error)
         const issues = [`OpenAlex (${failureTextOf(error)})`]
         return {
           text: allSourcesFailedText(

@@ -1,5 +1,5 @@
 /** Scope-cache TTL and miss revalidation during note-body search. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocalApiProvider } from '../../../src/local/provider.js'
 import { MockZotero } from '../../helpers/mock-zotero.js'
 import {
@@ -66,8 +66,13 @@ describe('scope listing cache for note-body search', () => {
     await searchByName()
     const first = mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections')
     expect(first).toHaveLength(1)
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    await searchByName()
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 40)
+    try {
+      await searchByName()
+    } finally {
+      clock.mockRestore()
+    }
     expect(
       mock.requests.filter((entry) => entry.pathname === '/api/users/0/collections'),
     ).toHaveLength(2)

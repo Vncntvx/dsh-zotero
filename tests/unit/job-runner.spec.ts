@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import { deferred } from '../helpers/sync.js'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   ZoteroJobRunner,
@@ -245,21 +246,21 @@ describe('ZoteroJobRunner', () => {
       const runner = new ZoteroJobRunner(jobs.registry)
       const controller = new AbortController()
       let taskSignal: AbortSignal | undefined
+      const gate = deferred<string>()
       const { id } = runner.start({
         label: 'caller aborted background survives',
         exec: fakeExec(controller.signal),
         run: async (signal) => {
           taskSignal = signal
-          return await new Promise<string>((resolve, reject) => {
-            signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
-            setTimeout(() => resolve('rendered survived'), 20)
-          })
+          signal.addEventListener('abort', () => gate.reject(new Error('aborted')), { once: true })
+          return await gate.promise
         },
         renderResult: (value) => value,
       })
 
       controller.abort()
       expect(jobs.registry.get(id, ownerOf(true)).status).toBe('running')
+      gate.resolve('rendered survived')
       const view = await jobs.settled(id, OWNER)
       expect(view.status).toBe('completed')
       expect(jobs.registry.read(id, ownerOf(true)).result).toBe('rendered survived')

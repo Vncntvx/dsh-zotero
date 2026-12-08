@@ -21,3 +21,6 @@
  * harness's canonical cancellation wording.
  */
 export const TOOL_ABORTED_MESSAGE = 'tool call aborted'
+
+/** The harness's stable cancellation code, mirrored for client-safe modules. */
+export const TOOL_ABORTED_CODE = 'ABORTED'

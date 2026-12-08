@@ -1,7 +1,7 @@
 /**
  * The one shared spelling of "this wait can be cut short": race a promise
- * against an abort signal, reject with the signal's reason, and remove the
- * listener once either side settles.
+ * against an abort signal, reject with one cancellation identity, and remove
+ * the listener once either side settles.
  *
  * Dependency-free: the scholarly transport's pure module
  * (`network.ts`) must stay clear of node and undici declaration files, so
@@ -10,21 +10,53 @@
  * @module dsh-zotero/race-signal
  */
 
+import { TOOL_ABORTED_CODE, TOOL_ABORTED_MESSAGE } from './abort.js'
+
+/** A caller cancellation that stays safe in the client graph (no host imports). */
+export class AbortError extends Error {
+  readonly code = TOOL_ABORTED_CODE
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'AbortError'
+  }
+}
+
 /**
- * Resolve with `promise`, or reject as soon as `signal` aborts — with
- * `signal.reason`, or a plain `Error('Operation aborted')` when it carries
- * none. An undefined signal passes the promise through; an already-aborted
- * signal rejects before the promise is touched.
+ * The one cancellation identity for `signal`: keep an error that already
+ * carries the harness code, otherwise wrap the caller's reason (or the
+ * canonical text) in {@link AbortError}.
+ * @param signal - the aborted signal.
+ * @returns the cancellation error.
+ */
+export function abortReason(signal: AbortSignal): AbortError | Error {
+  const reason: unknown = signal.reason
+  if (
+    reason instanceof Error &&
+    (reason as Error & { readonly code?: unknown }).code === TOOL_ABORTED_CODE
+  )
+    return reason
+  return new AbortError(
+    reason instanceof Error && reason.message !== '' ? reason.message : TOOL_ABORTED_MESSAGE,
+    reason === undefined ? undefined : { cause: reason },
+  )
+}
+
+/**
+ * Resolve with `promise`, or reject as soon as `signal` aborts — with the
+ * signal's reason wrapped as {@link AbortError}, or the canonical text when it
+ * carries none. An undefined signal passes the promise through; an
+ * already-aborted signal rejects before the promise is touched.
  */
 export async function raceWithSignal<T>(
   promise: PromiseLike<T>,
   signal: AbortSignal | undefined,
 ): Promise<T> {
   if (signal === undefined) return await promise
-  if (signal.aborted) throw signal.reason ?? new Error('Operation aborted')
+  if (signal.aborted) throw abortReason(signal)
   let onAbort: (() => void) | undefined
   const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason ?? new Error('Operation aborted'))
+    onAbort = () => reject(abortReason(signal))
     signal.addEventListener('abort', onAbort, { once: true })
   })
   try {

@@ -5,9 +5,7 @@
  * @module dsh-zotero/concurrency
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import { TOOL_ABORTED_MESSAGE } from './abort.js'
+import { abortError } from './abort-error.js'
 
 /**
  * Map `items` through `worker` with at most `concurrency` calls in flight,
@@ -67,7 +65,7 @@ export async function mapWithConcurrency<T, R>(
       throw firstError
     }
     if (outer?.aborted === true) {
-      throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED, { cause: outer.reason })
+      throw abortError(outer)
     }
     return results
   } finally {
@@ -96,7 +94,7 @@ export async function awaitSharedOperation<T>(
   operation: SharedOperation<T>,
   signal: AbortSignal | undefined,
 ): Promise<T> {
-  if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+  if (signal?.aborted) throw abortError(signal)
   operation.waiters += 1
   let released = false
   const release = (): void => {
@@ -119,7 +117,7 @@ export async function awaitSharedOperation<T>(
   })
   const onAbort = (): void => {
     release()
-    rejectAborted(new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED))
+    rejectAborted(abortError(signal))
   }
   signal.addEventListener('abort', onAbort, { once: true })
   if (signal.aborted) onAbort()
@@ -174,7 +172,7 @@ export async function sharedRead<T>(input: {
   readonly load: (signal: AbortSignal) => Promise<T>
   readonly signal?: AbortSignal
 }): Promise<T> {
-  if (input.signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+  if (input.signal?.aborted) throw abortError(input.signal)
   const { cache, inFlight, keys } = input
   const cached = keys.find()
   if (cached !== undefined) return cached
@@ -343,6 +341,6 @@ export async function acquireSlot(
   try {
     return await gate.acquire(signal)
   } catch (error) {
-    throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED, { cause: error })
+    throw abortError(undefined, error)
   }
 }

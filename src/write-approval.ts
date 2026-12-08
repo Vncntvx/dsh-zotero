@@ -58,7 +58,7 @@ import type {} from '@deepseek-ai/dsh-user-approval'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 // Type-only: brings the `ctx.userQuestions` Context merge into this program.
 import type {} from '@deepseek-ai/dsh-user-questions'
-import { TOOL_ABORTED_MESSAGE } from './abort.js'
+import { abortError } from './abort-error.js'
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
@@ -185,7 +185,7 @@ export async function requestWriteApproval(
   } catch (error) {
     if (error instanceof HarnessError && error.code === TOOL_ABORTED) throw error
     if (exec.signal.aborted) {
-      throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED, { cause: error })
+      throw abortError(exec.signal, error)
     }
     // Outside-turn, audit-append failure, or a throwing answerer: the
     // decision cannot be logged, so the write cannot proceed.
@@ -203,7 +203,7 @@ export async function requestWriteApproval(
       // (`core/tools/src/pipeline.ts:484-487`). A withdrawn request
       // is not a user "no": reporting it as declined would invite the model
       // to treat a cancelled call as a decision.
-      throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+      throw abortError()
     default:
       // 'unavailable' and any rogue value: fail closed.
       return 'unavailable'
@@ -276,7 +276,7 @@ export async function askPlanApproval(
     return { approved: item.selected.length === 1 && item.selected[0] === APPROVE_LABEL }
   } catch (error) {
     if (isAskCode(error, 'ASK_ABORTED') || exec.signal.aborted) {
-      throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED, { cause: error })
+      throw abortError(exec.signal, error)
     }
     // The official plan card settles "Request changes / talk instead" as
     // ASK_CANCELLED is a user decision, not a missing channel. Map it to the

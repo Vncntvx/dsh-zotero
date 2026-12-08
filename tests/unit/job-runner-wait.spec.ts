@@ -8,11 +8,14 @@
  * @module tests/unit/job-runner-wait
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferred } from '../helpers/sync.js'
 import { ZoteroJobRunner, jobPromotedMessage, jobWaitFailedMessage } from '../../src/job-runner.js'
 import { ZOTERO_TIMEOUT, ZoteroError } from '../../src/errors.js'
 import type { DiagnosticSink } from '../../src/diagnostics.js'
 import { fakeExec, OWNER, ownerOf, registryOf } from '../helpers/job-runner-fixtures.js'
+
+afterEach(() => vi.useRealTimers())
 
 describe('ZoteroJobRunner.waitOrPromote', () => {
   it('runs synchronously in foreground when registry is unavailable', async () => {
@@ -98,18 +101,22 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
     const runner = new ZoteroJobRunner(jobs.registry)
+    const gate = deferred<void>()
+    vi.useFakeTimers()
 
-    const outcome = await runner.waitOrPromote(
+    const pending = runner.waitOrPromote(
       {
         label: 'slow export',
         exec: fakeExec(),
         run: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 100))
+          await gate.promise
           return 'eventual result'
         },
       },
       20,
     )
+    await vi.advanceTimersByTimeAsync(20)
+    const outcome = await pending
 
     expect(outcome.kind).toBe('promoted')
     if (outcome.kind !== 'promoted') throw new Error('unreachable')
@@ -117,6 +124,8 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     expect(outcome.timeoutMs).toBe(20)
     expect(outcome.message).toBe(jobPromotedMessage(outcome.jobId, 20))
     expect(jobs.registry.list(ownerOf(true))).toHaveLength(1)
+    gate.resolve()
+    await Promise.resolve()
   })
 
   it('throws when the foreground job fails before timeout', async () => {
@@ -191,13 +200,14 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     jobs.agentOf(OWNER)
     vi.spyOn(jobs.registry, 'wait').mockRejectedValue(new Error('owner fence'))
     const runner = new ZoteroJobRunner(jobs.registry)
+    const gate = deferred<void>()
 
     const outcome = await runner.waitOrPromote(
       {
         label: 'wait failed',
         exec: fakeExec(),
         run: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 50))
+          await gate.promise
           return 'eventual'
         },
       },
@@ -209,6 +219,8 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     expect(outcome.jobId.startsWith('zotero-')).toBe(true)
     expect(outcome.message).toBe(jobWaitFailedMessage(outcome.jobId, new Error('owner fence')))
     expect(jobs.registry.list(ownerOf(true))).toHaveLength(1)
+    gate.resolve()
+    await Promise.resolve()
   })
 
   it('settles as failed when non-Error is thrown', async () => {

@@ -11,6 +11,7 @@
 
 import { ZOTERO_SCHOLARLY_NO_FULLTEXT, ZoteroError, errorDetailOf } from '../../errors.js'
 import { measurePerformance, type DiagnosticSink } from '../../diagnostics.js'
+import { abortError } from '../../abort-error.js'
 import { extractArxivId } from '../sources/arxiv.js'
 import { cleanDoi } from '../sources/helpers.js'
 import { lookupOpenAlex } from '../sources/openalex.js'
@@ -145,7 +146,7 @@ async function extractRemotePdf(
       headers: { accept: 'application/pdf,*/*' },
     })
   } catch (error) {
-    if (signal?.aborted) throw signal.reason ?? error
+    if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
     return { kind: 'none', reason: 'fetch', detail: errorDetailOf(error) }
   }
 
@@ -158,7 +159,7 @@ async function extractRemotePdf(
   try {
     extracted = await extractPdfText(bytes, signal)
   } catch (error) {
-    if (signal?.aborted) throw signal.reason ?? error
+    if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
     return { kind: 'none', reason: 'parse', detail: errorDetailOf(error) }
   }
 
@@ -210,7 +211,7 @@ async function tryHtmlRoute(
     const html = await http.text(url, { signal, timeoutMs: 35_000, retries: 0 })
     markdown = arxivHtmlToMarkdown(html)
   } catch (error) {
-    if (signal?.aborted) throw signal.reason ?? error
+    if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
     return { kind: 'none', reason: `${label}: ${errorDetailOf(error)}` }
   }
   if (markdown === undefined) {
@@ -448,7 +449,7 @@ async function resolveDoiLikeRoute(
       signal,
     ),
   ).catch((error) => {
-    if (signal?.aborted) throw signal.reason ?? error
+    if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
     reasons.push(`Europe PMC lookup: ${errorDetailOf(error)}`)
     return undefined
   })
@@ -468,7 +469,7 @@ async function resolveDoiLikeRoute(
         fetchPmcFullTextXml(pmcid!, http, signal),
       )
     } catch (error) {
-      if (signal?.aborted) throw signal.reason ?? error
+      if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
       reasons.push(`PMC full text (${pmcid}): ${errorDetailOf(error)}`)
     }
     if (xml !== undefined) {
@@ -476,7 +477,7 @@ async function resolveDoiLikeRoute(
       try {
         markdown = jatsToMarkdown(xml)
       } catch (error) {
-        if (signal?.aborted) throw signal.reason ?? error
+        if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
         reasons.push(`PMC full text (${pmcid}): conversion failed (${errorDetailOf(error)})`)
       }
       if (markdown !== undefined) {
@@ -518,7 +519,7 @@ async function resolveDoiLikeRoute(
           )
             .then((work) => ({ kind: 'openalex' as const, work }))
             .catch((error) => {
-              if (signal?.aborted) throw signal.reason ?? error
+              if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
               reasons.push(`OpenAlex lookup: ${errorDetailOf(error)}`)
               return undefined
             })
@@ -539,7 +540,7 @@ async function resolveDoiLikeRoute(
           )
             .then((oa) => ({ kind: 'unpaywall' as const, oa }))
             .catch((error) => {
-              if (signal?.aborted) throw signal.reason ?? error
+              if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
               reasons.push(`Unpaywall lookup: ${errorDetailOf(error)}`)
               return undefined
             })
@@ -577,7 +578,7 @@ async function resolveDoiLikeRoute(
           lookupSemanticScholar(`DOI:${doi}`, http, keys, signal),
         )
       } catch (error) {
-        if (signal?.aborted) throw signal.reason ?? error
+        if (signal?.aborted) throw signal.reason ?? abortError(signal, error)
         s2 = undefined
         reasons.push(`Semantic Scholar lookup: ${errorDetailOf(error)}`)
       }

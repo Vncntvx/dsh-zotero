@@ -36,6 +36,7 @@
 
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { ConcurrencyGate } from '../../concurrency.js'
+import { abortError } from '../../abort-error.js'
 import { DEFAULT_MAX_RESPONSE_BYTES } from '../../constants.js'
 import { readBoundedBytes, readBoundedText, ResponseTooLargeError } from '../../transport-bounds.js'
 import { errnoCodeOf, errorDetailOf } from '../../errors.js'
@@ -321,7 +322,7 @@ export function createScholarlyHttp(options: CreateScholarlyHttpOptions): Schola
     for (;;) {
       if (callerAborted(reqOptions.signal)) {
         releaseProbe(new URL(currentUrl).hostname)
-        throw reqOptions.signal?.reason ?? new Error('Operation aborted')
+        throw reqOptions.signal?.reason ?? abortError(reqOptions.signal)
       }
       if (isProviderTimeout(overall.signal)) {
         const host = new URL(currentUrl).hostname
@@ -591,7 +592,7 @@ export function createScholarlyHttp(options: CreateScholarlyHttpOptions): Schola
       }
       if (callerAborted(reqOptions.signal)) {
         releaseProbe(hostname)
-        throw reqOptions.signal?.reason ?? new Error('Operation aborted')
+        throw reqOptions.signal?.reason ?? abortError(reqOptions.signal)
       }
       if (retryDelayMs !== undefined && retryDelayMs > 0) {
         try {

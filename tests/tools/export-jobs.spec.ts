@@ -10,6 +10,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { deferred } from '../helpers/sync.js'
 import { jobPromotedMessage, jobStartedMessage } from '../../src/job-runner.js'
 import { composeRealJobs, type RealJobs } from '../helpers/real-jobs.js'
 import { resultStorage } from '../helpers/result-storage.js'
@@ -125,8 +126,9 @@ describe('zotero_export jobs', () => {
         },
       )
       runTool = lane.runTool
+      const gate = deferred<void>()
       lane.mock.route('GET', '/api/users/0/items', async (req, res, helpers) => {
-        await new Promise((resolve) => setTimeout(resolve, 100))
+        await gate.promise
         return helpers.json([citationRow('ABCD1234', '<span>A, 2023</span>')])
       })
 
@@ -147,7 +149,8 @@ describe('zotero_export jobs', () => {
         message: jobPromotedMessage(jobId, 20),
       })
       expect((result.content[0] as { text: string }).text).toBe(jobPromotedMessage(jobId, 20))
-      // Let the promoted job finish before the lane tears down.
+      // Release the producer, then let the promoted job finish before teardown.
+      gate.resolve()
       await lane.ctx.jobs.wait(JobId(jobId), 5_000, SessionId('test-session'))
 
       const toolDef = lane.tool('zotero_export')!

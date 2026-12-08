@@ -34,7 +34,7 @@ describe('documented save example with the write surface off', () => {
       writeEnabled: false,
     })
     new ScholarlyService(ctx, { email: createVolatile('doc-examples@example.edu') })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await Promise.resolve()
   })
 
   afterAll(async () => {

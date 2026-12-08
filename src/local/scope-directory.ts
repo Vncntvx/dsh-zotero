@@ -10,12 +10,10 @@
  * @module dsh-zotero/local/scope-directory
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import { LRUCache } from 'lru-cache'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
 import type { DiagnosticSink } from '../diagnostics.js'
-import { TOOL_ABORTED_MESSAGE } from '../abort.js'
+import { abortError } from '../abort-error.js'
 import {
   isNotFoundError,
   ZOTERO_INVALID_ARGUMENT,
@@ -203,7 +201,7 @@ export class ScopeDirectory {
     signal: AbortSignal | undefined,
     options: { force?: boolean } = {},
   ): Promise<ScopeListing> {
-    if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    if (signal?.aborted) throw abortError(signal)
     const baseKey = cacheKey(ctx.library, plural)
     const key = `${baseKey}:${identityKey(ctx.serverId)}`
     // The identity is part of the key: an unclaimed read and an
@@ -686,7 +684,7 @@ export class ScopeDirectory {
     serverId: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<CollectionNode | undefined> {
-    if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    if (signal?.aborted) throw abortError(signal)
     const collectionBase = cacheKey(library, 'collections')
     const nodeCacheKey = `${collectionBase}:${identityKey(serverId)}:${key}`
     const cached = this.collectionNodeCache.get(nodeCacheKey)

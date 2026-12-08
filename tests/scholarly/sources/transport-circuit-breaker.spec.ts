@@ -9,26 +9,26 @@ import { HostPacer } from '../../../src/scholarly/transport/pacing.js'
 
 describe('scholarly transport resilience: circuit breaker', () => {
   it('manages CLOSED, OPEN, and HALF_OPEN state transitions', () => {
-    const breaker = new CircuitBreaker({
-      failureThreshold: 3,
-      cooldownMs: 50,
-      windowMs: 1000,
-    })
-
-    const host = 'api.semanticscholar.org'
-    expect(breaker.getState(host)).toBe('CLOSED')
-
-    breaker.recordFailure(host)
-    breaker.recordFailure(host)
-    expect(breaker.getState(host)).toBe('CLOSED')
-    expect(() => breaker.beforeRequest(host)).not.toThrow()
-
-    breaker.recordFailure(host)
-    expect(breaker.getState(host)).toBe('OPEN')
-    expect(() => breaker.beforeRequest(host)).toThrow(ScholarlyCircuitOpenError)
-
     vi.useFakeTimers()
     try {
+      const breaker = new CircuitBreaker({
+        failureThreshold: 3,
+        cooldownMs: 50,
+        windowMs: 1000,
+      })
+
+      const host = 'api.semanticscholar.org'
+      expect(breaker.getState(host)).toBe('CLOSED')
+
+      breaker.recordFailure(host)
+      breaker.recordFailure(host)
+      expect(breaker.getState(host)).toBe('CLOSED')
+      expect(() => breaker.beforeRequest(host)).not.toThrow()
+
+      breaker.recordFailure(host)
+      expect(breaker.getState(host)).toBe('OPEN')
+      expect(() => breaker.beforeRequest(host)).toThrow(ScholarlyCircuitOpenError)
+
       vi.advanceTimersByTime(65)
       expect(breaker.getState(host)).toBe('HALF_OPEN')
       breaker.recordSuccess(host)

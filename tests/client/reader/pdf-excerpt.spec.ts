@@ -110,7 +110,12 @@ it('cancels a blocked PDF.js stream when the reader leaves the preview', async (
   await pulled.promise
   const reason = new Error('Preview closed')
   controller.abort(reason)
-  await expect(result).rejects.toBe(reason)
+  await expect(result).rejects.toMatchObject({
+    name: 'AbortError',
+    code: 'ABORTED',
+    message: 'Preview closed',
+    cause: reason,
+  })
   expect(getPage).toHaveBeenCalledExactlyOnceWith(1)
   expect(cancel).toHaveBeenCalledOnce()
 })

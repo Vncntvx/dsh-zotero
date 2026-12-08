@@ -184,6 +184,7 @@ export async function buildReaderPdf(root, pluginId) {
       input !== 'src/client/reader/rendered-range.ts' &&
       input !== 'src/utf16.ts' &&
       input !== 'src/sha256-hex.ts' &&
+      input !== 'src/abort.ts' &&
       input !== 'src/race-signal.ts' &&
       input !== 'reader-pdf:reader-pdf-assets' &&
       !input.startsWith('node_modules/pdfjs-dist/')

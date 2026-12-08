@@ -7,11 +7,9 @@
  * @module dsh-zotero/http-client
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { ResponseTooLargeError, readBoundedText } from './transport-bounds.js'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import { TOOL_ABORTED_MESSAGE } from './abort.js'
+import { abortError } from './abort-error.js'
 import { acquireSlot, ConcurrencyGate } from './concurrency.js'
 import type { DiagnosticSink } from './diagnostics.js'
 import { logTransportFailure, type TransportFailureEvents } from './transport-diagnostics.js'
@@ -193,7 +191,7 @@ export function throwIfAbortedOrTimedOut(
   timeoutMs: number,
 ): void {
   if (callerSignal?.aborted) {
-    throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    throw abortError(callerSignal)
   }
   const timeout = timeoutOf(signal, ZOTERO_TIMEOUT)
   if (timeout !== undefined) {

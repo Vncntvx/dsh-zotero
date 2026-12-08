@@ -9,6 +9,7 @@
 
 import { intervalForHost } from './hosts.js'
 import { raceWithSignal } from '../../race-signal.js'
+import { abortError } from '../../abort-error.js'
 
 /**
  * Sleep that a caller's cancellation can cut short.
@@ -85,7 +86,7 @@ export class HostPacer {
    */
   async pace(host: string, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) {
-      throw signal.reason ?? new Error('Operation aborted')
+      throw signal.reason ?? abortError(signal)
     }
     const interval = this.intervalOf(host)
     if (interval <= 0) return

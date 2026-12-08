@@ -118,7 +118,11 @@ it('ends a caller wait at its own abort and eventually releases the late model e
     await started.promise
     const reason = new Error('original provider deadline')
     controller.abort(reason)
-    await expect(pending).rejects.toBe(reason)
+    await expect(pending).rejects.toMatchObject({
+      name: 'AbortError',
+      code: 'ABORTED',
+      cause: reason,
+    })
   } finally {
     finish.resolve({
       dimension: 2,

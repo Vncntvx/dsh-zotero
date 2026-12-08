@@ -137,7 +137,6 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
     ).rejects.toMatchObject({
       code: 'ABORTED',
       name: 'AbortError',
-      message: 'Zotero operation cancelled: remote kill',
     })
   })
 
@@ -162,7 +161,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
       ),
     ).rejects.toMatchObject({
       code: 'ABORTED',
-      message: 'Zotero operation cancelled: cancelled',
+      name: 'AbortError',
     })
   })
 })

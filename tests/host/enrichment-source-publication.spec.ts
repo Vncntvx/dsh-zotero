@@ -185,7 +185,11 @@ describe('journaled source publication', () => {
     try {
       expect(await optionsSeen.promise).toEqual({ waitMs: 60_000, signal: controller.signal })
       controller.abort(reason)
-      expect(await outcome).toBe(reason)
+      expect(await outcome).toMatchObject({
+        name: 'AbortError',
+        code: 'ABORTED',
+        cause: reason,
+      })
       expect(fs.deps.writeFile).not.toHaveBeenCalled()
     } finally {
       release.resolve()

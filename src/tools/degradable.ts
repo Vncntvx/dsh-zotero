@@ -22,10 +22,8 @@
  * @module dsh-zotero/tools/degradable
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { ZOTERO_NOT_FOUND, ZOTERO_SCOPE_AMBIGUOUS, ZoteroError } from '../errors.js'
-import { TOOL_ABORTED_MESSAGE } from '../abort.js'
+import { abortError } from '../abort-error.js'
 
 /**
  * Whether a failed preview read may be degraded to an `unknown` plan entry.
@@ -70,7 +68,7 @@ export function previewOutcomeOf<T>(
     // aborted read actually ran into.
     return {
       kind: 'rethrow',
-      error: new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED, { cause: error }),
+      error: abortError(undefined, error),
     }
   }
   if (isPreviewDegradable(error)) return { kind: 'degrade', value: degraded }

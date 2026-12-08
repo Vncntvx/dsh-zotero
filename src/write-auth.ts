@@ -39,9 +39,7 @@ import {
   type CredentialProvider,
   type CredentialRecord,
 } from '@deepseek-ai/dsh-credentials'
-import { HarnessError } from '@deepseek-ai/dsh-error'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import { TOOL_ABORTED_MESSAGE } from './abort.js'
+import { abortError } from './abort-error.js'
 import { asRecord, asString } from './json.js'
 import { awaitSharedOperation, type SharedOperation } from './concurrency.js'
 import { ZoteroWriteHttpClient } from './write-http.js'
@@ -250,9 +248,9 @@ export class WriteAuthorizer {
    * @returns the key plus whether Zotero will consume it on first use.
    */
   async keyFor(serverId: string, signal?: AbortSignal): Promise<ZoteroWriteKey> {
-    if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    if (signal?.aborted) throw abortError(signal)
     const stored = await this.storedKey(serverId)
-    if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    if (signal?.aborted) throw abortError(signal)
     if (stored !== undefined) {
       if (this.memory?.serverId === serverId) this.memory = undefined
       return { key: stored, oneTime: false }
@@ -260,7 +258,7 @@ export class WriteAuthorizer {
     const memory = this.memory
     if (memory !== undefined && memory.serverId === serverId) {
       await this.persistPendingGrant(memory)
-      if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+      if (signal?.aborted) throw abortError(signal)
       return { key: memory.key, oneTime: memory.oneTime }
     }
     const operation = this.authorizationFor(serverId)
@@ -444,7 +442,7 @@ export class WriteAuthorizer {
     const epoch = this.revokeEpoch
     await this.promptBudget.reserve(signal)
     const grant = await this.deps.client.authorize(WRITE_APP_NAME, { serverId, signal })
-    if (signal?.aborted) throw new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
+    if (signal?.aborted) throw abortError(signal)
     // A revoke landed while the dialog was open. The user approved this one
     // write, so its key is returned, but it must never be remembered: the
     // revocation wins over a grant the plugin was still waiting for.

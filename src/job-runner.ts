@@ -14,7 +14,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import type { ToolExecution, ToolResultView } from '@deepseek-ai/dsh-tools'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {
@@ -28,6 +27,7 @@ import type {
 } from '@deepseek-ai/dsh-jobs'
 import { ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import { TOOL_ABORTED_MESSAGE } from './abort.js'
+import { abortError } from './abort-error.js'
 import {
   errorMessageOf,
   ZOTERO_OUTPUT_TOO_LARGE,
@@ -42,9 +42,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 
 /** Structured abort thrown when a tool call or job wait is cancelled by the caller. */
 function toolAborted(): HarnessError {
-  const error = new HarnessError(TOOL_ABORTED_MESSAGE, TOOL_ABORTED)
-  error.name = 'AbortError'
-  return error
+  return abortError()
 }
 
 /**
@@ -661,12 +659,10 @@ export class ZoteroJobRunner {
     if (view.status === 'killed') {
       // A job killed while this call waited is an abort, not a generic failure:
       // the model must not retry work another caller cancelled.
-      const error = new HarnessError(
-        `Zotero operation cancelled: ${view.detail ?? 'cancelled'}`,
-        TOOL_ABORTED,
+      throw abortError(
+        undefined,
+        new Error(`Zotero operation cancelled: ${view.detail ?? 'cancelled'}`),
       )
-      error.name = 'AbortError'
-      throw error
     }
 
     if (resultValue === undefined)
