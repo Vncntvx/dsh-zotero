@@ -4,7 +4,9 @@
 
 Skills are phased instructions. The model selects a skill from a short catalog and loads the full Markdown SOP with the Harness `skill` tool. Full bodies stay out of the standing system prompt; names and short descriptions remain in the catalog, which still uses some tokens.
 
-The catalog uses English names and descriptions. The model selects a skill by the requested deliverable. Use `/<skill-name>` to select one explicitly when the host exposes that entry.
+The catalog uses English names and descriptions. The model selects a skill by the requested deliverable.
+
+Every research SOP and composite workflow is model-invocable only: registration fixes `modelInvocable: true` and `userInvocable: false`, so users cannot pick one explicitly from the `/` skill list. `tests/host/skills.spec.ts` asserts the invocation policy for every catalog entry.
 
 ## Selecting a skill
 

@@ -4,7 +4,9 @@
 
 技能是分阶段的指令。模型先从短目录选择技能，再通过 Harness 的 `skill` 工具加载完整 Markdown SOP；完整正文不进入常驻 system prompt。目录保留技能名称和短描述，仍会占用少量 Token。
 
-技能目录的 name 与 description 统一使用英文，中文提问由模型跨语言匹配，`tests/host/skill-contracts.spec.ts` 断言描述中不含中文字符。模型按所需交付物选择技能；宿主暴露对应入口时，可用 `/<skill-name>` 显式选择。
+技能目录的 name 与 description 统一使用英文，中文提问由模型跨语言匹配，`tests/host/skill-contracts.spec.ts` 断言描述中不含中文字符。模型按所需交付物选择技能。
+
+所有研究 SOP 与组合工作流只对模型开放，注册时固定 `modelInvocable: true`、`userInvocable: false`，用户不得从 `/` 技能列表显式选择。`tests/host/skills.spec.ts` 断言目录中每个技能的调用策略。
 
 ## 选择技能
 

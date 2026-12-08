@@ -343,7 +343,7 @@ export const RESEARCH_WORKFLOWS: readonly SkillRegistration[] = Object.entries(
   name: `zotero-${id}`,
   source: 'runtime',
   description: workflow.description,
-  invocation: { modelInvocable: true, userInvocable: true },
+  invocation: { modelInvocable: true, userInvocable: false },
   metadata: { component: 'core', workflow: true },
   content: [
     workflow.description,
@@ -362,7 +362,7 @@ export const RESEARCH_COORDINATOR_SKILL: SkillRegistration = {
   source: 'runtime',
   description:
     'Coordinate a complex research request across existing SOPs and persist its validated stage plan and outputs.',
-  invocation: { modelInvocable: true, userInvocable: true },
+  invocation: { modelInvocable: true, userInvocable: false },
   metadata: { component: 'core', workflow: true, coordinator: true },
   content: [
     'Choose one of the five named workflows when it covers the request. Otherwise create a custom workflow plan with at most 20 stages, each using one registered leaf SOP, declared output kind and explicit dependencies. Never nest a composite workflow or add loops.',
