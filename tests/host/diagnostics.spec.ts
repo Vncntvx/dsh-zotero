@@ -324,8 +324,17 @@ describe('the zotero diagnostics endpoint', () => {
       const entry = view.entries.find((candidate) => candidate.event === 'config.apply.failed')
       expect(entry).toMatchObject({ level: 'error' })
       expect(entry?.message).toContain('rebuild exploded')
+      const status = await service!.status(LIVE_SIGNAL)
+      expect(status.transport).toEqual({
+        state: 'failed',
+        code: 'ZOTERO_TRANSPORT_FAILED',
+      })
+      expect(status.connected).toBe(false)
+      expect(() => service!['resolveProvider']()).toThrow('Zotero transport is unavailable')
     } finally {
       service!['buildTransport'] = original
     }
+    await commitLive(lane, { timeoutMs: 999 })
+    expect((await service!.status(LIVE_SIGNAL)).transport).toBeUndefined()
   })
 })

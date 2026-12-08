@@ -289,3 +289,15 @@
 - **复核触发**：每次 `npm run harness:pin` 后检查 `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` 是否接受 `remoteImages`、`render.tsx` 的 `imageSource` 是否执行该策略、`packages/client/ui-primitives/src/client/index.ts` 是否导出共享 parser；`npm run harness:check` 会核对 vendored 文件与 pin 的哈希。
 - **验证**：`tests/client/remote-image-render.spec.tsx` 同时证明 pin 的宿主在无 gate 时会为非法 TeX 生成远程 `<img>`，以及经过 gate 后远程 `<img>` 为 0、`fetch`/`Image` 零调用；`tests/client/host-math-parity.spec.ts` 锁定源哈希并覆盖 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 的 KaTeX 回退；`tests/client/remote-image-links.spec.ts` 与 `tests/host/enrichment-image-contract.spec.ts` 覆盖渲染 gate 与图片清单的同源语义。
 - **后续处理**：上游新 tag 发布后执行 `npm run harness:pin`，在 `ParsedDocumentTab`/`ReaderTextDocument` 传 `remoteImages="block"`，删除 `src/sources/vendor`、`sync-host-math.mjs` 与 lock，保留“不得回退到 allow”的测试，然后删除本条记录。
+
+## DN-61：plan-review intent 没有本地化 display
+
+- **上游**：`@deepseek-ai/dsh-user-questions`（pin `0.2.3-alpha.4`）。
+- **上游特性**：`plan-review` intent 只有 `kind`、`approve` 和可选 `callId`；带 `display: { question, detail, approve }` 的是另一个 `approval` intent。
+- **上游缺陷**：`src/write-approval.ts` 的 question 与 Apply/Cancel 选项只能发送英文 wire 文案，无法按浏览器 locale 本地化。
+- **本地补丁**：无。插件不添加 locale 分流或第二套 answer 值；`ctx.locale` 是 client-only 服务，Host 侧 `askPlanApproval` 读不到浏览器 locale，把中文写进 `option.label` 会改变 `approve` 的 answer value，使 `selected[0] === APPROVE_LABEL` 的判断失效。
+- **为什么是妥协**：这是宿主 `plan-review` intent 的协议缺口，插件单方面无法在不改变 answer 契约的前提下补齐；假本地化会制造第二个协议分支。
+- **上游期望**：`plan-review` intent 增加可选 `display`，客户端 plan card 用 display 渲染，answer 继续使用稳定 label。
+- **复核触发**：每次升级 `@deepseek-ai/dsh-user-questions` 后检查 `packages/interaction/user-questions/src/types.ts` 的 `plan-review` 是否出现 `display`；出现后再单独做适配与测试。
+- **验证**：`src/write-approval.ts` 的 wire label 不变；本缺口不产生运行时分支或兼容层。
+- **后续处理**：上游发布 `display` 后，插件传中英文案并补测试，然后删除本条记录。

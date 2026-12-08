@@ -271,6 +271,17 @@ export const zoteroStatusSchema = lazySchema(() =>
       zoteroVersion: z.string().optional(),
       write: z.object({ enabled: z.boolean(), authorized: z.boolean() }).strict().optional(),
       userWriteEnabled: z.boolean().optional(),
+      transport: z
+        .object({ state: z.literal('failed'), code: z.literal('ZOTERO_TRANSPORT_FAILED') })
+        .strict()
+        .optional(),
+      writeSurface: z
+        .object({
+          state: z.literal('degraded'),
+          code: z.literal('ZOTERO_WRITE_SURFACE_FAILED'),
+        })
+        .strict()
+        .optional(),
       // Optional on the wire because a connected probe has nothing to diagnose;
       // the host-internal `ZoteroStatus` keeps the total field with the
       // `ZOTERO_DIAGNOSIS_OK` sentinel, which the wire producer strips.

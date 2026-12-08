@@ -969,6 +969,7 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则（领域层、端点与共享 builder；工具手检使用 `INVALID_ARGS`）               |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | 合集或保存搜索名称匹配到多个同名对象                                                           |
 | `ZOTERO_TIMEOUT`                           | 提供方请求超时                                                                                 |
+| `ZOTERO_TRANSPORT_UNAVAILABLE`             | 已提交的传输配置无法构建；状态与后续读取均失败，直到下一次成功应用配置                         |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API 响应数据流超出读取上限                                                                     |
 | `ZOTERO_OUTPUT_TOO_LARGE`                  | 导出内容超出字符数上限，或读取结果的交付回执超出内联预算                                       |
 | `ZOTERO_CAPABILITY_UNAVAILABLE`            | 当前 Provider 未声明所需能力                                                                   |
@@ -995,7 +996,8 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_WRITE_APPROVAL_UNAVAILABLE`        | 会话审批或计划审查无法完成交互（无交互通道或系统级异常）                                       |
 | `ZOTERO_WRITE_CONFLICT`                    | 写入版本前置条件冲突（412），对象已被外部修改                                                  |
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero 授权或数据写请求被限流（429）                                                           |
-| `ZOTERO_SUBAGENT_WRITE_DENIED`             | 受限子代理越权调用写工具；拒绝发生在执行前，`info.name` 为 `zotero-subagent-guard`              |
+| `ZOTERO_WRITE_SURFACE_FAILED`              | 写入工具已注册，但写入面监听器失败；写入入口拒绝执行，直到下一次成功应用配置                   |
+| `ZOTERO_SUBAGENT_WRITE_DENIED`             | 受限子代理越权调用写工具；拒绝发生在执行前，`info.name` 为 `zotero-subagent-guard`             |
 | `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | 研究流程的发现或读取预算已耗尽；拒绝发生在执行前，`info.name` 为 `zotero-research`             |
 
 ---

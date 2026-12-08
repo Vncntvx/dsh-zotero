@@ -110,6 +110,8 @@ The trail shows only read and export facts produced in the current session; it r
 
 ## State, Storage, and Consistency
 
+If a committed transport configuration cannot be built, the service keeps the committed state but marks `transport` as `failed`; the status probe stops dialing the provider, and later provider calls fail with `ZOTERO_TRANSPORT_UNAVAILABLE`. If write tools registered but a `zotero/write-enabled` listener failed, `writeSurface` is marked `degraded` and write entry points fail with `ZOTERO_WRITE_SURFACE_FAILED`; both clear after the next successful application.
+
 ### Parsed Artifacts
 
 Artifact directories live at `<outputDir>/<sha256>/` with `full.md`, `meta.json` (plus `content_list.json` for the precise API), and `images/` referenced by the Markdown; `meta.json` is written last as the commit marker. Source mappings are stored by canonical source SHA-256 under `sources/records/`, with each artifact's alias list under `sources/artifacts/`. Multi-alias publication atomically writes `sources/transaction.json`, applies record and alias changes idempotently, updates the revision, and removes the journal. Reads overlay an unfinished journal as one batch, keeping alias updates atomic. A single-source lookup reads only the journal and its source record; each write updates only the source records involved. Management inventory combines records with artifact directories to find orphans, dangling mappings, and corrupt metadata. `tests/host/enrichment-source-publication.spec.ts` covers journal replay, alias atomicity, and the host file lock; `tests/host/enrichment-artifact-store.spec.ts` covers single-source lookup and inventory.

@@ -289,3 +289,15 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Review trigger**: After every `npm run harness:pin`, check whether `packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx` accepts `remoteImages`, whether `imageSource` in `render.tsx` enforces it, and whether `packages/client/ui-primitives/src/client/index.ts` exports the shared parser; `npm run harness:check` verifies the vendored files against the pin hash.
 - **Verification**: `tests/client/remote-image-render.spec.tsx` proves both that the pinned host emits a remote `<img>` for invalid TeX without the gate and that the gated path has zero remote `<img>` and zero `fetch`/`Image` calls. `tests/client/host-math-parity.spec.ts` locks the source hashes and covers KaTeX fallback for `$...$`, `$$...$$`, `\(...\)`, and `\[...\]`. `tests/client/remote-image-links.spec.ts` and `tests/host/enrichment-image-contract.spec.ts` cover the render gate and the image manifest with the same grammar.
 - **Follow-up**: After the upstream tag, run `npm run harness:pin`, pass `remoteImages="block"` in `ParsedDocumentTab`/`ReaderTextDocument`, delete `src/sources/vendor`, `sync-host-math.mjs`, and the lock, keep the "never fall back to allow" test, then delete this entry.
+
+## DN-61: The plan-review intent has no localized display
+
+- **Upstream**: `@deepseek-ai/dsh-user-questions` (pin `0.2.3-alpha.4`).
+- **Upstream feature**: The `plan-review` intent carries only `kind`, `approve`, and an optional `callId`; the `approval` intent is the one with `display: { question, detail, approve }`.
+- **Upstream defect**: The question and Apply/Cancel options in `src/write-approval.ts` can only send English wire copy; they cannot localize to the browser locale.
+- **Local patch**: None. The plugin adds no locale split or second answer value; `ctx.locale` is client-only, so the host-side `askPlanApproval` cannot read the browser locale. Writing Chinese into `option.label` would change the `approve` answer value and break `selected[0] === APPROVE_LABEL`.
+- **Why this is a compromise**: This is a protocol gap in the host `plan-review` intent; the plugin cannot close it without changing the answer contract, and fake localization would create a second protocol branch.
+- **Upstream expectation**: The `plan-review` intent adds an optional `display`; the client plan card renders that display while answers keep the stable label.
+- **Review trigger**: After every `@deepseek-ai/dsh-user-questions` upgrade, check whether `packages/interaction/user-questions/src/types.ts` gives `plan-review` a `display`; adapt and test separately once it does.
+- **Verification**: The wire labels in `src/write-approval.ts` stay unchanged; this gap introduces no runtime branch or compatibility layer.
+- **Follow-up**: After upstream publishes `display`, the plugin passes localized copy, adds tests, and deletes this entry.

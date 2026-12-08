@@ -174,6 +174,8 @@ export type ZoteroResolvedScope =
 
 /** Stable wire code reported when the full-session literature-trail projection fails to register. */
 export const ZOTERO_SOURCE_PROJECTION_FAILED = 'ZOTERO_SOURCE_PROJECTION_FAILED' as const
+/** Stable wire code reported when a committed transport configuration could not be built. */
+export const ZOTERO_TRANSPORT_FAILED = 'ZOTERO_TRANSPORT_FAILED' as const
 
 /** The zotero connectivity view the web tab renders (optional facts omitted when absent). */
 export interface ZoteroStatusView {
@@ -184,6 +186,16 @@ export interface ZoteroStatusView {
     | { readonly state: 'pending' }
     | { readonly state: 'ready' }
     | { readonly state: 'failed'; readonly code: typeof ZOTERO_SOURCE_PROJECTION_FAILED }
+  /** A committed transport configuration failed to build; calls fail closed. */
+  readonly transport?: {
+    readonly state: 'failed'
+    readonly code: typeof ZOTERO_TRANSPORT_FAILED
+  }
+  /** The write tool surface failed to reconcile; writes fail closed. */
+  readonly writeSurface?: {
+    readonly state: 'degraded'
+    readonly code: 'ZOTERO_WRITE_SURFACE_FAILED'
+  }
   /**
    * The authority the probe dialled, e.g. `127.0.0.1:23119`. Optional on the
    * wire view only because one answer has no endpoint to report: a service that

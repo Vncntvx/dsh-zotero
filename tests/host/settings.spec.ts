@@ -159,6 +159,18 @@ describe('live configuration', () => {
       await commitLive(lane as HostLane, { writeEnabled: true })
       expect(lane.ctx.zotero.config.writeEnabled).toBe(true)
       expect(lane.tool('zotero_create_note')).toBeDefined()
+      expect(lane.ctx.zotero.writeSurfaceEnabled()).toBe(false)
+      const status = await lane.ctx.zotero.status(AbortSignal.timeout(1000))
+      expect(status.writeSurface).toEqual({
+        state: 'degraded',
+        code: 'ZOTERO_WRITE_SURFACE_FAILED',
+      })
+      const refused = await lane.runTool('zotero_create_note', { markdown: 'x' })
+      expect(refused.isError).toBe(true)
+      if (!refused.isError) throw new Error('unreachable')
+      expect((refused.content[0] as { text: string }).text).toContain(
+        'Zotero writes are unavailable',
+      )
     } finally {
       dispose()
     }

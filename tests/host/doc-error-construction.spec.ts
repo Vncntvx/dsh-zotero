@@ -92,5 +92,16 @@ it('requires construction evidence for every documented Zotero error code', () =
   }
   expect(directoryFactoryConstructs).toBe(true)
   for (const code of directoryFactoryCodes) used.add(code)
+  // Policy guards deny before dispatch and report through `info.code`; they
+  // never construct a ZoteroError. Keep those two contracts explicit instead
+  // of silently exempting every code.
+  const policyDenials = [
+    ['ZOTERO_SUBAGENT_WRITE_DENIED', 'subagent-guard.ts'],
+    ['ZOTERO_RESEARCH_BUDGET_EXHAUSTED', 'tools/research.ts'],
+  ] as const
+  for (const [code, file] of policyDenials) {
+    expect(readFileSync(join(directory.pathname, file), 'utf8')).toContain(`code: ${code}`)
+    used.add(code)
+  }
   expect(ZOTERO_ERROR_CODES.filter((code) => !used.has(code))).toEqual([])
 })

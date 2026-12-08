@@ -71,6 +71,8 @@ function toStatusView(
     ...(status.zoteroVersion === undefined ? {} : { zoteroVersion: status.zoteroVersion }),
     ...(status.write === undefined ? {} : { write: status.write }),
     ...(status.userWriteEnabled === undefined ? {} : { userWriteEnabled: status.userWriteEnabled }),
+    ...(status.transport === undefined ? {} : { transport: status.transport }),
+    ...(status.writeSurface === undefined ? {} : { writeSurface: status.writeSurface }),
     ...(status.diagnosis === undefined || status.diagnosis === ZOTERO_DIAGNOSIS_OK
       ? {}
       : { diagnosis: status.diagnosis }),

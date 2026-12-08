@@ -80,6 +80,8 @@ import {
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   ZOTERO_CAPABILITY_UNAVAILABLE,
+  ZOTERO_TRANSPORT_UNAVAILABLE,
+  ZOTERO_WRITE_SURFACE_FAILED,
   ZOTERO_UNEXPECTED,
   ZOTERO_WRITE_CONFLICT,
   ZOTERO_INVALID_ARGUMENT,
@@ -258,6 +260,10 @@ export class ZoteroService extends Service {
   private sourceProjectionReady: Promise<void> | undefined
   private sourceProjectionHandle: ProjectionHandle<SourceLedgerProjectionState> | undefined
   private sourceProjectionGeneration = 0
+  /** A committed transport configuration failed to build; all calls fail closed. */
+  private transportFailure: string | undefined
+  /** The write tool surface failed to reconcile; writes fail closed. */
+  private writeSurfaceFailure: string | undefined
   /**
    * The trail's incremental fold, owned by this service: one instance per
    * service (a reload registers the same definition again) and every cached
@@ -395,8 +401,17 @@ export class ZoteroService extends Service {
           this.fulltextSnapshots.clear()
       },
       applyTransportConfig: (config) => {
-        this.buildTransport(config)
+        this.transportFailure = undefined
+        try {
+          this.buildTransport(config)
+        } catch (error) {
+          this.writeSurfaceFailure = undefined
+          throw error
+        }
         this.reconcileWriteTools(config.writeEnabled)
+      },
+      onApplyFailure: (error) => {
+        this.transportFailure = errorMessageOf(error)
       },
     })
     registerPromptSection(ctx, () => this.config)
@@ -536,7 +551,7 @@ export class ZoteroService extends Service {
    * @returns whether the write-tool registrations are live.
    */
   writeSurfaceEnabled(): boolean {
-    return this.writeToolDisposes.length > 0
+    return this.writeSurfaceFailure === undefined && this.writeToolDisposes.length > 0
   }
 
   /**
@@ -757,6 +772,7 @@ export class ZoteroService extends Service {
    * every structural volatile-update.
    */
   private reconcileWriteTools(enabled: boolean): void {
+    const retrySurface = this.writeSurfaceFailure !== undefined
     if (
       this.ctx.fiber.state !== FIBER_STATE.ACTIVE &&
       this.ctx.fiber.state !== FIBER_STATE.LOADING
@@ -765,11 +781,21 @@ export class ZoteroService extends Service {
       this.writeToolDisposes = []
       return
     }
-    if (enabled && this.writeToolDisposes.length === 0) {
-      this.writeToolDisposes = registerWriteTools(this.ctx, this)
-    } else if (!enabled && this.writeToolDisposes.length > 0) {
+    let registrationFailed = false
+    try {
+      if (enabled && this.writeToolDisposes.length === 0) {
+        this.writeToolDisposes = registerWriteTools(this.ctx, this)
+      } else if (!enabled && this.writeToolDisposes.length > 0) {
+        for (const dispose of this.writeToolDisposes) dispose()
+        this.writeToolDisposes = []
+      }
+    } catch (error) {
+      registrationFailed = true
+      this.writeSurfaceFailure = errorMessageOf(error)
       for (const dispose of this.writeToolDisposes) dispose()
       this.writeToolDisposes = []
+      this.ctx.logger.warn('zotero: write tool registration failed')
+      this.ctx.logger.warn(error)
     }
     const active = this.writeToolDisposes.length > 0
     const changed =
@@ -778,10 +804,12 @@ export class ZoteroService extends Service {
     // listener and then throws an AggregateError for synchronous failures, so
     // a throwing listener must leave the committed state intact.
     this.lastWriteSurfaceActive = active
-    if (changed) {
+    if (changed || retrySurface) {
       try {
         this.ctx.emit('zotero/write-enabled', active)
+        if (!registrationFailed) this.writeSurfaceFailure = undefined
       } catch (error) {
+        this.writeSurfaceFailure = errorMessageOf(error)
         this.ctx.logger.warn('zotero: a zotero/write-enabled listener failed')
         this.ctx.logger.warn(error)
       }
@@ -835,6 +863,25 @@ export class ZoteroService extends Service {
    * @returns live connectivity facts for the configured provider.
    */
   async status(signal?: AbortSignal): Promise<ZoteroStatus> {
+    if (this.transportFailure !== undefined) {
+      signal?.throwIfAborted()
+      return {
+        providerId: this.config.provider,
+        endpoint: new URL(this.config.baseUrl).host,
+        connected: false,
+        diagnosis: `Zotero transport is unavailable: ${this.transportFailure}`,
+        transport: { state: 'failed', code: 'ZOTERO_TRANSPORT_FAILED' },
+        ...(this.writeSurfaceFailure === undefined
+          ? {}
+          : {
+              writeSurface: {
+                state: 'degraded' as const,
+                code: 'ZOTERO_WRITE_SURFACE_FAILED' as const,
+              },
+            }),
+        userWriteEnabled: this.config.userWriteEnabled,
+      }
+    }
     const status = await this.resolveProvider().status(signal)
     // Record flips only: a flapping connection shows as a short list of
     // transitions instead of one entry per probe, and the first probe always
@@ -849,7 +896,18 @@ export class ZoteroService extends Service {
       )
       this.lastProbeConnected = status.connected
     }
-    return { ...status, userWriteEnabled: this.config.userWriteEnabled }
+    return {
+      ...status,
+      userWriteEnabled: this.config.userWriteEnabled,
+      ...(this.writeSurfaceFailure === undefined
+        ? {}
+        : {
+            writeSurface: {
+              state: 'degraded' as const,
+              code: 'ZOTERO_WRITE_SURFACE_FAILED' as const,
+            },
+          }),
+    }
   }
 
   /**
@@ -1184,6 +1242,7 @@ export class ZoteroService extends Service {
     // Pin the resolved configuration used to prepare and approve this write;
     // the getter returns a new object after any config invalidation.
     const plannedConfig = this.config
+    this.requireWriteSurface()
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
     // Method presence before the plan card: a provider that cannot serve the
@@ -1414,6 +1473,7 @@ export class ZoteroService extends Service {
   ): Promise<ZoteroDeleteCollectionTarget> {
     if (!this.config.userWriteEnabled)
       throw new ZoteroError('Direct Zotero writes are disabled.', ZOTERO_CAPABILITY_UNAVAILABLE)
+    this.requireWriteSurface()
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
     const result = await this.requireMethod(provider, 'preflightWrite')(
@@ -1502,6 +1562,7 @@ export class ZoteroService extends Service {
   ): Promise<ZoteroDeleteItemTarget> {
     if (!this.config.userWriteEnabled)
       throw new ZoteroError('Direct Zotero writes are disabled.', ZOTERO_CAPABILITY_UNAVAILABLE)
+    this.requireWriteSurface()
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
     const result = await this.requireMethod(provider, 'preflightWrite')(
@@ -1584,6 +1645,12 @@ export class ZoteroService extends Service {
   }
 
   private resolveProvider(): ZoteroProvider {
+    if (this.transportFailure !== undefined) {
+      throw new ZoteroError(
+        `Zotero transport is unavailable: ${this.transportFailure}`,
+        ZOTERO_TRANSPORT_UNAVAILABLE,
+      )
+    }
     const provider = this.providers.get(this.config.provider)
     if (provider === undefined) {
       throw new ZoteroError(
@@ -1592,6 +1659,15 @@ export class ZoteroService extends Service {
       )
     }
     return provider
+  }
+
+  private requireWriteSurface(): void {
+    if (this.writeSurfaceFailure !== undefined) {
+      throw new ZoteroError(
+        `Zotero writes are unavailable: ${this.writeSurfaceFailure}`,
+        ZOTERO_WRITE_SURFACE_FAILED,
+      )
+    }
   }
 
   private requireCapability(provider: ZoteroProvider, capability: ZoteroCapability): void {

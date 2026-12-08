@@ -110,6 +110,8 @@ PDF 与解析标签页只有在带实例限定符的附件 ref 和完整 SHA-256
 
 ## 状态、存储与一致性
 
+已提交的传输配置若无法构建，service 保留提交状态，但把 `transport` 标为 `failed`；状态探针不再访问 provider，后续 provider 调用以 `ZOTERO_TRANSPORT_UNAVAILABLE` 失败。写入工具注册成功但 `zotero/write-enabled` 监听器失败时，`writeSurface` 标为 `degraded`，写入入口以 `ZOTERO_WRITE_SURFACE_FAILED` 失败；两者都在下一次成功应用后清除。
+
 ### 解析产物
 
 产物目录以 `<outputDir>/<sha256>/` 存放 `full.md`、`meta.json`（精准模式另有 `content_list.json`）与 Markdown 引用的 `images/`；`meta.json` 最后写入作为提交标记。源映射按 canonical source 的 SHA-256 存在 `sources/records/`，每个 artifact 的别名清单保存在 `sources/artifacts/`。多别名发布先原子写入 `sources/transaction.json`，再幂等应用记录与别名变更，最后更新 revision 并删除 journal。读取将未完成 journal 作为批次覆盖层，确保别名更新整体可见。单条查找只读 journal 和对应 source 文件；每次写入只更新相关 source 记录。管理库存仍合并记录与产物目录以识别孤儿、悬空映射与损坏 meta。`tests/host/enrichment-source-publication.spec.ts` 覆盖 journal 重放、别名原子性和宿主文件锁；`tests/host/enrichment-artifact-store.spec.ts` 覆盖单条来源查找与库存。

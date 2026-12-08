@@ -234,6 +234,24 @@ describe('core research skills', () => {
     expect(names).not.toContain('zotero-paper-digest')
   })
 
+  it('aggregates a failed registration and a failed restore', async () => {
+    lane = await setupHostLane(
+      {},
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(SkillRegistry, {})
+        },
+      },
+    )
+    await commitLive(lane, { researchSkills: ['paper-digest'] })
+    vi.spyOn(lane.ctx.skills, 'register').mockImplementation(() => {
+      throw new Error('registration failed')
+    })
+    await expect(commitLive(lane, { researchSkills: ['evidence-synthesis'] })).rejects.toThrow(
+      'one or more listeners of event "loader/volatile-update" failed',
+    )
+  })
+
   it('supports a missing registry and registers when it arrives later', async () => {
     lane = await setupHostLane()
     expect(lane.ctx.get('zotero')).toBeDefined()

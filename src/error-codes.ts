@@ -128,6 +128,11 @@ export const ZOTERO_URL_PDF_TOO_LARGE = 'ZOTERO_URL_PDF_TOO_LARGE'
 /** The download failed below the HTTP layer (DNS, TLS, connection). */
 export const ZOTERO_URL_PDF_NETWORK = 'ZOTERO_URL_PDF_NETWORK'
 
+/** A committed transport configuration could not be built; service calls fail closed. */
+export const ZOTERO_TRANSPORT_UNAVAILABLE = 'ZOTERO_TRANSPORT_UNAVAILABLE'
+/** A committed write-surface reconciliation failed; writes fail closed. */
+export const ZOTERO_WRITE_SURFACE_FAILED = 'ZOTERO_WRITE_SURFACE_FAILED'
+
 /** Every stable error code a `ZoteroError` may carry, in documentation order. */
 export const ZOTERO_ERROR_CODES = [
   ZOTERO_SOURCE_PAGE_STALE,
@@ -161,6 +166,8 @@ export const ZOTERO_ERROR_CODES = [
   ZOTERO_RESPONSE_TOO_LARGE,
   ZOTERO_OUTPUT_TOO_LARGE,
   ZOTERO_CAPABILITY_UNAVAILABLE,
+  ZOTERO_TRANSPORT_UNAVAILABLE,
+  ZOTERO_WRITE_SURFACE_FAILED,
   ZOTERO_SCHOLARLY_NO_FULLTEXT,
   ZOTERO_SCHOLARLY_CREDENTIALS_UNAVAILABLE,
   ZOTERO_SCHOLARLY_CREDENTIAL_UNRESOLVED,

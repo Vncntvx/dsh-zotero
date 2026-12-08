@@ -31,6 +31,7 @@ export function installServiceConfigLifecycle(
     readonly configOf: () => ResolvedConfig
     readonly invalidateConfig: () => void
     readonly applyTransportConfig: (config: ResolvedConfig) => void
+    readonly onApplyFailure?: (error: unknown) => void
   },
 ): void {
   let lastBuilt = options.initialConfig
@@ -56,6 +57,7 @@ export function installServiceConfigLifecycle(
       lastBuilt = config
     } catch (error) {
       diagnostics.sink.error('config.apply.failed', errorMessageOf(error))
+      options.onApplyFailure?.(error)
     }
   })
 }

@@ -969,6 +969,7 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints (domain layers, endpoints, and shared builders; tool hand checks use `INVALID_ARGS`)                |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | A collection or saved-search name matches several same-name objects                                                                    |
 | `ZOTERO_TIMEOUT`                           | Provider request timed out                                                                                                             |
+| `ZOTERO_TRANSPORT_UNAVAILABLE`             | A committed transport configuration cannot be built; status and later reads fail until the next successful application                 |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API response stream exceeds the read cap                                                                                               |
 | `ZOTERO_OUTPUT_TOO_LARGE`                  | Export content exceeds its character cap, or a read-result receipt exceeds the inline budget                                           |
 | `ZOTERO_CAPABILITY_UNAVAILABLE`            | The current provider does not declare the required capability                                                                          |
@@ -995,8 +996,9 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_WRITE_APPROVAL_UNAVAILABLE`        | The plan review card cannot start interaction (no interactive channel or a system-level failure)                                       |
 | `ZOTERO_WRITE_CONFLICT`                    | Write version precondition conflict (412); the object was modified externally                                                          |
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero authorization or data write request rate limited (429)                                                                          |
-| `ZOTERO_SUBAGENT_WRITE_DENIED`             | A restricted subagent called a write tool; the refusal precedes execution and `info.name` is `zotero-subagent-guard`                     |
-| `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | The research workflow exhausted its discovery or read budget; the refusal precedes execution and `info.name` is `zotero-research`        |
+| `ZOTERO_WRITE_SURFACE_FAILED`              | Write tools registered, but a write-surface listener failed; write entry points refuse until the next successful application           |
+| `ZOTERO_SUBAGENT_WRITE_DENIED`             | A restricted subagent called a write tool; the refusal precedes execution and `info.name` is `zotero-subagent-guard`                   |
+| `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | The research workflow exhausted its discovery or read budget; the refusal precedes execution and `info.name` is `zotero-research`      |
 
 ---
 
