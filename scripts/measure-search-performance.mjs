@@ -568,11 +568,17 @@ async function semantic() {
     )
   }
   /** @param {import('../lib/enrichment/semantic/vector-cache.js').VectorCache} cache @param {AbortSignal} [signal] */
-  const vectors = (cache, signal) =>
-    cache.embed(texts, 'document', embed, signal, undefined, {
-      store: createPersistentVectorStore(temp),
-      artifacts: texts.map((_, chunkIndex) => [{ artifactId, generation, chunkIndex }]),
-    })
+  const vectors = async (cache, signal) => {
+    const store = createPersistentVectorStore(temp)
+    try {
+      return await cache.embed(texts, 'document', embed, signal, undefined, {
+        store,
+        artifacts: texts.map((_, chunkIndex) => [{ artifactId, generation, chunkIndex }]),
+      })
+    } finally {
+      await store.close()
+    }
+  }
   /** @type {readonly Float32Array[] | undefined} */
   let expected
   /** @param {AbortSignal} [signal] */

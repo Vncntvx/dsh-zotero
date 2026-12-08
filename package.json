@@ -111,7 +111,8 @@
     "test:calibration": "node scripts/semantic-calibration/self-check.mjs",
     "smoke:scholarly": "node scripts/smoke-scholarly.mjs",
     "lint:hooks": "eslint src/client tests/client --max-warnings=0",
-    "smoke:reader-document": "node scripts/smoke-reader-document.mjs"
+    "smoke:reader-document": "node scripts/smoke-reader-document.mjs",
+    "perf:check": "node scripts/perf-baseline.mjs"
   },
   "dsh": {
     "manifestVersion": 1,

@@ -419,6 +419,8 @@ Supply-chain rules:
 
 Run the following checks in order before a release, and stop at the first failure:
 
+On the release machine, also run `npm run perf:check` with `TMPDIR` pointing at a canonical external scratch directory. It runs both synthetic benchmarks and writes one wall-clock report; CI never compares milliseconds. Pass `--baseline <path>` to compare against a same-machine report and fail when any `*Ms` metric regresses by more than 25%.
+
 1. `npm run typecheck`: type checks for the Node, host-test, browser, browser-test, browser-host test, and CLI projects;
 2. `npm run build:client`: the browser artifact builds on its own;
 3. `npm test`: test specification guards (lanes, `.only`/`.skip`, spec line ratchet) plus the full vitest run;

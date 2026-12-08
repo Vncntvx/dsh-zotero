@@ -419,6 +419,8 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 发布前按顺序完成以下检查，任一步失败即停止：
 
+发布机器另跑 `npm run perf:check`（需将 `TMPDIR` 指向规范的外置 scratch）：它调用两份合成基准并写出墙钟报告；CI 不比较毫秒，报告可用 `--baseline <path>` 与同机基线比较，任一 `*Ms` 指标回退超过 25% 即失败。
+
 1. `npm run typecheck`：Node、宿主测试、浏览器端、浏览器测试、跨宿主浏览器测试与 CLI 六个工程的类型检查；
 2. `npm run build:client`：浏览器端产物可以单独构建；
 3. `npm test`：测试规范守卫（lane、`.only`/`.skip`、spec 行数棘轮）与全量 vitest；

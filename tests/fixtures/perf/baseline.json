@@ -1,0 +1,15 @@
+{
+  "search": {
+    "requests": 1,
+    "responseBytes": 65536
+  },
+  "archive": {
+    "images": 2,
+    "imageBytes": 136,
+    "markdownBytes": 63
+  },
+  "semantic": {
+    "candidates": 4,
+    "fused": 4
+  }
+}
