@@ -1,18 +1,32 @@
 // @vitest-environment jsdom
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { deferred } from '../../helpers/sync.ts'
 import { LibraryPreferencesContext } from '../../../src/client/library-preferences.tsx'
 import { LibraryRecentList } from '../../../src/client/components/library/LibraryRecentList.tsx'
 import { LIBRARY_DEFAULTS } from '../../../src/library-preferences.ts'
-import type { HistoryEntry } from '../../../src/client/reader/reading-history.ts'
+import {
+  createReadingHistory,
+  READING_HISTORY_KEY,
+  type HistoryEntry,
+  type ReadingVisits,
+} from '../../../src/client/reader/reading-history.ts'
 import { en } from '../../../src/client/locales.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
-afterEach(cleanup)
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const attachmentRef = 'zotero://user/0/attachment/ATTACH01?server=server-1'
 const itemRef = 'zotero://user/0/item/ITEM00001?server=server-1'
+const historyVisits = (history: ReturnType<typeof createReadingHistory>) => ({
+  ...history.visits,
+  reset: () => history.reset(),
+})
 const entry: HistoryEntry = {
   attachmentRef,
   itemRef,
@@ -34,15 +48,26 @@ function mount(
     readonly readTitle?: (ref: string, signal: AbortSignal) => Promise<string | undefined>
     readonly query?: string
     readonly selectedRef?: string
+    readonly visits?: ReadingVisits
+    readonly density?: 'compact' | 'comfortable'
+    readonly titleLines?: 1 | 2
   } = {},
 ) {
-  const visits = {
+  const visits = options.visits ?? {
     ...createSnapshotStore(options.entries ?? [entry]),
     rememberTitles: vi.fn(),
   }
   const selectItem = vi.fn()
   const view = render(
-    <LibraryPreferencesContext.Provider value={{ preferences: LIBRARY_DEFAULTS }}>
+    <LibraryPreferencesContext.Provider
+      value={{
+        preferences: {
+          ...LIBRARY_DEFAULTS,
+          ...(options.titleLines === undefined ? {} : { titleLines: options.titleLines }),
+          ...(options.density === undefined ? {} : { listDensity: options.density }),
+        },
+      }}
+    >
       <LibraryRecentList
         t={makeTranslate(en)}
         visits={visits}
@@ -116,6 +141,63 @@ it('falls back to the reference when a title backfill fails and hides rows exclu
   expect(readTitle).not.toHaveBeenCalled()
 })
 
+it('shows the empty list, not a notice, for a genuinely empty stored history', () => {
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByText(en.libraryEmptyList)).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('reports a corrupt stored history instead of an empty recent scope', () => {
+  localStorage.setItem(READING_HISTORY_KEY, '{')
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('alert').textContent).toContain(en.historyCorruptNotice)
+  expect(screen.queryByText(en.libraryEmptyList)).toBeNull()
+})
+
+it('offers a reset for a stored visit with no format instead of showing a guessed PDF', () => {
+  const { format: _format, ...legacy } = entry
+  localStorage.setItem(READING_HISTORY_KEY, JSON.stringify([legacy]))
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: historyVisits(history) })
+
+  expect(screen.queryByText('PDF')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.libraryRecentReset }))
+  expect(localStorage.getItem(READING_HISTORY_KEY)).toBe('[]')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText(en.libraryEmptyList)).toBeTruthy()
+})
+
+it('reports unavailable storage instead of an empty recent scope', () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('Storage unavailable')
+  })
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('status').textContent).toBe(en.historyUnavailableNotice)
+  expect(screen.queryByText(en.libraryEmptyList)).toBeNull()
+})
+
+it('reports memory-only history while still listing its visits', () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('Storage unavailable')
+  })
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.save({ ...entry, itemRef: 'zotero://user/0/item/ITEM0001?server=server-1' })
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('status').textContent).toBe(en.historyMemoryNotice)
+  expect(screen.getByText('PDF')).toBeTruthy()
+})
+
 it('keeps a standalone attachment reference when title lookup has no result', async () => {
   const readTitle = vi.fn(async () => undefined)
   mount({
@@ -125,4 +207,24 @@ it('keeps a standalone attachment reference when title lookup has no result', as
 
   expect(await screen.findByText(attachmentRef)).toBeTruthy()
   expect(readTitle).toHaveBeenCalledExactlyOnceWith(attachmentRef, expect.any(AbortSignal))
+})
+
+it('renders compact single-line titles for a narrow recent scope', () => {
+  const { container } = mount({ density: 'compact', titleLines: 1 })
+  const title = container.querySelector('[title]')
+  expect(title?.getAttribute('title')).toBeTruthy()
+  expect(title?.className.split(' ').length).toBeGreaterThan(1)
+})
+
+it('drops a title lookup that settles after the list unmounts', async () => {
+  const pending = deferred<string | undefined>()
+  const visits = {
+    ...createSnapshotStore([{ ...entry, itemTitle: undefined }]),
+    rememberTitles: vi.fn(),
+  }
+  const { unmount } = mount({ visits, readTitle: () => pending.promise })
+  unmount()
+  pending.resolve('Late title')
+  await Promise.resolve()
+  expect(visits.rememberTitles).not.toHaveBeenCalled()
 })

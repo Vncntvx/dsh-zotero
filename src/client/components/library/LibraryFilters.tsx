@@ -2,7 +2,6 @@
  * The library filter rail: item types, attachment presence, and the year
  * range. Year inputs commit after a short debounce and reject invalid ranges
  * locally.
- * @module dsh-zotero/client/components/library/LibraryFilters
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -146,7 +145,6 @@ export function LibraryFilters({
 
   return (
     <div className={css.filterRail} role="toolbar" aria-label={t('libraryFilters')}>
-      {/* Item Type Pill */}
       {types.length > 0 && (
         <Menu
           open={typeMenuOpen}
@@ -175,7 +173,6 @@ export function LibraryFilters({
         />
       )}
 
-      {/* Selected Type Tags */}
       {Array.from(selectedTypes).map((typeVal) => {
         const label = types.find((item) => item.value === typeVal)?.label ?? typeVal
         return (
@@ -198,8 +195,6 @@ export function LibraryFilters({
         )
       })}
 
-      {/* Attachment Filter: the three options use the same menu pattern as the
-       * other pickers. */}
       <Menu
         open={attachmentOpen}
         anchor={
@@ -238,7 +233,6 @@ export function LibraryFilters({
         align="start"
       />
 
-      {/* Year Range Pill / Inputs: the pill discloses the input row. */}
       <Pill
         active={yearOpen || value.yearFrom !== undefined || value.yearTo !== undefined}
         onClick={openYear}
@@ -292,7 +286,6 @@ export function LibraryFilters({
         </div>
       )}
 
-      {/* Clear All Filters Button */}
       {hasFilters && (
         <Button variant="outline" size="sm" className={css.filterClear} onClick={clearAll}>
           {t('libraryClearFilters')}

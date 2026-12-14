@@ -29,7 +29,7 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -43,6 +43,7 @@ import {
 } from '../../../contract.ts'
 import { formatCreatorsList } from '../../../creators.ts'
 import { downloadBlob } from '../../download.ts'
+import { ContentButton } from '../ContentButton.tsx'
 import { answerLanguageOf, type AnswerLanguageSource } from '../../answer-language.ts'
 import { artifactImageName } from '../../../artifact-images.ts'
 import { extractMarkdownTitleOf, isGenericParsedTitle } from '../../../parsed-title.ts'
@@ -468,6 +469,7 @@ function ParsedDocumentView(
   const [locateError, setLocateError] = useState(false)
   const [excerpt, setExcerpt] = useState<ParsedExcerpt>()
   const [documentTranslation, setDocumentTranslation] = useState<DocumentTranslation>()
+  const [documentTranslationRestoreFailed, setDocumentTranslationRestoreFailed] = useState(false)
   const [documentView, setDocumentView] = useState<ParsedViewMode>('original')
   const [documentTranslationProgress, setDocumentTranslationProgress] = useState<{
     done: number
@@ -596,6 +598,7 @@ function ParsedDocumentView(
     setDocumentTranslationPickerOpen(false)
     setDocumentTranslationDialogTarget(undefined)
     setDocumentTranslation(undefined)
+    setDocumentTranslationRestoreFailed(false)
     setDocumentView('original')
     setDocumentTranslationProgress(undefined)
     setDocumentTranslationDownload(undefined)
@@ -626,8 +629,15 @@ function ParsedDocumentView(
     const load = citedTarget
       ? loadParsedTranslation({ ...identity, target: citedTarget, revision: citedRevision })
       : loadLatestParsedTranslation(identity)
-    void load.then((saved) => {
-      if (cancelled || saved === undefined) return
+    void load.then((result) => {
+      if (cancelled) return
+      if (result.kind === 'invalid' || result.kind === 'unavailable') {
+        // Report the stored record as a restore failure and keep its bytes.
+        setDocumentTranslationRestoreFailed(true)
+        return
+      }
+      if (result.kind === 'missing') return
+      const saved = result.translation
       if (citedEngine && saved.engine !== citedEngine) return
       const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
       if (target === undefined) return
@@ -638,6 +648,7 @@ function ParsedDocumentView(
         revision: saved.revision,
         ...(saved.segments === undefined ? {} : { segments: saved.segments }),
       })
+      setDocumentTranslationRestoreFailed(false)
       setDocumentTranslationPersisted('saved')
       if (!hasPassage) setDocumentView('split')
     })
@@ -680,6 +691,7 @@ function ParsedDocumentView(
             revision: job.revision,
             segments: job.result.segments,
           })
+          setDocumentTranslationRestoreFailed(false)
           if (!hasPassage) setDocumentView('split')
         }
       }
@@ -1418,6 +1430,11 @@ function ParsedDocumentView(
           {t('parsedLocatePdfFailed')}
         </p>
       )}
+      {document && documentTranslationRestoreFailed && !documentTranslation && (
+        <p role="alert" className={css.banner}>
+          {t('parsedTranslationRestoreFailed')}
+        </p>
+      )}
       {passageStatus !== undefined &&
         passageStatus !== 'parsedPassageFound' &&
         passageStatus !== 'parsedRegionFound' && (
@@ -1716,8 +1733,8 @@ function ParsedDocumentView(
             const descriptionId = `${selectionOwner}-translation-${engine}`
             return (
               <li key={engine} className={css.translationOptionRow}>
-                <button
-                  type="button"
+                <ContentButton
+                  variant="outline"
                   className={css.translationOption}
                   aria-describedby={descriptionId}
                   onClick={() => translateDocument(engine, documentTranslationRunTarget)}
@@ -1735,7 +1752,7 @@ function ParsedDocumentView(
                       {description}
                     </span>
                   </span>
-                </button>
+                </ContentButton>
               </li>
             )
           })}

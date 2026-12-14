@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { parseReceipt } from '../enrichment/support/parse-ports.ts'
+import { parseReceipt } from '../helpers/parse-ports.ts'
 /** Resource revocation, bounded preparation and explicit failure recovery. */
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'

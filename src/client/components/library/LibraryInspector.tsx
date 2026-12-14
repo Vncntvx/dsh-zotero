@@ -8,7 +8,6 @@ import type { LibrarySection } from '../../../library-preferences.ts'
  * session-scope input face. With `userWriteEnabled`, the inspector updates
  * collection membership, removes tags, and restores trashed items through
  * owner-authorized endpoints.
- * @module dsh-zotero/client/components/library/LibraryInspector
  */
 
 import { memo, useEffect, useRef, useState } from 'react'
@@ -33,7 +32,7 @@ import {
   Tag,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroAnnotationRowView,
   ZoteroAttachmentLocationView,
@@ -47,7 +46,7 @@ import type {
 import { artifactIdOf } from '../../../contract.ts'
 import { parseRefIdentity, pdfUrlOf, selectUrlOf } from '../../actions/open-zotero.ts'
 import { webUrlOf } from '../../actions/web-url.ts'
-import type { ParsedDocuments } from '../../parsed-documents.ts'
+import type { ParsedArtifactProbe } from '../../parsed-documents.ts'
 import { formatCreatorsList } from '../../../creators.ts'
 import { joinNonEmpty } from '../../../sources/presenters.ts'
 import { isLongNotePreview } from '../inspector/note-preview.ts'
@@ -62,7 +61,7 @@ import { attachmentKindOf, fileTypeKindFor } from '../inspector/attachment-kind.
 import { ClampedProse } from '../inspector/ClampedProse.tsx'
 import { CopyableMetaRow, MetaRow, type CopyableMetaRowLabels } from '../inspector/MetaRow.tsx'
 import { ListingPager } from './ListingPager.tsx'
-import { PdfActions, type PdfParseFace } from './PdfActions.tsx'
+import { PdfActions } from './PdfActions.tsx'
 import { PdfPickerDialog } from '../PdfPickerDialog.tsx'
 import { pdfAttachmentsOf, type LibraryItemState } from './library-model.ts'
 import { itemTypeLabelOf, type ItemTypeLocalizedNames } from '../inspector/item-type-labels.ts'
@@ -77,14 +76,7 @@ import { JournalMetricBadges, journalMetricIssueRow } from './JournalMetrics.tsx
 import type { useJournalMetrics } from './useJournalMetrics.ts'
 import { LibraryRestoreActionLoader } from './LibraryWriteUiLoader.tsx'
 
-/** The browser face the parsed-artifact actions need: the session, its read, and the tab opener. */
-interface ParsedArtifactFace {
-  readonly sessionId: string
-  readonly read: PdfParseFace['read']
-  /** Bumped when a parse finishes so every PDF re-probes the store. */
-  readonly revision?: number
-  /** Commit/discard invalidation from the parsed-document provider. */
-  readonly documents?: ParsedDocuments
+interface ParsedArtifactFace extends ParsedArtifactProbe {
   /** Opens a committed artifact as its own right-sidebar tab, named by the item. */
   readonly open: (attachment: ZoteroAttachmentRowView, title: string, itemRef: string) => void
 }

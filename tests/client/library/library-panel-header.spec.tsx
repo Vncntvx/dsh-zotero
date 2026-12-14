@@ -2,7 +2,7 @@
 /** The parsed-document manager entry keeps My Library first in the header. */
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { vi, afterEach, describe, expect, it } from 'vitest'
-import { parseIntegrationWorld } from '../enrichment/support/parse-integration.tsx'
+import { parseIntegrationWorld } from '../helpers/parse-integration.tsx'
 import { en } from '../../../src/client/locales.ts'
 
 const worlds: ReturnType<typeof parseIntegrationWorld>[] = []

@@ -183,27 +183,30 @@ it('restores selected child pagination after a new browser tab occurrence', asyn
   )
   expect(memory.scroll.list).toBe(50)
 })
-it('drops a corrupt stored position quietly and starts from the defaults', async () => {
-  localStorage.setItem(libraryStorageKey('S1', 'session-1'), '{broken')
+it('surfaces a corrupt stored position for reset instead of overwriting it', async () => {
+  const key = libraryStorageKey('S1', 'session-1')
+  localStorage.setItem(key, '{broken')
   const { result } = setupLibraryFeed()
   await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-  expect(result.current.storageError).toBeUndefined()
+  expect(result.current.storageError).toContain('Reset this conversation’s browsing position')
   expect(result.current.q).toBe('')
   expect(result.current.sort).toBe('dateModified')
-  // The next persist overwrites the unusable bytes with a real record.
-  expect(() =>
-    JSON.parse(localStorage.getItem(libraryStorageKey('S1', 'session-1'))!),
-  ).not.toThrow()
-  expect(readLibraryState('S1', 'session-1')?.q).toBe('')
+  // Data-loss protection: an unreadable record survives until the reset action.
+  expect(localStorage.getItem(key)).toBe('{broken')
+  act(() => result.current.clearPosition())
+  await waitFor(() => expect(result.current.storageError).toBeUndefined())
+  await waitFor(() => expect(readLibraryState('S1', 'session-1')?.q).toBe(''))
 })
-it('drops a stored position whose shape an older client left behind', async () => {
+it('surfaces the shape an older client left behind for reset', async () => {
   localStorage.setItem(
     libraryStorageKey('S1', 'session-1'),
     JSON.stringify({ version: 4, nonsense: true }),
   )
   const { result } = setupLibraryFeed()
   await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-  expect(result.current.storageError).toBeUndefined()
+  expect(result.current.storageError).toContain(
+    'Stored browsing position is invalid or from an unsupported version.',
+  )
   expect(result.current.q).toBe('')
 })
 it('reports browser write failure instead of claiming that the position was saved', async () => {

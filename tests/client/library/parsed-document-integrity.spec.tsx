@@ -7,7 +7,7 @@ import { documentRead, parsedRuntime } from './support/parsed-document.tsx'
 import { ZOTERO_ARTIFACT_PAGE_CHARS } from '../../../src/contract.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { ParsedDocuments } from '../../../src/client/parsed-documents.ts'
-import { observable } from '../enrichment/support/parse-ports.ts'
+import { observable } from '../helpers/parse-ports.ts'
 import type { ParsedArtifactRead } from '../../../src/client/parsed-documents.ts'
 
 const owned: Awaited<ReturnType<typeof parsedRuntime>>[] = []

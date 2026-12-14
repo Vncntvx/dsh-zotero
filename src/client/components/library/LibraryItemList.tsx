@@ -6,7 +6,6 @@ import preferenceCss from '../../library-settings.module.css'
  * The library panel's item list: one page of the current scope's hits, the
  * scope's live name in the header, and the offset paginator under the rows.
  * Selecting a row hands its ref to the inspector.
- * @module dsh-zotero/client/components/library/LibraryItemList
  */
 
 import clsx from 'clsx'
@@ -23,8 +22,7 @@ import { formatCreatorsList } from '../../../creators.ts'
 import { isPdfContentType } from '../../../media-types.ts'
 import type { ZoteroSearchItemView } from '../../../contract.ts'
 import { joinNonEmpty } from '../../../sources/presenters.ts'
-import type { ParsedArtifactReader } from '../../enrichment/ParsePdfAction.tsx'
-import type { ParsedDocuments } from '../../parsed-documents.ts'
+import { useProbeRevision, type ParsedArtifactProbe } from '../../parsed-documents.ts'
 import { pageRangeOf, type LibraryListState, type LibrarySelection } from './library-model.ts'
 import { itemTypeLabelOf, type ItemTypeLocalizedNames } from '../inspector/item-type-labels.ts'
 import { LibraryPager } from './LibraryPager.tsx'
@@ -33,14 +31,6 @@ import inspector from '../inspector/inspector.module.css'
 import { laneTextOf } from './library-errors.ts'
 import { JournalMetricsSummary } from './JournalMetrics.tsx'
 import type { useJournalMetrics } from './useJournalMetrics.ts'
-
-interface ParsedArtifactProbeFace {
-  readonly sessionId: string
-  readonly read?: ParsedArtifactReader
-  readonly revision?: number
-  /** Commit/discard invalidation from the parsed-document provider. */
-  readonly documents?: ParsedDocuments
-}
 
 interface LibraryItemChat {
   readonly inputActions: InputActions
@@ -64,7 +54,7 @@ interface LibraryItemListProps {
   readonly retry: () => void
   readonly useContextMenu?: UseContextMenu
   readonly chat?: LibraryItemChat
-  readonly parsedArtifact?: ParsedArtifactProbeFace
+  readonly parsedArtifact?: ParsedArtifactProbe
   /** Zotero's own localized item-type names, for types the plugin table lacks. */
   readonly localizedItemTypes?: ItemTypeLocalizedNames
   readonly journalMetrics?: ReturnType<typeof useJournalMetrics>
@@ -117,38 +107,24 @@ function insertItemQuote(
  */
 export function useParsedArtifacts(
   items: readonly ZoteroSearchItemView[] | undefined,
-  parsedArtifact?: ParsedArtifactProbeFace,
+  parsedArtifact?: ParsedArtifactProbe,
 ): ReadonlySet<string> {
   const [parsedRefs, setParsedRefs] = useState<ReadonlySet<string>>(() => new Set())
-  const [probeEpoch, setProbeEpoch] = useState(0)
-  const cacheRef = useRef<Map<string, boolean>>(new Map())
-  const prevRevision = useRef<number | undefined>(parsedArtifact?.revision)
-  const prevProbeRevision = useRef(0)
-  const documents = parsedArtifact?.documents
-  const read = parsedArtifact?.read
-  const sessionId = parsedArtifact?.sessionId
-  const revision = parsedArtifact?.revision
+  const { documents, read, sessionId, revision } = parsedArtifact ?? {}
+  const probeRevision = useProbeRevision(documents)
+  const cacheRef = useRef(new Map<string, boolean>())
 
   useEffect(() => {
-    if (documents === undefined) return
-    return documents.probeRevision.subscribe(() => setProbeEpoch((epoch) => epoch + 1))
-  }, [documents])
+    cacheRef.current.clear()
+  }, [sessionId, read, revision, documents, probeRevision])
 
   useEffect(() => {
-    const probeRevision = documents?.probeRevision.getSnapshot() ?? 0
-    if (prevRevision.current !== revision || prevProbeRevision.current !== probeRevision) {
-      cacheRef.current.clear()
-      prevRevision.current = revision
-      prevProbeRevision.current = probeRevision
-    }
-
     if (read === undefined || sessionId === undefined || !items || items.length === 0) {
       setParsedRefs(new Set())
       return
     }
 
     const cache = cacheRef.current
-
     const candidates = items
       .filter((item) => isPdfContentType(item.bestAttachmentType) && item.bestAttachmentRef)
       .map((item) => item.bestAttachmentRef!)
@@ -200,7 +176,7 @@ export function useParsedArtifacts(
     return () => {
       abort.abort()
     }
-  }, [items, sessionId, read, revision, documents?.probeRevision, probeEpoch])
+  }, [items, sessionId, read, revision, documents, probeRevision])
 
   return parsedRefs
 }

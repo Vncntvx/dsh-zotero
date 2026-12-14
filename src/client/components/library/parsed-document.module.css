@@ -169,25 +169,7 @@
   width: 100%;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 14px;
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
-  background: var(--dsw-alias-bg-layer-1);
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-}
-
-@media (hover: hover) {
-  .translationOption:hover {
-    background: var(--dsw-alias-bg-layer-2);
-  }
-}
-
-.translationOption:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
-  outline-offset: 2px;
 }
 
 .translationOptionRow {

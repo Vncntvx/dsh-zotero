@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The collection tree's compact density: switching the shared preference
- * applies the compact row scale and resets cached virtual measurements, so the
- * window keeps its place instead of showing blank bands.
- * @module tests/client/library/library-tree-density
- */
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -64,19 +58,23 @@ afterEach(cleanup)
 describe('collection tree density', () => {
   it('applies the compact scale and keeps rows after a density switch', () => {
     const props = treeProps()
-    const { container, rerender } = render(
+    const { rerender } = render(
       <LibraryPreferencesContext.Provider value={withDensity('comfortable')}>
         <LibraryTree {...props} />
       </LibraryPreferencesContext.Provider>,
     )
     expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0)
-    const before = container.querySelector('nav')?.className
+    const scale = () => {
+      const { style } = screen.getByRole('navigation')
+      return [style.getPropertyValue('--tree-row-h'), style.getPropertyValue('--tree-row-gap')]
+    }
+    expect(scale()).toEqual(['30px', '4px'])
     rerender(
       <LibraryPreferencesContext.Provider value={withDensity('compact')}>
         <LibraryTree {...props} />
       </LibraryPreferencesContext.Provider>,
     )
-    expect(container.querySelector('nav')?.className).not.toBe(before)
+    expect(scale()).toEqual(['24px', '1px'])
     expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(0)
   })
 })

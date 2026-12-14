@@ -24,7 +24,7 @@ import {
 } from '../../../../src/contract.ts'
 import { attachmentRef } from '../../../helpers/server/keys.ts'
 import { mockT } from '../../helpers/mock-translate.ts'
-import { observable, parseJobs, parseRemote } from '../../enrichment/support/parse-ports.ts'
+import { observable, parseJobs, parseRemote } from '../../helpers/parse-ports.ts'
 
 export const SESSION = 'parsed-session'
 export const REF = attachmentRef('PDF00001')

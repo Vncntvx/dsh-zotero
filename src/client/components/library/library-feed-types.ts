@@ -3,14 +3,13 @@
  * wire face the data plane wraps, and the child-listing shapes the feed and
  * its child hook both speak. They live apart from the feed hook so the child
  * hook can name them without importing the hook that calls it.
- * @module dsh-zotero/client/components/library/library-feed-types
  */
 
 import type {
   ZoteroCollectionPathRequestView,
   ZoteroCollectionPathResultView,
 } from '../../../contract.ts'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroChildListingKind,
   ZoteroChildPageView,

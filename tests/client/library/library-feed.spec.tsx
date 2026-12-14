@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Independent request lanes, restoration and inspector lifetime. */
 import { act, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -67,7 +66,7 @@ describe('instance preferences', () => {
   })
 
   it.each(['zotero://user/0/search/SEARCH01', 'zotero://user/0/search/SEARCH01?server=S1'])(
-    'opens All items for a previously selected saved search %s',
+    'rejects a retired saved-search scope %s and asks for a reset',
     (ref) => {
       localStorage.setItem(
         libraryStorageKey('S1', 'session-1'),
@@ -84,23 +83,21 @@ describe('instance preferences', () => {
           filters: { tags: ['reading'] },
         }),
       )
-      expect(readLibraryState('S1', 'session-1')).toMatchObject({
-        selection: { kind: 'library' },
-        prefixes: { '': 100 },
-        sort: 'title',
-        direction: 'asc',
-        q: '',
-        offset: 0,
-        filters: {},
-      })
+      expect(() => readLibraryState('S1', 'session-1')).toThrow(
+        'Reset this conversation’s browsing position to continue.',
+      )
     },
   )
 
-  it('discards unusable stored records quietly but reports write failures to its caller', () => {
+  it('reports unreadable stored records for reset and keeps write failures distinct', () => {
     localStorage.setItem(libraryStorageKey('S1', 'session-1'), '{broken')
-    expect(readLibraryState('S1', 'session-1')).toBeUndefined()
+    expect(() => readLibraryState('S1', 'session-1')).toThrow(
+      'Stored browsing position is invalid or from an unsupported version.',
+    )
     localStorage.setItem(libraryStorageKey('S1', 'session-1'), JSON.stringify({ version: 4 }))
-    expect(readLibraryState('S1', 'session-1')).toBeUndefined()
+    expect(() => readLibraryState('S1', 'session-1')).toThrow(
+      'Stored browsing position is invalid or from an unsupported version.',
+    )
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota')
     })
@@ -119,6 +116,18 @@ describe('instance preferences', () => {
       }),
     ).toThrow('quota')
     expect(setItem).toHaveBeenCalled()
+  })
+
+  it('surfaces an unreadable stored record until the panel reset action clears it', async () => {
+    const key = libraryStorageKey('S1', 'session-1')
+    localStorage.setItem(key, '{broken')
+    const { result } = setup()
+    await waitFor(() => expect(result.current.storageError).toContain('Reset this conversation'))
+    // Data-loss protection: hydration failure leaves the unreadable bytes alone.
+    expect(localStorage.getItem(key)).toBe('{broken')
+    act(() => expect(result.current.clearPosition()).toBe(true))
+    await waitFor(() => expect(result.current.storageError).toBeUndefined())
+    await waitFor(() => expect(readLibraryState('S1', 'session-1')).toBeDefined())
   })
 
   it('restores a confirmed instance and isolates another instance', async () => {

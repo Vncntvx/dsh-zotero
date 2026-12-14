@@ -13,14 +13,13 @@ import {
  *
  * The pane-tab slot binds the panel to one conversation: file reads open in
  * that session's right reader.
- * @module dsh-zotero/client/components/library/ZoteroLibraryPanel
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import clsx from 'clsx'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   Button,
@@ -611,13 +610,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
             </p>
           )}
         </div>
-        {/* Two rows: the query the reader is asking, then the surface's own
-         * actions. The hairline keeps this header distinct from the list. */}
         <header className={css.toolbar}>
-          {/* One row, like the Host's own pane headers: library identity and
-           * the manager entry anchor the left, the search fills the middle,
-           * and sort plus connection state anchor the right. The hairline
-           * below separates the header from the workspace. */}
           <div className={css.librarySelectWrap}>
             <LibrarySelect
               t={t}
@@ -746,7 +739,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
           </div>
         ) : (
           <>
-            {/* Responsive Segmented Tabs in Narrow Mode */}
             <div className={css.narrowNavWrap}>
               <SegmentedControl
                 id="zotero-library-narrow-nav"
@@ -761,7 +753,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
               />
             </div>
 
-            {/* 3-Column Workspace with Hairline Dividers */}
             <div className={noticeCss.noticeSlot}>
               {feed.storageError && (
                 <div className={noticeCss.noticeRow} role="alert">
@@ -826,7 +817,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                   />
                 ) : (
                   <>
-                    {/* Pill-based Filter Rail */}
                     <LibraryFilters
                       key={feed.scopeKey}
                       t={t}

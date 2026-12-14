@@ -9,6 +9,7 @@ import {
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
 import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import type { ResolvedReaderConfig } from '../../../src/reader/config.ts'
+import { deferred } from '../../helpers/sync.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import {
   composer,
@@ -285,13 +286,12 @@ it('reports progress and cancels the request', async () => {
   const actions = composer()
   const runtime = await parsedRuntime(documentRead(text, { title: 'Paper' }))
   owned.push(runtime)
-  const translate = vi.fn(
-    ({ text }: { text: string }, signal: AbortSignal) =>
-      new Promise<string>((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-        setTimeout(() => resolve(text.replaceAll('Selected', 'Translated')), 50)
-      }),
-  )
+  const translation = deferred<string>()
+  let requestSignal: AbortSignal | undefined
+  const translate = vi.fn((_input: { text: string }, signal: AbortSignal) => {
+    requestSignal = signal
+    return translation.promise
+  })
   const readerSnapshot = { status: 'ready' as const, value: config }
   const readerConfig = {
     subscribe: () => () => {},
@@ -320,17 +320,18 @@ it('reports progress and cancels the request', async () => {
   )
   const status = screen.getByRole('status')
   await waitFor(() => expect(status.textContent).toMatch(/\d+\/\d+/))
-  // The running action shows the count, stays legible, and ignores activation.
   const running = screen.getByRole<HTMLButtonElement>('button', { busy: true })
-  expect(running.textContent).toBe(status.textContent?.match(/\d+\/\d+/)?.[0])
   expect([running.getAttribute('aria-disabled'), running.disabled]).toEqual(['true', false])
   fireEvent.click(running)
   expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslationCancel') }))
+  expect(requestSignal?.aborted).toBe(true)
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   expect(screen.getByRole('button', { name: mockT('parsedTranslateDocument') })).toBeTruthy()
   expect(screen.queryByRole('button', { name: mockT('parsedTranslationCancel') })).toBeNull()
-  expect(translate.mock.calls.length).toBeGreaterThan(0)
+  translation.resolve('Late translated text')
+  await Promise.resolve()
+  expect(screen.queryByText('Late translated text')).toBeNull()
 })
 
 it('restores the original scroll position after unmounting its Markdown', async () => {

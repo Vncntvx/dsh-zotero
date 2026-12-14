@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { parseReceipt } from '../enrichment/support/parse-ports.ts'
+import { parseReceipt } from '../helpers/parse-ports.ts'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 /** One generation owns all its figure bytes and Blob URLs. */
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'

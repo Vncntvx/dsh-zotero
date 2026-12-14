@@ -36,7 +36,6 @@ const selection = z.discriminatedUnion('kind', [
       path: z.array(z.string()).readonly().optional(),
     })
     .strict(),
-  z.object({ kind: z.literal('savedSearch'), ref: z.string().min(1), name: z.string() }).strict(),
 ])
 
 const libraryStoredStateSchema = z
@@ -106,28 +105,23 @@ export function readLibraryState(
     throw new Error(messageOf(error))
   }
   if (raw === null) return undefined
-  // A record the parser or schema refuses is a leftover from an older client
-  // or damaged bytes. The position is a convenience, so it is dropped quietly
-  // and the next persist overwrites the key — a banner for it would block the
-  // panel on data this client can never use. Only the cross-instance conflict
-  // below is a real state conflict worth a visible notice.
+  // An unparseable or unsupported record is invalid; keep its bytes for reset.
+  const invalid = () =>
+    new Error(
+      'Stored browsing position is invalid or from an unsupported version. Reset this conversation’s browsing position to continue.',
+    )
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
-    return undefined
+    throw invalid()
   }
   const result = libraryStoredStateSchema.safeParse(parsed)
-  if (!result.success) return undefined
+  if (!result.success) throw invalid()
   const saved = result.data
   const validSelection =
     'ref' in saved.selection
-      ? sameInstanceRef(
-          saved.selection.ref,
-          saved.selection.kind === 'savedSearch' ? 'search' : 'collection',
-          saved,
-          serverId,
-        )
+      ? sameInstanceRef(saved.selection.ref, 'collection', saved, serverId)
       : saved.selection.kind !== 'publications' || publicationsAllowed(saved.library)
   const validSelectedRef =
     saved.selectedRef !== undefined && sameInstanceRef(saved.selectedRef, 'item', saved, serverId)
@@ -141,22 +135,6 @@ export function readLibraryState(
     throw new Error(
       'Stored browsing position contains a reference outside its Zotero instance or library. Reset this conversation’s browsing position to continue.',
     )
-  }
-  if (saved.selection.kind === 'savedSearch') {
-    // Older clients could persist a scope the panel no longer offers.
-    const { '@saved': _savedSearchPrefix, ...prefixes } = saved.prefixes
-    return {
-      ...saved,
-      selection: { kind: 'library' },
-      prefixes,
-      q: '',
-      filters: {},
-      offset: 0,
-      childPages: undefined,
-      scroll: undefined,
-      selectedRef: undefined,
-      narrowPane: 'list',
-    }
   }
   return { ...saved, selection: saved.selection }
 }

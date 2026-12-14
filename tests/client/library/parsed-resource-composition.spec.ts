@@ -9,7 +9,7 @@ import {
   type ParsedDocumentResource,
 } from '../../../src/client/parsed-documents.ts'
 import { documentRead, ADDRESS } from './support/parsed-document.tsx'
-import { observable } from '../enrichment/support/parse-ports.ts'
+import { observable } from '../helpers/parse-ports.ts'
 import { deferred } from '../../helpers/sync.ts'
 
 it('opens once, keeps its Blob while pinned, and releases it after the final holder leaves', async () => {

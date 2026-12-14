@@ -3,10 +3,9 @@
  * wire-request builders, the tree flattening, and the list/inspector state
  * machines. Everything here is a pure function over contract views; the
  * helper spec exercises the panel without mounting it.
- * @module dsh-zotero/client/components/library/library-model
  */
 
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { ZOTERO_SORT_FIELDS } from '../../../constants.ts'
 import { isPdfContentType } from '../../../media-types.ts'
 import type {

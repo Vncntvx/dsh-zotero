@@ -4,7 +4,6 @@ import { useLibraryPreferences, useLibraryScroll } from '../../library-preferenc
  * Publications, trash) and the lazily expanding collection tree. The
  * collection expander is a separate button so
  * keyboard users can walk the tree without selecting.
- * @module dsh-zotero/client/components/library/LibraryTree
  */
 
 import clsx from 'clsx'
@@ -152,15 +151,15 @@ function LibraryTreeBody({
 }: LibraryTreeProps) {
   const { memory, preferences } = useLibraryPreferences()
   const compact = preferences?.listDensity === 'compact'
+  const rowHeight = compact ? 24 : 30
+  const rowGap = compact ? 1 : 4
   const scroll = useLibraryScroll('tree', flatTree.length > 0, flatTree.length)
   const collectionViewport = scroll.ref
   const treeVirtualizer = useVirtualizer({
     count: flatTree.length,
     getScrollElement: () => collectionViewport.current,
     initialOffset: memory?.scroll.tree ?? 0,
-    // Mirrors `--tree-row-h` + `--tree-row-gap` in `library.module.css`
-    // (30+4 comfortable, 24+1 compact).
-    estimateSize: () => (compact ? 25 : 34),
+    estimateSize: () => rowHeight + rowGap,
     overscan: 8,
     initialRect: VIRTUAL_VIEWPORT,
     observeElementRect: observeLibraryViewportRect,
@@ -304,8 +303,13 @@ function LibraryTreeBody({
   }
 
   return (
-    <nav className={clsx(css.tree, compact && css.treeCompact)} aria-label={t('libraryPanel')}>
-      {/* Fixed System Scopes */}
+    <nav
+      className={css.tree}
+      aria-label={t('libraryPanel')}
+      style={
+        { '--tree-row-h': `${rowHeight}px`, '--tree-row-gap': `${rowGap}px` } as React.CSSProperties
+      }
+    >
       <ul className={css.treeList}>
         {FIXED_SCOPES.map(({ selection: fixed, labelKey, icon: Icon }) => (
           <li key={fixed.kind}>
@@ -333,7 +337,6 @@ function LibraryTreeBody({
         ))}
       </ul>
 
-      {/* Collections Section */}
       <div className={css.treeSectionHeader}>
         <p className={clsx(inspector.caption, css.treeSection)}>{t('libraryCollections')}</p>
       </div>
@@ -449,7 +452,6 @@ function LibraryTreeBody({
                         {childless && <IconFolderCloseMedium className={css.treeRowIcon} />}
                       </span>
                       <span className={css.treeRowLabel}>{row.name}</span>
-                      {/* Show the direct item count reported by Zotero. */}
                       {row.itemCount !== undefined && row.itemCount > 0 && (
                         <span
                           className={css.treeCount}

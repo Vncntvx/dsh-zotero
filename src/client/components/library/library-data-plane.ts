@@ -17,10 +17,9 @@
  * re-requests. Settled entries are pruned as they expire and the map is
  * capped, so a long session cannot retain every payload. Writes do not pass
  * through here.
- * @module dsh-zotero/client/components/library/library-data-plane
  */
 
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroLibraryBrowseRequestView,
   ZoteroLibraryChildPageRequestView,

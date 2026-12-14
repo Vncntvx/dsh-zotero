@@ -76,7 +76,7 @@ it('clears the legacy localStorage records on first use', async () => {
       { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
       memoryStore(),
     ),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'missing' })
   expect(values.has(legacyKey)).toBe(false)
   expect(values.get('unrelated')).toBe('keep')
 })
@@ -116,16 +116,19 @@ it('round-trips a complete translation with its aligned segments', async () => {
       store,
     ),
   ).toMatchObject({
-    artifactId: 'paper',
-    fingerprint: 'version',
-    target: 'zh',
-    engine: 'browser',
-    text,
-    segments: [{ source, translated: '# 标题' }],
+    kind: 'saved',
+    translation: {
+      artifactId: 'paper',
+      fingerprint: 'version',
+      target: 'zh',
+      engine: 'browser',
+      text,
+      segments: [{ source, translated: '# 标题' }],
+    },
   })
   expect(
     await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'other', target: 'zh' }, store),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'missing' })
 })
 
 it('keeps a 900k-character source and translation in one record', async () => {
@@ -149,8 +152,10 @@ it('keeps a 900k-character source and translation in one record', async () => {
     { artifactId: 'big', fingerprint: 'version', target: 'zh' },
     store,
   )
-  expect(saved?.text.length).toBe(900_000)
-  expect(saved?.segments?.[0]?.source.length).toBe(900_000)
+  expect(saved.kind === 'saved' ? saved.translation.text.length : undefined).toBe(900_000)
+  expect(saved.kind === 'saved' ? saved.translation.segments?.[0]?.source.length : undefined).toBe(
+    900_000,
+  )
 })
 
 it('restores the most recent target for one document version', async () => {
@@ -164,10 +169,11 @@ it('restores the most recent target for one document version', async () => {
     { artifactId: 'paper', fingerprint: 'version', target: 'zh', engine: 'browser', text: '中文' },
     store,
   )
-  expect(
-    (await loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'version' }, store))
-      ?.target,
-  ).toBe('zh')
+  const latest = await loadLatestParsedTranslation(
+    { artifactId: 'paper', fingerprint: 'version' },
+    store,
+  )
+  expect(latest.kind === 'saved' ? latest.translation.target : undefined).toBe('zh')
 })
 
 it('reports too-large without writing a record over the declared cap', async () => {
@@ -215,11 +221,12 @@ it('deletes the oldest record and retries once after a quota failure', async () 
   expect(store.oldestRemoved()).toBe(1)
   expect(
     await loadParsedTranslation({ artifactId: 'old', fingerprint: 'v', target: 'en' }, store),
-  ).toBeUndefined()
-  expect(
-    (await loadParsedTranslation({ artifactId: 'new', fingerprint: 'v', target: 'en' }, store))
-      ?.text,
-  ).toBe('New')
+  ).toEqual({ kind: 'missing' })
+  const saved = await loadParsedTranslation(
+    { artifactId: 'new', fingerprint: 'v', target: 'en' },
+    store,
+  )
+  expect(saved.kind === 'saved' ? saved.translation.text : undefined).toBe('New')
 })
 
 it('reports quota when the retry still cannot write', async () => {
@@ -241,7 +248,7 @@ it('clears one document version when its artifact changes', async () => {
   await clearParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store)
   expect(
     await loadLatestParsedTranslation({ artifactId: 'paper', fingerprint: 'old' }, store),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'missing' })
 })
 
 it('round-trips a translation without a fingerprint and loads it by its generated revision', async () => {
@@ -258,14 +265,17 @@ it('round-trips a translation without a fingerprint and loads it by its generate
     { artifactId: 'paper', target: 'en', revision: entry.revision },
     store,
   )
-  expect(saved).toMatchObject({ artifactId: 'paper', text: 'No version' })
-  expect(saved).not.toHaveProperty('fingerprint')
-  expect((await loadLatestParsedTranslation({ artifactId: 'paper' }, store))?.text).toBe(
-    'No version',
-  )
+  expect(saved).toMatchObject({
+    kind: 'saved',
+    translation: { artifactId: 'paper', text: 'No version' },
+  })
+  if (saved.kind !== 'saved') throw new Error('expected a saved translation')
+  expect(saved.translation).not.toHaveProperty('fingerprint')
+  const latest = await loadLatestParsedTranslation({ artifactId: 'paper' }, store)
+  expect(latest.kind === 'saved' ? latest.translation.text : undefined).toBe('No version')
 })
 
-it('rejects a stored record whose identity does not match the request', async () => {
+it('classifies a stored record whose identity does not match the request as invalid', async () => {
   const record: ParsedTranslationEntry = {
     key: 'paper:version:en:rev',
     artifactId: 'paper',
@@ -287,22 +297,22 @@ it('rejects a stored record whose identity does not match the request', async ()
       { artifactId: 'other', fingerprint: 'version', target: 'en' },
       store,
     ),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'invalid' })
   expect(
     await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'other', target: 'en' }, store),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'invalid' })
   expect(
     await loadParsedTranslation(
       { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
       store,
     ),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'missing' })
   expect(
     await loadParsedTranslation(
       { artifactId: 'paper', fingerprint: 'version', target: 'en', revision: 'missing' },
       store,
     ),
-  ).toBeUndefined()
+  ).toEqual({ kind: 'invalid' })
 })
 
 it('reports unavailable when the quota retry fails for a non-quota reason', async () => {

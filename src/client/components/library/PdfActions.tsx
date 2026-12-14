@@ -3,7 +3,6 @@
  * inspector head. An item with several PDFs asks which one first — the same
  * chooser serves both actions — while a single-PDF item keeps the direct
  * action and no dialog.
- * @module dsh-zotero/client/components/library/PdfActions
  */
 
 import { useState } from 'react'
@@ -13,23 +12,12 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView, ZoteroAttachmentRowView } from '../../../contract.ts'
-import { ParsePdfAction, type ParsedArtifactReader } from '../../enrichment/ParsePdfAction.tsx'
+import { ParsePdfAction, type PdfParseFace } from '../../enrichment/ParsePdfAction.tsx'
 import { PdfPickerDialog } from '../PdfPickerDialog.tsx'
 import { PdfReadButton } from '../open/PdfReadButton.tsx'
 import tipCss from '../tip.module.css'
-
-/** The parse face the composition root supplies when enrichment is enabled. */
-export interface PdfParseFace {
-  readonly sessionId: string
-  readonly read?: ParsedArtifactReader
-  /** Bumped when a parse finishes so the probes re-read the store. */
-  readonly revision?: number
-  readonly onParse: (attachment: ZoteroAttachmentRowView) => void
-  /** Opens a committed artifact as its own right-sidebar tab. */
-  readonly onOpenParsed?: (attachment: ZoteroAttachmentRowView) => void
-}
 
 interface PdfActionsProps {
   readonly t: TranslateNS<'zotero'>
@@ -42,7 +30,6 @@ interface PdfActionsProps {
   readonly parse?: PdfParseFace
 }
 
-/** Render the item's PDF actions over the item's own PDF list. */
 export function PdfActions({
   t,
   attachments,
@@ -107,17 +94,7 @@ export function PdfActions({
           </span>
         </Tooltip>
       )}
-      {parse !== undefined && (
-        <ParsePdfAction
-          t={t}
-          sessionId={parse.sessionId}
-          attachments={attachments}
-          read={parse.read}
-          revision={parse.revision}
-          onParse={parse.onParse}
-          {...(parse.onOpenParsed !== undefined ? { onOpenParsed: parse.onOpenParsed } : {})}
-        />
-      )}
+      {parse !== undefined && <ParsePdfAction {...parse} t={t} attachments={attachments} />}
       {attachments.length > 1 && (
         <PdfPickerDialog
           open={picking}

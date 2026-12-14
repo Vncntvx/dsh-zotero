@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { ParsedDocuments, type ParsedArtifactRead } from '../../../src/client/parsed-documents.ts'
 import { parseParsedTabAddress, parsedTabAddress } from '../../../src/client/parsed-tab.ts'
-import { parseReceipt } from '../enrichment/support/parse-ports.ts'
+import { parseReceipt } from '../helpers/parse-ports.ts'
 
 const SESSION = 'title-session'
 const REF = 'zotero://user/0/attachment/PDF00001'

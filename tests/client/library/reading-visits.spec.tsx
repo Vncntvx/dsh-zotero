@@ -2,13 +2,20 @@
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { HistoryEntry } from '../../../src/client/reader/reading-history.ts'
+import {
+  createReadingHistory,
+  READING_HISTORY_KEY,
+  type HistoryEntry,
+} from '../../../src/client/reader/reading-history.ts'
 import { zh } from '../../../src/client/locales.ts'
 import { mountPanel, ITEM_DETAIL, searchPage } from '../helpers/library-panel-harness.tsx'
 
 // Clear the harness session key so each mount starts with the item list.
 beforeEach(() => localStorage.clear())
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const DAY_MS = 86_400_000
 const ITEM_REF = 'zotero://user/0/item/ITEM0001?server=S1'
@@ -58,6 +65,18 @@ it('lists a visit under the recent scope with its page and age', async () => {
   expect(face.search).toHaveBeenCalledTimes(searchCount)
 })
 
+it('reports a corrupt stored history instead of an empty recent scope', async () => {
+  localStorage.setItem(READING_HISTORY_KEY, '{')
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mountPanel({}, undefined, { readingVisits: history.visits })
+  await screen.findByText('FlashAttention-2')
+  fireEvent.click(screen.getByRole('button', { name: zh.libraryRecentRead }))
+  const list = await screen.findByRole('region', { name: zh.libraryRecentRead })
+  expect(within(list).getByRole('alert').textContent).toContain(zh.historyCorruptNotice)
+  expect(within(list).queryByText(zh.libraryEmptyList)).toBeNull()
+})
+
 it('leaves visits from another instance out of the recent scope', async () => {
   const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([
     visit({
@@ -86,9 +105,8 @@ it('names a text visit by format and leaves the page off', async () => {
   expect(within(list).queryByText('第 1 页')).toBeNull()
 })
 
-it('resolves a legacy visit to its parent item title', async () => {
+it('resolves a visit to its parent item title', async () => {
   const legacy = visit({ title: 'legacy-scan.pdf' })
-  delete (legacy as { format?: string }).format
   delete (legacy as { itemTitle?: string }).itemTitle
   const readingVisits = createSnapshotStore<readonly HistoryEntry[]>([legacy])
   const item = vi.fn(async () => ({ ok: true, value: ITEM_DETAIL }))

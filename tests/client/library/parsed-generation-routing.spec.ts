@@ -13,7 +13,7 @@ import {
 import type { DocumentParseSurfacePort } from '../../../src/client/enrichment/parse-surface.tsx'
 import { ParsedDocuments } from '../../../src/client/parsed-documents.ts'
 import { deferred } from '../../helpers/sync.ts'
-import { observable, parseReceipt, parseRemote } from '../enrichment/support/parse-ports.ts'
+import { observable, parseReceipt, parseRemote } from '../helpers/parse-ports.ts'
 import { fakeWorld, applyEntry } from '../helpers/apply-world.ts'
 import { METADATA, REF, SESSION } from './support/parsed-document.tsx'
 

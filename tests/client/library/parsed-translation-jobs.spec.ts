@@ -47,10 +47,12 @@ it('keeps translating after its originating view is gone and stores the result',
   expect(settled).toHaveBeenCalledExactlyOnceWith('completed')
   stop()
   expect(findParsedTranslationJob('paper', 'version')?.persisted).toBe('saved')
-  expect(
-    (await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'version', target: 'en' }))
-      ?.text,
-  ).toBe('Translated')
+  const saved = await loadParsedTranslation({
+    artifactId: 'paper',
+    fingerprint: 'version',
+    target: 'en',
+  })
+  expect(saved.kind === 'saved' ? saved.translation.text : undefined).toBe('Translated')
 })
 
 it('marks a cancelled job instead of leaving it running', () => {

@@ -1,8 +1,8 @@
 /**
  * Validates and stores completed parsed-document translations by artifact,
- * fingerprint, and target language. Reports whether each result was saved
- * or remains in memory.
- * @module dsh-zotero/client/components/library/parsed-translation-storage
+ * fingerprint, and target language. Reports whether each result was saved or
+ * remains in memory, and classifies each read as missing, saved, invalid, or
+ * unavailable.
  */
 
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
@@ -21,13 +21,23 @@ const MAX_TEXT_CHARS = 3_000_000
 /** One source/translation pair persisted with the document result. */
 type SavedParsedTranslationSegment = ParsedTranslationSegment
 
-/** One persisted full-document translation. */
-type SavedParsedTranslation = Omit<ParsedTranslationEntry, 'key' | 'fingerprint'> & {
+/** One persisted full-document translation, validated against its request. */
+export type SavedParsedTranslation = Omit<ParsedTranslationEntry, 'key' | 'fingerprint'> & {
   readonly fingerprint?: string
 }
 
 /** Outcome of saving a translation; callers report persistence failures. */
 export type ParsedTranslationPersistenceResult = 'saved' | 'too-large' | 'quota' | 'unavailable'
+
+/**
+ * Outcome of reading a saved translation. `invalid` marks a record that does
+ * not match the requested identity; `unavailable` marks an unreadable store.
+ */
+export type ParsedTranslationLoadResult =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'saved'; readonly translation: SavedParsedTranslation }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'unavailable' }
 
 let defaultPersistence: ParsedTranslationPersistence | undefined
 let legacyCleared = false
@@ -38,21 +48,35 @@ function persistenceOf(explicit?: ParsedTranslationPersistence): ParsedTranslati
   return defaultPersistence
 }
 
-/** Clear legacy translation keys from localStorage on first use. */
+/** A browser without IndexedDB has no saved translation; an unreadable store is unavailable. */
+function storeAbsent(persistence: ParsedTranslationPersistence | undefined): boolean {
+  if (persistence !== undefined) return false
+  try {
+    return globalThis.indexedDB === undefined
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Clear legacy translation keys from localStorage on first use. The flag is
+ * set after every key is removed, so a failed cleanup is retried and reported
+ * through the caller's classified result. Removing the keys again is a no-op.
+ */
 function clearLegacyTranslations(): void {
   if (legacyCleared) return
-  legacyCleared = true
-  try {
-    const storage = globalThis.localStorage
-    const keys: string[] = []
-    for (let index = 0; index < storage.length; index += 1) {
-      const key = storage.key(index)
-      if (key !== null && key.startsWith(LEGACY_PREFIX)) keys.push(key)
-    }
-    for (const key of keys) storage.removeItem(key)
-  } catch {
-    // A browser that denies localStorage has no legacy records to clear.
+  const storage = globalThis.localStorage as Storage | undefined
+  if (storage === undefined) {
+    legacyCleared = true
+    return
   }
+  const keys: string[] = []
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index)
+    if (key !== null && key.startsWith(LEGACY_PREFIX)) keys.push(key)
+  }
+  for (const key of keys) storage.removeItem(key)
+  legacyCleared = true
 }
 
 function storageKey(
@@ -92,6 +116,24 @@ function savedOf(entry: ParsedTranslationEntry): SavedParsedTranslation {
   return fingerprint === '' ? rest : { ...rest, fingerprint }
 }
 
+/** A stored record belongs to the request only when every identity field matches. */
+function belongsTo(
+  entry: ParsedTranslationEntry,
+  input: {
+    readonly artifactId: string
+    readonly fingerprint?: string
+    readonly target: string
+    readonly revision?: string
+  },
+): boolean {
+  return (
+    entry.artifactId === input.artifactId &&
+    entry.fingerprint === (input.fingerprint ?? '') &&
+    entry.target === input.target &&
+    (input.revision === undefined || entry.revision === input.revision)
+  )
+}
+
 function isQuotaError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -105,7 +147,7 @@ function isQuotaError(error: unknown): boolean {
  * Read a saved translation for this exact document version and target.
  * @param input - artifact identity and target language.
  * @param persistence - the store, injectable for tests.
- * @returns the saved translation, or nothing when none exists or is unreadable.
+ * @returns the saved translation, or the classified reason none can be shown.
  */
 export async function loadParsedTranslation(
   input: {
@@ -115,28 +157,24 @@ export async function loadParsedTranslation(
     readonly revision?: string
   },
   persistence?: ParsedTranslationPersistence,
-): Promise<SavedParsedTranslation | undefined> {
-  clearLegacyTranslations()
+): Promise<ParsedTranslationLoadResult> {
   const store = persistenceOf(persistence)
   try {
+    clearLegacyTranslations()
+    if (storeAbsent(persistence)) return { kind: 'missing' }
     const entry = input.revision
       ? await store.load(
           storageKey(input.artifactId, input.fingerprint, input.target, input.revision),
         )
       : (await store.list(input.artifactId, input.fingerprint ?? ''))
-          .filter((entry) => entry.target === input.target)
+          .filter((candidate) => candidate.target === input.target)
           .sort((left, right) => right.savedAt - left.savedAt)[0]
-    if (
-      entry === undefined ||
-      entry.artifactId !== input.artifactId ||
-      entry.fingerprint !== (input.fingerprint ?? '') ||
-      entry.target !== input.target ||
-      (input.revision !== undefined && entry.revision !== input.revision)
-    )
-      return undefined
-    return savedOf(entry)
+    if (entry === undefined) return { kind: 'missing' }
+    return belongsTo(entry, input)
+      ? { kind: 'saved', translation: savedOf(entry) }
+      : { kind: 'invalid' }
   } catch {
-    return undefined
+    return { kind: 'unavailable' }
   }
 }
 
@@ -145,25 +183,29 @@ export async function loadParsedTranslation(
  * of target. Reopening a tab restores the last result the reader chose.
  * @param input - artifact identity.
  * @param persistence - the store, injectable for tests.
- * @returns the newest saved translation, or nothing when none exists.
+ * @returns the newest saved translation, or the classified reason none can be shown.
  */
 export async function loadLatestParsedTranslation(
   input: { readonly artifactId: string; readonly fingerprint?: string },
   persistence?: ParsedTranslationPersistence,
-): Promise<SavedParsedTranslation | undefined> {
-  clearLegacyTranslations()
+): Promise<ParsedTranslationLoadResult> {
   const store = persistenceOf(persistence)
   try {
+    clearLegacyTranslations()
+    if (storeAbsent(persistence)) return { kind: 'missing' }
     const entries = await store.list(input.artifactId, input.fingerprint ?? '')
+    if (entries.length === 0) return { kind: 'missing' }
     let latest: ParsedTranslationEntry | undefined
     for (const entry of entries) {
       if (entry.artifactId !== input.artifactId || entry.fingerprint !== (input.fingerprint ?? ''))
         continue
       if (latest === undefined || entry.savedAt > latest.savedAt) latest = entry
     }
-    return latest === undefined ? undefined : savedOf(latest)
+    return latest === undefined
+      ? { kind: 'invalid' }
+      : { kind: 'saved', translation: savedOf(latest) }
   } catch {
-    return undefined
+    return { kind: 'unavailable' }
   }
 }
 
@@ -186,11 +228,12 @@ export async function saveParsedTranslation(
   },
   persistence?: ParsedTranslationPersistence,
 ): Promise<ParsedTranslationPersistenceResult> {
-  clearLegacyTranslations()
   if (translation.text.length > MAX_TEXT_CHARS) return 'too-large'
   const store = persistenceOf(persistence)
   const entry = entryOf(translation)
   try {
+    // A failed legacy sweep invalidates this save; report `unavailable` below.
+    clearLegacyTranslations()
     await store.save(entry)
     return 'saved'
   } catch (error) {
@@ -218,6 +261,6 @@ export async function clearParsedTranslation(
   try {
     await store.remove(input.artifactId, input.fingerprint ?? '')
   } catch {
-    // Clearing a cache is best effort.
+    // Clearing a cache is best effort once the legacy sweep has run.
   }
 }

@@ -3,21 +3,23 @@
  * current library, newest first. Selecting a row passes its parent item (or a
  * standalone attachment) to the inspector. The rows come from the local
  * snapshot; the panel issues no wire listing for this scope.
- * @module dsh-zotero/client/components/library/LibraryRecentList
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, relativeTime } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SupportedLocalLibrary } from '../../../contract.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'
 import { useLibraryPreferences, useLibraryScroll } from '../../library-preferences.tsx'
 import preferenceCss from '../../library-settings.module.css'
 import { ContentButton } from '../ContentButton.tsx'
+import noticeCss from '../notice.module.css'
 import {
   emptyVisits,
   readingFormatOf,
+  readingHistoryNoticeKey,
+  readingHistoryPersistenceOf,
   type HistoryEntry,
   type ReadingVisits,
 } from '../../reader/reading-history.ts'
@@ -78,6 +80,8 @@ export function LibraryRecentList({
   readTitle,
 }: LibraryRecentListProps) {
   const entries = useSyncExternalStore(visits.subscribe, visits.getSnapshot)
+  const persistence = readingHistoryPersistenceOf(entries)
+  const persistenceNoticeKey = readingHistoryNoticeKey(persistence)
   const { preferences } = useLibraryPreferences()
   const compact = preferences?.listDensity === 'compact'
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(() => new Map())
@@ -160,14 +164,35 @@ export function LibraryRecentList({
         )}
       </header>
       <div className={css.listScrollArea} {...scroll}>
+        {persistenceNoticeKey !== undefined && (
+          <div
+            className={noticeCss.noticeRow}
+            role={persistence === 'corrupt' ? 'alert' : 'status'}
+          >
+            <p
+              className={`${noticeCss.notice} ${
+                persistence === 'corrupt' ? noticeCss.noticeError : ''
+              }`.trim()}
+            >
+              {t(persistenceNoticeKey)}
+            </p>
+            {persistence === 'corrupt' && visits.reset !== undefined && (
+              <Button size="sm" variant="outline" onClick={visits.reset}>
+                {t('libraryRecentReset')}
+              </Button>
+            )}
+          </div>
+        )}
         {rows.length === 0 ? (
-          <p className={inspector.listNote}>{t('libraryEmptyList')}</p>
+          (persistence === 'empty' || persistence === 'stored') && (
+            <p className={inspector.listNote}>{t('libraryEmptyList')}</p>
+          )
         ) : (
           <ul className={css.listRows}>
             {rows.map(({ entry, ref, title }) => {
               const isSelected = selectedKey === entry.attachmentRef
               const format = readingFormatOf(entry)
-              const page = format?.badge === 'PDF' ? entry.pageIndex + 1 : undefined
+              const page = format.badge === 'PDF' ? entry.pageIndex + 1 : undefined
               const age = relativeTime(entry.lastVisitedAt, Date.now())
               return (
                 <li
@@ -199,7 +224,7 @@ export function LibraryRecentList({
                         {title}
                       </span>
                       <span className={css.itemMeta}>
-                        <span className={css.itemType}>{format?.badge ?? 'TXT'}</span>
+                        <span className={css.itemType}>{format.badge}</span>
                         {page !== undefined && (
                           <span className={css.recentPage}>{t('libraryRecentPage', { page })}</span>
                         )}
