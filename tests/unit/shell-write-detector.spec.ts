@@ -7,7 +7,6 @@
  * it runs inside the `tools/pre-execute` waterfall before every tool body, so
  * a throw would break calls it was never meant to touch. The cases at the end
  * spell out the honest limits of text-based detection.
- * @module tests/unit/shell-write-detector
  */
 
 import { describe, expect, it } from 'vitest'
@@ -42,12 +41,9 @@ describe('the shell-write detector', () => {
       const attempt = detectShellWrite(config, bash(command))
       expect(attempt, command).toBeDefined()
       expect(attempt?.reason).toContain('authorize endpoint')
-      expect(attempt?.displayReason.en).toContain('zotero_create_note')
-      expect(attempt?.displayReason.zh).toContain('zotero_create_note')
-      // Each arm is written in its own language: the Chinese text carries the
-      // translated shape, never the English audit spelling.
-      expect(attempt?.displayReason.zh).toContain('授权端点')
-      expect(attempt?.displayReason.zh).not.toContain('authorize endpoint')
+      // The denial is model-facing: it names the sanctioned review path once.
+      expect(attempt?.reason).toContain('direct shell writes are denied')
+      expect(attempt?.reason).toContain('zotero_create_note')
     }
   })
 
@@ -192,11 +188,7 @@ describe('the shell-write detector', () => {
     )
     expect(attempt?.reason).toContain('outside the plugin')
     for (const name of ZOTERO_WRITE_TOOL_NAMES) expect(attempt?.reason, name).toContain(name)
-    expect(attempt?.reason).toContain('approval policy is "never"')
-    expect(attempt?.displayReason.en).toContain('local API')
-    expect(attempt?.displayReason.zh).toContain('本地接口')
-    expect(attempt?.displayReason.zh).toContain('本地 API 地址的写请求')
-    expect(attempt?.displayReason.zh).not.toContain('write request to the local API address')
+    expect(attempt?.reason).toContain('direct shell writes are denied')
   })
 
   it('scans every terminal_send text, submitted or buffered', () => {

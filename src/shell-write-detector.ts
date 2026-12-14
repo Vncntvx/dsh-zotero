@@ -1,5 +1,5 @@
 /**
- * Ask for approval when static shell text describes a Local API write.
+ * Deny statically recognized direct shell writes against Zotero's Local API.
  * The scanner preserves quoted payloads and escaped separators, resolves literal
  * assignments, and joins raw socket pipelines. Addresses are canonicalized before
  * comparing ports, including short, numeric and mapped loopback spellings.
@@ -9,7 +9,6 @@
  * boundary; no shell text scanner can prove their network effects. run_code stays
  * outside this tool-name contract. Every terminal_send text is inspected because
  * a later Enter can execute text that was buffered without submit.
- * @module dsh-zotero/shell-write-detector
  */
 
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
@@ -83,30 +82,12 @@ const LIBRARY_WRITE = /\.(?:post|put|patch|delete)\s*\(/gi
  */
 const USERS_WRITE = /(?:POST|PUT|PATCH|DELETE)\b[^|;&]{0,80}?\/api\/users\/\d+\//g
 
-/** One matched shape, with the human name the approval texts report. */
+/** One matched shape, with the human name the denial reason reports. */
 interface WriteShape {
-  /** How the texts name what was seen, per locale. */
-  readonly label: ShapeLabel
+  /** How the reason names what was seen. */
+  readonly label: string
   /** Whether the command's pre-split shell steps carry this shape. */
   readonly test: (segments: readonly string[], aliases: readonly string[]) => boolean
-}
-
-/** The localized name of one detected shape. */
-interface ShapeLabel {
-  readonly en: string
-  readonly zh: string
-}
-
-/** One detected write attempt, ready to become an approval request. */
-interface ShellWriteAttempt {
-  /**
-   * The audit and fallback reason. It travels into `approval/asked`, and it is
-   * what the model reads when no approval channel exists at all, so it names
-   * the sanctioned route as well as what was detected.
-   */
-  readonly reason: string
-  /** The localized text the approval panel shows instead of {@link reason}. */
-  readonly displayReason: { readonly en: string; readonly zh: string }
 }
 
 /** Whether the text names the local API address in any of its loopback spellings. */
@@ -143,10 +124,7 @@ function anySegment(segments: readonly string[], probe: (segment: string) => boo
 }
 
 /** The write-request label shared by the two spellings of the same shape. */
-const LABEL_WRITE_REQUEST: ShapeLabel = {
-  en: 'a write request to the local API address',
-  zh: '对本地 API 地址的写请求',
-}
+const LABEL_WRITE_REQUEST = 'a write request to the local API address'
 
 /**
  * The matched shapes, most specific first. Each is deliberately anchored on
@@ -168,10 +146,7 @@ const WRITE_SHAPES: readonly WriteShape[] = [
       ),
   },
   {
-    label: {
-      en: 'the local-API authorize endpoint',
-      zh: '本地 API 的授权端点（/api/local/authorize）',
-    },
+    label: 'the local-API authorize endpoint',
     // Loopback near the endpoint, not the configured port: the same shape
     // as the users path below, because authorize exists to mint a write key
     // and only a loopback host can be this library.
@@ -194,18 +169,12 @@ const WRITE_SHAPES: readonly WriteShape[] = [
       anySegment(segments, (segment) => near(segment, BARE_METHOD, aliases)),
   },
   {
-    label: {
-      en: 'a client-library write call to the local API address',
-      zh: '对本地 API 地址的客户端库写调用',
-    },
+    label: 'a client-library write call to the local API address',
     test: (segments, aliases) =>
       anySegment(segments, (segment) => near(segment, LIBRARY_WRITE, aliases)),
   },
   {
-    label: {
-      en: 'a write to the local users endpoint',
-      zh: '对本地 users 端点的写请求',
-    },
+    label: 'a write to the local users endpoint',
     // Loopback near the write, not the configured port: a users write on
     // 127.0.0.1:9999 is still this library, while the same shape against
     // api.zotero.org is not.
@@ -259,25 +228,18 @@ function commandTextOf(execution: Pick<ToolExecution, 'name' | 'arguments'>): st
   return command !== undefined && command.trim() !== '' ? command : undefined
 }
 
-/** The audit reason for one detected attempt. It is English, like every audit field. */
+/**
+ * The denial reason for one detected attempt. It is English, like every audit
+ * field, and it states what actually happens: the call is denied outright and
+ * never reaches an approval prompt, so it names the sanctioned route as well
+ * as what was detected.
+ */
 function reasonOf(label: string): string {
   return [
-    `a shell command runs ${label}, which would change the Zotero library outside the plugin`,
+    `a shell command matches a direct-write shape: ${label}, which would change the Zotero library outside the plugin`,
+    'direct shell writes are denied',
     `library writes go through ${ZOTERO_WRITE_TOOL_NAMES.join(', ')} only, where the user approves a plan first`,
-    'this call needs an approval to run, and is denied when the user declines, when the session approval policy is "never", or when no approval channel is available',
   ].join('; ')
-}
-
-/**
- * The localized text the approval panel shows for one detected attempt. Both
- * arms are written in their own language: the label is translated rather than
- * interpolated from the English audit spelling.
- */
-function displayReasonOf(label: ShapeLabel): { en: string; zh: string } {
-  return {
-    en: `Allow this command? It runs ${label.en}, changing your Zotero library directly through the local API, outside the plugin's write tools, so no plan is shown and no version checks apply. The plugin's write tools (${ZOTERO_WRITE_TOOL_NAMES.join(', ')}) are the reviewed route.`,
-    zh: `允许这条命令吗？它执行的是${label.zh}，会绕过插件的写工具、直接通过本地接口修改你的 Zotero 文库，没有计划确认，也没有版本检查。插件的写工具（${ZOTERO_WRITE_TOOL_NAMES.join('、')}）才是经过确认的路径。`,
-  }
 }
 
 /**
@@ -290,13 +252,13 @@ function displayReasonOf(label: ShapeLabel): { en: string; zh: string } {
  * @param config - the live config fields the rule reads.
  * @param execution - the call about to run; only its name and arguments are read.
  * @param aliases - the owner's alias cache; a caller without one recomputes.
- * @returns the detected attempt, or `undefined` to leave the call alone.
+ * @returns the denial reason, or `undefined` to leave the call alone.
  */
 export function detectShellWrite(
   config: Pick<ResolvedConfig, 'baseUrl'>,
   execution: Pick<ToolExecution, 'name' | 'arguments'>,
   aliases: Map<string, readonly string[]> = new Map(),
-): ShellWriteAttempt | undefined {
+): { readonly reason: string } | undefined {
   const text = commandTextOf(execution)
   if (text === undefined) return undefined
   const authority = authorityAliases(config.baseUrl, aliases)
@@ -304,7 +266,7 @@ export function detectShellWrite(
   const segments = literalShellSegments(text)
   for (const shape of WRITE_SHAPES) {
     if (shape.test(segments, authority)) {
-      return { reason: reasonOf(shape.label.en), displayReason: displayReasonOf(shape.label) }
+      return { reason: reasonOf(shape.label) }
     }
   }
   return undefined

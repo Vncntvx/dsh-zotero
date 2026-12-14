@@ -126,7 +126,7 @@ import { installParameterCorrection } from './parameter-correction.js'
 import { localProviderLimits } from './service-config.js'
 import { installServiceConfigLifecycle } from './service-lifecycle.js'
 import { registerPromptSection } from './prompt.js'
-import { installShellWriteApproval } from './shell-write-approval.js'
+import { installShellWriteDenial } from './shell-write-denial.js'
 import {
   registerReadTools,
   registerWriteTools,
@@ -446,7 +446,7 @@ export class ZoteroService extends Service {
       },
       'zotero: dynamic tools teardown',
     )
-    installShellWriteApproval(ctx, () => this.config, this.diagnostics)
+    installShellWriteDenial(ctx, () => this.config, this.diagnostics)
     installToolDiagnostics(ctx, this.diagnostics)
     installParameterCorrection(ctx, [...ZOTERO_TOOL_NAMES, PARSED_SEARCH_TOOL])
     this.readTools = registerReadTools(ctx, this, this.resultDelivery)
