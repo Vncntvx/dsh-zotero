@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for the Zotero tool card render error boundary.
- * Verifies that rendering exceptions in individual cards are caught and render fallback rows.
- * @module tests/client/toolviews/card-boundary
- */
-
 import { cleanup, render, screen } from '@testing-library/react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'

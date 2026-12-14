@@ -12,7 +12,6 @@
  * the plugin manager's "Included components") are exempt: their capitalization
  * belongs to that surface. So is the Zotero item-type vocabulary, whose names
  * mirror Zotero's catalogue.
- * @module tests/client/locales-case
  */
 
 import { describe, expect, it } from 'vitest'

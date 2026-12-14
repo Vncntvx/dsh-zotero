@@ -1,7 +1,6 @@
 import { submittedFieldsMatch } from './write-content-proof.js'
 /**
  * Shared proof rules for write results returned by Zotero's batch endpoints.
- * @module dsh-zotero/local/write-verdicts
  */
 
 import {

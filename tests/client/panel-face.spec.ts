@@ -2,7 +2,6 @@
  * The library panel's composed face delegates every call to the wire stub the
  * fake host provides; this keeps the compositional root's face methods covered
  * against the real delegation targets rather than a rendered-panel mock.
- * @module tests/client/panel-face
  */
 
 import { beforeEach, describe, expect, it } from 'vitest'

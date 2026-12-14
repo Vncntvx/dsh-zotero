@@ -1,7 +1,6 @@
 /**
  * Plain source actions: the copyable citation line and the prefill
  * templates.
- * @module tests/client/actions/source-actions
  */
 
 import { describe, expect, it } from 'vitest'

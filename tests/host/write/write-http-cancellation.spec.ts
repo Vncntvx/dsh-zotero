@@ -5,7 +5,6 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * caller or the deadline interrupts it, and how the response bound holds.
  * The post-dispatch cancellation cases here pin the commit-unknown honesty
  * the deadline cases already carried.
- * @module tests/host/write/write-http-cancellation
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

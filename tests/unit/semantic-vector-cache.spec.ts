@@ -2,7 +2,6 @@
  * The bounded cross-request vector cache: one encoding per distinct text,
  * coalesced concurrent misses, private buffers, distinct side/identity keys,
  * capacity bounds, and generation retirement.
- * @module tests/unit/semantic-vector-cache
  */
 
 import { describe, expect, it } from 'vitest'

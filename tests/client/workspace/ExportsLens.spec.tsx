@@ -7,7 +7,6 @@
  * artifacts without per-document data falling back to whole-text call rows,
  * and the incomplete-operations note. The static-export disclaimer is a
  * README concern, never a UI line.
- * @module tests/client/workspace/ExportsLens
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

@@ -3,7 +3,6 @@ import { submittedFieldsMatch } from './write-content-proof.js'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 /**
  * Write operations for saved-search records.
- * @module dsh-zotero/local/write-saved-searches
  */
 
 import {

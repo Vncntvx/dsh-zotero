@@ -6,7 +6,6 @@
  * `source-fixtures-gallery.ts`, the multi-item collections in
  * `source-fixtures-collections.ts` — so visual iteration never needs a live
  * session or a real Zotero.
- * @module tests/client/helpers/source-fixtures
  */
 
 import type { SourceItem, SourceWorkspace } from '../../../src/sources/model.js'

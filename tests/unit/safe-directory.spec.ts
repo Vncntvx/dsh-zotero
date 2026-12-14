@@ -2,7 +2,6 @@
  * The shared writable-directory resolver: absolute shape, existence/writability,
  * sensitive-root and symlink-escape refusals in canonical space, the creation
  * policy, and validation of the complete canonical candidate before creation.
- * @module tests/unit/safe-directory
  */
 
 import {

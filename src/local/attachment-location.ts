@@ -2,7 +2,6 @@
  * The attachment-location domain: resolving an item or attachment ref to a
  * verified on-disk path or a protocol-checked linked URL, via Zotero's own
  * best-attachment choice with the deterministic PDF fallback.
- * @module dsh-zotero/local/attachment-location
  */
 
 import { attachmentTypeMessage } from '../errors.js'

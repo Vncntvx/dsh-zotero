@@ -4,7 +4,6 @@
  *
  * They live apart from `mountPanel` so the harness stays inside its size
  * ratchet; the fixtures and the scripted wire face stay with the mount.
- * @module tests/client/helpers/library-panel-stubs
  */
 
 import type { ZoteroLibraryPanelProps } from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * LibraryPager component unit test suite.
- * @module tests/client/library/library-pager
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

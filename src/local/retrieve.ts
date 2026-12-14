@@ -7,7 +7,6 @@
  * matched; notes, the abstract, and full-text chunks rank on their own text.
  * Each passage reports why it was returned (`matchKind`), so a meaning-level
  * hit is never presented as wording the source contains.
- * @module dsh-zotero/local/retrieve
  */
 
 import { mapWithConcurrency } from '../concurrency.js'

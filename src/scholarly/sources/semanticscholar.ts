@@ -1,7 +1,6 @@
 /**
  * Semantic Scholar adapter querying api.semanticscholar.org Graph API.
  * Provides TLDRs, citation counts, and open-access PDF links.
- * @module dsh-zotero/scholarly/sources/semanticscholar
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

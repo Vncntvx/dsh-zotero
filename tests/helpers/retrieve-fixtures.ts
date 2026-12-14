@@ -5,7 +5,6 @@
  * provider and lifecycle; a spec that needs a different shape overrides a
  * field at its own call site, so the deviation stays visible next to the test
  * that needs it.
- * @module tests/helpers/retrieve-fixtures
  */
 
 import { ITEM_KEY, ATTACHMENT_KEY } from './server/keys.js'

@@ -2,7 +2,6 @@
  * `scholarly_read`, `scholarly_cite`, and `scholarly_verify` tool contracts.
  *
  * Shared scripted scholarly hosts live in `tests/helpers/scholarly-runtime.ts`.
- * @module tests/scholarly/read/read-tools
  */
 
 import { describe, expect, it } from 'vitest'

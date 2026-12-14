@@ -15,7 +15,6 @@
  * versioned child objects and a readable group library. Missing prerequisites
  * fail explicitly with setup guidance; they never count as successful reads.
  * This lane performs no fixture writes.
- * @module tests/integration/zotero.integration
  */
 
 import { assert, beforeAll, describe, expect, it } from 'vitest'

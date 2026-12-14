@@ -8,7 +8,6 @@
  * `SENSITIVE_ENV_PATTERN` rule plus harness-owned names). Reusing them keeps
  * one definition per rule: a widening of either upstream rule reaches the
  * launcher child here without a local copy to forget.
- * @module dsh-zotero/environment
  */
 
 import { isWsl as upstreamIsWsl } from '@deepseek-ai/dsh-native-command'

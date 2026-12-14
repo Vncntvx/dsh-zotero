@@ -17,7 +17,6 @@
  * `npm run verify:pack` fails when a packaged file is missing or drifted.
  *
  * Usage: node scripts/vendor-onnxruntime.mjs [--check]
- * @module scripts/vendor-onnxruntime
  */
 
 import { createHash } from 'node:crypto'

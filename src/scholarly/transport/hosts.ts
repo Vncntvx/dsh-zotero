@@ -7,8 +7,6 @@
  * allowlist derives its accepted set from it, and the pacer derives its
  * intervals from it. A host that wants to be fetched must be added here, which
  * is exactly the review this list needs.
- *
- * @module dsh-zotero/scholarly/transport/hosts
  */
 
 /** One host the scholarly subsystem may contact. */

@@ -1,6 +1,5 @@
 /**
  * Types and canonical interfaces for the scholarly literature subsystem.
- * @module dsh-zotero/scholarly/types
  */
 
 import { SCHOLARLY_SAVE_TOOL_NAME } from '../constants.js'

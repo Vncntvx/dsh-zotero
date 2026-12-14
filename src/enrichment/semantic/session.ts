@@ -15,7 +15,6 @@
  * is allowed to finish (WASM cannot be preempted), but no later batch starts.
  * Output tensors are validated for rank, shape, buffer length, finite values
  * and vector count before any cosine is computed.
- * @module dsh-zotero/enrichment/semantic/session
  */
 
 import { setImmediate } from 'node:timers/promises'

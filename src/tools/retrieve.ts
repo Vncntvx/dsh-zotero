@@ -7,7 +7,6 @@
  * character budget with a `truncated` flag instead of mid-passage edits.
  * Full-text passages never carry invented page locators; only annotations keep
  * Zotero's own page label.
- * @module dsh-zotero/tools/retrieve
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -7,7 +7,6 @@
  * instantiating the service, and the config domain types. The transport, host
  * table, artifact store, credential resolver, and enhancer internals stay
  * internal.
- * @module dsh-zotero/enrichment
  */
 
 export { default, EnrichmentService } from './service.js'

@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 /**
  * File action rendered inside `deliverables.file.actions` for bibliography deliverables.
  * Clicking reveals the Zotero library panel in the right sidebar.
- * @module dsh-zotero/client/components/deliverables/DeliverableZoteroAction
  */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'

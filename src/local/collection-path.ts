@@ -4,7 +4,6 @@
  * caller's navigation snapshot was read at. Cached breadcrumbs cannot serve
  * this — a cached name or node would answer for a library that already moved —
  * so every hop is a fresh node read under the caller's version.
- * @module dsh-zotero/local/collection-path
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

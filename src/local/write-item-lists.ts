@@ -1,6 +1,5 @@
 /**
  * Read-merge-write operations for item tags and collection membership.
- * @module dsh-zotero/local/write-item-lists
  */
 
 import {

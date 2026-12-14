@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/normalize-saved-search
- */
-
 import type { ZoteroSavedSearchCondition } from './types.js'
 import { asRecord, asString } from './json.js'
 

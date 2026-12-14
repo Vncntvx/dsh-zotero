@@ -2,7 +2,6 @@
  * The source-index stamp comparison: local file stamps compare size and mtime,
  * URL stamps require common freshness validators, and byte stamps compare
  * fingerprints. Source identities are canonical and independent of parse mode.
- * @module tests/unit/enrichment-source-stamp
  */
 
 import { describe, expect, it } from 'vitest'

@@ -2,7 +2,6 @@
  * The one bibliography button shared by the document-preview and
  * unpreviewable slots. Both slots keep their own runtime prop contracts; this
  * component owns the path guard and the rendered button.
- * @module dsh-zotero/client/components/document/BibliographyAction
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

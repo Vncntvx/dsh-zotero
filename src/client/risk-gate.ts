@@ -2,7 +2,6 @@
  * Shared enable-risk acknowledgement: the confirming/acknowledged machine
  * behind `RiskConfirmation`, plus the write-access copy every surface that
  * can flip `writeEnabled` renders. One state shape, one dictionary mapping.
- * @module dsh-zotero/client/risk-gate
  */
 
 import { useState } from 'react'

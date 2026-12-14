@@ -3,7 +3,6 @@
  * frozen values, and unwrapping a volatile reference to its live value. One
  * definition keeps the three config schemas consistent in how they read a
  * committed field.
- * @module dsh-zotero/schema-helpers
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'

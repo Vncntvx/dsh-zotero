@@ -5,7 +5,6 @@
  * projection rewrites the inline subset a paper actually uses into the
  * Markdown/TeX the renderer understands, and drops the tags it cannot express,
  * keeping their text. Code fences pass through untouched.
- * @module dsh-zotero/client/parsed-markdown
  */
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'

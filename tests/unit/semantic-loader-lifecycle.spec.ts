@@ -1,7 +1,6 @@
 /**
- * WP7 loader lifecycle: transactional model switch, failed B leaving A
+ * Loader lifecycle: transactional model switch, failed B leaving A
  * managed, scope draining on teardown, exactly-once release, and A→B→A.
- * @module tests/unit/semantic-loader-lifecycle
  */
 
 import { describe, expect, it, vi } from 'vitest'

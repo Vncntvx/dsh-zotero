@@ -4,7 +4,6 @@
  *
  * A citation is accepted when the body parses as the requested format and
  * names the requested DOI. Other responses become failed items with reasons.
- * @module dsh-zotero/scholarly/citation-format
  */
 
 import { cleanDoi } from './sources/helpers.js'

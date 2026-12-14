@@ -6,7 +6,6 @@
  * stays its own describe rather than folding into a function's block. The
  * detail projection `normalizeItemDetail`, its relation map, and the
  * `extraFields` lossless-JSON gate live in `normalize-item-detail.spec.ts`.
- * @module tests/unit/normalize/normalize-search-item
  */
 
 import { describe, expect, it } from 'vitest'

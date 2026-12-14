@@ -13,7 +13,6 @@
  * tree. Direct runtime versions are exact. Consumer transitive resolution can still
  * differ; release validation proves the checked closure, while the host applies
  * its install policy again when resolving a new installation.
- * @module tests/unit/build-approvals
  */
 
 import { readFileSync } from 'node:fs'

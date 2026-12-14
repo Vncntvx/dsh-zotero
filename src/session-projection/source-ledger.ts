@@ -12,7 +12,6 @@ import { createSourceWireView } from '../sources/window.js'
  *
  * `evidenceMatch` is left `unknown` here because the connected Server ID is a
  * client probe fact; the browser materializes it with {@link withEvidenceMatch}.
- * @module dsh-zotero/session-projection/source-ledger
  */
 
 import { z } from 'zod'

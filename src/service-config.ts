@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/service-config
- */
-
 import type { ResolvedConfig } from './config.js'
 import type { LocalApiLimits } from './local/limits.js'
 

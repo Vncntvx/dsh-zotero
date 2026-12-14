@@ -7,7 +7,6 @@
  * declare twice, in shapes that could drift apart. `COLLECTIONS` is the exact
  * listing the scope resolution reads (a name that matches twice must stay
  * ambiguous for the spec that proves it), so it is one value, not one per file.
- * @module tests/local/search/support
  */
 
 import type { LocalApiLimits } from '../../../src/local/limits.js'

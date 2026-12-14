@@ -2,7 +2,6 @@
  * `scholarly_citations`: the citation-network tool — invalid identifiers, the
  * three directions, and the request shapes each direction sends. Split out of
  * `./search-tools.spec.ts` along the per-tool seam.
- * @module tests/scholarly/citations-tools
  */
 
 import { describe, expect, it } from 'vitest'

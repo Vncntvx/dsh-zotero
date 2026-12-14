@@ -1,7 +1,6 @@
 /**
  * The literature trail reads an inline export's body from the delivered
  * result, not from a `meta.text` the bounded projector stopped carrying.
- * @module tests/host/source-ledger-export-delivery
  */
 
 import { afterEach, expect, it } from 'vitest'

@@ -4,7 +4,6 @@
  * moment ago stops resolving instead of being served from a stale cache. The
  * domain only calls `onCollectionsChanged`; the provider is what wires that
  * callback onto the directory, so the wiring is what this pins.
- * @module tests/local/write/directory-invalidation
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

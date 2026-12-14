@@ -7,7 +7,6 @@
  * `packages/host/plugin-inventory/src/index.ts` keeps: a member that moves or
  * disappears then fails the typecheck rather than silently shifting the state
  * callers compare against.
- * @module dsh-zotero/fiber-state
  */
 import type { FiberState } from '@deepseek-ai/cordis'
 

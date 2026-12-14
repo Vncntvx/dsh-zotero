@@ -3,7 +3,6 @@
  * waterfall hands over the resolving fiber itself, so identity is the whole
  * contract: a prototype-linked face is a different object and belongs to
  * another plugin's resolution.
- * @module tests/unit/is-own-config-fiber
  */
 
 import { describe, expect, it } from 'vitest'

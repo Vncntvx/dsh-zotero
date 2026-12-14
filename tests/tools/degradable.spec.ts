@@ -1,16 +1,3 @@
-/**
- * The preview degrade rule: which failed blast-radius reads a plan card may
- * render as `unknown`, and which must reach the caller.
- *
- * The rule is a pure decision function, so this spec drives it directly rather
- * than standing up a tool lane: the properties that matter are the three-way
- * outcome (degrade / rethrow-as-is / rethrow-as-cancellation) and their
- * precedence. `tests/tools/delete-collection.spec.ts` and
- * `delete-library-tags.spec.ts` cover the same rule end-to-end through the two
- * write tools.
- * @module tests/tools/degradable
- */
-
 import { describe, expect, it } from 'vitest'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'

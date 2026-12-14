@@ -5,7 +5,6 @@
  * character-for-character `REF_PATTERN` from `@deepseek-ai/dsh-credentials`,
  * and both derived maps must agree with the shared key-field tuple the host
  * resolver walks.
- * @module tests/client/settings/credential-reference-parity
  */
 
 import { describe, expect, it } from 'vitest'

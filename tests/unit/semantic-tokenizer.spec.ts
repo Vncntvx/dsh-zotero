@@ -3,7 +3,6 @@
  * batch padding) driven through a scripted tokenizer; the real `tokenizer.json`
  * files are opt-in model assets that unit tests do not require. Special-token
  * handling is exercised by the manual encode-admission.mjs measurement.
- * @module tests/unit/semantic-tokenizer
  */
 
 import { describe, expect, it, vi } from 'vitest'

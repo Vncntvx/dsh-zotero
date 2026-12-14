@@ -4,7 +4,6 @@ import { isLiteralSearchTag } from '../search-tags.js'
  * Zotero's own quick search. Output stays compact (refs, titles, creators,
  * years, and Zotero's best-attachment hint), so the Agent can escalate to
  * `zotero_get`/`zotero_retrieve` with stable refs.
- * @module dsh-zotero/tools/search
  */
 
 import type { Context } from '@deepseek-ai/cordis'

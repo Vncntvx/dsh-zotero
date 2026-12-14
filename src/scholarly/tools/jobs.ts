@@ -8,7 +8,6 @@
  *
  * The two arm schemas and the arm renderer are the shared ones in
  * `src/job-runner.ts`; this module must not spell them a second way.
- * @module dsh-zotero/scholarly/tools/jobs
  */
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'

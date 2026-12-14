@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * Zotero library icon component test suite.
- * @module tests/client/library/ZoteroLibraryIcon
  */
 
 import { cleanup, render } from '@testing-library/react'

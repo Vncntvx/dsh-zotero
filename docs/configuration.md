@@ -12,7 +12,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 
 五组合计 87 个字段。所有字段都声明为 `volatile`，配置写入落在当前 profile 的 `cordis.patch.yml` 对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config` 下。
 
-设置页直接渲染 55 个 schema 字段和 5 个只写密钥控件，合计 60 个可见字段控件；科研技能列表字段呈现为 20 个单项复选框。其余 32 个字段仅通过配置文件设置（见下文《设置页可见性》）。
+设置页直接渲染 55 个 schema 字段和 5 个只写密钥控件，合计 60 个可见字段控件；科研技能列表字段呈现为 20 个单项复选框。其余 32 个 schema 字段不作为常规设置控件显示：30 个仅通过配置文件设置，2 个内部凭据引用由只写密钥控件使用（见下文《设置页可见性》）。
 
 ## 设置页标签与可见控件
 
@@ -71,7 +71,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 | `defaultStyle`             | `apa`                        | CSL 引用样式（需 Zotero 内置）；用于 `citation` 与 `bibliography`，工具导出与文献面板复制引用共用                                                                                     | 可见（文献面板） |
 | `defaultLocale`            | `en-US`                      | CSL 引用语言；用于 `citation` 与 `bibliography`，工具导出与文献面板复制引用共用                                                                                                       | 可见（文献面板） |
 | `writeEnabled`             | `false`                      | 是否注册并启用个人库写入工具                                                                                                                                                          | 可见             |
-| `userWriteEnabled`         | `false`                      | 是否允许宿主所有者在没有活动对话时直接通过文献面板和阅读器保存修改                                                                                                                    | 可见             |
+| `userWriteEnabled`         | `false`                      | 是否允许宿主所有者经 owner Remote 直接从文献面板和阅读器保存修改；无需活动对话或 Agent 会话审批                                                                                       | 可见             |
 | `writePersistKey`          | `true`                       | 是否将 Always-Allow 写入密钥保存到宿主凭据管理器；已保存的授权可在设置页「写入」分组撤销                                                                                              | 可见             |
 | `writeFieldMaxChars`       | `16384`                      | 其他写入字段字符上限；请求体另受 1 MiB 上限约束                                                                                                                                       | 仅配置文件       |
 | `writeNoteMaxChars`        | `65536`                      | 单条研究笔记正文字符上限                                                                                                                                                              | 仅配置文件       |
@@ -99,7 +99,7 @@ dsh-zotero 将配置分为五个设置命名空间。各命名空间由独立的
 - `baseUrl` 路径必须为 `/api` 或以 `/api/` 开头；
 - `timeoutMs` 必须为正有限数；
 - 其余数值字段（并发、各类上限、`scopeListingTtlMs`、`foregroundWaitMs`、`writeNoteMaxChars`、`writeFieldMaxChars`、`writeListMaxItems`、`writeAuthorizeDeadlineMs`）均必须为正整数；
-- `writeEnabled`、`writePersistKey`、`webEnabled`、`researchEnabled`、`enableRunInBackground`、`promoteOnTimeout` 与 `debug` 必须为布尔值；`researchSkills` 必须是无重复且仅包含已知核心 Skill ID 的字符串数组；
+- `writeEnabled`、`userWriteEnabled`、`writePersistKey`、`webEnabled`、`researchEnabled`、`enableRunInBackground`、`promoteOnTimeout` 与 `debug` 必须为布尔值；`researchSkills` 必须是无重复且仅包含已知核心 Skill ID 的字符串数组；
 - `provider`、`defaultStyle` 与 `defaultLocale` 必须为非空字符串。
 
 文献面板的 14 项配置按下表中的布尔值、枚举与无重复分区列表在挂载及每次提交时校验；学术检索的 schema 由组件自身校验：`maxResults` 必须是 1–100 的整数；`maxContentChars` 必须是 1,000–50,000 的整数；`enableRunInBackground` 与 `promoteOnTimeout` 必须为布尔值；`foregroundWaitMs` 必须是 1–240,000 的整数；凭据引用名为字符串，空串表示禁用该 key，非空值在每次工具调用前由 `src/scholarly/credentials.ts` 解析为合法环境变量名。
@@ -152,7 +152,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 
 ## 学术检索组件配置 (`dsh-zotero/scholarly`)
 
-组件随包发布，默认关闭。开关只有插件管理器「包含的组件」里的 `dsh-zotero/scholarly` 那一行：启用该行即挂载组件，注册它的 7 个模型工具，并允许发起外部请求——索引检索仅限显式允许列表中的外部学术索引，开放获取 PDF 全文臂是唯一例外（任意公网 HTTP(S) 主机，受公网地址双门校验；本机代理的 fake-IP 占位地址只对白名单索引主机与 HTTPS 全文目标放行，由已审阅主机名和 TLS 绑定身份，明文 HTTP 目标仍要求真实公网地址）。组件未挂载时，其服务、传输层与工具都不存在，无法发起学术检索请求；手改等价路径是在当前 profile 的 `cordis.patch.yml` 中写 `- id: scholarly` + `disabled: false`。启用后客户端在组件处于已启用状态且本浏览器尚未确认时显示外部检索提醒，确认按浏览器保存，保持启用时刷新或重启宿主不会重复提醒；客户端观察到组件关闭即撤销确认，之后再次启用会重新提醒。外部检索的授权边界见[产品模型](product-model.md)的「四条边界」。
+组件随包发布，默认关闭。开关只有插件管理器「包含的组件」里的 `dsh-zotero/scholarly` 那一行：启用该行即挂载组件，注册它的 7 个模型工具，并允许发起外部请求——索引检索仅限显式允许列表中的外部学术索引，开放获取 PDF 全文臂是唯一例外（任意公网 HTTP(S) 主机，受公网地址双门校验；本机代理的 fake-IP 占位地址只对白名单索引主机与 HTTPS 全文目标放行，由已审阅主机名和 TLS 绑定身份，明文 HTTP 目标仍要求真实公网地址）。启用后客户端在组件处于已启用状态且本浏览器尚未确认时显示外部检索提醒；披露的生命周期见下文「确认记录」。外部检索的授权边界见[产品模型](product-model.md)的「四条边界」。
 
 组件字段有三处入口：统一设置页的「学术检索」标签页、插件列表中 `dsh-zotero#scholarly` 行的「配置」按钮，或当前 profile 的 `cordis.patch.yml` 中该行的 `config`。前两处是同一份表单状态的两个视图，双通道实时同步；第三处是配置覆盖层。设置页只渲染 8 个可见控件：邮箱、3 个只写密钥框、2 个配额和 2 个后台开关；三个引用名与 `foregroundWaitMs` 仅通过配置文件设置。字段变更在下一次工具调用时生效，无需重启 profile：
 
@@ -215,7 +215,7 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 ---
 
-确认记录按浏览器保存：组件保持启用时，刷新页面或重启宿主都不会重新披露；客户端观察到组件关闭即撤销确认，之后再次启用会重新披露。客户端不在线期间发生的关闭再启用不会被观察到。只有明确点击「已知悉」才记录确认，Escape、遮罩点击均不确认；存储读写失败时由会话状态承载接受与撤销，刷新后重新披露。
+确认记录按浏览器保存：组件保持启用时，刷新页面或重启宿主沿用已确认状态；客户端观察到组件关闭即撤销确认，之后再次启用会重新披露。客户端不在线期间发生的关闭再启用不会被观察到。只有明确点击「已知悉」才记录确认，Escape、遮罩点击均不确认；存储读写失败时由会话状态承载接受与撤销，刷新后重新披露。
 
 在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表候选与详情字段分别配置，保存后生效；调整展示字段时优先复用已有查询结果。`journalMetricListOrder` 只接受本文记录的对象形态；旧版字段数组会被配置校验拒绝，不再自动映射。`jcr` 候选先取 `sci`，缺失时取 `ssci`。
 
@@ -263,7 +263,7 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 容量不足时，界面显示可重试错误。完整文档在解析标签页关闭前持续占用浏览器预算；刷新准备失败时保留上一份完整结果。
 
-`mode` 是独立字段，host 按它分派接口；`free` 模式不解析 Token 凭据，已配置 Token 的用户可切回免费接口。`mode` 为 `pro` 且 `mineruTokenRef` 解析失败时以 `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` 报错，不降级为免费接口或匿名请求。
+`mode` 是独立字段，host 按它分派接口；`free` 模式不解析 Token 凭据，已配置 Token 的用户可切回免费接口。`mode` 为 `pro` 且 `mineruTokenRef` 解析失败时按 fail-closed 以 `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` 报错。
 
 ### 本地模型语义检索与下载
 
@@ -289,7 +289,7 @@ ONNX 嵌入模型需手动下载后启用；WASM 推理运行时随插件发布�
   ```sh
   npm run assets:semantic -- --model=<key> --source=<source>
   ```
-  脚本校验每个文件的 SHA-256 和字节数；下载完成后在设置中勾选「启用本地语义检索」生效。关闭语义检索时使用完整 BM25 词汇检索；开启但模型缺失、损坏或运行时不可用时，读取以 `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE` 失败，不回退到 BM25。
+  脚本校验每个文件的 SHA-256 和字节数；下载完成后在设置中勾选「启用本地语义检索」生效。关闭语义检索时使用完整 BM25 词汇检索；开启但模型缺失、损坏或运行时不可用时，读取按 fail-closed 以 `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE` 失败。
 - **界面交互与状态引导**：
   - **启用语义检索但未下载模型**：所选模型未就绪时（含直接保存设置的情况），设置界面常驻显示警告，说明读取将以 `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE` 失败；可选择模型并点击「下载模型」，或关闭语义检索改用 BM25；模型就绪后提示消失。
   - **删除本地模型**：模型已下载或校验失败时，模型状态行显示「删除模型」；确认后移除本地模型文件，重新下载前语义检索不可用。

@@ -2,7 +2,6 @@
  * JSON-tolerance guards shared by the normalizers: every external API value
  * enters the domain through these narrow reads, so a malformed field is
  * treated as absent instead of crashing or being mistyped.
- * @module dsh-zotero/json
  */
 
 import { isJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'

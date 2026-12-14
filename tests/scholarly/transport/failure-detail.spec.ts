@@ -5,7 +5,6 @@
  * dispatcher from the wrong undici copy broke a request. `failureTextOf` reads
  * the errno-style code from the cause chain and appends it once, so a local
  * composition error is recognizable from the tool result alone.
- * @module tests/scholarly/transport/failure-detail
  */
 
 import { describe, expect, it, vi } from 'vitest'

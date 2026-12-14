@@ -6,7 +6,6 @@
  * span count so one chunk maps to exactly one passage; the padded filler is
  * neutral and never appears in a query. Stage 4 swaps the ranker this lane
  * passes in and must assert the same thresholds as the local lane.
- * @module tests/scholarly/read/semantic-recall
  */
 
 import { readFileSync } from 'node:fs'

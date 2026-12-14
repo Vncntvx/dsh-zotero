@@ -20,7 +20,6 @@
  *
  * Payloads that are deliberately malformed stay inline for the same reason:
  * a keyless row or a non-array listing is not an object the builders model.
- * @module tests/helpers/server/serve
  */
 
 import type { MockZotero } from '../mock-zotero.js'

@@ -32,7 +32,6 @@
  * The comparison treats host `var()` fallbacks as equivalent to variables
  * without fallbacks. It also expands a plugin `font` shorthand to compare its
  * size and line height.
- * @module dsh-zotero/scripts/host-recipes
  */
 
 import { execFileSync } from 'node:child_process'

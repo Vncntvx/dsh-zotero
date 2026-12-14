@@ -8,7 +8,6 @@
  * card store and the notice, so a controller that stops publishing
  * `namespaceStatus` cannot pass one component's spec while silently failing
  * the other's.
- * @module tests/client/enrichment/enable-notice-wiring
  */
 
 import {

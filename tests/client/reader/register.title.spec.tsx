@@ -3,7 +3,6 @@
  * Reader tab chips: the opener's title while navigation params live, the
  * remembered title while the tab is open, and the host-persisted record title
  * after a reload restores the tab without params.
- * @module tests/client/reader/register.title
  */
 
 import { cleanup, render } from '@testing-library/react'

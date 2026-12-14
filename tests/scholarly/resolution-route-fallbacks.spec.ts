@@ -7,7 +7,6 @@
  *
  * The transport is scripted per route; the PDF fixture is a minimal document
  * with a text layer above the resolver's 500-character floor.
- * @module tests/scholarly/resolution-route-fallbacks
  */
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'

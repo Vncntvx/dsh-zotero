@@ -12,7 +12,6 @@
  * The reader is total and defensive in the same way the rest of the
  * presentation layer is: a row missing the field that identifies it still
  * yields an explicit unknown row with its complete JSON, without guessing its identity.
- * @module dsh-zotero/browse-rows
  */
 
 import { asRecord, asString, asStringArray } from './json.js'

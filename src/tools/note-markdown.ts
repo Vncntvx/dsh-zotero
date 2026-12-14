@@ -6,7 +6,6 @@
  * which told the model that highlight, math and task lists were unsupported,
  * and the update tool carried one generic sentence. The list here matches what
  * `markdownToNoteHtml` actually renders.
- * @module dsh-zotero/tools/note-markdown
  */
 
 /** What the note body supports; anything else is escaped as literal text. */

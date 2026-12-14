@@ -4,7 +4,6 @@
  * their transient banner when the primitive's hold-and-fade window elapses.
  * Timers are faked from the start and every query is synchronous so the clock
  * stays under the test's control.
- * @module tests/client/workspace/SourceInspector.toast-timers
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

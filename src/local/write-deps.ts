@@ -5,7 +5,6 @@
  * the commit-proof module can name the contract without importing the
  * item-write operation home; `write-domain.ts` remains the home of the
  * versioned item write itself.
- * @module dsh-zotero/local/write-deps
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'
@@ -52,8 +51,7 @@ export interface WriteDomainDeps {
 
 /**
  * One item's write-relevant state, read fresh for every read-merge-write.
- * `readItem` pins the read to the serving instance and always reports the
- * identity the response was answered under, so the state is never partial.
+ * The read is pinned to the same instance as the write.
  */
 export interface ItemSnapshot {
   readonly version: number

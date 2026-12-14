@@ -12,8 +12,6 @@
  * The offsets reported here are character spans of the source text, labelled
  * as such: `zotero_retrieve` reports ranked chunks, and a bare `offset` would
  * read as the same unit.
- *
- * @module dsh-zotero/scholarly/fulltext/evidence-bridge
  */
 
 import { chunkText } from '../../evidence.js'

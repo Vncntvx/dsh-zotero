@@ -2,7 +2,6 @@
  * The literature panel's remote-access gating: the Host's access answers
  * decide which surfaces the browser shows, so a Peer without a grant never
  * sees an entry point whose call the Host would refuse.
- * @module tests/client/apply-access
  */
 
 import { describe, expect, it } from 'vitest'

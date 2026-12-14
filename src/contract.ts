@@ -19,7 +19,6 @@ import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
  * The Remote namespace carries the one fact the settings plane does not: live
  * connectivity of the configured Zotero provider. Configuration uses the
  * shared configuration form (`ctx.configForms`).
- * @module dsh-zotero/contract
  */
 
 import type {
@@ -296,49 +295,34 @@ export const ZOTERO_REMOTE_PACKAGE = 'dsh-zotero'
  */
 export const ZOTERO_DIAGNOSIS_OK = 'ok'
 
-/** Strict codec type symbol for {@link ZoteroStatusView}; host and client must agree. */
 export const ZOTERO_STATUS_TYPE_SYMBOL = 'dsh-zotero#ZoteroStatusView'
 
-/** Strict codec type symbol for the string ref parameter. */
 export const ZOTERO_REF_PARAM_TYPE_SYMBOL = 'dsh-zotero#AttachmentRef'
 
-/** Strict codec type symbol for {@link ZoteroAttachmentLocationView}. */
 export const ZOTERO_RESOLVE_ATTACHMENT_TYPE_SYMBOL = 'dsh-zotero#ZoteroAttachmentLocationView'
 
-/** Strict codec type symbol for {@link ZoteroDiagnosticsView}. */
 export const ZOTERO_DIAGNOSTICS_TYPE_SYMBOL = 'dsh-zotero#ZoteroDiagnosticsView'
 
-/** Strict codec type symbol for {@link ZoteroClientErrorReport}. */
 export const ZOTERO_CLIENT_ERROR_REPORT_TYPE_SYMBOL = 'dsh-zotero#ZoteroClientErrorReport'
 
-/** Strict codec type symbol for {@link ZoteroReportResultView}. */
 export const ZOTERO_REPORT_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroReportResultView'
 
-/** Strict codec type symbol for the string url parameter of openProtocol. */
 export const ZOTERO_OPEN_PROTOCOL_PARAM_TYPE_SYMBOL = 'dsh-zotero#ProtocolUrl'
 
-/** Strict codec type symbol for {@link ZoteroOpenProtocolResultView}. */
 export const ZOTERO_OPEN_PROTOCOL_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroOpenProtocolResultView'
 
-/** Strict codec type symbol for {@link ZoteroWriteGrantRevokeView}. */
 export const ZOTERO_WRITE_GRANT_REVOKE_TYPE_SYMBOL = 'dsh-zotero#ZoteroWriteGrantRevokeView'
 
-/** Globally stable invocation id for the status probe. */
 export const ZOTERO_STATUS_INVOCATION_ID = 'dsh-zotero#zotero/status'
 
-/** Globally stable invocation id for resolveAttachment. */
 const ZOTERO_RESOLVE_ATTACHMENT_INVOCATION_ID = 'dsh-zotero#zotero/resolveAttachment'
 
-/** Globally stable invocation id for the diagnostics snapshot. */
 const ZOTERO_DIAGNOSTICS_INVOCATION_ID = 'dsh-zotero#zotero/diagnostics'
 
-/** Globally stable invocation id for the client error report. */
 const ZOTERO_REPORT_CLIENT_ERROR_INVOCATION_ID = 'dsh-zotero#zotero/reportClientError'
 
-/** Globally stable invocation id for openProtocol. */
 const ZOTERO_OPEN_PROTOCOL_INVOCATION_ID = 'dsh-zotero#zotero/openProtocol'
 
-/** Globally stable invocation id for revokeWriteGrant. */
 const ZOTERO_REVOKE_WRITE_GRANT_INVOCATION_ID = 'dsh-zotero#zotero/revokeWriteGrant'
 
 /**
@@ -348,22 +332,16 @@ const ZOTERO_REVOKE_WRITE_GRANT_INVOCATION_ID = 'dsh-zotero#zotero/revokeWriteGr
  */
 export const ZOTERO_STATUS_SERVICE_KEY = 'zoteroRemote'
 
-/** Wire method name for the status probe. */
 export const ZOTERO_STATUS_METHOD = 'status'
 
-/** Wire method name for resolveAttachment. */
 const ZOTERO_RESOLVE_ATTACHMENT_METHOD = 'resolveAttachment'
 
-/** Wire method name for the diagnostics snapshot. */
 const ZOTERO_DIAGNOSTICS_METHOD = 'diagnostics'
 
-/** Wire method name for the client error report. */
 const ZOTERO_REPORT_CLIENT_ERROR_METHOD = 'reportClientError'
 
-/** Wire method name for openProtocol. */
 const ZOTERO_OPEN_PROTOCOL_METHOD = 'openProtocol'
 
-/** Wire method name for revokeWriteGrant. */
 const ZOTERO_REVOKE_WRITE_GRANT_METHOD = 'revokeWriteGrant'
 
 /** Invocation kind for direct service calls (no Context receiver). */
@@ -374,8 +352,6 @@ export const ZOTERO_STATUS_INVOCATION_KIND = 'direct'
  * client both call this so endpoint identity cannot drift; only the codec arm
  * differs by side. Every structural field is copied, so a caller never shares
  * a mutable reference with the descriptor it built.
- * @param result - the strict result codec for {@link ZoteroStatusView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroStatusInvocation(
   result: InvocationDescriptor['result'],
@@ -395,8 +371,6 @@ export function zoteroStatusInvocation(
 /**
  * Build one revokeWriteGrant invocation descriptor: no parameters, direct
  * dispatch, and the caller's cancellation signal.
- * @param result - the strict result codec for {@link ZoteroWriteGrantRevokeView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroRevokeWriteGrantInvocation(
   result: InvocationDescriptor['result'],
@@ -415,9 +389,6 @@ export function zoteroRevokeWriteGrantInvocation(
 
 /**
  * Build one resolveAttachment invocation descriptor around parameter and result codecs.
- * @param param - the strict parameter codec for the ref string.
- * @param result - the strict result codec for {@link ZoteroAttachmentLocationView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroResolveAttachmentInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -446,8 +417,6 @@ export function zoteroResolveAttachmentInvocation(
  * Build one diagnostics invocation descriptor around a result codec. Zero
  * parameters, like the status probe: the endpoint serves its own capped
  * newest-first slice and the `debug` fact.
- * @param result - the strict result codec for {@link ZoteroDiagnosticsView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroDiagnosticsInvocation(
   result: InvocationDescriptor['result'],
@@ -466,9 +435,6 @@ export function zoteroDiagnosticsInvocation(
 
 /**
  * Build one reportClientError invocation descriptor around parameter and result codecs.
- * @param param - the strict parameter codec for {@link ZoteroClientErrorReport}.
- * @param result - the strict result codec for {@link ZoteroReportResultView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroReportClientErrorInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -495,9 +461,6 @@ export function zoteroReportClientErrorInvocation(
 
 /**
  * Build one openProtocol invocation descriptor around parameter and result codecs.
- * @param param - the strict parameter codec for the zotero:// URL string.
- * @param result - the strict result codec for {@link ZoteroOpenProtocolResultView}.
- * @returns a complete invocation descriptor.
  */
 export function zoteroOpenProtocolInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -656,9 +619,6 @@ export const ZOTERO_SOURCE_PAGE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroSourcePag
  * The endpoint rides the core service: the literature trail is a conversation
  * surface, so it must page whether or not the optional library component is
  * mounted.
- * @param param - the strict parameter codec for the page request.
- * @param result - the strict result codec for the page result.
- * @returns a complete invocation descriptor.
  */
 export function zoteroSourcePageInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -682,9 +642,6 @@ export function zoteroSourcePageInvocation(
  * The endpoint rides the core service: the answer-to-source action is a
  * conversation surface and must work whether or not the optional library or
  * enrichment rows are mounted.
- * @param param - the strict parameter codec for the locate request.
- * @param result - the strict result codec for the locate result.
- * @returns a complete invocation descriptor.
  */
 export function zoteroLocatePassageInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -1683,65 +1640,45 @@ export type ZoteroLibraryExportResultView =
       readonly text: string
     }
 
-/** Strict codec type symbol for {@link ZoteroLibraryBrowseRequestView}. */
 export const ZOTERO_LIBRARY_BROWSE_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryBrowseRequestView'
 
-/** Strict codec type symbol for {@link ZoteroLibraryBrowseResultView}. */
 export const ZOTERO_LIBRARY_BROWSE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryBrowseResultView'
 
-/** Strict codec type symbol for {@link ZoteroLibrarySearchRequestView}. */
 export const ZOTERO_LIBRARY_SEARCH_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibrarySearchRequestView'
 
-/** Strict codec type symbol for {@link ZoteroSearchResultView}. */
 export const ZOTERO_LIBRARY_SEARCH_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroSearchResultView'
 
-/** Strict codec type symbol for {@link ZoteroLibraryItemRequestView}. */
 export const ZOTERO_LIBRARY_ITEM_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryItemRequestView'
 
-/** Strict codec type symbol for {@link ZoteroItemDetailView}. */
 export const ZOTERO_LIBRARY_ITEM_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroItemDetailView'
 
-/** Strict codec type symbol for {@link ZoteroLibraryChildPageRequestView}. */
 export const ZOTERO_LIBRARY_CHILD_PAGE_REQUEST_TYPE_SYMBOL =
   'dsh-zotero#ZoteroLibraryChildPageRequestView'
 
-/** Strict codec type symbol for {@link ZoteroChildPageView}. */
 export const ZOTERO_LIBRARY_CHILD_PAGE_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroChildPageView'
 
-/** Strict codec type symbol for {@link ZoteroLibraryExportRequestView}. */
 export const ZOTERO_LIBRARY_EXPORT_REQUEST_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryExportRequestView'
 
-/** Strict codec type symbol for {@link ZoteroLibraryExportResultView}. */
 export const ZOTERO_LIBRARY_EXPORT_RESULT_TYPE_SYMBOL = 'dsh-zotero#ZoteroLibraryExportResultView'
 
-/** Globally stable invocation id for the library browse. */
 const ZOTERO_LIBRARY_BROWSE_INVOCATION_ID = 'dsh-zotero#zotero/browse'
 
-/** Globally stable invocation id for the library search. */
 const ZOTERO_LIBRARY_SEARCH_INVOCATION_ID = 'dsh-zotero#zotero/search'
 
-/** Globally stable invocation id for the library item detail. */
 const ZOTERO_LIBRARY_ITEM_INVOCATION_ID = 'dsh-zotero#zotero/item'
 
-/** Globally stable invocation id for the library child page. */
 const ZOTERO_LIBRARY_CHILD_PAGE_INVOCATION_ID = 'dsh-zotero#zotero/childPage'
 
-/** Globally stable invocation id for the library export. */
 const ZOTERO_LIBRARY_EXPORT_INVOCATION_ID = 'dsh-zotero#zotero/export'
 
-/** Wire method name for the library browse. */
 const ZOTERO_LIBRARY_BROWSE_METHOD = 'browse'
 
-/** Wire method name for the library search. */
 const ZOTERO_LIBRARY_SEARCH_METHOD = 'search'
 
-/** Wire method name for the library item detail. */
 const ZOTERO_LIBRARY_ITEM_METHOD = 'item'
 
-/** Wire method name for one paged child listing. */
 const ZOTERO_LIBRARY_CHILD_PAGE_METHOD = 'childPage'
 
-/** Wire method name for one citation/BibTeX export. */
 const ZOTERO_LIBRARY_EXPORT_METHOD = 'export'
 
 /**
@@ -1918,9 +1855,6 @@ export const ZOTERO_LIBRARY_MANAGE_SAVED_SEARCH_REQUEST_TYPE_SYMBOL =
  * named `request` object, so only the id and method differ between them.
  * @param id - the endpoint's generated identity.
  * @param method - the service method the endpoint calls.
- * @param param - the strict parameter codec for the request.
- * @param result - the strict result codec.
- * @returns a complete invocation descriptor.
  */
 function libraryInvocation(
   id: string,

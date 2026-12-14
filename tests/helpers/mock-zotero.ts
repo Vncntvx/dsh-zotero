@@ -5,7 +5,6 @@
  * every request is recorded (method, pathname, query, headers), so tests can
  * assert exact wire behavior. Routes are registered per test; unmatched
  * requests get a 404 like the real server's not-found responses.
- * @module tests/helpers/mock-zotero
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'

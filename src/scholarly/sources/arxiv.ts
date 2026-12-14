@@ -1,6 +1,5 @@
 /**
  * arXiv adapter querying the Atom API at export.arxiv.org/api/query.
- * @module dsh-zotero/scholarly/sources/arxiv
  */
 
 import { XMLParser } from 'fast-xml-parser'

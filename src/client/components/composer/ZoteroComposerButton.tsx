@@ -1,7 +1,6 @@
 /**
  * Toolbar shortcut button mounted into the chat composer's `conversation.input.left` slot.
  * Clicking opens/focuses the personal Zotero library in the right sidebar.
- * @module dsh-zotero/client/components/composer/ZoteroComposerButton
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

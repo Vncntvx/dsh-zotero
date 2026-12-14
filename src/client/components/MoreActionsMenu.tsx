@@ -1,7 +1,6 @@
 /**
  * Overflow entry for an action row: an icon-only ellipsis whose portaled menu
  * carries secondary actions. The trigger has an accessible label and tooltip.
- * @module dsh-zotero/client/components/MoreActionsMenu
  */
 
 import { useState, type ReactNode } from 'react'

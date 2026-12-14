@@ -1,7 +1,6 @@
 /**
  * The fulltext-mode retrieve projection: a complete-document window becomes
  * its own compact trail fact and never carries the window text into meta.
- * @module tests/unit/presentation-meta-fulltext
  */
 
 import { describe, expect, it } from 'vitest'

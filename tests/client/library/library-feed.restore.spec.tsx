@@ -2,7 +2,6 @@
 /**
  * The view pins an instance reopens with: the selected row and the narrow pane
  * come from the durable record, and the detail refetch follows the restored row.
- * @module tests/client/library/library-feed.restore
  */
 
 import { act, cleanup, waitFor } from '@testing-library/react'

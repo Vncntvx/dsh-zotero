@@ -1,7 +1,6 @@
 /**
  * Shared wire fixtures and `mountPanel` for the library-panel state and
  * interaction specs, so they do not carry separate scripted panel faces.
- * @module tests/client/helpers/library-panel-harness
  */
 
 import { render } from '@testing-library/react'

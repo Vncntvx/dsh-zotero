@@ -13,7 +13,6 @@
  * plugin writes into `HarnessError.message` so the error it raises reads
  * exactly like the result the harness would have synthesized. If the harness
  * changes that wording, this constant follows.
- * @module dsh-zotero/abort
  */
 
 /**

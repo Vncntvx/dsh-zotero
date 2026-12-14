@@ -6,7 +6,6 @@
  * request states its own phase budget. The poll window and the total window
  * are deliberately the same length: a fixed poll count that expires before the
  * total deadline made the outer deadline unreachable in practice.
- * @module dsh-zotero/enrichment/limits
  */
 
 /** The whole submit → upload → poll → download → store body. */

@@ -1,7 +1,6 @@
 /**
  * The full-text cache prune stats every record to enforce TTL and byte bounds.
  * It must not open one descriptor per entry in a large cache.
- * @module tests/host/prune-concurrency
  */
 
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'

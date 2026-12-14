@@ -3,7 +3,6 @@
  *
  * Both the Zotero and the Scholarly staged model go through this conversion to
  * make revision-fenced atomic mutations against the shared form model.
- * @module dsh-zotero/client/helpers/form-scope
  */
 
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'

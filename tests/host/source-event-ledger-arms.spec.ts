@@ -9,7 +9,6 @@ import { workspaceOf } from './support/source-ledger-view.js'
  * in `source-ledger-arms.spec.ts`. The `as never` casts mark deliberately
  * malformed session events, the boundary whose contract is to skip them
  * without throwing.
- * @module tests/host/source-event-ledger-arms
  */
 
 import { describe, expect, it } from 'vitest'

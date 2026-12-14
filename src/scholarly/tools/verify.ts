@@ -5,7 +5,6 @@
  * An entry may be a full bibliographic reference or a bare DOI. A DOI-only
  * entry establishes identifier resolution and retraction state; its title,
  * author, and year fields are reported as `not-compared`.
- * @module dsh-zotero/scholarly/tools/verify
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'

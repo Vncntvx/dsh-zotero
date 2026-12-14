@@ -4,7 +4,6 @@
  * `gateway/service-unavailable` code marks the component absent, while
  * permission, carrier, offline, directory, hash and lock-contention failures
  * keep their real code/details and stay recoverable (no auto-disable).
- * @module tests/client/enrichment/model-error-codes
  */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'

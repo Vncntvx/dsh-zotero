@@ -14,7 +14,6 @@
  * matches ride in `supplemental`, never inside the paged totals. The
  * provider keeps its limit projection live, so a limit-only settings edit
  * does not rebuild its transport or discard its scope caches.
- * @module dsh-zotero/local/provider
  */
 
 import { LRUCache } from 'lru-cache'

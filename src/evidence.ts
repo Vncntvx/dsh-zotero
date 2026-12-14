@@ -14,7 +14,6 @@
  * dropped and duplicate terms are counted once. Folding is never replaced or
  * rewritten, so `src/search-text.ts` stays the single mirror of Zotero's own
  * index and passage text stays verbatim.
- * @module dsh-zotero/evidence
  */
 
 import { detachUtf16 } from './utf16.js'

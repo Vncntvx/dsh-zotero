@@ -8,7 +8,6 @@
  * These tests drive one route that answers two different bodies depending on
  * the query params (the primary listing or the note scan), so their handlers
  * are the subject, not an installer's option.
- * @module tests/local/search-scan
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

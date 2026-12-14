@@ -12,7 +12,6 @@
  * view describing the default payload instead. The harness's own builders keep
  * the same relationship (`ui-chat/src/client/conversation-nodes/tool.ts`:
  * `rootCall`, `rootResult`). Pass `args` explicitly to pin a view on purpose.
- * @module tests/client/helpers/blocks
  */
 
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'

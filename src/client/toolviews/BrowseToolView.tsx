@@ -1,10 +1,4 @@
 import { ToolItemRow } from './ToolItemRow.tsx'
-/**
- * Dedicated toolview cards for browsing and sync:
- * `zotero_browse` and `zotero_changes`.
- * @module dsh-zotero/client/toolviews/BrowseToolView
- */
-
 import { useMemo, type ReactNode } from 'react'
 import {
   IconBrowseOutlineRegular,

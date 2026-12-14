@@ -1,10 +1,3 @@
-/**
- * The `zotero_get` provider contract: item detail with lazy children and
- * collection names, and attachment resolution to verified on-disk files or
- * linked URLs.
- * @module tests/provider/get
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ZOTERO_INVALID_ARGUMENT, ZOTERO_UNEXPECTED } from '../../src/errors.js'
 import type { LocalApiLimits } from '../../src/local/limits.js'

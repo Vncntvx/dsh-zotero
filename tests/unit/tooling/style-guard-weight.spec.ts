@@ -1,7 +1,6 @@
 /**
  * Feature CSS keeps type emphasis at or below 500. This suite exercises the
  * weight ceiling and the focus-state border exemption.
- * @module tests/unit/style-guard-weight
  */
 import { describe, expect, it } from 'vitest'
 import {

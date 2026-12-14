@@ -1,11 +1,4 @@
 import { serveExportText } from '../helpers/server/export.ts'
-/**
- * The `zotero_export` tool surface: citation pairing and caller ordering,
- * style and locale pass-through, verbatim bibliography text, bibtex
- * itemization, and the ref-cap and blank-argument validations.
- * @module tests/tools/export
- */
-
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { SessionId } from '@deepseek-ai/dsh-session'

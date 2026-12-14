@@ -4,8 +4,6 @@
  * The fusion contract rests on these helpers: strong identifiers decide
  * identity, the title gate needs corroboration, and a version merge preserves
  * the primary record's own text instead of overwriting it.
- *
- * @module tests/scholarly/normalize-identity
  */
 
 import { describe, expect, it } from 'vitest'

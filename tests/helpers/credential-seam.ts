@@ -7,7 +7,6 @@
  *
  * Both the authorizer's own specs and the host endpoint specs need the seam, so
  * it lives here instead of being copied into each lane.
- * @module tests/helpers/credential-seam
  */
 
 import { CredentialProvider } from '@deepseek-ai/dsh-credentials'

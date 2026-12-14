@@ -1,13 +1,6 @@
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { deferred } from '../helpers/sync.ts'
-/**
- * The `zotero_changes` tool surface: baseline readings and minted cursors,
- * diffs over items, child objects, trash, and deletions, group libraries,
- * unobservable kinds, and the render of every digest and withheld cursor.
- * @module tests/tools/changes
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { jobPromotedMessage, jobStartedMessage } from '../../src/job-runner.js'
 import { composeRealJobs, type RealJobs } from '../helpers/real-jobs.js'

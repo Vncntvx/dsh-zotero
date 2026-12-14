@@ -60,6 +60,7 @@ export interface HelperSizeViolation {
  * @returns true for a helper or module support module.
  */
 export declare function isHelperFile(path: string): boolean
+export declare function ownershipIssues(sources: Iterable<[string, string]>): string[]
 
 /**
  * Compare helper sizes against the new-helper limit and the frozen baseline.

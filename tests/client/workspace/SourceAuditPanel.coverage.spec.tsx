@@ -2,7 +2,6 @@
 /**
  * The index-coverage bar in the source audit panel: a named progress bar whose
  * value is the indexed share of the document.
- * @module tests/client/workspace/SourceAuditPanel.coverage
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'

@@ -6,7 +6,6 @@
  * `normalize-children.spec.ts`, `normalize-scope.spec.ts`), so a helper two of
  * them use cannot live inside either one. Anything only one spec uses stays in
  * that spec.
- * @module tests/unit/normalize/normalize-helpers
  */
 
 import { expect } from 'vitest'

@@ -4,7 +4,6 @@
  * settings commit applies on the next call without rebuilding the transport.
  * Declared apart from the provider class so every domain module can type its
  * dependencies without importing the facade.
- * @module dsh-zotero/local/limits
  */
 
 /** Deployment-varying bounds the local provider needs beyond the HTTP client limits. */

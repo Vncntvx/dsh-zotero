@@ -8,7 +8,6 @@
  * it at the handler interface (`UND_ERR_INVALID_ARG: invalid onRequestStart
  * method`) before a socket opens. Every external transport injects
  * `publicFetch`; only the loopback and browser clients use the runtime fetch.
- * @module dsh-zotero/transport/connections
  */
 
 import { lookup } from 'node:dns/promises'

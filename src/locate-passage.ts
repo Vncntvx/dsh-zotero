@@ -7,7 +7,6 @@
  * delegates to the core service, which owns the optional parsed-index locator
  * and the Zotero-fulltext fallback. It never writes, uploads, or contacts an
  * external service.
- * @module dsh-zotero/locate-passage
  */
 
 import type { Context } from '@deepseek-ai/cordis'

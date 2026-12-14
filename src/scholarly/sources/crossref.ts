@@ -1,6 +1,5 @@
 /**
  * Crossref adapter querying api.crossref.org for official publisher metadata and retractions.
- * @module dsh-zotero/scholarly/sources/crossref
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

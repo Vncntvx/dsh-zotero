@@ -3,7 +3,6 @@
  * The scholarly credential seam: the page hides reference names and stages
  * the suggested reference on the first key save, while custom references,
  * failed writes, and an empty committed reference keep their semantics.
- * @module tests/client/settings/scholarly-credentials
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

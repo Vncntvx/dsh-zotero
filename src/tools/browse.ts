@@ -2,7 +2,6 @@
  * The `zotero_browse` tool: library discovery without assuming structure.
  * Model-facing bounded listing for libraries, collections, saved searches, tags, itemTypes.
  * All library resolution follows canonical SupportedLocalLibrary identity.
- * @module dsh-zotero/tools/browse
  */
 
 import type { Context } from '@deepseek-ai/cordis'

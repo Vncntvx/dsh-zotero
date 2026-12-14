@@ -31,7 +31,6 @@ interface ReaderTranslationProps extends PropsLocale<'zoteroReader'> {
     target: TargetLanguage,
     signal: AbortSignal,
   ) => Promise<string>
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
 }
 

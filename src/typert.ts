@@ -26,7 +26,6 @@
  * The core SourcesTab has a separate URL PDF action gate: its live library
  * preference snapshot must exist and permit URL PDF reading before dispatch.
  * Turning the library row off revokes that snapshot and blocks the core action.
- * @module dsh-zotero/typert
  */
 
 import type {

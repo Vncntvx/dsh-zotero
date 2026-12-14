@@ -32,7 +32,6 @@ import {
  * runtime closure may declare an install script, because pnpm 11 fails an
  * install until the running profile approves each one. That check is what keeps
  * an optional on-demand runtime from becoming a mandatory install decision.
- * @module scripts/verify-pack
  */
 
 import { execFileSync } from 'node:child_process'

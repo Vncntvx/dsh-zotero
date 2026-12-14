@@ -3,7 +3,6 @@
  * library/collection/publications scopes end to end, paging and supplemental
  * note-body matches, the rendered text, and the domain validations the
  * parameter schema cannot express.
- * @module tests/tools/search
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

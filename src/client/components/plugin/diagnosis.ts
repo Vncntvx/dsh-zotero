@@ -2,7 +2,6 @@
  * Localization and formatting helper for Zotero connectivity diagnosis.
  * Shared by the plugin detail card and the workspace connection strip, so a
  * raw host diagnosis never renders bare inside a localized interface.
- * @module dsh-zotero/client/components/plugin/diagnosis
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

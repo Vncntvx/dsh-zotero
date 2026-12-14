@@ -2,7 +2,6 @@
  * The precise-API result archive is untrusted input: entry names are validated
  * before extraction, only the two wanted files are decompressed, and an unsafe
  * or oversized archive is refused rather than written anywhere.
- * @module tests/unit/enrichment-zip-safety
  */
 
 import { zipSync } from 'fflate'

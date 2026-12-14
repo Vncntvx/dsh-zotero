@@ -3,7 +3,6 @@
  * The Sources panel gates only its wire-backed controls: a peer without access
  * sees one localized notice and issues no status or attachment request, while
  * the local trail stays readable.
- * @module tests/client/workspace/SourcesTab.access
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

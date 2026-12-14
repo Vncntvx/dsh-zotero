@@ -1,7 +1,6 @@
 /**
  * The core-owned, read-only artifact seam. Enrichment fills this slot with
  * committed parsed artifacts for ordinary readers.
- * @module dsh-zotero/local/fulltext-enhancer
  */
 
 import type { ArtifactId } from '../contract.js'

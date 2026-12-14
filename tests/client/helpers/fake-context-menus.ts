@@ -2,7 +2,6 @@
  * Recording fake for the harness `contextMenus` service. The composition fake
  * (`apply-world.ts`) and the focused menu specs share one registration ledger,
  * one toast ledger, and one disposal count.
- * @module tests/client/helpers/fake-context-menus
  */
 
 /** One contribution as the fake received it. */

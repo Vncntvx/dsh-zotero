@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for SourceSidebar: filter bar pills, overflow arrow paging, keyboard
- * listbox navigation, item selection, omitted state notes, and pagination.
- * @module tests/client/workspace/SourceSidebar
- */
-
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SourceSidebar } from '../../../src/client/components/workspace/SourceSidebar.tsx'

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for shared DiagnosisBox component.
- * @module tests/client/DiagnosisBox
- */
-
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DiagnosisBox } from '../../src/client/components/DiagnosisBox.tsx'

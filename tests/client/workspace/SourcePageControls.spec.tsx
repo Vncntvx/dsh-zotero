@@ -3,7 +3,6 @@
  * The SourcePageControls component: the "show more" button, the loading note,
  * the error alert with its retry button, and the null render when the list is
  * complete and unfailed.
- * @module tests/client/workspace/SourcePageControls
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

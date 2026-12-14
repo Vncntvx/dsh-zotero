@@ -5,7 +5,6 @@
  * The wait arm is its own contract — a settled view, a promotion, or the
  * producer's own error — so it lives beside the start/kill spec rather than
  * stretching it past the size ratchet.
- * @module tests/unit/job-runner-wait
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

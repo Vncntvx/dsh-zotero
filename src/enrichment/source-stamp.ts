@@ -10,7 +10,6 @@
  *
  * URL hits require a common freshness validator. A URL or a matching byte
  * length alone cannot prove that its content has not changed.
- * @module dsh-zotero/enrichment/source-stamp
  */
 
 import { createHash } from 'node:crypto'

@@ -5,7 +5,6 @@
  * fact edits one place instead of every spec. Deliberately malformed wire
  * samples stay literal in the specs that test them; this builder is for
  * valid views only.
- * @module tests/helpers/status-view
  */
 
 import type { ZoteroStatusView } from '../../src/client/remote.ts'

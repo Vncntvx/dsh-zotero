@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/local/scope-paths
- */
-
 import { libraryPrefix, PERSONAL_LIBRARY } from '../refs.js'
 import type { ZoteroItemLevel } from '../types.js'
 

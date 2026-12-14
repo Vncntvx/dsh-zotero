@@ -4,7 +4,6 @@
  * the failures those resolutions raise. The client-side note-content scan the
  * first page merges in is a separate mechanism with its own spec, in
  * `search-scan.spec.ts`.
- * @module tests/local/search
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

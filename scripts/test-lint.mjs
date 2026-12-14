@@ -1,29 +1,5 @@
-/**
- * The test suite's mechanical guards: the rules that decay silently, checked
- * the way a reviewer cannot check them by hand across the whole spec tree.
- *
- * Every check here exists because this repository actually hit the failure it
- * catches. The SourcesTab spec (since split into `SourcesTab.*.spec.tsx`) once
- * carried two raw NUL bytes inside a string literal, which made the file
- * binary to every text tool: the Read tool refused it, `grep` skipped it
- * without `-a`, and `file(1)` reported `data`. `tests/tools.spec.ts` grew to
- * 2534 lines one review round at a time before becoming `tests/tools/*`, and
- * two spec files existed purely to raise a coverage number. None of those were
- * visible in a diff, and none of them failed a test.
- *
- * The size and lane limits are **ratchets**: they are set from the values the
- * suite carries at the time and only ever move down. A ratchet that never
- * tightens is a comment; one that tightens by itself would fail on the next
- * unrelated commit, so the numbers are reviewed here.
- *
- * The pure predicates below are exported and driven by `tests/unit/tooling/test-lint`
- * so the guards themselves cannot decay: a regex that stopped matching the
- * form its docstring names would otherwise fail the suite green.
- * @module scripts/test-lint
- */
-
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve, extname } from 'node:path'
+import { dirname, join, relative, resolve, extname, posix } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { stripCommentsAndStrings, sourceNodes } from './shared/source-scan.mjs'
 import { fakeIpPolicyIssues } from './fake-ip-guard.mjs'
@@ -105,90 +81,88 @@ const ALLOWED_CONTROL = new Set([0x09, 0x0a, 0x0d])
  * `tests/tools/write/write-presentation.spec.ts`; lowering it requires
  * splitting that spec first.
  */
-export const MAX_SPEC_LINES = 726
+export const MAX_SPEC_LINES = 722
 export const STANDARD_SPEC_LINES = 400
 
 export const SPEC_SIZE_BASELINE = Object.freeze({
-  'tests/client/apply.spec.ts': 650,
-  'tests/client/enrichment/enrichment-model-controller.spec.ts': 451,
-  'tests/client/enrichment/enrichment-model-form.spec.tsx': 486,
+  'tests/client/apply.spec.ts': 649,
+  'tests/client/enrichment/enrichment-model-controller.spec.ts': 450,
+  'tests/client/enrichment/enrichment-model-form.spec.tsx': 485,
   'tests/client/enrichment/parse-dialog.spec.tsx': 403,
   'tests/client/library/library-inspector.spec.tsx': 712,
-  'tests/client/library/library-panel.interaction.spec.tsx': 508,
-  'tests/client/library/library-panel.states.spec.tsx': 417,
+  'tests/client/library/library-panel.interaction.spec.tsx': 501,
+  'tests/client/library/library-panel.states.spec.tsx': 416,
   'tests/client/library/library-tree.spec.tsx': 442,
   'tests/client/library/journal-metrics.spec.tsx': 425,
-  'tests/client/library/remote-contract-library.spec.ts': 472,
-  'tests/client/open/PdfReadButton.spec.tsx': 463,
+  'tests/client/library/remote-contract-library.spec.ts': 471,
+  'tests/client/open/PdfReadButton.spec.tsx': 462,
   'tests/client/reader/pdf-runtime.spec.ts': 432,
-  'tests/client/settings/scholarly-form.spec.tsx': 435,
-  'tests/client/settings/ZoteroSettingsSection.spec.tsx': 516,
+  'tests/client/settings/scholarly-form.spec.tsx': 434,
+  'tests/client/settings/ZoteroSettingsSection.spec.tsx': 515,
   'tests/client/slot-crash-intake.spec.ts': 444,
-  'tests/client/sources/decoders.spec.ts': 490,
-  'tests/client/sources/reducer-evidence.spec.ts': 483,
-  'tests/client/sources/reducer-outputs.spec.ts': 653,
-  'tests/client/sources/reducer.spec.ts': 673,
-  'tests/client/sources/selectors.spec.ts': 473,
-  'tests/client/toolviews/BrowseToolView.spec.tsx': 653,
-  'tests/client/toolviews/ExportToolView.spec.tsx': 470,
-  'tests/client/toolviews/RetrieveToolView.spec.tsx': 558,
-  'tests/client/toolviews/WriteToolView.spec.tsx': 609,
-  'tests/client/workspace/ExportsLens.spec.tsx': 506,
-  'tests/client/workspace/SourceAuditPanel.spec.tsx': 408,
-  'tests/client/workspace/SourceEvidence.spec.tsx': 590,
-  'tests/host/doc-coverage.spec.ts': 437,
+  'tests/client/sources/decoders.spec.ts': 489,
+  'tests/client/sources/reducer-evidence.spec.ts': 482,
+  'tests/client/sources/reducer-outputs.spec.ts': 652,
+  'tests/client/sources/reducer.spec.ts': 672,
+  'tests/client/sources/selectors.spec.ts': 472,
+  'tests/client/toolviews/BrowseToolView.spec.tsx': 647,
+  'tests/client/toolviews/ExportToolView.spec.tsx': 464,
+  'tests/client/toolviews/RetrieveToolView.spec.tsx': 514,
+  'tests/client/toolviews/WriteToolView.spec.tsx': 601,
+  'tests/client/workspace/ExportsLens.spec.tsx': 505,
+  'tests/client/workspace/SourceAuditPanel.spec.tsx': 407,
+  'tests/client/workspace/SourceEvidence.spec.tsx': 589,
   'tests/host/doc-examples.spec.ts': 515,
-  'tests/host/enrichment-api-contract.spec.ts': 465,
+  'tests/host/enrichment-api-contract.spec.ts': 464,
   'tests/host/enrichment-artifact-store.spec.ts': 410,
   'tests/host/enrichment-parse-endpoints.spec.ts': 406,
-  'tests/host/enrichment-parse-once.spec.ts': 494,
+  'tests/host/enrichment-parse-once.spec.ts': 493,
   'tests/host/http-client.spec.ts': 681,
-  'tests/host/library-service.spec.ts': 394,
-  'tests/host/lifecycle.spec.ts': 589,
-  'tests/host/remote.spec.ts': 409,
-  'tests/host/source-ledger.spec.ts': 546,
+  'tests/host/library-service.spec.ts': 393,
+  'tests/host/lifecycle.spec.ts': 585,
+  'tests/host/remote.spec.ts': 399,
+  'tests/host/source-ledger.spec.ts': 545,
   'tests/host/write/write-http.spec.ts': 614,
-  'tests/integration/zotero.integration.spec.ts': 706,
+  'tests/integration/zotero.integration.spec.ts': 705,
   'tests/local/browse.spec.ts': 415,
-  'tests/local/export.spec.ts': 563,
-  'tests/local/get.spec.ts': 418,
-  'tests/local/path-resolution.spec.ts': 468,
-  'tests/local/retrieve/retrieve-sources.spec.ts': 508,
-  'tests/local/scope-directory.spec.ts': 418,
+  'tests/local/export.spec.ts': 562,
+  'tests/local/get.spec.ts': 411,
+  'tests/local/path-resolution.spec.ts': 467,
+  'tests/local/retrieve/retrieve-sources.spec.ts': 507,
+  'tests/local/scope-directory.spec.ts': 414,
   'tests/local/search/search-filters.spec.ts': 569,
-  'tests/local/search/search-scan.spec.ts': 549,
-  'tests/local/search/search.spec.ts': 690,
+  'tests/local/search/search-scan.spec.ts': 548,
+  'tests/local/search/search.spec.ts': 689,
   'tests/local/write/domain.spec.ts': 684,
   'tests/local/write/lifecycle.spec.ts': 524,
   'tests/local/write/trash.spec.ts': 630,
-  'tests/local/write/verdicts.spec.ts': 484,
-  'tests/scholarly/cite-verify.spec.ts': 406,
+  'tests/local/write/verdicts.spec.ts': 483,
+  'tests/scholarly/cite-verify.spec.ts': 404,
   'tests/scholarly/fusion.spec.ts': 551,
-  'tests/scholarly/network.spec.ts': 612,
-  'tests/scholarly/read/read-tools.spec.ts': 691,
-  'tests/scholarly/resolution.spec.ts': 722,
-  'tests/scholarly/search-tools.spec.ts': 613,
-  'tests/scholarly/service.spec.ts': 405,
+  'tests/scholarly/network.spec.ts': 611,
+  'tests/scholarly/read/read-tools.spec.ts': 690,
+  'tests/scholarly/resolution.spec.ts': 720,
+  'tests/scholarly/search-tools.spec.ts': 612,
   'tests/scholarly/sources/sources-requests.spec.ts': 499,
   'tests/scholarly/sources/transport.spec.ts': 569,
-  'tests/tools/batch-items.spec.ts': 641,
-  'tests/tools/retrieve-fulltext.spec.ts': 545,
-  'tests/tools/retrieve-render.spec.ts': 464,
-  'tests/tools/retrieve.spec.ts': 411,
-  'tests/tools/search.spec.ts': 449,
-  'tests/tools/write/create-item.spec.ts': 415,
-  'tests/tools/write/restore-items.spec.ts': 475,
-  'tests/tools/write/saved-search.spec.ts': 589,
-  'tests/tools/write/write-item-presentation.spec.ts': 587,
-  'tests/tools/write/write-presentation.spec.ts': 726,
-  'tests/unit/enrichment-model-downloader.spec.ts': 427,
-  'tests/unit/enrichment-parse-wire.spec.ts': 464,
-  'tests/unit/export-mapping.spec.ts': 666,
-  'tests/unit/library-views.spec.ts': 705,
-  'tests/unit/normalize/normalize-item-detail.spec.ts': 711,
-  'tests/unit/presentation-meta.spec.ts': 559,
-  'tests/unit/tooling/harness-state.spec.ts': 605,
-  'tests/unit/tooling/style-guard.spec.ts': 427,
+  'tests/tools/batch-items.spec.ts': 623,
+  'tests/tools/retrieve-fulltext.spec.ts': 544,
+  'tests/tools/retrieve-render.spec.ts': 463,
+  'tests/tools/retrieve.spec.ts': 410,
+  'tests/tools/search.spec.ts': 448,
+  'tests/tools/write/create-item.spec.ts': 395,
+  'tests/tools/write/restore-items.spec.ts': 460,
+  'tests/tools/write/saved-search.spec.ts': 574,
+  'tests/tools/write/write-item-presentation.spec.ts': 586,
+  'tests/tools/write/write-presentation.spec.ts': 722,
+  'tests/unit/enrichment-model-downloader.spec.ts': 426,
+  'tests/unit/enrichment-parse-wire.spec.ts': 463,
+  'tests/unit/export-mapping.spec.ts': 665,
+  'tests/unit/library-views.spec.ts': 704,
+  'tests/unit/normalize/normalize-item-detail.spec.ts': 710,
+  'tests/unit/presentation-meta.spec.ts': 558,
+  'tests/unit/tooling/harness-state.spec.ts': 604,
+  'tests/unit/tooling/style-guard.spec.ts': 426,
 })
 
 /**
@@ -204,9 +178,9 @@ export const MAX_HELPER_LINES = 300
  * is never allowed.
  */
 export const HELPER_SIZE_BASELINE = Object.freeze({
-  'tests/client/helpers/source-fixtures.ts': 128,
-  'tests/client/helpers/apply-world.ts': 350,
-  'tests/client/helpers/library-panel-harness.tsx': 146,
+  'tests/client/helpers/source-fixtures.ts': 127,
+  'tests/client/helpers/apply-world.ts': 349,
+  'tests/client/helpers/library-panel-harness.tsx': 145,
   'tests/host/support/enrichment-parse-endpoints.ts': 332,
   'tests/host/support/enrichment-parse-jobs.ts': 323,
 })
@@ -652,12 +626,6 @@ function checkFocus() {
  * audit. A commented-out example is not a dependency either. Comparing a
  * comment-only stripping with the full comment-and-string blanking at the
  * match position is what keeps those two cases out of the result.
- *
- * Regex literals are not stripped (see {@link stripCommentsAndStrings}); a
- * regex containing a fake import specifier would be reported, and no such
- * literal exists in this suite.
- * @param source - the file content.
- * @returns each offending import with its 1-based line and module specifier.
  */
 const UPSTREAM_SOURCE_IMPORT =
   /\b(?:from|import|require)\s*\(?\s*['"](@deepseek-ai\/[a-z0-9-]+\/src\/[^'"\n]+)['"]/g
@@ -690,34 +658,11 @@ export function upstreamSourceImportsOf(source) {
   return found
 }
 
-/**
- * The primitives a client spec may not replace wholesale.
- *
- * The harness UI bundle is what the plugin ships against, and a local visual
- * stub once grew to 711 lines standing in for it: its `Button`/`Tag`/`Menu`
- * answered props the real components do not, so a spec could pass on a DOM the
- * product never renders. A spec may replace one export through
- * `importOriginal` (a clipboard spy, a counting wrapper), but the module itself
- * stays real.
- */
+// Partial mocks must preserve the real host controls through importOriginal.
 const PRIMITIVE_ROOT = '@deepseek-ai/dsh-client-ui-primitives'
-const PRIMITIVE_MODULES = [PRIMITIVE_ROOT, `${PRIMITIVE_ROOT}/client`]
 /** @param {string} name @returns {string} the host root name for either spelling. */
 const primitiveRootOf = (name) =>
   name.endsWith('/client') ? name.slice(0, -'/client'.length) : name
-const WHOLESALE_PRIMITIVE_MOCK = new RegExp(
-  String.raw`vi\.mock\(\s*['"](${PRIMITIVE_MODULES.join('|')})['"]\s*,\s*(?:async\s+)?(?:function\s*)?\((?!\s*(?:importOriginal|importAct))`,
-  'g',
-)
-// A factory that takes no argument at all (`async () => ...`) is wholesale too.
-const NO_ARG_PRIMITIVE_MOCK = new RegExp(
-  String.raw`vi\.mock\(\s*['"](${PRIMITIVE_MODULES.join('|')})['"]\s*,\s*(?:async\s+)?(?:function\s*)?\(\s*\)`,
-  'g',
-)
-// The AST walk below enforces these two patterns; the compiled regexes are kept
-// as their readable spellings, and the references keep them read.
-void WHOLESALE_PRIMITIVE_MOCK
-void NO_ARG_PRIMITIVE_MOCK
 
 /**
  * Each offending primitive mock with its 1-based line.
@@ -834,13 +779,81 @@ function checkPrimitiveMocks() {
   }
 }
 
+/** @param {Iterable<[string,string]>} sources repo-relative paths and source text */
+export function ownershipIssues(sources) {
+  /** @type {string[]} */
+  const issues = []
+  /** @type {Map<string, string[]>} */
+  const graph = new Map()
+  for (const [file, source] of sources) {
+    const test = file.startsWith('tests/')
+    if (
+      !test &&
+      (file.startsWith('src/client/') ||
+        file.startsWith('src/enrichment/') ||
+        !source.includes('enrichment'))
+    )
+      continue
+    /** @type {string[]} */
+    const edges = []
+    graph.set(file, edges)
+    for (const { node } of sourceNodes(source)) {
+      const at = `${file}:${node.loc.start.line}`
+      if (
+        test &&
+        node.type === 'CallExpression' &&
+        node.callee.type === 'MemberExpression' &&
+        /^to(?:Match|ThrowErrorMatching)(?:File|Inline)?Snapshot$/.test(
+          node.callee.property.name ?? node.callee.property.value,
+        )
+      )
+        issues.push(`${at} assert observable results instead of snapshots`)
+      const spec = node.source?.value
+      if (typeof spec !== 'string' || !spec.startsWith('.')) continue
+      const target = posix.join(posix.dirname(file), spec).replace(/\.([cm]?)jsx?$/, '.$1ts')
+      if (!test) {
+        if (target.startsWith('src/enrichment/'))
+          issues.push(`${at} depend on the core contract, not ${target}`)
+        continue
+      }
+      if (!target.startsWith('tests/')) continue
+      edges.push(target)
+      const owner = /^(.*\/(?:helpers|support))\//.exec(target)?.[1]
+      if (/\.spec\.[cm]?tsx?$/.test(target)) issues.push(`${at} imports a spec: ${target}`)
+      else if (owner) {
+        const scope = posix.dirname(owner) + '/'
+        if (!file.startsWith(scope) || (file.includes('/helpers/') && owner.endsWith('/support')))
+          issues.push(`${at} move shared fixtures to a common helpers directory: ${target}`)
+      }
+    }
+  }
+  const active = new Set(),
+    done = new Set()
+  /** @param {string} path */
+  function visit(path) {
+    if (done.has(path)) return
+    if (active.has(path)) {
+      issues.push(`test dependency cycle: ${[...active, path].join(' -> ')}`)
+      return
+    }
+    active.add(path)
+    for (const next of graph.get(path) ?? []) visit(graph.has(next) ? next : next + 'x')
+    active.delete(path)
+    done.add(path)
+  }
+  for (const path of graph.keys()) visit(path)
+  return issues
+}
+
 /** No source or spec may import an upstream package's unpublished source tree. */
 function checkUpstreamSourceImports() {
   const sourceFile = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
   for (const dir of ['src', 'tests']) {
+    const sources = new Map()
     for (const path of filesUnder(join(root, dir))) {
       if (!sourceFile.test(path)) continue
       const source = readFileSync(path, 'utf8')
+      sources.set(relative(root, path).replaceAll('\\', '/'), source)
       for (const violation of upstreamSourceImportsOf(source)) {
         failures.push(
           [
@@ -850,6 +863,7 @@ function checkUpstreamSourceImports() {
         )
       }
     }
+    failures.push(...ownershipIssues(sources))
   }
 }
 

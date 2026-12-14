@@ -3,7 +3,6 @@
  * sorted recursively, arrays keep their order, and a root `undefined` becomes
  * the JSON literal `null`. Native JSON semantics apply to `NaN`, infinities,
  * omitted object properties, and `BigInt` (which throws).
- * @module dsh-zotero/stable-json
  */
 
 /**

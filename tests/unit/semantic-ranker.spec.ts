@@ -4,7 +4,6 @@
  * irrelevant corpus is refused, duplicate texts keep every caller handle, a new
  * phrasing can only add hits, a missing profile fails closed, and the bounded
  * vector cache is used when supplied. No model, no WASM.
- * @module tests/unit/semantic-ranker
  */
 
 import { describe, expect, it, vi } from 'vitest'

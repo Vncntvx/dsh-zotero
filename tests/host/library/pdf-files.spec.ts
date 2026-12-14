@@ -4,7 +4,6 @@
  * must not touch anything else: the directory it lives in is shared with every
  * other process on the machine, so a reap that trusted the name pattern alone
  * would delete a live reader's document.
- * @module tests/host/library/pdf-files
  */
 
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'

@@ -10,7 +10,6 @@
  * fails. Each row below is named and states which gate must refuse it, so
  * replacing either gate with the upstream scheme/length check (or with the
  * other gate) turns the matrix red.
- * @module tests/unit/public-address-gate
  */
 
 import { describe, expect, it } from 'vitest'

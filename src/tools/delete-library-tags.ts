@@ -5,7 +5,6 @@ import { assertWritePayload } from '../write-bounds.js'
  * library version of its preceding read, so a concurrent write fails it.
  * Irreversible. The plan card pages the whole tag listing first, so every
  * requested name is either proven with its item count or proven absent.
- * @module dsh-zotero/tools/delete-library-tags
  */
 
 import type { Context } from '@deepseek-ai/cordis'

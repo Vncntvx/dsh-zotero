@@ -6,7 +6,6 @@
  * lens entries for a given workspace. Each test mounts a fixture and asserts
  * what that state renders; the flows that change a state under a click or a key
  * live in `ZoteroWorkspaceView.interaction`.
- * @module tests/client/workspace/ZoteroWorkspaceView.states
  */
 
 import { cleanup, fireEvent, screen } from '@testing-library/react'

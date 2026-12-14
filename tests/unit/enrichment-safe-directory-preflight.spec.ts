@@ -1,4 +1,4 @@
-/** WP4/D5: preflight checks use the full candidate before any mkdir. */
+/** Preflight checks use the full candidate before any mkdir. */
 import { describe, expect, it } from 'vitest'
 import {
   resolveSafeDirectory,

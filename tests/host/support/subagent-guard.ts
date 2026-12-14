@@ -6,7 +6,6 @@
  * (`subagent-guard.spec.ts`) — both need the same boot over the real tool
  * runtime and a stub agent registry. Module support owns that setup so neither
  * spec imports the other (`tests/README.md`).
- * @module tests/host/support/subagent-guard
  */
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'

@@ -3,7 +3,6 @@
  * bound and normalization. Duplicates fold rather than reject; entries beyond
  * the cap are refused because each phrasing scores the same passages again, so
  * splitting the call would only add work.
- * @module dsh-zotero/tools/query-variants
  */
 
 import { ZOTERO_MAX_QUERY_VARIANTS } from '../constants.js'

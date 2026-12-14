@@ -1,10 +1,3 @@
-/**
- * The `zotero_changes` tool surface: baseline readings and minted cursors,
- * diffs over items, child objects, trash, and deletions, group libraries,
- * unobservable kinds, and the render of every digest and withheld cursor.
- * @module tests/tools/changes
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cursorLibraryMismatchMessage } from '../../src/local/changes-cursor.js'
 import {

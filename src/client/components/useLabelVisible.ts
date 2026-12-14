@@ -3,7 +3,6 @@
  *
  * CSS sets the width breakpoints; callers suppress a tooltip when the label
  * is visible.
- * @module dsh-zotero/client/components/useLabelVisible
  */
 
 import { useEffect, useState, type RefObject } from 'react'

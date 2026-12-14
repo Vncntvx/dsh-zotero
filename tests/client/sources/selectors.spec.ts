@@ -1,7 +1,6 @@
 /**
  * Pure selectors over the source workspace: filters, the per-filter counts,
  * the issues predicate, and the exports view model.
- * @module tests/client/sources/selectors
  */
 
 import { describe, expect, it } from 'vitest'

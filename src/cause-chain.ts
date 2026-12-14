@@ -6,7 +6,6 @@
  * (`public-url.ts`) need the same walk, so the bound lives here once: a node
  * budget, a separate chain-depth budget for `cause` links, and a fan-out cap
  * for aggregate members. A `seen` set makes a cyclic cause harmless.
- * @module dsh-zotero/cause-chain
  */
 
 /** How many nodes, cause links, and aggregate members one walk may visit. */

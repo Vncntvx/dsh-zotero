@@ -3,8 +3,6 @@
  *
  * The component owns its tool policy and registers this section while mounted.
  * Tool routing and caps use the step's admitted tools.
- *
- * @module dsh-zotero/scholarly/prompt
  */
 
 import type { Context } from '@deepseek-ai/cordis'

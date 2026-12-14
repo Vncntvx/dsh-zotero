@@ -2,7 +2,6 @@
  * Shared argument validation for the model-facing tools. Domain constraints
  * the JSON schemas cannot express fail here with a typed argument error;
  * every message is model-facing and names the offending value.
- * @module dsh-zotero/tools/validate
  */
 
 import {

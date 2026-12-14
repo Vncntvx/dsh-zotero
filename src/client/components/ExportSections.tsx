@@ -8,7 +8,6 @@
  * section, and entries the provider could not locate get a light note with
  * the artifact's full text still downloadable, so a partial failure never
  * hides the documents that did resolve.
- * @module dsh-zotero/client/components/ExportSections
  */
 
 import { useMemo } from 'react'

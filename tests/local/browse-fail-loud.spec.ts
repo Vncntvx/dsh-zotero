@@ -4,7 +4,6 @@
  * model "this library has no item types" and hide the broken response. The
  * `libraries` case also pins that the breach travels through the 404-degrade
  * catch untouched: only a real 404 falls back to personal.
- * @module tests/local/browse-fail-loud
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

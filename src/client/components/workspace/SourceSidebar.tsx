@@ -17,7 +17,6 @@
  * through the parent's `key`. The keyboard contract is listbox semantics:
  * ArrowUp/ArrowDown move and select, Home/End jump, and the focused row
  * keeps tabIndex 0 (roving tabindex).
- * @module dsh-zotero/client/components/workspace/SourceSidebar
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'

@@ -1,4 +1,4 @@
-/** WP4/D4: real filesystem sentinels around force and streamed file publication. */
+/** Real filesystem sentinels around force and streamed file publication. */
 import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 
 import { join } from 'node:path'

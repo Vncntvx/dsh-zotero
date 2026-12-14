@@ -4,7 +4,6 @@
  * disconnected-with-history case). The single-item scenes live in
  * `source-fixtures-gallery.ts`; the neutral builders both halves compose
  * live in `source-fixtures.ts`.
- * @module tests/client/helpers/source-fixtures-collections
  */
 
 import type { SourceItem, SourceWorkspace } from '../../../src/sources/model.js'

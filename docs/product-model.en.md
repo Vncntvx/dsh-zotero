@@ -58,19 +58,17 @@ The plugin is split into five components with distinct roles:
 
 ### Component Roles
 
-- **Core component**: The plugin body. Manages communication with the local Zotero API (`127.0.0.1:23119`), registers 9 read tools and 15 write tools, and maintains the literature trail and configuration options.
-- **Literature panel component**: Exposes browsing endpoints (`browse`, `search`, `item`, etc.), Trash restoration, item tag removal, and collection membership changes. The core service authorizes user writes by the owner Remote principal and `userWriteEnabled`, then uses the shared write domain. Explicit user reading of URL PDFs has its own `allowUrlPdfRead` permission and public download boundary. The component can be unmounted when the sidebar is not needed.
-- **Scholarly retrieval component**: Provides external academic retrieval for the agent. When disabled, no scholarly tools are registered; when enabled, it registers seven tools querying allowlisted academic platforms (HTTPS) and open-access PDF hosts (with public address validation; HTTPS PDF targets support fake-IP placeholders). The client displays an outbound disclosure while the component is enabled, outlining destination hosts; it discloses again after observing the component off and back on.
-- **Document parsing component**: Provides explicit document parsing, artifact lookup, and local semantic model management. Enabling the component grants MinerU parsing access; an egress notice is shown while the component is enabled, and it discloses again after observing the component off and back on. Ordinary `zotero_retrieve` and `scholarly_read` calls query valid Markdown via the read-only `FulltextEnhancer.lookup` and `lookupArtifact` and prioritize it, falling back to Zotero fulltext or local PDF extraction on a miss. Local semantic ranking runs independently using local embedding models.
-- **Document Reader** opens local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes. Attachment identity and verification belong to the owning session and Zotero instance. User-submitted annotation and note mutations are authorized by the owner Remote principal and `userWriteEnabled`; agent mutations use core session approval.
+- **Core component**: Manages communication with the local Zotero API (`127.0.0.1:23119`) and provides the base model tools, Literature Trail, and settings.
+- **Literature panel component**: Provides local-library browsing, item details, and attachment reading. With `userWriteEnabled`, users can restore Trash items, remove item tags, and change collection membership. `allowUrlPdfRead` controls URL PDF reading separately.
+- **Scholarly retrieval component**: Lets the agent search external scholarly indexes, read open-access full text, and verify citations. While enabled, the client discloses the scope of external requests; the notice appears again after the component is disabled and re-enabled.
+- **Document parsing component**: Provides user-submitted document parsing, artifact reuse, and local semantic ranking. The confirmation card shows the parse mode and destination before submission; semantic ranking can be enabled independently of MinerU parsing.
+- **Document Reader** handles local PDFs, HTML snapshots, Markdown, plain text, and Zotero notes, including annotations and evidence navigation. With `userWriteEnabled` on, owner Remote can submit user annotation and note changes for personal-library attachments directly, without an active conversation turn or Agent session approval; agent-generated changes still require session approval and plan review.
 
-`src/skills/` registers phased instructions through the Harness's optional `ctx.skills`, following each component's lifecycle. Core registers 14 professional SOPs, five composite workflows, and one workflow coordinator. Scholarly registers 4 professional SOPs. The model selects from a catalog of names and short descriptions, then loads the full Markdown body with the `skill` tool; bodies stay out of the standing system prompt. See the [research SOP skill reference](skills.en.md).
+Core registers 14 professional SOPs, and Scholarly registers 4 professional SOPs; Core also provides five composite workflows and one workflow coordinator. Research SOPs load by task. See the [research SOP skill reference](skills.en.md).
 
 ### Explicit Parsing Contract
 
-Document parsing is explicitly submitted by the user from the literature panel for a specific Zotero PDF attachment or public PDF URL, displaying the selected mode and destination before submission.
-
-Parsing jobs are managed by the session job system with progress tracking and cancellation. Successfully parsed Markdown is automatically reused in subsequent searches; if parsing is pending or missing, retrieval directly uses existing full-text indexes or local text extraction. Parsing and local semantic ranking are decoupled, allowing semantic search to be enabled independently.
+Users can submit a specific Zotero PDF attachment or public PDF URL for parsing from the literature panel. The confirmation card shows the parse mode and destination. Parsed results are reused in later full-text searches; local semantic ranking can be enabled independently.
 
 ## Data Flow
 
@@ -98,19 +96,15 @@ Both primary paths reach the local library through `ctx.zotero`. Agent external 
 
 1. **Write safety**: Agent write tools are disabled by default and, when enabled, modify only the personal library (`zotero://user/0/`) after session approval and plan review. User entry points have a separate `userWriteEnabled` setting, and explicit owner Remote submissions from the panel or Reader enter the shared write domain directly.
 2. **Network isolation**: Local communication connects to loopback addresses (`127.0.0.1`). Agent scholarly retrieval accesses allowlisted index platforms and public open-access PDF hosts; the literature panel supports downloading existing URL attachments via `allowUrlPdfRead`; both PDF download paths perform public address validation and DNS pinning. HTTPS scholarly open-access PDFs accept the proxy fake-IP placeholder; panel URL PDFs and plain-HTTP PDFs require real public addresses. MinerU document uploads occur only when enrichment is enabled and the user explicitly submits a document, with untrusted dynamic upload URLs verified identically.
-3. **Trail scope**: The literature trail displays read tool calls and exports from the current session; writes are recorded on approval cards; external literature enters the trail after being saved to the library.
+3. **Trail scope**: The literature trail displays read tool calls and exports from the current session; Agent writes are recorded on approval cards, while owner Remote writes return through the direct operation path; external literature enters the trail after being saved to the library.
 4. **Scope limits**: The Trash is accessible only in the literature panel; model search tools exclude the Trash. The panel handles local-library browsing and user-submitted Trash restoration, item tag removals, and collection membership changes; the agent handles external literature discovery.
 
 ## Typical Workflows
 
 - **Research and verify in chat**: Ask questions in chat → the agent queries the local library and extracts passages with page numbers → switch to the **literature trail** at the top to check search terms and original sources.
 - **Browse and cite in the sidebar**: Open the **literature panel** in the right sidebar to browse collections or filter items, and read PDFs; copy BibTeX or CSL citations from the action row, or click "Ask" to send the item into the composer.
-- **Find and save external literature**: Have the agent search external indexes and read open-access full text via the scholarly component; save selected papers to the personal library upon confirmation, after which they appear in both the panel and the trail.
+- **Find and save external literature**: Have the agent search external indexes and read open-access full text via the scholarly component; enable `writeEnabled` and confirm the save, after which selected papers appear in both the panel and the trail.
 
-## Literature panel navigation rules
+## Literature panel interactions
 
-Collection pages accumulate within each prefix. Moving between collections and All items in one library preserves query and extra filters by default; panel settings can clear them. Switching libraries or opening Trash always clears them while preserving sorting. Re-selecting the current scope preserves the query. Expand controls only expand, names select, and Locate follows the real parent chain.
-
-Explicit user reading of URL PDFs in the library requires the panel's independent permission. It resolves an existing attachment and downloads only after a click. Profile settings and browsing positions are separate: positions belong to the browser, Zotero instance and conversation.
-
-Parsed result pages prepare the complete text and figures together, then replace the document after a successful refresh. The page shows preparation progress and errors.
+For navigation, filtering, reading, and parsing workflows, see the [Features](features.en.md) guide.

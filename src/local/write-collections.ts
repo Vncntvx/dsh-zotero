@@ -1,6 +1,5 @@
 /**
  * Write operations for collection creation, hierarchy, and deletion.
- * @module dsh-zotero/local/write-collections
  */
 
 import {

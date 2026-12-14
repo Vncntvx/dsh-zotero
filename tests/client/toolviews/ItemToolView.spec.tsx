@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for ItemToolView:
- * paper metadata cards, venue, year badge, PDF/Zotero deep links, and fallback states.
- * @module tests/client/toolviews/ItemToolView
- */
-
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh } from '../../../src/client/locales.ts'

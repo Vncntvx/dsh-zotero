@@ -8,7 +8,6 @@
  * the stable `ZOTERO_INVALID_ARGUMENT`. The cap is live configuration
  * (`maxExportRefs`), so this module takes the resolved limit per call instead
  * of reading config; it owns only the wording.
- * @module dsh-zotero/export-limits
  */
 import type { ZoteroObjectRef } from './types.js'
 

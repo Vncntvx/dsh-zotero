@@ -1,7 +1,6 @@
 /**
  * URL PDF egress: a proxied download reaches the installed proxy, skips DNS
  * pinning, and keeps the process-wide route dispatcher open.
- * @module tests/host/library/url-pdf-egress
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

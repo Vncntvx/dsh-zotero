@@ -1,6 +1,5 @@
 /**
  * The scholarly background-job policy fields: defaults and live resolution.
- * @module tests/scholarly/config
  */
 
 import { describe, expect, it } from 'vitest'

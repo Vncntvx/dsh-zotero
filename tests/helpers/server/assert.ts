@@ -7,7 +7,6 @@
  * `toEqual`. Naming the assertions makes the intent readable at the call site
  * and keeps the two arms that legitimately interleave (a children walk and a
  * collections listing) distinct from the ones that must be ordered.
- * @module tests/helpers/server/assert
  */
 
 import { expect } from 'vitest'

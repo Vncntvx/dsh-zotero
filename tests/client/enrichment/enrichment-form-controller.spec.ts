@@ -3,7 +3,6 @@
  * The enrichment settings controller: defaults, staged writes, and the one
  * requirement that shapes the whole feature — the mode switch is independent
  * of the token, so a configured token never forces pro mode.
- * @module tests/client/enrichment/enrichment-form-controller
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

@@ -22,7 +22,6 @@
  *                                        [--proxy=<url>] [--no-proxy]
  *                                        [--timeout-ms=<n>] [--verify-only] [--dry-run]
  * Environment: HTTPS_PROXY / HTTP_PROXY / NO_PROXY are honored by default.
- * @module scripts/fetch-semantic-model
  */
 
 import { mkdir } from 'node:fs/promises'

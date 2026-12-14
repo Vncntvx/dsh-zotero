@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The library panel's interactions: scope selection, the debounced search box,
- * the paginator, the mode and sort controls, collection expansion, and
- * attachment reading through a session-anchored file address.
- * @module tests/client/library/library-panel.interaction
- */
-
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {

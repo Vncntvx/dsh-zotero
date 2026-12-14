@@ -13,7 +13,6 @@
  * future change from adding morphological normalization to the shared fold.
  * Morphological normalization belongs to the semantic route, beside the fold
  * and never inside it.
- * @module tests/local/retrieve/retrieve-normalization-parity
  */
 
 import { describe, expect, it } from 'vitest'

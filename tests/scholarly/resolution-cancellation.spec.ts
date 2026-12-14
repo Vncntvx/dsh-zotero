@@ -6,7 +6,6 @@
  * The fetch boundary is scripted: a matching URL aborts the caller's
  * controller and rejects, standing in for a transfer cut off mid-flight. No
  * test opens a socket.
- * @module tests/scholarly/resolution-cancellation
  */
 import { describe, expect, it, vi } from 'vitest'
 import { resolveScholarlyFullText } from '../../src/scholarly/fulltext/resolve.js'

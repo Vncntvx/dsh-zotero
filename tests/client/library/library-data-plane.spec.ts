@@ -2,7 +2,6 @@
  * The library panel's shared data plane: identical in-flight reads collapse
  * into one wire call, settled reads answer identical requests inside a short
  * window, `invalidate()` ends both, and a failure is never cached.
- * @module tests/client/library/library-data-plane
  */
 
 import { describe, expect, it, vi } from 'vitest'

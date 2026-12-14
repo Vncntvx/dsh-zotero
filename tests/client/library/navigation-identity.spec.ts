@@ -1,7 +1,6 @@
 /**
  * The panel's identity rules: what counts as the same object across instance
  * qualifiers and libraries, and what one reading scope answers to.
- * @module tests/client/library/navigation-identity
  */
 
 import { describe, expect, it } from 'vitest'

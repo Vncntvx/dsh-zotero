@@ -2,7 +2,6 @@
  * Bounded-concurrency task pooling shared by the graph walk and export, the
  * process-wide request gate the HTTP client holds every data request in, and
  * the single-flight read cache built on {@link SharedOperation}.
- * @module dsh-zotero/concurrency
  */
 
 import { abortError } from './abort-error.js'

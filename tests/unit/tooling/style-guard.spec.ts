@@ -10,7 +10,6 @@
  *
  * The rules themselves, and why each one exists, are documented in the script;
  * this suite exercises them from the outside.
- * @module tests/unit/style-guard
  */
 
 import { readFileSync } from 'node:fs'

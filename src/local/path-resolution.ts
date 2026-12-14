@@ -12,7 +12,6 @@
  * (including custom `/etc/wsl.conf` automount roots), UNC host handling,
  * and semantic error discrimination (distinguishing genuinely missing files
  * from unmounted foreign drives).
- * @module dsh-zotero/local/path-resolution
  */
 
 import { access as defaultAccess } from 'node:fs/promises'

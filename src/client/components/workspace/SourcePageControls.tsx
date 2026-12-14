@@ -1,6 +1,5 @@
 /**
  * The control that appends the next page of a bounded literature-trail list.
- * @module dsh-zotero/client/components/workspace/SourcePageControls
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'

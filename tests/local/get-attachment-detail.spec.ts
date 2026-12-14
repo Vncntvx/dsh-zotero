@@ -1,7 +1,6 @@
 /**
  * Real Local API get → detail normalization for standalone attachments. The
  * metadata read exposes an actionable PDF without opening its file or children.
- * @module tests/local/get-attachment-detail
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parseRef } from '../../src/refs.js'

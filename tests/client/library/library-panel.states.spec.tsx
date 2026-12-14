@@ -3,7 +3,6 @@
  * The library panel's rendered states: the settled surfaces (tree rows,
  * saved searches, item page, inspector sections), and each lane's loading,
  * error, and empty arms. Interactions live in `.interaction`.
- * @module tests/client/library/library-panel.states
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

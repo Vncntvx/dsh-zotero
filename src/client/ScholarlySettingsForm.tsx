@@ -13,7 +13,6 @@
  *
  * Shared by the unified 5-tab settings view (Tab 3) and the dedicated
  * `dsh-zotero#scholarly` row configuration page.
- * @module dsh-zotero/client/ScholarlySettingsForm
  */
 
 import type { ReactNode } from 'react'
@@ -48,7 +47,6 @@ interface ScholarlySettingsFormProps {
   t: (key: ZoteroLocaleKey) => string
   /** The card snapshot, from ScholarlyFormController. */
   state: ScholarlyCardState
-  /** The form's staged-edit actions. */
   actions: ScholarlyFormActions
 }
 

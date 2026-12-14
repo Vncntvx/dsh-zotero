@@ -1,6 +1,5 @@
 /**
  * Weighted Reciprocal Rank Fusion (RRF) and post-ranking blending for scholarly literature.
- * @module dsh-zotero/scholarly/fusion
  */
 
 import { ZOTERO_RRF_K as RRF_K } from '../constants.js'
@@ -240,7 +239,6 @@ export function postProcessRanked(
     result.sort((a, b) => dateVal(b).localeCompare(dateVal(a)))
   }
 
-  // Citation count sorting
   if (query.sort === 'citations') {
     result.sort((a, b) => (b.citations ?? -1) - (a.citations ?? -1))
   }

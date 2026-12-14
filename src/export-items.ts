@@ -9,7 +9,6 @@
  * with it. RIS and CSL JSON entries are parsed by the locators in
  * `export-mapping.ts`, which are their only readers; this module holds no
  * per-format parser.
- * @module dsh-zotero/export-items
  */
 
 /**

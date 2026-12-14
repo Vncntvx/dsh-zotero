@@ -5,7 +5,6 @@
  * errors, so the harness can only persist what the decision carries. Both
  * paths name their code and owner in `info`; the model-facing reason stays
  * unchanged.
- * @module tests/host/policy-denial-info
  */
 
 import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'

@@ -1,13 +1,4 @@
 /** The launcher environment scrub and the write-grant revocation without a write transport. */
-/**
- * The zotero Remote service: the web tab's live surface. The configuration
- * plane reads and writes the namespace through the shared configuration form,
- * so the Remote carries the facts and actions the settings plane cannot take
- * itself: the connectivity probe, attachment resolution, diagnostics,
- * protocol wake-up, and write-grant revocation.
- * @module tests/remote
- */
-
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { executeOpenProtocol, type ProtocolLauncher, ZoteroRuntime } from '../../src/remote.js'
 import { WRITE_KEY_RECORD } from '../../src/write-auth.js'
@@ -17,7 +8,6 @@ import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 /** A signal that never aborts: direct calls pass the carrier signal the gateway would inject. */
 const LIVE_SIGNAL = new AbortController().signal
 
-/** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
 
 afterEach(async () => {

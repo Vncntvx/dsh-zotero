@@ -2,7 +2,6 @@
  * Persists completed full-document translations and their segments in
  * IndexedDB. This adapter owns the database schema and six-entry cap;
  * `parsed-translation-storage.ts` validates records and reports save outcomes.
- * @module dsh-zotero/client/components/library/parsed-translation-indexeddb
  */
 
 import { PARSED_TRANSLATION_REVISION } from '../../parsed-tab.ts'

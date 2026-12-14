@@ -7,8 +7,6 @@
  * `not-compared`, not as a discrepancy. Author matching also has to survive
  * institutional authors, CJK names, compound surnames, and initials-first
  * styles.
- *
- * @module tests/scholarly/verify-input-shapes
  */
 
 import { describe, expect, it } from 'vitest'

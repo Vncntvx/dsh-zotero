@@ -4,7 +4,6 @@
  * importing the client program's Context merges into the host: only the fields
  * the ledger actually reads are declared, and a real `ToolCallBlock` satisfies
  * them structurally.
- * @module dsh-zotero/sources/block-types
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

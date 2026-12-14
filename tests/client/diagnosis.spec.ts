@@ -2,7 +2,6 @@
  * The connectivity diagnosis formatter shared by the plugin detail card and
  * the workspace connection strip: a raw host diagnosis never renders bare
  * inside a localized interface.
- * @module tests/client/diagnosis
  */
 
 import { describe, expect, it } from 'vitest'

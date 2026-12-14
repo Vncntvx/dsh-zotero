@@ -32,7 +32,6 @@
  * The exact registry theme supplies source styles in CI. Linked development
  * reads the sibling pin tag. Runtime seams are checked against their explicit
  * pinned host definitions; arbitrary directories cannot supply authority.
- * @module dsh-zotero/scripts/style-tokens
  */
 
 import { execFileSync } from 'node:child_process'

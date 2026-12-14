@@ -9,7 +9,6 @@
  * refusal is final — one fetch, no sleep, no circuit penalty — and its message
  * survives undici's `fetch failed` wrapper; a transient resolution failure is
  * retried and counted against the circuit like any other transport failure.
- * @module tests/scholarly/transport/fake-ip-policy
  */
 
 import { describe, expect, it, vi } from 'vitest'

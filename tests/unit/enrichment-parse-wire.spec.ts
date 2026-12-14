@@ -1,7 +1,6 @@
 /**
  * Closed parsing targets and bounded DTOs. URL schemas validate spelling;
  * public-address, DNS, PDF-type, and session-access checks belong to the host.
- * @module tests/unit/enrichment-parse-wire
  */
 
 import { describe, expect, it } from 'vitest'

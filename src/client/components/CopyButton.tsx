@@ -10,7 +10,6 @@
  * The control is the host `Button`; `link` renders the shared text-link button
  * because the host has no link-button primitive. `className` carries layout
  * only.
- * @module dsh-zotero/client/components/CopyButton
  */
 
 import { type MouseEvent, type ReactNode } from 'react'

@@ -10,8 +10,6 @@
  * register any id, so an unknown id is named through `Intl.DisplayNames` in
  * English and in its own language, and a malformed tag falls back to the id
  * itself. The label is never empty.
- *
- * @module dsh-zotero/client/answer-language
  */
 
 /** One language's English and native names. */

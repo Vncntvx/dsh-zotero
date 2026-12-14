@@ -4,7 +4,6 @@
  * MinerU work is user-initiated: a parse still needs a specific document and
  * its remote-action check. Mounting the component, saving its settings, or
  * answering an ordinary lookup must not submit, resume, or upload anything.
- * @module tests/host/enrichment-zero-egress
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

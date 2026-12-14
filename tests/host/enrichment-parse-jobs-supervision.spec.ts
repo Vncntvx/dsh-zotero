@@ -2,7 +2,6 @@
  * Parsing job supervision: admission needs live host services and a live
  * Agent, retry joins the generation it already owns, stale generations are
  * reconciled, and teardown covers owned terminal work and the retained map.
- * @module tests/host/enrichment-parse-jobs-supervision
  */
 import { Context } from '@deepseek-ai/cordis'
 import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'

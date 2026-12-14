@@ -2,7 +2,6 @@
  * The README tool inventory is a user-facing contract. The registries own the
  * names; this guard keeps the three tables and the counted sentence in step
  * with them.
- * @module tests/host/doc-tool-list
  */
 
 import { readFile } from 'node:fs/promises'

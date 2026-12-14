@@ -1,7 +1,6 @@
 /**
  * Universal container row for Zotero tool views in the Chat stream.
  * Encapsulates disclosure handling, lifecycle state rendering, inspection, and error styling.
- * @module dsh-zotero/client/toolviews/ZoteroToolRow
  */
 
 import { useMemo, type ReactNode } from 'react'

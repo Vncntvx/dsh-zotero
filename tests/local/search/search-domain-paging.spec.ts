@@ -5,7 +5,6 @@
  * keeps drifting fails loud, listings without instance/version headers are
  * served unqualified, and collection-scope note scans carry the caller's
  * signal while omitting an absent server claim.
- * @module tests/local/search/search-domain-paging
  */
 
 import { parseRef } from '../../../src/refs.js'

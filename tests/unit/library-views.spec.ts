@@ -2,7 +2,6 @@
  * The domain↔wire mappings the library panel's host endpoints run through:
  * every optional-field arm on both directions, so the strict wire codecs
  * never see a `undefined` key and the panel never sees a tool-domain fact.
- * @module tests/unit/library-views
  */
 
 import { describe, expect, it } from 'vitest'

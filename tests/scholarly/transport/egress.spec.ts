@@ -7,7 +7,6 @@
  * process-wide dispatcher carries the request — the proxy performs the DNS, so
  * no address pinning applies, but the lexical gate still runs first, and the
  * route dispatcher is never closed by the caller.
- * @module tests/scholarly/transport/egress
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

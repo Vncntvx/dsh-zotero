@@ -3,7 +3,6 @@
  * The SourceEvidence component: passages feed, retrieval summary head,
  * jump-to-sidebar PDF actions (direct and resolved), grounding context
  * hints, and empty/omitted state notes.
- * @module tests/client/workspace/SourceEvidence
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

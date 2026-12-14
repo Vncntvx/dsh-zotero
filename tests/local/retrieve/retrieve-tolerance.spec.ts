@@ -3,7 +3,6 @@
  * unread attachments, coverage across the page and character axes, malformed
  * payloads, queries that match nothing, unspaced CJK text, and abort
  * propagation. Happy-path ranking lives in `retrieve-ranking.spec.ts`.
- * @module tests/provider/retrieve-tolerance
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

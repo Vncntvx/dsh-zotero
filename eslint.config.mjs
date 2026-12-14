@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 export default [
   {
     files: ['src/client/**/*.{ts,tsx}', 'tests/client/**/*.{ts,tsx}'],
+    linterOptions: { noInlineConfig: true },
     languageOptions: {
       parser: babelParser,
       parserOptions: {

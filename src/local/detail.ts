@@ -7,7 +7,6 @@
  * ({@link ./children-wire.ts}): a bare `/children` listing is notes and
  * attachments only; annotations appear solely under
  * `/children?itemType=annotation`. Callers name which halves they need.
- * @module dsh-zotero/local/detail
  */
 
 import { attachmentTypeMessage } from '../errors.js'

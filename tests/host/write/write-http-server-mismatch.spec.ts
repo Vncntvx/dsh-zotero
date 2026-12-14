@@ -2,7 +2,6 @@
  * A 2xx write answered by a different instance is commit-state unknown: the
  * request was dispatched, so the failure must carry the commit-unknown
  * marking while keeping the mismatch code and message.
- * @module tests/host/write/write-http-server-mismatch
  */
 
 import { afterEach, beforeEach, expect, it } from 'vitest'

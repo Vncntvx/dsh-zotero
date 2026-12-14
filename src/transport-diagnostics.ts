@@ -4,7 +4,6 @@
  * them: a caller abort is routine (debug), the provider deadline is the
  * classic "Zotero did not answer" diagnosis (warn), and any other refusal
  * is an error. The error's stable code rides the detail when it has one.
- * @module dsh-zotero/transport-diagnostics
  */
 
 import type { DiagnosticDetail, DiagnosticSink } from './diagnostics.js'

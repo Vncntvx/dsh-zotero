@@ -21,7 +21,6 @@
  * private: a stored buffer is copied on write and on read, so a caller can
  * never mutate a cached vector. Retiring a generation aborts the runs still in
  * flight and refuses to let a straggler repopulate the cache.
- * @module dsh-zotero/enrichment/semantic/vector-cache
  */
 
 import { createHash } from 'node:crypto'

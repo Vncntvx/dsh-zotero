@@ -2,7 +2,6 @@
  * Custom section rendered at the bottom of the plugin manager detail page
  * (plugins.detail.section slot). One section owns the connection card and,
  * when diagnostic mode is on, the diagnostics log card beneath it.
- * @module dsh-zotero/client/components/plugin/ZoteroPluginDetailSection
  */
 
 import type { ReactNode } from 'react'

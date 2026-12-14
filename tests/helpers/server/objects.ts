@@ -18,7 +18,6 @@
  * The named presets (`paperItem`, `searchHit`) exist because those two shapes
  * genuinely repeat across specs; they are the single definition of a shape
  * that used to be copied seven times.
- * @module tests/helpers/server/objects
  */
 
 import {

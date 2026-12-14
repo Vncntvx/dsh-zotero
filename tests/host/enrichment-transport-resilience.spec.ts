@@ -1,4 +1,4 @@
-/** MinerU retry, deadline, concurrency and redirect contracts. @module tests/host/enrichment-transport-resilience */
+/** MinerU retry, deadline, concurrency and redirect contracts. */
 import { describe, expect, it, vi } from 'vitest'
 import { MineruClient } from '../../src/enrichment/transport.ts'
 import { PublicAddressError } from '../../src/transport/public-url.ts'

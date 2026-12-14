@@ -9,7 +9,6 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
  * that one read cut is built once, and that the fold cache dies with its
  * owner. The host runs `wire.view` on every committed event, so a per-view
  * refold would make a long session's trail quadratic.
- * @module tests/host/source-projection-incremental
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

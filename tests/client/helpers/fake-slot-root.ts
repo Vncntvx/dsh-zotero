@@ -1,7 +1,6 @@
 /**
  * `slots.provideRoot` double for the bare apply-world context: records the
  * current root props and restores the previous contribution on disposal.
- * @module tests/client/helpers/fake-slot-root
  */
 
 /** The slice of a fake world this double mutates. */

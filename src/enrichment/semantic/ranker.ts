@@ -12,7 +12,6 @@
  *
  * The semantic route orders by best admitted confidence; raw cosine stays in
  * `semanticScore`. RRF orders results and does not express confidence.
- * @module dsh-zotero/enrichment/semantic/ranker
  */
 
 import {

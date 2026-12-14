@@ -4,7 +4,6 @@
  * form its docstring names would fail the suite green, so each form the
  * docstring names has a case here, including the chained `.only` spellings
  * and the unconditional-disable forms of the conditional gates.
- * @module tests/unit/test-lint
  */
 
 import { describe, expect, it } from 'vitest'

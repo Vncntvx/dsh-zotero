@@ -3,7 +3,6 @@
  * The inspector's compact density mirrors the tree scale: the aside carries
  * the compact class and its action row stays present so the detail keeps its
  * primary read/ask actions at either density.
- * @module tests/client/library/library-inspector-compact
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

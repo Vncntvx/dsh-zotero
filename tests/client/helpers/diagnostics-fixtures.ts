@@ -1,7 +1,6 @@
 /**
  * The diagnostics card's shared wire fixtures: the plugin subject, the
  * diagnostics envelope, one ring entry, and a connected probe answer.
- * @module tests/client/helpers/diagnostics-fixtures
  */
 
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

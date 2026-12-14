@@ -4,7 +4,6 @@
  * switching the target invalidates the old observation so a late reply for the
  * old directory can never publish over the new one, and a status refresh never
  * clears a transient verify/cancel phase.
- * @module tests/client/enrichment/model-generation-invalidation
  */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'

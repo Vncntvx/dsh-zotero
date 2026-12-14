@@ -3,7 +3,6 @@
  * local attachment is `stat`ed for the cache and read for a parse, a URL gets
  * a token-free HEAD for the cache and a GET for a parse, and every parse arm
  * validates the PDF signature and the size cap before anything is sent.
- * @module tests/host/enrichment-source-bytes
  */
 
 import { describe, expect, it, vi } from 'vitest'

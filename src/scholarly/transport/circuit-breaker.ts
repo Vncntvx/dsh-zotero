@@ -8,7 +8,6 @@
  * scholarly row is isolated from `ctx.zotero` by design, `docs/architecture.md`),
  * a rate-limited or open host already reaches the model as an unanswered
  * source, and an observer with no composed sink was a seam nothing read.
- * @module dsh-zotero/scholarly/transport/circuit-breaker
  */
 
 import { isScholarlyHost } from './hosts.js'

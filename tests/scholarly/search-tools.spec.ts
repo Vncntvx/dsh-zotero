@@ -2,7 +2,6 @@
  * `scholarly_search`, `scholarly_get`, and `scholarly_citations` tool contracts.
  *
  * Shared scripted scholarly hosts live in `tests/helpers/scholarly-runtime.ts`.
- * @module tests/scholarly/search-tools
  */
 
 import { describe, expect, it } from 'vitest'

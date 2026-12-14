@@ -5,8 +5,6 @@
  * the address/title pair is remembered before `openResourceIn`. Title seats
  * and reading bodies read it before the host's persisted `tab.title`, which
  * restores the name after a reload.
- *
- * @module src/client/reader/tab-title
  */
 
 const MAX_READER_TAB_TITLES = 64

@@ -8,7 +8,6 @@
  * remounting. `Config` is what the loader hands the constructor (references);
  * `Options` is what humans write (plain values); `resolveConfig` accepts
  * either, unwraps, and validates.
- * @module dsh-zotero/config
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'

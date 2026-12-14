@@ -30,8 +30,6 @@
  *
  * A redirect is not a success. Counting each 3xx as one resets the breaker's
  * failure count once per hop for a redirect-looping host.
- *
- * @module dsh-zotero/scholarly/transport/http
  */
 
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'

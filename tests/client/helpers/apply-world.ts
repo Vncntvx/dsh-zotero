@@ -2,7 +2,6 @@
  * The browser-half entry's shared fake world: a minimal context standing in
  * for the browser kernel's plugin ctx, recording every registration the entry
  * makes so the apply specs assert wiring, gating, and disposal against it.
- * @module tests/client/helpers/apply-world
  */
 
 import type { Context } from '@deepseek-ai/cordis'

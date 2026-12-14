@@ -1,7 +1,6 @@
 /**
  * Route the Local API child-object contracts for tool-lane specs: a bare
  * `/children` listing never carries annotations; `?itemType=annotation` does.
- * @module tests/helpers/server/children-contract
  */
 
 import type { MockZotero } from '../mock-zotero.js'

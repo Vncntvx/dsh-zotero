@@ -3,7 +3,6 @@
  * preview actions, and the file context menu. The deliverable arm can use the
  * model's description to recognize a CSL JSON export; the path-only arm stays
  * on unambiguous extensions so an arbitrary `references.json` is not claimed.
- * @module dsh-zotero/client/bibliography
  */
 
 /** The delivered-file facts the predicate reads. */

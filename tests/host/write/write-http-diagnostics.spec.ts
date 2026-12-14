@@ -3,7 +3,6 @@
  * refusals at error with the stable code, our own deadline at warn, and a
  * caller abort at debug. The read transport's counterpart lives in
  * `http-client.spec.ts`.
- * @module tests/host/write/write-http-diagnostics
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

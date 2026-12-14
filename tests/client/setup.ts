@@ -1,17 +1,3 @@
-/**
- * Shared client-lane test setup.
- *
- * The harness seam the card consumes (`@deepseek-ai/dsh-client-store`) is a
- * shell-shared platform module (harness `platform.ts` + `seed.ts`), so the
- * suite drives the card against the real snapshot store; no module mock is
- * needed. What remains here is the jsdom gaps: the environment stubs below
- * stand in for layout primitives jsdom does not implement. The library view
- * cache needs no reset — it is created per registration, and a spec that wants
- * one creates its own store. `scripts/build-client.mjs` still proves the client
- * bundle resolves its loader externals.
- * @module tests/client/setup
- */
-
 import { beforeEach, vi } from 'vitest'
 
 // React 19's `act` only flushes work while this flag is on; the jsdom lane
@@ -35,26 +21,18 @@ if (typeof window !== 'undefined') {
 
 if (typeof window !== 'undefined') {
   beforeEach(() => {
-    // Specs share one jsdom on the isolated:false lane; an unfinished range
-    // from a previous file would replay selectionchange in the next one.
+    // A leftover range can replay selectionchange in the next test.
     window.getSelection()?.removeAllRanges()
     clipboardWrites.mockClear()
     clipboardWrites.mockImplementation(async () => {})
   })
 }
 
-/**
- * jsdom has no layout and therefore no ResizeObserver; the filter bar's
- * overflow probe degrades gracefully without it, but a minimal stub lets the
- * suite exercise the observer branch. It fires the callback on observe (so
- * the probe re-reads the metrics, which stay equal in jsdom), and records
- * nothing: the observers never disconnect in practice.
- */
+// jsdom has no layout engine. Notify once so overflow probes can read fixture metrics.
 class ResizeObserverStub implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
-  observe(target: Element): void {
+  observe(): void {
     this.callback([], this)
-    void target
   }
   unobserve(): void {}
   disconnect(): void {}

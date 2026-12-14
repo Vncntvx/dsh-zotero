@@ -1,7 +1,6 @@
 /**
  * Artifact-root resolution uses a canonical complete candidate before mkdir.
  * The filesystem is synthetic: no test creates paths under a real user home.
- * @module tests/unit/enrichment-output-dir
  */
 
 import { constants } from 'node:fs'

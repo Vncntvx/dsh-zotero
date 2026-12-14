@@ -2,7 +2,6 @@
 /**
  * The diagnostics copy bundle: the text it assembles from the section's probe
  * answer, the copied feedback, and the unavailable/refused clipboard arms.
- * @module tests/client/DiagnosticsCard.copy
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

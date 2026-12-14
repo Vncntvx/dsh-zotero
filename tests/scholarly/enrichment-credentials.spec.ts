@@ -1,7 +1,6 @@
 /**
  * The MinerU token resolver: fail-closed. A configured reference that does not
  * resolve is a configuration failure, never a silent anonymous request.
- * @module tests/scholarly/enrichment-credentials
  */
 
 import { Context } from '@deepseek-ai/cordis'

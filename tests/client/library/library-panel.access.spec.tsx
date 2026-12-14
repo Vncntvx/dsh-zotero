@@ -3,7 +3,6 @@
  * The library panel's per-action access gating: the citation export answers
  * the Host's global grant independently, so a Peer that may read the library
  * but not export it keeps the list.
- * @module tests/client/library/library-panel.access
  */
 
 import { describe, expect, it } from 'vitest'

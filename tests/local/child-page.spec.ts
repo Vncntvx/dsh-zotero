@@ -2,7 +2,6 @@
  * The dedicated child-page read: one paged child listing per call, no parent
  * or collection-name traffic, typed 404 for a missing parent, and the shared
  * window/cap rules.
- * @module tests/local/child-page
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

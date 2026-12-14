@@ -5,7 +5,6 @@
  * `afterEach` that released in a fixed order — release, dispose, `rm`. The
  * order is part of the tests' correctness (a manager still pumping a transfer
  * would recreate a directory the sweep just removed), so it lives here once.
- * @module tests/host/enrichment/support/model-sandbox
  */
 
 import { mkdtemp, rm } from 'node:fs/promises'

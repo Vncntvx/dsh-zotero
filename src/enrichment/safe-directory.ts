@@ -1,7 +1,6 @@
 /**
  * Domain-facing wrapper around the standalone safe-path resolver. The complete
  * candidate is validated before creation; reads can return a missing path.
- * @module dsh-zotero/enrichment/safe-directory
  */
 import type { SafePathDeps, SafePathOptions } from './safe-directory-path.js'
 import { hostSafePathDeps, resolveSafeDirectoryPath } from './safe-directory-path.js'

@@ -1,6 +1,5 @@
 /**
  * Barrel export creating all scholarly tools.
- * @module dsh-zotero/scholarly/tools/index
  */
 
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'

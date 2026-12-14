@@ -8,7 +8,6 @@
  * single source of truth with the PDF badge and the open-PDF action
  * (`hasPdf`), and "issues" spans every non-running irregularity, so what the
  * bar names is what it shows.
- * @module dsh-zotero/sources/filters
  */
 
 import type { SourceItem } from './model.js'

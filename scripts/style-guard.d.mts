@@ -1,8 +1,3 @@
-/**
- * Types for `scripts/style-guard.mjs`, driven by `tests/unit/tooling/style-guard`.
- * @module dsh-zotero/scripts/style-guard
- */
-
 /** One stylesheet: the repo-relative path a violation is reported at, and its source text. */
 export interface StyleSource {
   /** Repo-relative path, `/`-separated. */

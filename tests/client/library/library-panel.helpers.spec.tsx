@@ -2,7 +2,6 @@
  * The library panel's pure projections: the scope derivation, the wire
  * request builders, the tree flattening, and the list/inspector state
  * machines. No mounting; every case is a function call.
- * @module tests/client/library/library-panel.helpers
  */
 
 import { describe, expect, it } from 'vitest'

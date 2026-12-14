@@ -3,7 +3,6 @@
  * Selecting a container-only collection: Zotero reports zero items and a
  * positive sub-collection count, so the selection opens the branch and the
  * narrow pane stays on the tree instead of landing on an empty listing.
- * @module tests/client/library/navigation-selection
  */
 
 import { act, cleanup, waitFor } from '@testing-library/react'

@@ -3,7 +3,6 @@
  * Reader details: refusing an unreadable sibling and rendering the minimal
  * record. Recent-reading behavior lives in `ReaderRecent.spec.tsx`; main
  * details rendering lives in `ReaderDetails.spec.tsx`.
- * @module tests/client/reader/ReaderDetails.sessions
  */
 
 import { cleanup, fireEvent, screen } from '@testing-library/react'

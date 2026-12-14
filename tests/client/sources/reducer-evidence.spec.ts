@@ -5,7 +5,6 @@
  * projection degrades to. The item-assembly half of the same reducer lives in
  * `reducer.spec.ts`; the export artifacts and operation counters live in
  * `reducer-outputs.spec.ts`.
- * @module tests/client/sources/reducer-evidence
  */
 
 import { describe, expect, it } from 'vitest'

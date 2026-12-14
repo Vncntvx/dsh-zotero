@@ -2,7 +2,6 @@
  * Cached enrichment in the real local retrieval pipeline. A hit supplies text
  * without claiming Zotero index coverage; a miss keeps the index path and a
  * fault propagates. Ordinary retrieval must never start a document parse.
- * @module tests/local/enrichment-enhancer
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

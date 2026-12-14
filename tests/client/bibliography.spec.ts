@@ -1,7 +1,6 @@
 /**
  * Bibliography predicates: the path-only arm stays on strict extensions, while
  * the deliverable arm may use the model's description for generic JSON.
- * @module tests/client/bibliography
  */
 
 import { describe, expect, it } from 'vitest'

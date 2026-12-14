@@ -8,7 +8,6 @@
  * directory are independent fields. Enabling the component accepts MinerU
  * document egress; there is no separate upload toggle, and every parse still
  * requires an explicit submission of one document.
- * @module dsh-zotero/client/EnrichmentSettingsForm
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'

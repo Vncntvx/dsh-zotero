@@ -4,7 +4,6 @@
  * open-in-Zotero report success and failure through a toast, and the toast's
  * own completion clears it. Every branch here is a user action on the locate
  * submenu, driven through the rendered primitive menu.
- * @module tests/client/workspace/SourceInspector.menu-feedback
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

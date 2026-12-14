@@ -5,7 +5,6 @@
  * owns platform dispatch, and a failure must reach the person who clicked,
  * not only the diagnostics ring. The shell overlay owns placement; this entry
  * only renders the current notice.
- * @module dsh-zotero/client/components/ZoteroToast
  */
 
 import type { ReactNode } from 'react'

@@ -6,7 +6,6 @@
  * public host; those go through the public-address double gate instead of a
  * static allowlist. Keeping that boundary explicit is what stops a token from
  * ever being attached to a third-party CDN (see `transport.ts`).
- * @module dsh-zotero/enrichment/hosts
  */
 
 /** The fixed MinerU API host. */

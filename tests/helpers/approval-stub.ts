@@ -4,7 +4,6 @@
  * so every lane exercising the layers behind it registers this seam. The
  * ledger and the scripted outcome are module state, reset per case through
  * {@link resetApprovalStub}.
- * @module tests/helpers/approval-stub
  */
 
 import { Service } from '@deepseek-ai/cordis'

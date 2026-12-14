@@ -38,6 +38,13 @@ it('reports a missing effect dependency and accepts the complete dependency set'
     filePath: 'src/client/hooks-regression.ts',
   })
   expect(complete!.messages).toEqual([])
+  const [suppressed] = await eslint.lintText(
+    `/* eslint-disable react-hooks/exhaustive-deps */\n${source('id')}`,
+    { filePath: 'src/client/hooks-regression.ts' },
+  )
+  expect(suppressed!.messages.some(({ ruleId }) => ruleId === 'react-hooks/exhaustive-deps')).toBe(
+    true,
+  )
 })
 
 it('parses TypeScript generic arrows without interpreting them as JSX', async () => {

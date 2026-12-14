@@ -17,7 +17,6 @@
  *
  * Usage:
  *   node scripts/deps-check.mjs     # 0 up to date, 1 updates available, 2 check failed
- * @module scripts/deps-check
  */
 
 import { readFileSync } from 'node:fs'

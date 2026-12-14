@@ -1,6 +1,5 @@
 /**
  * The `scholarly_get` tool: looks up a single paper by identifier or title across all indexes.
- * @module dsh-zotero/scholarly/tools/get
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -218,7 +217,6 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
         }
       }
 
-      // Check collision with Zotero
       const { notice: libraryNotice } = await annotateWithLibraryStatus(
         [paper],
         host.zoteroService?.(),

@@ -7,7 +7,6 @@
  * supplies its own text. The component does not gate anything: the disclosure
  * explains what enabling permits while the authorization itself remains the
  * component row's switch.
- * @module dsh-zotero/client/components/EnableNoticeModal
  */
 
 import type { ReactNode } from 'react'

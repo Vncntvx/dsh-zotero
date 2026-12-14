@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for shared useZoteroProbe hook.
- * @module tests/client/use-zotero-probe
- */
-
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

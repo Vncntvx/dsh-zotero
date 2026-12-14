@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/sources/export-decoder
- */
-
 import { isRecord, numberField, stringArrayOf, stringField } from '../json.js'
 import { detailOmittedOf } from './decoders.js'
 import type { ExportDocumentItem } from './model.js'

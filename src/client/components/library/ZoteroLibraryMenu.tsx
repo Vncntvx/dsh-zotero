@@ -1,6 +1,5 @@
 /**
  * Tab actions menu items contributed to `sidebar.right.tab.menu.item`.
- * @module dsh-zotero/client/components/library/ZoteroLibraryMenu
  */
 
 import { useState } from 'react'

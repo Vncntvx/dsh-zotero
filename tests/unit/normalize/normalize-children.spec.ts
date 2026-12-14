@@ -2,7 +2,6 @@
  * Child-level projection specs: `extractAttachmentKey` (from
  * `src/attachments.ts`), child records from `src/normalize-children.ts`, and
  * note text conversion from `src/normalize-context.ts`.
- * @module tests/unit/normalize/normalize-children
  */
 
 import { describe, expect, it } from 'vitest'

@@ -2,7 +2,6 @@
 /**
  * Universal container row for Zotero tool views in the Chat stream:
  * lifecycle state rendering, shimmer, disclosure, inspect action, and error states.
- * @module tests/client/toolviews/ZoteroToolRow
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

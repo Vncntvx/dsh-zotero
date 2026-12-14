@@ -12,7 +12,6 @@ import { resultStorage } from '../helpers/result-storage.ts'
  * loader does (committed references plus the update event) through public
  * seams only (`fiber.config` references, cosmokit's volatile helpers, and
  * cordis waterfall/emit).
- * @module tests/host/settings
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -27,7 +26,6 @@ import {
   setupHostLane,
 } from '../helpers/lanes/host-lane.js'
 
-/** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
 
 afterEach(async () => {

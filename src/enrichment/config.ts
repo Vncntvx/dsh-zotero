@@ -8,7 +8,6 @@
  * the shared `enrichment-preferences` contract; `resolveEnrichmentConfig` only
  * unwraps volatile references and refuses malformed values — it does not
  * re-implement the schema's rules.
- * @module dsh-zotero/enrichment/config
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'

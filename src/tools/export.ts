@@ -7,7 +7,6 @@
  * Per-item entries carry their refs and export keys where available.
  * Export output is never mid-truncated:
  * it either fits the provider's character limit or fails with a typed error.
- * @module dsh-zotero/tools/export
  */
 
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'

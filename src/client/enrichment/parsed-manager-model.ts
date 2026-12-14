@@ -3,7 +3,6 @@
  * back to, its compact source descriptor, its byte total and the last page a
  * listing can show. They live outside the component so each is testable
  * without rendering.
- * @module dsh-zotero/client/enrichment/parsed-manager-model
  */
 
 import type { ZoteroParsedDocumentRowView } from '../../contract.ts'

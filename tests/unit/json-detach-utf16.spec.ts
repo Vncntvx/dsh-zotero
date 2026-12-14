@@ -3,7 +3,6 @@
  * detach: an excerpt kept in durable state (tool/result meta, ledger,
  * checkpoint) has to stop sharing storage with its parent string, or the
  * parent's whole text stays reachable for the session's lifetime.
- * @module tests/unit/json-detach-utf16
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'

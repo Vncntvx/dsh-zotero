@@ -4,7 +4,6 @@
  * pagination that walks a library larger than one page. The matching and
  * filtering subjects live in `search-scan.spec.ts`; these tests are only about
  * where the scan stops and what it honestly reports about stopping.
- * @module tests/local/search-scan-bounds
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

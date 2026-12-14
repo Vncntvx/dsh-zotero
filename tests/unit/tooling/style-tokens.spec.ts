@@ -12,7 +12,6 @@
  * host code at runtime and no stylesheet defines them. `--write` carries them
  * over, which is asserted too: regenerating the palette must never quietly
  * erase the seam list.
- * @module tests/unit/style-tokens
  */
 
 import { readFileSync } from 'node:fs'

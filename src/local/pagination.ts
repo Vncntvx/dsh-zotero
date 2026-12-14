@@ -3,7 +3,6 @@
  * `Total-Results` read and the next-page cursor. Search, browse, and the
  * changes diffs all page the same way, so the invariant lives in one place:
  * a listing without a valid total fails loud instead of guessing.
- * @module dsh-zotero/local/pagination
  */
 
 import { numericHeader } from './wire.js'

@@ -9,7 +9,6 @@
  * The proof is arrival-order at the mock: the second write's PATCH may reach
  * the wire only after the first one was answered, no matter when the rebuild
  * landed.
- * @module tests/host/write/write-gate-rebuild
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

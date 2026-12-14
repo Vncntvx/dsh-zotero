@@ -24,7 +24,6 @@
  * (JSON `msg`/`message`, XML `Message`/`Code`, or the first line) so a signed
  * upload's `SignatureDoesNotMatch` is visible in the error without
  * leaking the signed URL.
- * @module dsh-zotero/enrichment/transport
  */
 
 import { isPublicUrl, PublicAddressError } from '../transport/public-url.js'

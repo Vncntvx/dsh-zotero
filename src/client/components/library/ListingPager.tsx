@@ -3,7 +3,6 @@
  * with its retry action, plus the numeric pager when the listing carries one.
  * The lane controls render the recovery row alone; the inspector's child
  * listings render it with their pager.
- * @module dsh-zotero/client/components/library/ListingPager
  */
 import clsx from 'clsx'
 import type { ReactNode } from 'react'

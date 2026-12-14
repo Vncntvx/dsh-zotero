@@ -17,8 +17,6 @@
  * the source file that declares it is absent from the published tarball. No
  * import in this program may reach into an upstream package's private source
  * subtree; `npm run lint:test` enforces that boundary.
- *
- * @module dsh-zotero/client/plugin-slots.d.ts
  */
 
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'

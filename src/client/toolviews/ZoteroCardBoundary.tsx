@@ -3,7 +3,6 @@
  * Catches rendering exceptions inside a card's own tree and degrades that one
  * card in place, so the harness's slot boundary — which would retire the
  * crashed entry for good — never sees the failure.
- * @module dsh-zotero/client/toolviews/ZoteroCardBoundary
  */
 
 import {

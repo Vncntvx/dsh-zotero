@@ -6,7 +6,6 @@
  * helper that the gateway never invokes by name is listed in
  * {@link NON_WIRE_MEMBERS} — the list is checked in both directions, so a
  * helper that disappears must leave the list too.
- * @module tests/host/typert-parity
  */
 
 import { describe, expect, it } from 'vitest'

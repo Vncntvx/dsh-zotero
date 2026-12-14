@@ -2,7 +2,6 @@
  * The Markdown H1 naming a parsed document, shared by the host commit path
  * (stored into artifact meta) and the client tab title. Pure string handling
  * only: no host authority, no React.
- * @module dsh-zotero/parsed-title
  */
 
 /** ATX headings outside fenced and indented code, with original UTF-16 offsets. */

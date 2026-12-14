@@ -1,7 +1,6 @@
 /**
  * Attachment items expose their own PDF through the existing detail attachment
  * shape, using wire metadata and the caller's library/instance provenance.
- * @module tests/unit/normalize/normalize-item-detail-attachment
  */
 import { describe, expect, it } from 'vitest'
 import { normalizeItemDetail } from '../../../src/normalize-item-detail.js'

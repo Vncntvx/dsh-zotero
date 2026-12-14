@@ -11,7 +11,6 @@
  * One key per role, declared once, is what makes a deviation visible: a spec
  * that needs a different shape spells the difference out in an override, next
  * to the test that needs it, instead of hiding it in a local object literal.
- * @module tests/helpers/server/keys
  */
 
 import type {

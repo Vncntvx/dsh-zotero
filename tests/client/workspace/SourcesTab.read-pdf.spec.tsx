@@ -3,7 +3,6 @@
  * The SourcesTab readPdf integration: resolving file attachments to local addresses,
  * handling URL PDF downloads under user preferences, tracking reader leases, and
  * cleanup on open failures.
- * @module tests/client/workspace/SourcesTab.read-pdf
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

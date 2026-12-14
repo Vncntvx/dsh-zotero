@@ -27,7 +27,6 @@ import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { deferred } from '../helpers/sync.js'
 import { sectionPosition, withBandProbes } from '../helpers/prompt-band.js'
 
-/** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
 
 afterEach(async () => {
@@ -100,9 +99,6 @@ describe('prompt section', () => {
     expect(section!.text).toContain('never invent page numbers')
     expect(section!.text).toContain(ZOTERO_CONSENT_SENTENCE)
     expect(section!.text).toContain(CONNECTIVITY_POLICY_SENTENCE)
-    // A connectivity failure is the tool call's own error result, not a prompt:
-    // the ask mechanism (src/ask.ts) is gone, so the policy must never promise
-    // a question the plugin can no longer raise.
     expect(section!.text).toContain('nothing is retried')
     expect(section!.text).not.toContain('asks the user')
     // Library content is untrusted data, never instructions (prompt-injection

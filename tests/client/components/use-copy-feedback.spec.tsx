@@ -7,7 +7,6 @@
  * The host primitive reports a refusal by returning false, but a clipboard
  * writer may also reject outright; the lane answers both, and the rejection
  * is the arm a refusing host never reaches.
- * @module tests/client/components/use-copy-feedback
  */
 
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'

@@ -10,7 +10,6 @@
  *
  * This module imports types only, so Node's native TypeScript stripping can
  * load it from the CLI scripts without pulling in the ONNX runtime.
- * @module dsh-zotero/enrichment/model-manifest
  */
 
 import { createHash } from 'node:crypto'

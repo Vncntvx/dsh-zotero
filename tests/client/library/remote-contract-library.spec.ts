@@ -3,7 +3,6 @@
  * and item, parameter and result arms each. The runner and the ParityCase
  * contract live in `helpers/remote-parity.ts`, shared with the original
  * `remote-contract.spec.ts`.
- * @module tests/client/library/remote-contract-library
  */
 
 import {

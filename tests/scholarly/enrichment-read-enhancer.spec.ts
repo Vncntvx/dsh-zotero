@@ -2,7 +2,6 @@
  * The scholarly PDF reader consumes cached enrichment only. Cache misses use
  * the real PDF extractor, faults propagate before downloading, and the extra
  * upload-capable method on the boundary must never be called by a read.
- * @module tests/scholarly/enrichment-read-enhancer
  */
 
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'

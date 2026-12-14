@@ -5,6 +5,16 @@ const source = (code: string) => [{ file: 'src/client/View.tsx', code }]
 const sheet = (css: string) => [{ file: 'src/client/view.module.css', css }]
 const imports = `import { Button as Action } from '@deepseek-ai/dsh-client-ui-primitives'; import css from './view.module.css';`
 
+it.each(['Input', 'Tag', 'Select', 'Checkbox', 'Switch', 'Radio', 'Textarea'])(
+  'keeps host %s design out of feature classes',
+  (control) => {
+    const code = `${imports.replace('Button', control)} const view = <Action className={css.row} />`
+    expect(
+      controlStyleViolations(source(code), sheet('.row { flex: 1; color: red }')),
+    ).toHaveLength(1)
+  },
+)
+
 it.each([
   'padding: 0',
   'height: auto',

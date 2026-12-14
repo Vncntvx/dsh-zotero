@@ -4,7 +4,6 @@
  * (`verifyBundle`) against fixture bundles, and the esbuild plugin list
  * (`clientBuildPlugins`) against fixture graphs: a host-package import is
  * refused at resolve time, and a clean external-only graph builds.
- * @module tests/unit/build-client-bundle
  */
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -14,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import {
+  buildReaderTextWorker,
   clientBuildPlugins,
   MAX_CLIENT_BUNDLE_BYTES,
   verifyBundle,
@@ -157,24 +157,13 @@ describe('clientBuildPlugins', () => {
     ).rejects.toThrow(/client graph authority:.*zod.*neither externalized/)
   })
 
-  it('builds a clean external-only graph', async () => {
-    await writeFile(
-      graphEntry,
-      "import { createElement } from 'react'\nexport default createElement('div')\n",
-      'utf8',
-    )
-    await expect(
-      esbuild.build({
-        entryPoints: [graphEntry],
-        outfile: join(graphDir, 'out2.js'),
-        bundle: true,
-        metafile: true,
-        format: 'cjs',
-        platform: 'browser',
-        target: 'es2022',
-        external: ['react'],
-        plugins: clientBuildPlugins({ verify: false }),
-      }),
-    ).resolves.toBeDefined()
+  it('builds the Reader text worker through the graph authority gate', async () => {
+    const worker = await buildReaderTextWorker()
+    expect(worker.source).not.toBe('')
+    expect(worker.inputs).toContain('src/client/reader/text-document-bytes.ts')
+    expect(worker.inputs).toContain('node_modules/character-entities/index.js')
+    expect(
+      worker.watchFiles.some((path) => path.endsWith('/src/client/reader/text-document-bytes.ts')),
+    ).toBe(true)
   })
 })

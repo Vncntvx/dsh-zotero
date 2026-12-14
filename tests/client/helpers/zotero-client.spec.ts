@@ -1,7 +1,6 @@
 /**
  * The shared browser-face stub is the one typed fixture: it satisfies the
  * complete live face, clears the notice it publishes, and honours overrides.
- * @module tests/client/helpers/zotero-client
  */
 
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'

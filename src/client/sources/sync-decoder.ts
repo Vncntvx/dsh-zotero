@@ -1,6 +1,5 @@
 /**
  * Sources projections for library synchronization and background jobs.
- * @module dsh-zotero/client/sources/sync-decoder
  */
 
 import { isRecord, numberField, stringArrayOf, stringField } from '../../json.ts'
@@ -47,7 +46,6 @@ interface DeletionsSection {
   readonly keys: readonly string[]
 }
 
-/** The diff projection view. */
 export interface ChangesMetaView {
   readonly fromVersion: number | null
   /** The cursor this diff is safe to resume from; null when it withholds one. */

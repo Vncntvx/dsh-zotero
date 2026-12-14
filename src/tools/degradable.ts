@@ -19,7 +19,6 @@
  * something else: a job-level signal that fired first must not turn a late
  * timeout into a domain error the harness reports as a tool failure, and a
  * cancellation must never leak out as a bare `ZoteroError`.
- * @module dsh-zotero/tools/degradable
  */
 
 import { ZOTERO_NOT_FOUND, ZOTERO_SCOPE_AMBIGUOUS, ZoteroError } from '../errors.js'

@@ -1,7 +1,6 @@
 /**
  * Registration without a resolved config: the static catalog registers once,
  * and a repeated volatile update is a no-op rather than a second registration.
- * @module tests/unit/skills/registration
  */
 import { Context } from '@deepseek-ai/cordis'
 import SkillRegistry from '@deepseek-ai/dsh-skill'

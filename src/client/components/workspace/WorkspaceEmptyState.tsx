@@ -2,7 +2,6 @@
  * The workspace empty state: shown before the session has made any Zotero
  * call. The starter pills only prefill the composer (setDraft) and never
  * submit, and every starter names something the plugin can actually do.
- * @module dsh-zotero/client/components/workspace/WorkspaceEmptyState
  */
 
 import { IconBrowseOutlineMedium, Pill } from '@deepseek-ai/dsh-client-ui-primitives/client'

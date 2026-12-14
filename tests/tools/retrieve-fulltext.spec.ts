@@ -3,7 +3,6 @@
  * one inline character window, and a model-facing render that tells the agent
  * how to continue. Delivery must stay inline even for a large document because
  * the window, not the whole document, is what crosses the tool boundary.
- * @module tests/tools/retrieve-fulltext
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

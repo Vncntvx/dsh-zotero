@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * Zotero library menu test suite.
- * @module tests/client/library/ZoteroLibraryMenu
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

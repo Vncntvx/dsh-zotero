@@ -2,7 +2,6 @@
  * Synthetic MinerU v1/v4 wire contracts checked against the official API docs
  * (2026-11-10). Real transport, parse orchestration and disk receipts run with
  * scripted fetch responses; no request leaves this process.
- * @module tests/host/enrichment-api-contract
  */
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'

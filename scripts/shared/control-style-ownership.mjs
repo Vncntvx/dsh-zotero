@@ -52,7 +52,16 @@ export function controlStyleViolations(codeSources, styles) {
         if (
           ((node.source.value === '@deepseek-ai/dsh-client-ui-primitives' ||
             node.source.value === '@deepseek-ai/dsh-client-ui-primitives/client') &&
-            spec.imported?.name === 'Button') ||
+            [
+              'Button',
+              'Input',
+              'Tag',
+              'Select',
+              'Checkbox',
+              'Switch',
+              'Radio',
+              'Textarea',
+            ].includes(spec.imported?.name)) ||
           /\/(?:IconButton|ContentButton|ResponsiveActionButton)\.tsx$/.test(node.source.value)
         )
           controls.add(spec.local.name)

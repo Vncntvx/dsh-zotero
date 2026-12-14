@@ -5,7 +5,6 @@
  * steps: the plugin dictionary (which follows the panel's UI language), then
  * Zotero's `localized` name from its `/itemTypes` listing (which covers custom
  * types this table does not know), and finally the raw wire value.
- * @module dsh-zotero/client/components/inspector/item-type-labels
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

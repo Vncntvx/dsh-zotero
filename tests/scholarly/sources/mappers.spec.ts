@@ -3,8 +3,6 @@
  * return as an empty value. These branches are the adapters' whole contract —
  * the shape they hand the fusion layer — and a record that maps wrongly is a
  * paper the model cannot cite.
- *
- * @module tests/scholarly/sources/sources/mappers
  */
 
 import { describe, expect, it } from 'vitest'

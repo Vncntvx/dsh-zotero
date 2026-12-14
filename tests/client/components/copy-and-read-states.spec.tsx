@@ -3,7 +3,6 @@
  * Small tooltip-button states introduced by the design pass: a disabled copy
  * button keeps a hover seat, a copy button without guidance mounts no
  * tooltip, and a resolving PDF read button swaps its icon for a progress dot.
- * @module tests/client/components/copy-and-read-states
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

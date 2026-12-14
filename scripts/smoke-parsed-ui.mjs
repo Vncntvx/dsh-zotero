@@ -103,9 +103,11 @@ return {ok:true,value:{kind:'opened',lease,artifactId,sourceId:'a'.repeat(64),fi
 const documents=new ParsedDocuments(read,()=>access,console.error); const stop=new AbortController();
 (async()=>{for await(const frame of documents.open(address,{signal:stop.signal})){snapshot.publish(frame.ok?{status:'live',value:frame.value}:{status:'failed',failure:frame.error,value:snapshot.getSnapshot().value})}})();
 let root=createRoot(document.getElementById('app'));
+let renderCount=0;
 const tFor=locale=>(key,args={})=>(locale==='zh'?{...zh,...parseZh}:{...en,...parseEn})[key]?.replace(/\\{(\\w+)\\}/g,(_,key)=>String(args[key]??''))??key;
+const readerSnapshot={status:'ready',value:{defaultTranslationTarget:'en',translationEngine:'model',translationProvider:'fixture',translationModel:'deterministic',translationConcurrency:2}};
 const listMetrics={forJournal:name=>name==='Nature'?{status:'ready',fetchedAt:1,official:[{field:'sci',value:'Q1'},{field:'sciif',value:'4.0'},{field:'sciUp',value:'1'}],custom:[]}:undefined,retry:()=>{},retrying:false};
-window.showFixture=(mode,locale='en')=>{const t=tFor(locale);let component;
+window.showFixture=(mode,locale='en')=>{renderCount++;const t=tFor(locale);let component;
 if(mode.startsWith('list')){
 const density=mode.includes('Compact')?'compact':'comfortable',titleLines=mode.endsWith('1')?1:2;
 const items=['Nature','Journal of detailed experimental evidence in interdisciplinary research',undefined].map((venue,i)=>({ref:'zotero://user/0/item/PAPER00'+i,title:i===2?'':('A long literature title with detailed research findings and methodological evidence '.repeat(3)),itemType:'journalArticle',creatorSummary:'Researcher A; Researcher B; Researcher C; Researcher D; Researcher E',year:2026,venue,publicationTitle:i===0?venue:undefined,bestAttachmentType:'application/pdf',bestAttachmentRef:ref}));
@@ -113,7 +115,7 @@ component=<div className={libraryCss.panel}><LibraryPreferencesContext.Provider 
 }
 else if(mode==='picker')component=<PdfPickerDialog open onClose={()=>{}} title="Choose a PDF with a long paper title" t={t} options={Array.from({length:40},(_,i)=>({key:String(i),title:'Attachment '+i+' with a long title that should truncate.pdf',action:'Read PDF',onSelect:()=>{window.chosen=i}}))}/>;
 else if(mode==='parse')component=<ParseDocumentDialog open selection={{sessionId,target:{kind:'attachment',ref},label:'A long selected attachment.pdf'}} remote={{documentArtifact:async()=>({ok:true,value:{kind:'missing'}}),startDocumentParse:async()=>{throw Error('No upload from UI fixture')},documentParseReceipt:async()=>({ok:true,value:{kind:'missing'}})}} capabilities={source({mounted:true,connected:true,mode:'free',revision:'1',maxFileBytes:10485760,maxPages:20,startAllowed:true,readAllowed:true,cancelAllowed:true,sessionAllowed:true})} onClose={()=>{}} t={t}/>;
-else component=<ParsedDocumentTab contextMenus={ctx.contextMenus} t={t} sessionId={sessionId} refresh={value=>documents.refresh(value)} useResource={()=>useSyncExternalStore(snapshot.subscribe,snapshot.getSnapshot)} useAccess={()=>true} useSession={select=>select({removed:false})} useTabInfo={()=>({tab:{navigation:{address,params:{title:'Paper with a sufficiently long title to exercise the narrow toolbar'}},actions:{bindCommands:()=>()=>{}}}})} inputActions={{insertQuote:text=>{window.inserted.push(text);return true},persistDraft:()=>{}}}/>;
+else component=<ParsedDocumentTab key={renderCount} contextMenus={ctx.contextMenus} t={t} sessionId={sessionId} refresh={value=>documents.refresh(value)} useResource={()=>useSyncExternalStore(snapshot.subscribe,snapshot.getSnapshot)} useAccess={()=>true} useRemoteAccess={()=>true} useSession={select=>select({removed:false,subagent:null,running:false,openState:'open',blank:false})} readerConfig={{subscribe:()=>()=>{},getSnapshot:()=>readerSnapshot}} translate={async ({text})=>text.replaceAll('Selected','Translated')} useTabInfo={()=>({tab:{navigation:{address,params:{title:'Paper with a sufficiently long title to exercise the narrow toolbar'}},actions:{bindCommands:()=>()=>{}}}})} inputActions={{insertQuote:text=>{window.inserted.push(text);return true},persistDraft:()=>{}}}/>;
 root.render(<>{component}{ctx.slots.renderSlot('root',{})}</>)};
 window.changeGeneration=()=>{generation++;figuresReady=new Promise(resolve=>{window.releaseFigures=resolve});documents.refresh(address)};window.failRefresh=()=>{fail=true;documents.refresh(address)};
 window.showFixture('picker');
@@ -158,7 +160,7 @@ try {
   for (const dark of [false, true]) {
     await page.evaluate((dark) => document.body.toggleAttribute('data-ds-dark-theme', dark), dark)
     for (const size of [
-      { width: 360, height: 300 },
+      { width: 390, height: 300 },
       { width: 800, height: 600 },
     ]) {
       await page.setViewportSize(size)
@@ -201,9 +203,12 @@ try {
             })
         /** @type {{ x: number, y: number, width: number, height: number, clipped: boolean, rows?: { height: number, contentHeight: number, clipped: boolean, label: string | null }[] }} */
         const layout = await page.evaluate((mode) => {
-          const surface = document.querySelector(
-            mode === 'document' || mode.startsWith('list') ? 'section' : '[role=dialog]',
-          )
+          const surface =
+            mode === 'document'
+              ? document.querySelector('#app')
+              : mode.startsWith('list')
+                ? document.querySelector('section')
+                : document.querySelector('[role=dialog]')
           if (!surface) throw new Error(`Missing fixture surface: ${mode}`)
           const rect = surface.getBoundingClientRect()
           return {
@@ -259,7 +264,7 @@ try {
             throw new Error('CAS quartile rendered in the wrong density')
           if ((await cas.isVisible()) !== (!compact && size.width > 460))
             throw new Error('CAS quartile visibility did not follow the library container width')
-          if (size.width === 360) {
+          if (size.width === 390) {
             const authorClipped = await nature.evaluate((venue) => {
               const authors = venue.nextElementSibling
               return authors && authors.scrollWidth > authors.clientWidth
@@ -300,9 +305,16 @@ try {
     }
   }
   await page.evaluate(() => window.showFixture('document', 'zh'))
-  await page.getByRole('heading', { name: 'Generation 1', exact: true, level: 1 }).waitFor()
-  const figure = page.getByRole('img', { name: 'figure', exact: true })
-  await figure.waitFor()
+  await page.getByRole('heading', { name: 'Generation 1', exact: true, level: 1 }).first().waitFor()
+  const figure = page.getByRole('img', { name: 'figure', exact: true }).first()
+  await figure.waitFor().catch(async (error) => {
+    writeFileSync(
+      join(output, 'failure.json'),
+      JSON.stringify({ errors, body: await page.locator('body').innerText() }, null, 2),
+    )
+    await page.screenshot({ path: join(output, 'failure.png') })
+    throw error
+  })
   await page.evaluate(() => {
     const passage = [...document.querySelectorAll('p')].find(
       (node) => node.textContent === 'Selected passage',
@@ -322,7 +334,9 @@ try {
   await page.getByRole('menu').waitFor({ state: 'detached' })
   const parsesBefore = await page.evaluate(() => window.__parsedFullParses)
   await page.evaluate(() => window.changeGeneration())
-  const currentHeading = page.getByRole('heading', { name: 'Generation 2', exact: true, level: 1 })
+  const currentHeading = page
+    .getByRole('heading', { name: 'Generation 2', exact: true, level: 1 })
+    .first()
   await currentHeading.waitFor()
   if (await figure.isVisible()) throw new Error('Stale figure remains visible in the new document')
   const textParses = (await page.evaluate(() => window.__parsedFullParses)) - parsesBefore
@@ -338,6 +352,50 @@ try {
     throw new Error('Refresh failure discarded complete document')
   if ((await page.evaluate(() => window.__parsedFullParses)) !== parsesAfter)
     throw new Error('Failed refresh reparsed the retained document')
+  for (const dark of [false, true]) {
+    await page.evaluate((dark) => document.body.toggleAttribute('data-ds-dark-theme', dark), dark)
+    for (const width of [390, 800]) {
+      await page.setViewportSize({ width, height: 600 })
+      await page.evaluate(() => window.showFixture('document', 'zh'))
+      await page
+        .getByRole('heading', { name: /^Generation /, level: 1 })
+        .first()
+        .waitFor()
+      await page.getByText('Selected passage', { exact: true }).waitFor()
+      const translateButton = page.getByRole('button', { name: /翻译全文|重新翻译/ })
+      await translateButton.click()
+      const translationOption = page.getByRole('button', { name: /模型/ })
+      await translationOption.waitFor()
+      let optionFocused = false
+      for (let tab = 0; tab < 8 && !optionFocused; tab++) {
+        await page.keyboard.press('Tab')
+        optionFocused = await translationOption.evaluate(
+          (button) => button === document.activeElement,
+        )
+      }
+      if (!optionFocused) throw new Error('Translation option is unreachable by keyboard')
+      const focusVisible = await translationOption.evaluate((button) => {
+        const style = getComputedStyle(button)
+        return style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0
+      })
+      if (!focusVisible) throw new Error('Translation option focus ring is not visible')
+      await page.keyboard.press('Enter')
+      await page.getByText('Translated passage', { exact: true }).waitFor()
+      await page.getByRole('button', { name: /重新翻译/ }).click()
+      const keyboardOption = page.getByRole('button', { name: /模型/ })
+      await keyboardOption.waitFor()
+      let keyboardOptionFocused = false
+      for (let tab = 0; tab < 8 && !keyboardOptionFocused; tab++) {
+        await page.keyboard.press('Tab')
+        keyboardOptionFocused = await keyboardOption.evaluate(
+          (button) => button === document.activeElement,
+        )
+      }
+      if (!keyboardOptionFocused) throw new Error('Translation option is unreachable by keyboard')
+      await page.keyboard.press('Space')
+      await page.getByText('Translated passage', { exact: true }).waitFor()
+    }
+  }
   if (errors.length) throw new Error(errors.join('\n'))
   writeFileSync(
     join(output, 'report.json'),

@@ -9,7 +9,6 @@
  * and the export artifact card, while the localized format name rides in a
  * tag beside the row actions. The key stays the row's visible title:
  * `DisclosureRow` takes no title, so the old native key tooltip has no home.
- * @module dsh-zotero/client/components/ExportDocumentRow
  */
 
 import { useMemo, useState } from 'react'

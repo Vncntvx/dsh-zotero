@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * Zotero locate actions tests: title copy and canonical deep link copy.
- * @module tests/client/open/ZoteroLocateActions
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

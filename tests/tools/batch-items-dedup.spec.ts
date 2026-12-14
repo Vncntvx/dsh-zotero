@@ -1,7 +1,6 @@
 /**
  * Repeated batch targets are refused before the plan card: approval must
  * never be spent on a request the write domain would reject afterwards.
- * @module tests/tools/batch-items-dedup
  */
 
 import { expect, it } from 'vitest'

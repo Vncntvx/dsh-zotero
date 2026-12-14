@@ -31,7 +31,6 @@
  * indefinitely until the user discards the stored authorizations. That is why
  * a persisted grant is treated here as a durable secret, and why the plugin
  * never handles a raw key itself.
- * @module dsh-zotero/write-auth
  */
 
 import {

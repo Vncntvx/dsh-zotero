@@ -9,7 +9,6 @@
  * namespace. It is kept in its own module because it is dependency-free, so
  * the browser bundle can inline it without dragging in the host
  * implementation or host-only Typert codecs.
- * @module dsh-zotero/settings-namespace
  */
 
 /** Settings namespace of the plugin's configuration section. */

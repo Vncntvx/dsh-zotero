@@ -3,7 +3,6 @@
  * settled and running block factories, the one-row search projection, the
  * one-search index, and the raw-event fold the event-ledger defensive cases
  * read. Only the two `source-*-arms` specs use them.
- * @module tests/host/support/source-ledger-arms
  */
 
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'

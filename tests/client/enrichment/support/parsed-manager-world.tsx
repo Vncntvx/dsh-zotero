@@ -1,7 +1,6 @@
 /**
  * Shared world for the parsed-document manager specs: one committed attachment
  * artifact, one stubbed management transport, and the props a tab entry needs.
- * @module tests/client/enrichment/support/parsed-manager-world
  */
 
 import { render, screen } from '@testing-library/react'

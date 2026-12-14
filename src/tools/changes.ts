@@ -8,7 +8,6 @@
  * rather than from a version number, which no response header carries. A call
  * without `since` takes a baseline reading and mints the cursor (version plus
  * the instance and library it belongs to) that later calls pass back.
- * @module dsh-zotero/tools/changes
  */
 
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'

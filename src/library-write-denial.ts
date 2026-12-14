@@ -9,7 +9,6 @@
  * means no approval channel could answer, which is a failure to ask rather
  * than a decision. The denial sentence in `error.message` is model-facing
  * prose, so this module never reads it.
- * @module src/library-write-denial
  */
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 

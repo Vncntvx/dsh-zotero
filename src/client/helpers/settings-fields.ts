@@ -2,7 +2,6 @@
  * Field specs the harness does not ship. Upstream provides number and text
  * fields only; the boolean toggle's spec lives here in the
  * `SettingsFieldSpec` shape, and every settings form stages through it.
- * @module dsh-zotero/client/helpers/settings-fields
  */
 
 import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives/client'

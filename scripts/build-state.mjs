@@ -1,7 +1,8 @@
 /** Bind emitted artifacts to their complete source, configuration and lock inputs. */
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -39,21 +40,41 @@ function digestFiles(base, paths) {
 }
 /** @param {string} base - package root. */
 function snapshot(base) {
-  let commit = 'unknown'
-  try {
-    const gitRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+  /** A packed or copied tree records `no-vcs`; Git failures inside a worktree throw. */
+  let commit = 'no-vcs'
+  /**
+   * @param {string[]} args
+   */
+  const git = (args) =>
+    execFileSync('git', args, {
       cwd: base,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // The `not a git repository` fallback below reads Git's stderr, and Git
+      // localizes that message. Pin the locale so the match holds whatever the
+      // caller's environment says; otherwise the documented `no-vcs` path
+      // never triggers on a non-English host.
+      env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
     }).trim()
-    if (realpathSync(gitRoot) === realpathSync(base)) {
-      commit = execFileSync('git', ['rev-parse', 'HEAD'], {
-        cwd: base,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim()
-    }
-  } catch {}
+  let gitRoot
+  try {
+    gitRoot = git(['rev-parse', '--show-toplevel'])
+  } catch (error) {
+    const stderr = String(/** @type {{ stderr?: unknown }} */ (error)?.stderr ?? '')
+    const status = /** @type {{ status?: unknown }} */ (error)?.status
+    // Git reports a fatal error with exit code 128. With the locale pinned
+    // above, only "not a git repository" among those failures means "there is
+    // no worktree here"; every other Git failure stays an error.
+    if (status !== 128 || !/not a git repository/i.test(stderr))
+      throw new Error(
+        `build provenance cannot read Git state for ${base}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    gitRoot = undefined
+  }
+  if (gitRoot !== undefined && realpathSync(gitRoot) === realpathSync(base)) {
+    // A HEAD read that fails here propagates: the worktree exists but is unreadable.
+    commit = git(['rev-parse', 'HEAD'])
+  }
   const inputs = digestFiles(
     base,
     [
@@ -89,35 +110,85 @@ function snapshot(base) {
 }
 
 /** Record digests after the Node, declaration, browser, and asset builds succeed. */
-export function writeBuildState(base = root) {
+export async function writeBuildState(base = root) {
   const state = snapshot(base)
   if (Object.keys(state.outputs.files).length === 0) throw new Error('No build artifacts to stamp')
-  writeFileSync(join(base, marker), `${JSON.stringify(state, null, 2)}\n`)
+  // The marker is read back by every later freshness check, so it must never
+  // be observable half-written: a truncated file would read as corrupt
+  // provenance and block the next build.
+  await writeFileAtomic(join(base, marker), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o644 })
   return state
+}
+
+/**
+ * Decide whether an existing full build can be kept instead of rebuilt.
+ *
+ * A corrupt or unreadable marker throws rather than passing for stale, so
+ * damaged provenance is never silently ignored. `--force` is the recovery
+ * entry: it skips the freshness check entirely, because the rebuild replaces
+ * `lib/` wholesale and stamps a fresh marker.
+ * @param {boolean} forced - whether `--force` was passed.
+ * @param {string[]} outputs - package-relative build outputs that must exist.
+ * @param {string} [base] - package root.
+ * @returns {boolean} true when the build is current and may be kept.
+ */
+export function fullBuildSatisfied(forced, outputs, base = root) {
+  if (forced) return false
+  if (buildFreshness(base).kind !== 'fresh') return false
+  return outputs.every((output) => existsSync(join(base, output)))
+}
+
+/**
+ * @typedef {{ kind: 'fresh' } | { kind: 'missing' } | { kind: 'stale' }} BuildFreshness
+ */
+
+/**
+ * Classify the recorded provenance as fresh, missing, or stale. An unreadable
+ * or malformed marker throws.
+ * @param {string} [base] - package root.
+ * @returns {BuildFreshness} the branchable outcome.
+ */
+export function buildFreshness(base = root) {
+  const path = join(base, marker)
+  let raw
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (error) {
+    if (/** @type {{ code?: unknown }} */ (error)?.code === 'ENOENT') return { kind: 'missing' }
+    throw new Error(
+      `Build provenance is unreadable: ${error instanceof Error ? error.message : String(error)} — rerun the build with --force to rebuild`,
+    )
+  }
+  let saved
+  try {
+    saved = JSON.parse(raw)
+  } catch (error) {
+    throw new Error(
+      `Build provenance is corrupt: ${error instanceof Error ? error.message : String(error)} — rerun the build with --force to rebuild`,
+    )
+  }
+  const current = snapshot(base)
+  return saved.version === current.version &&
+    saved.commit === current.commit &&
+    saved.mode === current.mode &&
+    JSON.stringify(saved.toolchain) === JSON.stringify(current.toolchain) &&
+    saved.inputs?.digest === current.inputs.digest &&
+    saved.outputs?.digest === current.outputs.digest
+    ? { kind: 'fresh' }
+    : { kind: 'stale' }
 }
 
 /** Verify the recorded inputs, outputs, toolchain, and build provenance. */
 export function assertBuildFresh(base = root) {
-  let saved
-  try {
-    saved = JSON.parse(readFileSync(join(base, marker), 'utf8'))
-  } catch {
+  const freshness = buildFreshness(base)
+  if (freshness.kind === 'missing')
     throw new Error('Build provenance is missing; run npm run build')
-  }
-  const current = snapshot(base)
-  if (
-    saved.version !== current.version ||
-    saved.commit !== current.commit ||
-    saved.mode !== current.mode ||
-    JSON.stringify(saved.toolchain) !== JSON.stringify(current.toolchain) ||
-    saved.inputs?.digest !== current.inputs.digest ||
-    saved.outputs?.digest !== current.outputs.digest
-  )
+  if (freshness.kind === 'stale')
     throw new Error('Build artifacts are stale or modified; run npm run build')
-  return current
+  return snapshot(base)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes('--write')) writeBuildState()
+  if (process.argv.includes('--write')) await writeBuildState()
   else assertBuildFresh()
 }

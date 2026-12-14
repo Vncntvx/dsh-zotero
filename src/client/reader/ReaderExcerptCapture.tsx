@@ -204,7 +204,6 @@ interface Props extends PropsLocale<'zoteroReader'> {
   readonly tabSignal: AbortSignal
   readonly onQuote?: () => boolean
   readonly onClose: () => void
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
 }
 

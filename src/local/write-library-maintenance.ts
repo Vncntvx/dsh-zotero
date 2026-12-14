@@ -1,6 +1,5 @@
 /**
  * Library-wide tag deletion and restoration of trashed items.
- * @module dsh-zotero/local/write-library-maintenance
  */
 
 import { ZOTERO_LIBRARY_VERSION_HEADER, ZOTERO_WRITE_OBJECT_BATCH } from '../constants.js'

@@ -1,7 +1,6 @@
 /**
  * Type surface for `scripts/build-client.mjs`, so tests can drive the same
  * authority and handoff rules the build gates on.
- * @module scripts/build-client
  */
 
 /**
@@ -26,6 +25,16 @@ export declare function clientBuildPlugins(options?: {
 
 /** Build the browser client bundle once, or keep a watch context alive. */
 export declare function buildClientBundle(options?: { watch?: boolean }): Promise<void>
+
+/**
+ * Build the Reader's module-worker payload through the same purity and graph
+ * authority checks as every other browser bundle.
+ */
+export declare function buildReaderTextWorker(): Promise<{
+  source: string
+  inputs: string[]
+  watchFiles: string[]
+}>
 export const readerUiPackPaths: readonly string[]
 export const readerMathPackPaths: readonly string[]
 export const parsedDocumentPackPaths: readonly string[]

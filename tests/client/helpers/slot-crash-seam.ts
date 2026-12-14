@@ -7,7 +7,6 @@
  * two specs cannot drift on the seam's shape (a four-argument listener, an
  * unsubscribe that removes exactly what was added), the way they drifted on the
  * reporter wiring once before.
- * @module tests/client/helpers/slot-crash-seam
  */
 
 /** One registered supervision listener, as the fake registry holds it. */

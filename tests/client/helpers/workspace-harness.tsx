@@ -4,7 +4,6 @@
  * fixture workspace with a spied refresh. The workspace fixture gallery itself
  * lives in `source-fixtures.ts`; `ZoteroWorkspaceView.helpers`, `.states` and
  * `.interaction` share this one copy of what sits on top of it.
- * @module tests/client/helpers/workspace-harness
  */
 
 import { render } from '@testing-library/react'

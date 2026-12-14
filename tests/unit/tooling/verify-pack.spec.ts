@@ -6,7 +6,6 @@
  * resolver enumerates wildcard exports from disk instead of restating them,
  * and fails loud when a declared pattern has nothing behind it, so the gate
  * can never narrow itself to "assert only what exists".
- * @module tests/unit/verify-pack
  */
 
 import { mkdir, writeFile } from 'node:fs/promises'

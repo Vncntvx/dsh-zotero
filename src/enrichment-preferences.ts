@@ -10,7 +10,6 @@ import {
  * defaults, and validation back the host Schemastery schema, the staged form
  * controller, and `resolveEnrichmentConfig`. Malformed values are refused rather
  * than repaired, matching `library-preferences.ts`.
- * @module dsh-zotero/enrichment-preferences
  */
 
 import { ENRICHMENT_CREDENTIAL_REFERENCE_NAMES } from './credential-names.js'

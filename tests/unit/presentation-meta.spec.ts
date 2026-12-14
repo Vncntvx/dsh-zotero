@@ -3,7 +3,6 @@
  * honesty (fulltext never gains a page locator). The shared UTF-8 byte budget
  * they all pass through has its own spec
  * (`tests/unit/presentation-budget.spec.ts`).
- * @module tests/presentation-meta
  */
 
 import { describe, expect, it } from 'vitest'

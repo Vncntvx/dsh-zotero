@@ -4,7 +4,6 @@
  * to vary. The production half reads these same bounds from config; the
  * test-side defaults below are deliberately smaller than some production
  * ones (a 1 MiB response bound keeps byte-limit cases cheap).
- * @module tests/helpers/test-clients
  */
 
 import { ZoteroHttpClient, type ZoteroHttpClientOptions } from '../../src/http-client.js'

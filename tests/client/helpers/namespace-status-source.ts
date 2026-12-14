@@ -4,7 +4,6 @@
  * The enable-notice specs used to hand-build the same `getSnapshot/subscribe/
  * publish` store twice. `createSnapshotStore` is the store the client itself
  * uses, so a shared source keeps those specs on the production contract.
- * @module tests/client/helpers/namespace-status-source
  */
 
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'

@@ -3,7 +3,6 @@
  * decoy candidate), venue-scaled title matches, candidates without a year,
  * a field diff with no differences, a DOI sweep that reads a DOI-less row,
  * and the truncation reason on every ambiguous/conflict status.
- * @module tests/local/match-references-statuses
  */
 
 import { describe, expect, it } from 'vitest'

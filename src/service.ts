@@ -19,7 +19,6 @@ import type {} from './job-kinds.js'
  * instance, never as a service replacement. A violating commit is vetoed in
  * `internal/config` before it lands, so the live read only ever observes
  * values `resolveConfig` accepts.
- * @module dsh-zotero/service
  */
 
 import type { ZoteroCollectionPathRequestView, ZoteroCollectionPathResultView } from './contract.js'

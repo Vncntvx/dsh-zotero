@@ -2,7 +2,6 @@
  * Detects attachment text formats for the Library panel and Reader.
  * The served content type wins; a filename extension refines plain or unknown
  * media types.
- * @module dsh-zotero/client/attachment-format
  */
 
 import { HTML_CONTENT_TYPE } from '../media-types.ts'

@@ -19,13 +19,12 @@
  * When input and output digests are current, the script keeps the existing
  * declarations, Node entry, and browser bundle for `npm pack`/`npm publish`.
  * Pass `--force` to rebuild.
- * @module scripts/build-prepare
  */
 
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { assertBuildFresh, writeBuildState } from './build-state.mjs'
+import { fullBuildSatisfied, writeBuildState } from './build-state.mjs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
@@ -96,16 +95,7 @@ const vendored = await vendorRuntime()
 console.log(`vendored runtime: onnxruntime-web@${vendored.version}`)
 
 const FULL_BUILD_OUTPUTS = fullBuildOutputs()
-let fresh = false
-try {
-  assertBuildFresh()
-  fresh = true
-} catch {}
-if (
-  !process.argv.includes('--force') &&
-  fresh &&
-  FULL_BUILD_OUTPUTS.every((output) => existsSync(output))
-) {
+if (fullBuildSatisfied(process.argv.includes('--force'), FULL_BUILD_OUTPUTS)) {
   console.log(
     `prepare skipped: a full build is already present (${FULL_BUILD_OUTPUTS.length} outputs)`,
   )
@@ -190,5 +180,5 @@ for (const output of REQUIRED_OUTPUTS) {
     throw new Error(`prepare did not produce ${output}; the package would not be loadable`)
   }
 }
-writeBuildState()
+await writeBuildState()
 console.log(`prepare ok: ${REQUIRED_OUTPUTS.length} outputs`)

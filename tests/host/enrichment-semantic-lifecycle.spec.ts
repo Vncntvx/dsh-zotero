@@ -5,7 +5,6 @@
  *
  * The two defects these cover were both "resource released while its consumer
  * still held it": the vector cache generation and the loader itself.
- * @module tests/host/enrichment-semantic-lifecycle
  */
 
 import { Context } from '@deepseek-ai/cordis'

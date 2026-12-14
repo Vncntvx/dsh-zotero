@@ -11,7 +11,6 @@ type ParsedTranslationTarget = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[numb
  * One whole-document translation running outside a parsed-document tab.
  * Browser and model translations both live here so closing the tab only
  * detaches its view; the translator keeps going and stores its result.
- * @module dsh-zotero/client/components/library/parsed-translation-jobs
  */
 type ParsedTranslationJobStatus = 'running' | 'completed' | 'failed' | 'cancelled'
 

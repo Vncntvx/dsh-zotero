@@ -5,7 +5,6 @@
  * installer refused a record with no pinned files and the inspector accepted
  * one. These cases drive the shared function directly, so a future edit cannot
  * reintroduce a per-caller interpretation.
- * @module tests/unit/model-manifest
  */
 
 import { describe, expect, it } from 'vitest'

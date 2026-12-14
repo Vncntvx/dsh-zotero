@@ -2,7 +2,6 @@
  * A credential-port stand-in for client settings specs: no key configured,
  * every reference writable, and every set accepted. Specs that assert
  * credential behavior use their own recording port.
- * @module tests/client/helpers/credential-port
  */
 
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

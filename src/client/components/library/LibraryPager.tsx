@@ -3,7 +3,6 @@
  * range line. The item list and the inspector's child listings step back by
  * the page size the host actually served (`limit`); navigation lanes load a
  * prefix instead and do not use it.
- * @module dsh-zotero/client/components/library/LibraryPager
  */
 
 import type { ReactNode } from 'react'

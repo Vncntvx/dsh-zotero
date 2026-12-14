@@ -2,7 +2,6 @@
  * MinerU egress: a proxied API request reaches the installed proxy as a
  * CONNECT that never carries the token, skips DNS pinning, and keeps the
  * route dispatcher open.
- * @module tests/host/enrichment-transport-egress
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

@@ -4,7 +4,6 @@
  * redirect re-validation, byte caps, content-length prechecks, stall and total
  * deadlines, checksum verification, and temp-file hygiene without touching the
  * network or the user's home directory.
- * @module tests/unit/model-download-client
  */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises'

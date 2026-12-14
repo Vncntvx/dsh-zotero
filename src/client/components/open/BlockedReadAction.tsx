@@ -8,7 +8,6 @@
  * visible label is the accessible name; the tooltip is never the only
  * explanation. Clipboard actions are never gated: the deep link is data, and
  * copying it does not touch the instance.
- * @module dsh-zotero/client/components/open/BlockedReadAction
  */
 
 import { useId } from 'react'

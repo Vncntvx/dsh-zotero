@@ -2,7 +2,6 @@
  * Browser-lane stubs for the Client Remote surface: the access seam, the
  * mounted `remote.zotero` namespace, and a locale reader. They live here so
  * the shared apply world stays inside its frozen size budget.
- * @module tests/client/helpers/remote-stubs
  */
 
 import type { IJobs } from '@deepseek-ai/dsh-api-job-controller/client'

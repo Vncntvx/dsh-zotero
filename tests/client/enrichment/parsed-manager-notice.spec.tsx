@@ -6,7 +6,6 @@
  * tab dropped the report of what it had just done. The notice now leaves
  * through the shell overlay: this spec takes the tab away and still renders
  * the notice from the face the overlay reads.
- * @module tests/client/enrichment/parsed-manager-notice
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

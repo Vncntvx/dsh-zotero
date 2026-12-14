@@ -3,7 +3,6 @@
  * The SourceInspector component: unified grounding feed for selected sources,
  * empty selection note, PDF reading capability, database mismatch warnings,
  * prompt and export drafts, collection & tag metadata chips, and child feeds.
- * @module tests/client/workspace/SourceInspector
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

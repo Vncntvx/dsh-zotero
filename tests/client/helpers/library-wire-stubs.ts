@@ -4,7 +4,6 @@
  * Keeping these stubs outside `apply-world.ts` leaves that helper inside its
  * frozen size budget; every method returns an empty-but-valid answer, so no
  * spec here needs a real library.
- * @module tests/client/helpers/library-wire-stubs
  */
 
 /** The wire reads/writes the library panel face forwards. */

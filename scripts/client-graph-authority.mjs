@@ -5,7 +5,6 @@
  * authority (zod codecs, Typert manifest, host services) out of
  * `lib/client.js`. `scripts/build-client.mjs` consumes this module; unit
  * tests drive the same rules against fixture graphs.
- * @module dsh-zotero/scripts/client-graph-authority
  */
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -134,6 +133,7 @@ export const CLIENT_INLINE_PACKAGES = [
   'source-map-js',
   ...[
     'ccount',
+    'character-entities',
     'decode-named-character-reference',
     'devlop',
     'escape-string-regexp',
@@ -219,7 +219,7 @@ export function packageNameOf(key) {
  * mirror from the new tag; never copy them from the working tree.
  */
 export const INLINE_SAFE =
-  /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+  /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry)$|@deepseek-ai\/dsh-session-reference\/grammar$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
 export const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 export const VENDORED_LIBRARY =
   /^@deepseek-ai\/(?:(?:cosmokit|schemastery)(?:\/|$)|cordis-plugin-timer$)/
@@ -303,6 +303,11 @@ export function clientGraphViolations(inputs) {
       }
       continue
     }
+    // Only the plugin's own `src/**` tree is subject to the local allowlist.
+    // A metafile also carries build inputs that are not source — the package
+    // manifest, lockfiles, fixtures — and those are not host authority, so
+    // they are skipped. A local *source* import from outside `src/` is still
+    // caught above, by the package branch, whenever it resolves to a package.
     if (!key.startsWith('src/')) continue
     if (!CLIENT_SAFE_LOCAL.test(key)) {
       violations.push({

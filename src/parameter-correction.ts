@@ -10,8 +10,6 @@
  * The hint never changes the error code, issues a request, or retries. It is
  * emitted only for a unique close match; a wrong suggestion would cost the
  * retry the hint exists to save.
- *
- * @module dsh-zotero/parameter-correction
  */
 
 import type { Context } from '@deepseek-ai/cordis'

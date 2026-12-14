@@ -4,7 +4,6 @@
  * Identity keys, evidence shapes, and reading state belong to their modules;
  * the public entry carries the class, its config, and the translation
  * preferences a host resolves.
- * @module tests/host/reader-entry-exports
  */
 
 import { describe, expect, it } from 'vitest'

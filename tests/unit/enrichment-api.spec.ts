@@ -1,6 +1,5 @@
 /**
  * Runtime contracts for the MinerU API envelopes and errors.
- * @module tests/unit/enrichment-api
  */
 
 import { describe, expect, it } from 'vitest'

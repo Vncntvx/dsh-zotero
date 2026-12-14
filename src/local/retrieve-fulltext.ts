@@ -1,8 +1,4 @@
 import { fulltextIdentityOf } from './fulltext-identity.js'
-/**
- * @module dsh-zotero/local/retrieve-fulltext
- */
-
 import { createHash } from 'node:crypto'
 import { mapWithConcurrency } from '../concurrency.js'
 import {

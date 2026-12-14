@@ -1,7 +1,6 @@
 /**
  * Search episode scope resolution from resolved search metadata: library,
  * publications, collection, and savedSearch scopes.
- * @module tests/client/sources/reducer-scopes
  */
 
 import { describe, expect, it } from 'vitest'

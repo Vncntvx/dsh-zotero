@@ -2,7 +2,6 @@
  * Fails when TypeScript reports a deprecated API in a production project.
  * Uses the compiler's own suggestion diagnostics so JSDoc `@deprecated`
  * contracts are enforced without a second parser.
- * @module scripts/check-deprecated
  */
 import { API } from 'typescript/unstable/sync'
 import { readFileSync } from 'node:fs'

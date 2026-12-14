@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/normalize-scope
- */
-
 import { ZOTERO_UNEXPECTED, ZoteroError } from './errors.js'
 import { asRecord, asString, isObjectKey, numberField } from './json.js'
 

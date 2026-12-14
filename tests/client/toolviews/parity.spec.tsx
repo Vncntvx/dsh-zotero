@@ -16,7 +16,6 @@
  * `tests/scholarly/search-tools.spec.ts`, one lane over, because those
  * factories pull Node-side transport code this client project does not
  * typecheck.
- * @module tests/client/toolviews/parity
  */
 
 import { describe, expect, it } from 'vitest'

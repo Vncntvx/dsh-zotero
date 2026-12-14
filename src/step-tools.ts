@@ -10,8 +10,6 @@
  * `undefined` means the assembly named no resolvable step (no `toolStep`, or a
  * `toolStep` captured for another agent), so callers keep their full text. An
  * empty set means the step declares none of the caller's tools.
- *
- * @module dsh-zotero/step-tools
  */
 
 import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'

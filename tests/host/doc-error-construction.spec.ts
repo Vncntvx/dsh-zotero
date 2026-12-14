@@ -98,6 +98,7 @@ it('requires construction evidence for every documented Zotero error code', () =
   const policyDenials = [
     ['ZOTERO_SUBAGENT_WRITE_DENIED', 'subagent-guard.ts'],
     ['ZOTERO_RESEARCH_BUDGET_EXHAUSTED', 'tools/research.ts'],
+    ['ZOTERO_SHELL_WRITE_DENIED', 'shell-write-denial.ts'],
   ] as const
   for (const [code, file] of policyDenials) {
     expect(readFileSync(join(directory.pathname, file), 'utf8')).toContain(`code: ${code}`)

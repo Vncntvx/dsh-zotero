@@ -4,7 +4,6 @@
  * `client/locales.ts`), and the English dictionary carries no CJK either —
  * an English UI must never render a Chinese placeholder. The sources are read
  * as raw strings, so the check fails loud the moment a literal sneaks in.
- * @module tests/client/library/library-locale
  */
 
 import { describe, expect, it } from 'vitest'

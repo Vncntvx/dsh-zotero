@@ -1,7 +1,6 @@
 /**
  * The zoteroLibrary subcomponent host service: remote endpoint forwarding and
  * configuration resolution.
- * @module tests/library-service
  */
 
 import { Context } from '@deepseek-ai/cordis'

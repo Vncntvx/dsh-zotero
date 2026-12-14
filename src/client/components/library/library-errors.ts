@@ -9,7 +9,6 @@
  * catches it translates the key; a failure that came from anywhere else keeps
  * its own message and is quoted inside one localized wrapper sentence, so a
  * Chinese panel never shows an ASCII paragraph mid-sentence.
- * @module dsh-zotero/client/components/library/library-errors
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

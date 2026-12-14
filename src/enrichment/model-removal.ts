@@ -6,7 +6,6 @@
  * outside the catalog stay in place. Every parent directory of a pinned path
  * must be a real directory, so a planted symlink cannot redirect an unlink
  * outside the bundle. Empty catalog directories are pruned after their files.
- * @module dsh-zotero/enrichment/model-removal
  */
 
 import { lstat, readdir, realpath, rmdir, unlink } from 'node:fs/promises'

@@ -2,7 +2,6 @@
  * The `zotero_browse` surface: the kind, library, range, and free-text
  * validations reached through execute, and the tag, library, and itemField
  * row render.
- * @module tests/tools/browse
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

@@ -3,8 +3,6 @@
  * Persists oversized scholarly full-text reads via `ctx.spillStore` without a
  * hard dependency on its backend. Export delivery does not go through here:
  * it rides `src/result-delivery.ts`.
- *
- * @module dsh-zotero/spill
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -3,7 +3,6 @@
  * One field parser produces a trimmed, valid `{model, dir, source}` target. An
  * invalid draft fails form validation only: it sends no RPC, creates no
  * directory, and never marks the component unavailable.
- * @module tests/client/enrichment/model-draft-validation
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

@@ -1,12 +1,3 @@
-/**
- * Unit tests for the shared transport-failure classifier
- * (`src/transport-diagnostics.ts`): the level each failure class grades at,
- * the stable code on the detail, and the silent no-op without a sink. The
- * transports' own specs exercise it end to end over the mock; this pins the
- * classification itself.
- * @module tests/unit/transport-diagnostics
- */
-
 import { describe, expect, it } from 'vitest'
 import { ZOTERO_NOT_RUNNING, ZOTERO_TIMEOUT, ZoteroError } from '../../src/errors.js'
 import { logTransportFailure } from '../../src/transport-diagnostics.js'

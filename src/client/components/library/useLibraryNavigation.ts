@@ -2,7 +2,6 @@
  * The library panel's navigation state: continuous collection prefixes,
  * restoration, per-prefix library-version fencing, and location. A lane is one continuous prefix rather than a page window, so
  * paging only ever appends; the feed owns the item list and persistence.
- * @module dsh-zotero/client/components/library/useLibraryNavigation
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

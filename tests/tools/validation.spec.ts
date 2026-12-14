@@ -2,7 +2,6 @@
  * The library-argument validators the tools share: `parseLibrary` for the
  * absent, malformed, and accepted shapes, and `requireLibrary` for the
  * cursor path's insistence on a named library.
- * @module tests/tools/validation
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

@@ -23,7 +23,6 @@
  * soon as its bundle is installed. A tier outside the catalog has no profile
  * and fails closed with `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE` — never a
  * silent lexical fallback.
- * @module dsh-zotero/enrichment/semantic/admission
  */
 
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE, ZoteroError } from '../../errors.js'

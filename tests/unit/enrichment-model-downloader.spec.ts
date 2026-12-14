@@ -1,6 +1,5 @@
 /** The per-service download manager's status, start, force, cancel and dispose behavior.
  * A mocked catalog keeps installs local. Production digests use `assets:semantic:verify`.
- * @module tests/unit/enrichment-model-downloader
  */
 
 import { createHash } from 'node:crypto'

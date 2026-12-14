@@ -5,6 +5,10 @@ import {
   type TextMatches,
 } from './text-document-bytes.ts'
 
+/**
+ * The worker source stamped by `build:client` after the browser graph authority
+ * check; the shipped bundle uses the literal directly.
+ */
 declare const __DSH_ZOTERO_TEXT_WORKER__: string
 
 function openTextWorker() {

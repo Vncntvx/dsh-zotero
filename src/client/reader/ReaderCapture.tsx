@@ -46,7 +46,6 @@ interface ReaderCaptureProps extends PropsLocale<'zoteroReader'> {
     pages: readonly PdfPageRegion[],
     signal: AbortSignal,
   ) => Promise<ZoteroArtifactRegionTextView | undefined>
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
   readonly onClose: () => void
 }

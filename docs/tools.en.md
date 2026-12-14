@@ -4,7 +4,7 @@
 
 dsh-zotero registers 24 local tools (9 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default, require `writeEnabled`, and operate on the personal library (`zotero://user/0/`). The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
 
-Read tools expose their declared domain result to Native and programmatic calling. When Native output exceeds either inline budget, the model sees a bounded receipt and a standard Harness FileBlock. The immutable JSON attachment contains `{version:1, tool, request, data}`. A background acknowledgement is a separate result arm. Use `job_output` to get the completed attachment. The domain result describes page completeness.
+Read tools return their declared domain result and describe page completeness. When Native output exceeds the inline budget, it returns a bounded receipt and a Harness FileBlock; retrieve a completed background result with `job_output`.
 
 When argument validation fails (for example `refs` sent as `ref`), all dsh-zotero tools attach a parameter-correction hint after the `invalid arguments` error, indicating the rejected parameter and the intended name. Matching ignores case and `_`/`-`, and an adjacent character transposition counts as one edit. The hint appears only for a unique near-match.
 
@@ -14,9 +14,7 @@ All registered tools have closed root parameters: any undeclared name fails with
 
 Every write tool’s `{kind:"declined"}` can carry `feedback`: the complete custom plan-review response reaches the model and renders as separate user feedback. Free text always declines the current plan; the model must revise the plan and request approval again.
 
-Files are saved with `AttachmentStore.saveFileStream`; validated receipts live in the `zotero_results` storage domain. Both services are required for oversized or managed background results. Any save, index, cancellation or integrity failure is an error. A backend without file support returns `ZOTERO_OUTPUT_TOO_LARGE` with guidance to configure a file-capable backend and repeat the read. Completed `job_output` for an owned Zotero job appends the same file reference without changing its canonical value. Nested PTC calls forward standard file context. Original background acknowledgements retain `resultSessionId`; the client can read an already-persisted receipt after restart, but running jobs are not resumed.
-
-The authenticated `GET /api/zotero/result?sessionId=<id>&seq=<event>&index=<file>` route reads only a file recorded at those persistent coordinates, or the verified receipt of that event's background acknowledgement. It does not accept a path or arbitrary attachment ID. Copy/download become available after the entire verified stream has completed. Attachments use the host lifecycle and may occupy disk beyond a Session's lifetime; this plugin does not delete shared files.
+Oversized and managed background results require host storage that supports files. Save, indexing, cancellation, and integrity failures are reported; a backend without file support returns `ZOTERO_OUTPUT_TOO_LARGE`, so configure file-capable storage before repeating the read. Saved background results remain available after a session restart; running jobs are not resumed. Attachments follow the host lifecycle and may remain on disk after a session ends.
 
 ---
 
@@ -263,7 +261,7 @@ When the optional `dsh-zotero/enrichment` component is enabled, search committed
 
 Output fields by result arm: `query`, `queryTerms`, `coverage`, `passages`.
 
-Coverage describes the stored parsed artifacts in scope. Its `status` is `complete`, `partial`, or `unavailable`. Complete coverage can yield zero matches. Passages carry verbatim text, heading path, half-open UTF-16 offsets, artifact ID, fingerprint, parser generation and Zotero refs where available. Use `zotero_retrieve` with the artifact ID to read the surrounding text. Search verifies the local attachment state and streams a SHA-256 check of the local PDF when binding a legacy ref without an instance qualifier. A linked attachment is checked with a credential-free HEAD request. Search never downloads a PDF or submits MinerU tasks.
+Coverage describes the stored parsed artifacts in scope. Its `status` is `complete`, `partial`, or `unavailable`. Complete coverage can yield zero matches. Passages carry verbatim text, heading path, half-open UTF-16 offsets, artifact ID, fingerprint, parser generation and Zotero refs where available. Use `zotero_retrieve` with the artifact ID to read the surrounding text. Search verifies the local attachment state and streams a SHA-256 check of the local PDF when binding a legacy ref without an instance qualifier. A linked attachment is checked with a credential-free HEAD request, and a hit reads the stored artifact.
 
 ### Example
 
@@ -806,21 +804,24 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 
 ## zotero_update_item
 
-Output fields by result arm: `changed`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `unchanged`, `version`.
-Correct an item's scalar metadata. Field validity follows Zotero's `itemTypeFields`: a field the item type does not accept is refused before any PATCH, and values must be non-blank text. The write carries the item's version precondition (`If-Unmodified-Since-Version`).
+Output fields by result arm: `changed`, `cleared`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `unchanged`, `version`.
+Correct a live regular item in the personal library. Read with `zotero_get` or `zotero_get_batch` first. Use `version` or `items[].item.version` as `expectedVersion`; stop if missing. The write carries the item's version precondition (`If-Unmodified-Since-Version`).
 
-Scalar updates validate every requested field against the item type, compare normalized wire values strictly, and PATCH only differences. A satisfied request returns `{kind: "applied", unchanged: true, changed: []}` with the observed item `version`, no new `libraryVersion`, and obtains no write key. Capability and both approval gates still apply.
+`set` accepts nonblank text for `title`, `date`, `url`, `doi`, `abstractNote`, `publicationTitle`, and `extra`. `clear` removes any of those except `title`. Supply at least one operation; neither may be empty when supplied. Fields must apply to the item type. Set a title in the same edit when removing an untitled item's existing URL. Annotations do not accept `clear`. Clearing `extra` removes its entire contents, including embedded citation keys and external identifiers. Resolve potential migrations from Extra into absent native fields before writing.
+
+The plan shows each version and before/after values. URL credentials, queries and fragments are hidden with a digest. Reduce the scope if the plan exceeds 64 KiB. Only differences are PATCHed and the tool reads back the saved state. `changed` lists actual changes; `cleared` is the subset removed. A satisfied request returns `{kind: "applied", unchanged: true, changed: [], cleared: []}` with the observed item version, no new library version and no write key request. Capability and both approval gates still apply.
 
 For a native highlight or underline, use its annotation ref and observed version to edit the comment, color, page label, or highlight/underline type. An empty comment or page label clears that field. Add or remove tags by name in the same versioned PATCH.
 
 ### Parameters
 
-| Parameter         | Type    | Required        | Description                                                                                                                                                                                                            |
-| ----------------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ref`             | string  | ✓               | Target item ref (`zotero://user/0/item/<KEY>`)                                                                                                                                                                         |
-| `set`             | object  | ✓               | At least one of: `title`, `date`, `url`, `doi`, `abstractNote`, `publicationTitle`, `extra`                                                                                                                            |
-| `expectedVersion` | integer | for annotations | Version observed before editing. Use `zotero://user/0/annotation/<KEY>` with `annotationComment`, `annotationColor` (six-digit hex), `annotationPageLabel`, or `annotationType` (`highlight` or `underline`) in `set`. |
-| `tagChanges`      | object  |                 | Annotation tags to `add` or `remove`, each a list of names. Use `set={}` for tag-only changes.                                                                                                                         |
+| Parameter         | Type    | Required        | Description                                                                                                                                                                    |
+| ----------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ref`             | string  | ✓               | Target item ref (`zotero://user/0/item/<KEY>`)                                                                                                                                 |
+| `set`             | object  | for annotations | Nonblank metadata values. For annotations use `annotationComment`, `annotationColor` (six-digit hex), `annotationPageLabel`, or `annotationType` (`highlight` or `underline`). |
+| `clear`           | array   |                 | Distinct fields to remove, separate from `set`. Do not clear the title or the only URL of an untitled item.                                                                    |
+| `expectedVersion` | integer | ✓               | Observed item or annotation version, not the library version.                                                                                                                  |
+| `tagChanges`      | object  |                 | Annotation tags to `add` or `remove`, each a list of names. Use `set={}` for tag-only changes.                                                                                 |
 
 ### Output
 
@@ -834,7 +835,13 @@ An unverifiable submitted write returns `{kind: "committed-unverified", committe
 ### Example
 
 ```text
-zotero_update_item(ref="zotero://user/0/item/ABCD1234", set={"title": "Attention Is All You Need (2017)", "doi": "10.48550/arXiv.1706.03762"})
+zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, set={"title": "Attention Is All You Need (2017)", "doi": "10.48550/arXiv.1706.03762"})
+```
+
+Remove only a confirmed URL:
+
+```text
+zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, clear=["url"])
 ```
 
 ---
@@ -877,23 +884,34 @@ The total number of operations in one call (create, update, and delete combined)
 | Parameter | Type     | Required | Description                                                                                                                             |
 | --------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `create`  | object[] | none     | Items to create. Each has `itemType` (required), `title` or `url`, and optionally `tags`, `collections`, `creators`, and similar fields |
-| `update`  | object[] | none     | Items to update. Each has `ref` (required), and optionally `addTags`, `removeTags`, `addCollections`, `removeCollections`               |
+| `update`  | object[] | none     | Each requires `ref` and accepts `set`, `clear`, `expectedVersion`, `addTags`, `removeTags`, `addCollections`, `removeCollections`       |
 | `delete`  | string[] | none     | Item refs to move to the trash (`zotero://user/0/item/<KEY>`)                                                                           |
 
 At least one of `create`, `update`, or `delete` must be given, and the total count must not exceed the cap.
+
+Any `set` or `clear` makes the entire batch update-only, with distinct items. Each scalar edit requires `expectedVersion` and follows `zotero_update_item` rules. Tags and memberships can change alongside metadata. All targets are checked again after approval; any version or content conflict before submission stops the whole batch. A single native POST sends only changed rows with library and per-item preconditions. After dispatch the batch is not atomic. Reconcile by original `update` index and ref. Stop subsequent batches on failure or uncertainty; do not resend.
 
 ### Output
 
 - Batch result: `{kind: "applied" | "partial" | "failed", total, created: [...], updated: [...], deleted: [...], unverified: [...], failed: [...], libraryVersion?, serverId?}`;
   - `kind: "partial"` means some operations completed while the rest failed or remain unverified; `kind: "failed"` means every operation failed.
   - `created`: `[{index, ref, key, version, itemType, title?, url?}]`, with fields taken from the object Zotero saved;
-  - `updated`: `[{ref, unchanged, addedTags, removedTags, addedCollections, removedCollections}]`
+  - `updated`: `[{index?, ref, version, unchanged, changed?, cleared?, addedTags, removedTags, addedCollections, removedCollections}]`; batches containing scalar edits always include `index`, `changed`, and `cleared`;
   - `deleted`: `[{ref, key, deleted: true, version, children: [ref...]}]`, listing the root items verified into the trash together with all descendants;
   - `unverified`: `[{op: "create" | "update" | "delete", index, committed: true, retryable: false, reason, key?, ref?, version?, libraryVersion?, serverId}]`;
   - `failed`: `[{op, index?, ref?, code, message, completedRefs?}]`, recording an item-level failure; when a deletion completes only partly, `completedRefs` lists the objects confirmed in the trash;
 - Declined on the plan card: `{kind: "declined"}`.
 
 ### Example
+
+```text
+zotero_batch_items(update=[
+  {"ref": "zotero://user/0/item/ABCD1234", "expectedVersion": 12, "clear": ["url"]},
+  {"ref": "zotero://user/0/item/EFGH5678", "expectedVersion": 19, "clear": ["url"], "set": {"title": "Revised title"}}
+])
+```
+
+Without scalar edits, operations may be combined:
 
 ```text
 zotero_batch_items(
@@ -921,10 +939,8 @@ Write tools are not registered by default, need `writeEnabled` turned on explici
    - Without a reusable grant, each request needs confirmation in Zotero's local authorization dialog (Allow once, Always Allow, or Decline). Multiple independent item updates share native batches of at most 50; Trash and restore batches follow child-to-parent dependencies. A single-use grant belongs exclusively to one request. Prompts share a rolling budget of five per minute and wait cancellably for capacity;
    - With `writePersistKey` on, the persistent key issued by Always Allow is stored safely in the host credentials manager; the settings page's "General → Writing" group can revoke it, and the next write asks again.
    - An approved operation has one 15-minute deadline, including the operation queue, authorization, writes and verification. The full read-modify-write cycle is serialized across transport rebuilds. Revocation atomically removes the stored secret; commit-unknown results retain their reconciliation status on cancellation.
-3. Shell write detection (turned into one approval):
-   - A listener detects write commands aimed at the local API and turns each one into a Harness approval request before the command runs, so an unauthorized script cannot modify the library unasked. This is best-effort, not a boundary.
-
-   Detection reads command text only and cannot cover every path. These paths are not detected:
+3. Shell write detection (denies on a match):
+   - `tools/pre-execute` recognizes write commands aimed at the local API in the command shapes below and denies them before execution. Detection reads command text only and misses these paths:
    - writing a request into a script file and then running it (`bash build.sh`);
    - an interpreter call whose command text does not spell the endpoint (URLs assembled at runtime in `python -c '...'` or `node -e '...'`); an interpreter call that spells the endpoint in its command text is still detected;
    - a URL hidden in an environment variable, a heredoc, or an encoding;
@@ -932,7 +948,7 @@ Write tools are not registered by default, need `writeEnabled` turned on explici
    - a `run_code` program that constructs a request at runtime, outside shell-text inspection;
    - any binary of the user's own.
 
-   The system prompt keeps the model on the write tools, and shell writes that bypass them are gated by the approval this detection raises. To make the library entirely unreachable from the shell, run the session without an unconstrained shell: use `tools.restrict({ deny: ["bash"] })` per agent, or a preset without a shell. A raw write that is confirmed and allowed runs outside the plugin's write domain, so it has no plan card, version precondition, Markdown-to-note HTML conversion, or provenance. The confirmation accepts that scope.
+   The system prompt keeps the model on the write tools; shell writes matching the command shapes above are denied. To make the library entirely unreachable from the shell, run the session without an unconstrained shell: use `tools.restrict({ deny: ["bash"] })` per agent, or a preset without a shell.
 
 ---
 
@@ -998,6 +1014,7 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero authorization or data write request rate limited (429)                                                                          |
 | `ZOTERO_WRITE_SURFACE_FAILED`              | Write tools registered, but a write-surface listener failed; write entry points refuse until the next successful application           |
 | `ZOTERO_SUBAGENT_WRITE_DENIED`             | A restricted subagent called a write tool; the refusal precedes execution and `info.name` is `zotero-subagent-guard`                   |
+| `ZOTERO_SHELL_WRITE_DENIED`                | A shell write matched a known direct-write shape and was denied before execution; `info.name` is `ZoteroError`                         |
 | `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | The research workflow exhausted its discovery or read budget; the refusal precedes execution and `info.name` is `zotero-research`      |
 
 ---
@@ -1117,7 +1134,7 @@ scholarly_read(id="2301.07041", query="attention mechanism")
 
 #### Network boundary
 
-The retrieval tools (`scholarly_search` / `scholarly_get` / `scholarly_citations` / `scholarly_verify`) reach only the fixed scholarly-index host allowlist (`src/scholarly/transport/hosts.ts`); the allowlist arm is HTTPS-only and applies the two-gate public-address check at every hop (lexical gate plus connect-time resolution and pinning), refusing loopback, private, and other non-public addresses. Full-text resolution is the exception: open-access PDFs and direct PDF links live on the publisher's own domains, so that path **does not apply the host allowlist** but still checks at every hop that the answer is a public address (loopback and private answers are refused), following at most 5 redirects. Behind a local fake-IP proxy, allowlisted index hosts and HTTPS fulltext targets accept the `198.18.0.0/15` placeholder (identity bound by the reviewed hostname and TLS); a plain-HTTP fulltext target still requires a validated public address and cannot use the placeholder. The URL passed as `id`, and any PDF address it resolves to, may therefore be any public host, so read only literature links from sources you trust.
+The retrieval tools (`scholarly_search` / `scholarly_get` / `scholarly_citations` / `scholarly_verify`) reach only the fixed scholarly-index host allowlist (`src/scholarly/transport/hosts.ts`). Index requests use HTTPS and apply the two-gate public-address check at every hop (lexical gate plus connect-time resolution and pinning), refusing loopback, private, and other non-public addresses. Open-access PDFs may be hosted on publisher domains outside the allowlist; downloads still validate public addresses at every hop and follow at most 5 redirects. Behind a local fake-IP proxy, allowlisted index hosts and HTTPS fulltext targets accept the `198.18.0.0/15` placeholder (identity bound by the reviewed hostname and TLS); a plain-HTTP fulltext target requires a real public address. The URL passed as `id`, and any PDF address it resolves to, may be any public host; use literature links from sources you trust.
 
 ---
 

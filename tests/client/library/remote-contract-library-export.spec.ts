@@ -3,7 +3,6 @@
  * and result arms, including the three result formats. Split from
  * `remote-contract-library.spec.ts` so the panel's export contract keeps its
  * own spec under the size budget.
- * @module tests/client/library/remote-contract-library-export
  */
 
 import {

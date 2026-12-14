@@ -3,7 +3,6 @@
  * panel with open, reparse, and discard actions. The list is fetched in a single
  * host inventory call. Rows use flat layouts with selection checkboxes, state-filtering
  * pills, and incremental paging.
- * @module dsh-zotero/client/enrichment/ParsedManagerTab
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {

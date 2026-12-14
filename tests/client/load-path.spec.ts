@@ -12,7 +12,6 @@
  * disappeared. The loader package is host-side and this lane's program carries
  * no Node types, so the consequence is asserted where it starts: the namespace
  * itself (patterns-5 P-672).
- * @module tests/client/load-path
  */
 
 import { describe, expect, it } from 'vitest'

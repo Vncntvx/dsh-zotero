@@ -6,7 +6,6 @@
  * The store replaced a module-scoped cache, so its ownership is part of the
  * contract: nothing here survives `dispose`, and two Zotero instances never
  * answer each other's reads.
- * @module tests/client/library/library-view-store
  */
 
 import { describe, expect, it, vi } from 'vitest'

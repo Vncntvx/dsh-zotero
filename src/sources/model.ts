@@ -6,7 +6,6 @@
  * never rendered as achievements. The model carries no harness execution
  * objects (no tool-call blocks); call-level diagnostics stay with the
  * built-in Trajectory view.
- * @module dsh-zotero/sources/model
  */
 
 import type { ZoteroExportItem } from '../types.js'

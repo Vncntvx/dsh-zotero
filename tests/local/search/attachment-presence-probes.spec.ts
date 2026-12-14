@@ -2,7 +2,6 @@
  * Attachment presence from scoped probes: when the candidate wire already
  * carries `numChildren`, the filtered scan probes only those parents in one
  * scoped `itemKey=` batch instead of walking the whole attachment index.
- * @module tests/local/search/attachment-presence-probes
  */
 import { expect, it, vi } from 'vitest'
 import type { ZoteroHttpClient } from '../../../src/http-client.js'

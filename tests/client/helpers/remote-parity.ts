@@ -2,7 +2,6 @@
  * The shared runner for the wire-contract parity specs: one table-driven
  * harness that fixes each boundary's strict codec on both arms and holds
  * them to the same verdicts over hand-written samples.
- * @module tests/client/helpers/remote-parity
  */
 
 import { describe, expect, it } from 'vitest'

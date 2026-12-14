@@ -3,7 +3,6 @@
  * The Scholarly form controller, its settings form component, and the
  * dedicated row configuration section. Key values are credential-port writes,
  * never settings writes.
- * @module tests/client/settings/scholarly-form
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

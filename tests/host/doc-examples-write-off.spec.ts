@@ -2,7 +2,6 @@
  * The write-off composition omits `scholarly_save_to_zotero`. Its documented
  * examples still get counted: the write-enabled gate validates them, and the
  * write-off gate skips exactly that tool.
- * @module tests/host/doc-examples-write-off
  */
 
 import { readFileSync } from 'node:fs'

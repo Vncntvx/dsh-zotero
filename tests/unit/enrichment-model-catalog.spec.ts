@@ -6,7 +6,6 @@
  * fetcher pins differently), and a bundle that ships fewer bytes than its
  * manifest claims. The first is a deep-equality check, the second an on-disk
  * verification of the model the package actually carries.
- * @module tests/unit/enrichment-model-catalog
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs'

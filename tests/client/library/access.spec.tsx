@@ -2,7 +2,6 @@
 /**
  * The library panel is a global-resource reader: a peer without the global
  * browse action gets one notice and no wire reads.
- * @module tests/client/library/access
  */
 
 import { cleanup, screen } from '@testing-library/react'

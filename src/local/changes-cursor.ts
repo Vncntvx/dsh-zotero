@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/local/changes-cursor
- */
-
 import { ALL_CHANGES_INCLUDES } from '../changes-contract.js'
 import { isNonNegativeSafeInteger } from '../json.js'
 import { normalizedServerId } from './identity.js'

@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Unit tests for ZoteroPluginDetailSection (plugins.detail.section slot): the
- * connection-card cases. The diagnostics integration (same section, single
- * probe, crash isolation) lives in
- * `ZoteroPluginDetailSection.diagnostics.spec.tsx`.
- * @module tests/client/settings/ZoteroPluginDetailSection
- */
-
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ZoteroPluginDetailSection } from '../../../src/client/components/plugin/ZoteroPluginDetailSection.tsx'

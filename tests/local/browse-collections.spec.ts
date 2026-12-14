@@ -1,7 +1,6 @@
 /**
  * Collections browsing: top-level paging and order, child navigation with
  * breadcrumbs, the instance fences, and the counts Zotero publishes per row.
- * @module tests/local/browse-collections
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

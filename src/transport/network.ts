@@ -8,7 +8,6 @@
  * host. Pure contracts stay browser-type-safe; production DNS/undici adapters
  * live in connections.ts. Errors identify hosts and addresses, never signed
  * URLs.
- * @module dsh-zotero/transport/network
  */
 
 import { PublicAddressError } from './public-url.js'

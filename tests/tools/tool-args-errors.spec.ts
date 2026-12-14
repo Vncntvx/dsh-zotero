@@ -6,7 +6,6 @@
  * contain. Those are argument corrections, not Zotero domain failures, so they
  * must surface as `ToolArgsError` / `INVALID_ARGS` at the tool boundary while
  * the shared domain rules keep `ZOTERO_INVALID_ARGUMENT` behind the wire.
- * @module tests/tools/tool-args-errors
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

@@ -1,7 +1,6 @@
 /**
  * Pure block readers shared by the Sources panel.
  * Extracts call state, presentation facts, and tool arguments from frozen blocks.
- * @module dsh-zotero/sources/presenters
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

@@ -2,7 +2,6 @@
  * Return focus to the control that opened a transient panel when it closes.
  * The panel records the focused element at mount, so the trigger does not have
  * to thread a ref through every action button.
- * @module dsh-zotero/client/reader/return-focus
  */
 
 import { useEffect, useRef } from 'react'

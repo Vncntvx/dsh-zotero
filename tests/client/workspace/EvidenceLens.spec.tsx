@@ -3,7 +3,6 @@
  * The evidence lens: grouping by literature, passage tags and labels,
  * coverage and availability honesty, passage dedup, the open-in-Zotero
  * verdict guard, and the copy fallback.
- * @module tests/client/workspace/EvidenceLens
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

@@ -10,7 +10,6 @@ import { useLibraryPreferences } from '../../library-preferences.tsx'
  * clipboard write and the stale-answer guards; the anchor button reflects the
  * active copy state and done label, failures stay inline beside the control,
  * and no copy is ever retried.
- * @module dsh-zotero/client/components/inspector/CitationActions
  */
 
 import { useEffect, useRef, useState } from 'react'

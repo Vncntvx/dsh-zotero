@@ -2,7 +2,6 @@
  * Blob download helper shared by the export surfaces: creates an object URL,
  * clicks an attached anchor (attached so Firefox fires `download` on it), and
  * revokes the URL after the click. The anchor is removed in the same task.
- * @module dsh-zotero/client/download
  */
 
 /** Download one payload as a file with the given name and MIME type. */

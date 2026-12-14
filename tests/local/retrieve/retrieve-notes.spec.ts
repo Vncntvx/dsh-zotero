@@ -3,7 +3,6 @@
  * its note source, a child note contributes every chunk of its full text with
  * locators, note bodies obey the configured budget, and child note records
  * carry their parent ref.
- * @module tests/provider/retrieve-notes
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

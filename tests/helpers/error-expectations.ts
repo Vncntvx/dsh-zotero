@@ -3,7 +3,6 @@
  * asserts it rejected with a `HarnessError` carrying the expected stable
  * code (and optionally a message fragment), handing the error back for
  * further assertions.
- * @module tests/helpers/error-expectations
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-llm'

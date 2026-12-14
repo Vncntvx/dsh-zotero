@@ -6,7 +6,6 @@
  * drive it with synthetic values and the session layer can feed ONNX outputs
  * straight in. No runtime dependency and no allocation beyond the pooled
  * vector.
- * @module dsh-zotero/enrichment/semantic/tensor
  */
 
 /** How one `[seq, dim]` hidden state collapses into a single `[dim]` vector. */

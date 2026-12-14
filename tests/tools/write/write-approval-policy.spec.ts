@@ -6,7 +6,6 @@
  * `approval/asked` + `approval/decided` audit pair. These cases pin the
  * outcome map and the fail-closed rules (no approval service, no agent)
  * without a full host lane.
- * @module tests/tools/write/write-approval-policy
  */
 
 import { describe, expect, it } from 'vitest'

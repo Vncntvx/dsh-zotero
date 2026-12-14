@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for the DiagnosticsCard nested in the service status section: the
- * first-answer gate, newest-first entries with the level filter and count
- * badge, the fetch-error line, the latest-N note, and the card's own crash
- * boundary. The copy bundle lives in `.copy`.
- * @module tests/client/DiagnosticsCard
- */
-
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

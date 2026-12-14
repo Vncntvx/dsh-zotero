@@ -10,6 +10,7 @@ import {
   assertReleaseAdvance,
   assertReleaseSource,
   assertReleaseTarget,
+  isMergeBaseNonAncestor,
 } from '../../../scripts/release-branch-guard.mjs'
 
 function readReleaseWorkflow() {
@@ -32,6 +33,13 @@ function installMatrixSteps() {
   }
   return workflow.jobs['web-composition']!.steps
 }
+
+it('treats only merge-base exit status 1 as an expected non-ancestor result', () => {
+  expect(isMergeBaseNonAncestor({ status: 1 })).toBe(true)
+  expect(isMergeBaseNonAncestor({ status: 0 })).toBe(false)
+  expect(isMergeBaseNonAncestor({ status: 128 })).toBe(false)
+  expect(isMergeBaseNonAncestor(new Error('git unavailable'))).toBe(false)
+})
 
 it('rejects a source SHA drift before a release ref can move', () => {
   expect(() =>

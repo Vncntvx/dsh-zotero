@@ -1,6 +1,5 @@
 /**
  * Create, update and delete Zotero note items.
- * @module dsh-zotero/local/write-notes
  */
 
 import {

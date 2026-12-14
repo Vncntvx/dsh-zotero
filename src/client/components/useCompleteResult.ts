@@ -2,7 +2,6 @@
  * The one complete-result reader shared by the export card and the generic file
  * toolview: fetch the persisted body by event coordinates, prefer the raw
  * export text, and never surface an aborted read as a failure.
- * @module dsh-zotero/client/components/useCompleteResult
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'

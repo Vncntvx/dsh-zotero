@@ -1,8 +1,3 @@
-/**
- * Types for `scripts/host-recipes.mjs`, driven by `tests/unit/tooling/host-recipes`.
- * @module dsh-zotero/scripts/host-recipes
- */
-
 /** One recorded rule: the declarations a stylesheet stated when the baseline was written. */
 export interface RecordedRule {
   /** The canonical selector list, as `scripts/shared/css-syntax.mjs` prints it. */

@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/client/components/library/useLibraryChildFeed
- */
-
 import { useCallback, useRef, useState } from 'react'
 import { ZOTERO_CHILD_PAGE_ROWS } from '../../../constants.ts'
 import { pageOffsetOf } from './library-model.ts'

@@ -4,7 +4,6 @@
  * the tests run in (a row is named by the first field it carries), because
  * that order is the contract; a reordering silently renames rows for both
  * readers at once.
- * @module tests/unit/browse-rows
  */
 
 import { describe, expect, it } from 'vitest'

@@ -8,7 +8,6 @@
  * which ran: an empty result means no overlap, `score` orders but does not
  * measure, `matchKind` says how the passage may be used, and a paraphrase can
  * only raise a passage.
- * @module tests/local/retrieve/evidence-ranker
  */
 
 import { describe, expect, it } from 'vitest'

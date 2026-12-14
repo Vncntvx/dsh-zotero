@@ -5,7 +5,6 @@
  * version checks, the batch buckets that mean "committed but unverifiable",
  * the sibling-listing checks, and the pre-commit refusals that must rethrow
  * instead of being dressed up as an unknown commit.
- * @module tests/local/write/verdicts
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

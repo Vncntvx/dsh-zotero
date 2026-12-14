@@ -1,4 +1,4 @@
-/** WP4/D1: real undici streaming, with the network boundary confined to loopback. */
+/** Real undici streaming, with the network boundary confined to loopback. */
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'

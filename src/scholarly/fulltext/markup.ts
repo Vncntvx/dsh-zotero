@@ -1,7 +1,6 @@
 /**
  * Markup converters for arXiv HTML (LaTeXML/ar5iv), JATS XML, and PDF.
  * Converts structured academic formats into plain Markdown with preserved headings and formulas.
- * @module dsh-zotero/scholarly/fulltext/markup
  */
 
 import { decodeEntities, plain } from '../sources/helpers.js'

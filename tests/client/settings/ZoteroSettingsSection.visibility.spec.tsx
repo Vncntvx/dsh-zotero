@@ -3,7 +3,6 @@
  * The Zotero core settings form renders only the visible subset of its
  * namespace, and a save writes only the fields the user edited: a hidden
  * config-file field has no control and never turns into a write by accident.
- * @module tests/client/settings/ZoteroSettingsSection.visibility
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

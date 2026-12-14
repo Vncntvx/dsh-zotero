@@ -1,10 +1,3 @@
-/**
- * The `zotero_get` tool surface: metadata reads with lazy children, notes,
- * annotations, attachments and collection names, the item render, and the
- * ref and argument checks that fail before any request.
- * @module tests/tools/get
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { annotationRow, attachment, collectionRow } from '../helpers/server/objects.js'

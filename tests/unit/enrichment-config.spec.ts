@@ -2,7 +2,6 @@ import { ARTIFACT_READER_DEFAULTS } from '../../src/artifact-reader-preferences.
 /**
  * The enrichment config resolver: unwraps volatile references and refuses
  * malformed values, mirroring the library resolver's contract.
- * @module tests/unit/enrichment-config
  */
 
 import { describe, expect, it } from 'vitest'

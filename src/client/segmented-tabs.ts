@@ -5,7 +5,6 @@
  * grid columns divide by `items.length`. Mapping a plain array loses that
  * invariant, so call sites would have to assert it; this helper carries it in
  * the type instead.
- * @module dsh-zotero/client/segmented-tabs
  */
 
 import type { SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives/client'

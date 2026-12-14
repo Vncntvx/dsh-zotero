@@ -1,4 +1,4 @@
-/** WP4/D3: the real manager's read-only bundle inspection and repair admission. */
+/** The real manager's read-only bundle inspection and repair admission. */
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 
 import { join } from 'node:path'

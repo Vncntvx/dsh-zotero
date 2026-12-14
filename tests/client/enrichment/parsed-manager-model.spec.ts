@@ -1,7 +1,6 @@
 /**
  * Pure row derivations behind the manager's rows: the short id, the source
  * descriptor, the byte total and the last page index.
- * @module tests/client/enrichment/parsed-manager-model
  */
 
 import { describe, expect, it } from 'vitest'

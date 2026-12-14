@@ -12,7 +12,6 @@
  * each `get('zotero')` resolution, so the recorder is the stable instance
  * marker (the same one the settings specs use); a remount would construct a
  * fresh service with a fresh recorder.
- * @module tests/host/config-commit
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

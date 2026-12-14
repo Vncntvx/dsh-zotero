@@ -3,7 +3,6 @@
  * cache reuse, the wire headers/timeouts, and the two failure classes (task
  * failure and poll exhaustion). The MinerU client is a scripted stub; no
  * socket opens. The single-flight coordinator has its own spec.
- * @module tests/host/enrichment-parse-once
  */
 
 import { createHash } from 'node:crypto'

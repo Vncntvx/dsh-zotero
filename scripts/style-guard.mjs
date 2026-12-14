@@ -66,7 +66,6 @@ import {
  * The predicates below are exported and driven by `tests/unit/tooling/style-guard` so
  * the guards cannot decay: a parser that stopped matching the form its
  * docstring names would otherwise fail the suite green.
- * @module scripts/style-guard
  */
 
 import { readFileSync, readdirSync } from 'node:fs'

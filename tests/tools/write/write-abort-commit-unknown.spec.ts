@@ -9,7 +9,6 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * tool, approval gate, plan card, domain, and write transport — the same
  * stack the deadline-driven commit-unknown case in `write-tools.spec.ts`
  * exercises, differing only in how the cancellation arrives.
- * @module tests/tools/write/write-abort-commit-unknown
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

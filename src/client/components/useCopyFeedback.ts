@@ -22,7 +22,6 @@
  * what is on screen. Passing a streaming value as `subjectKey` is the mistake
  * this split exists to prevent: every new chunk would cancel the copy the user
  * just asked for.
- * @module dsh-zotero/client/components/useCopyFeedback
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'

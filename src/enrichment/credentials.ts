@@ -6,7 +6,6 @@
  * a non-empty reference that cannot be resolved is a configuration failure,
  * never a silent fallback to the free API or an anonymous request. The free
  * API never calls this module at all.
- * @module dsh-zotero/enrichment/credentials
  */
 
 import type { Context } from '@deepseek-ai/cordis'

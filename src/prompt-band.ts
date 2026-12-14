@@ -9,8 +9,6 @@
  * The module is dependency-free on purpose: the scholarly component imports it
  * without dragging the parent component's config and constants into its own
  * bundle.
- *
- * @module dsh-zotero/prompt-band
  */
 
 import type { Context } from '@deepseek-ai/cordis'

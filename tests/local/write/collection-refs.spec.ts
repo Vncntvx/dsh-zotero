@@ -5,7 +5,6 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * listing lacks fall back to single-object reads (typed 404 included), and a
  * ref claiming another serving instance is never silently re-pointed at this
  * instance's object. Input order is preserved.
- * @module tests/local/write/collection-refs
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

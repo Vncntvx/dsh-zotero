@@ -1,7 +1,6 @@
 /**
  * Cancellation after an update landed must report that committed ref, because
  * the next turn cannot safely retry it.
- * @module tests/local/write/batch-partial-progress
  */
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { batchItems } from '../../../src/local/write-batch.js'

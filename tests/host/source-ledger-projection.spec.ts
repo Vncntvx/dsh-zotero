@@ -3,7 +3,6 @@
  * The host-side literature-trail fold: settled Zotero outcomes become a
  * bounded workspace, unrelated and malformed events change nothing, and the
  * projection state survives a JSON round trip.
- * @module tests/host/source-ledger
  */
 
 import { describe, expect, it } from 'vitest'

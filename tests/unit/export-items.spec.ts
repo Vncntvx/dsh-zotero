@@ -2,7 +2,6 @@
  * The shared BibTeX field grammar: the key source the client's exports lens
  * compiles with `g`, and the brace/quote-aware field reader the host's entry
  * fingerprinting uses.
- * @module tests/export-items
  */
 
 import { describe, expect, it } from 'vitest'

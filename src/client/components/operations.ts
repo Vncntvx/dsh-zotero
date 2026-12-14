@@ -3,7 +3,6 @@
  * panel's fixed order (running, failed, stopped). Every surface that shows
  * operation facts (row badges, the dossier, and the exports lens) renders
  * these same labels so the vocabulary cannot drift.
- * @module dsh-zotero/client/components/operations
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

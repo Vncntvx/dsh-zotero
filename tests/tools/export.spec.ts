@@ -1,11 +1,4 @@
 import { serveExportText } from '../helpers/server/export.ts'
-/**
- * The `zotero_export` tool surface: citation pairing and caller ordering,
- * style and locale pass-through, verbatim bibliography text, bibtex
- * itemization, and the ref-cap and blank-argument validations.
- * @module tests/tools/export
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { invalidRefMessage } from '../../src/refs.js'
 import {

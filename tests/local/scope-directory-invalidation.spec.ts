@@ -3,7 +3,6 @@
  * behaviours: the single-object resolution cache is capped, an invalidation
  * drops only the named endpoint's state (cached, in-flight, and breadcrumb),
  * and the breadcrumb walk caches misses without hiding real failures.
- * @module tests/local/scope-directory-invalidation
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

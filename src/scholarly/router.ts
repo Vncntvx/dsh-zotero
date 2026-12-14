@@ -11,8 +11,6 @@
  * does not read as general language, and `attention` qualifies only with its
  * technical neighbor. Anything genuinely ambiguous falls through to the broad
  * default, which asks the general indexes instead of guessing.
- *
- * @module dsh-zotero/scholarly/router
  */
 
 import { SCHOLARLY_SOURCE_IDS, type ScholarlySourceId } from './types.js'

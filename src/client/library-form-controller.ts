@@ -4,7 +4,6 @@
  *
  * Follows the harness SettingsFormModel pattern: staged edits,
  * revision-fenced atomic mutations, discard on unmount.
- * @module dsh-zotero/client/library-form-controller
  */
 
 import {

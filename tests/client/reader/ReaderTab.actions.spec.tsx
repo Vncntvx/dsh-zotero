@@ -2,7 +2,6 @@
 /**
  * ReaderTab overlap picking and denied-access rendering. Session identity
  * specs live in `ReaderTab.session.spec.tsx`.
- * @module tests/client/reader/ReaderTab.actions
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

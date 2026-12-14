@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** Independent request lanes, restoration and inspector lifetime. */
 import { act, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ITEM_DETAIL, searchPage } from '../helpers/library-panel-harness.tsx'

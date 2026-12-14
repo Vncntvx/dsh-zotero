@@ -6,7 +6,6 @@
  * Each card is rendered in both collapsed and expanded states with canonical
  * arguments and presentation metadata, verifying structure, disclosure, and
  * inspectability.
- * @module tests/client/toolviews/cards-contract
  */
 
 import { cleanup, render } from '@testing-library/react'

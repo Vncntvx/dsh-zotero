@@ -3,8 +3,6 @@
  * `ScholarlyPaper`. Pure record mapping — no HTTP.
  *
  * Request construction and refusal handling live in `sources-requests.spec.ts`.
- *
- * @module tests/scholarly/sources/sources-parsing
  */
 
 import { describe, expect, it } from 'vitest'

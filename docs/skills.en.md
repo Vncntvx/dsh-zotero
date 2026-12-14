@@ -33,14 +33,15 @@ Every research SOP and composite workflow is model-invocable only: registration 
 
 Scholarly means the `dsh-zotero/scholarly` component. Its four skills are absent while it is disabled. Core skills use conditional external verification/fulltext recipes when those tools are available, and return local results with evidence gaps otherwise.
 
-## Composite workflows and handoffs
+## Composite workflows and coordination
 
 - `zotero-systematic-review` records a protocol, screening decisions, appraisal, extraction, comparison, synthesis and citation audit.
 - `zotero-research-proposal` connects a field map and evidence gaps to rival explanations, predictions and verification designs.
 - `zotero-manuscript-writing` connects claims to evidence before drafting and audits the completed draft.
 - `zotero-peer-review` tracks manuscript and reviewer issues through appraisal, checks and draft replies.
 - `zotero-cross-study-analysis` records screening, methods, extracted values, comparable groups and remaining disagreements.
-- `zotero-research-workflow` routes complex requests. When no template fits, it defines a custom graph using leaf SOPs only.
+
+`zotero-research-workflow` is the workflow coordinator. It routes complex requests and defines a custom graph using leaf SOPs when none of the five templates fits.
 
 Composite workflows save automatically to the current Workspace. A standalone SOP defaults to the session; `promote` copies an artifact to Profile and `import` copies it to the current Workspace. Save a `ResearchQuestion` with a `protocol` row containing `workflow`, `question`, `scope`, the discipline profile and research constraints. Custom workflows attach a `workflowPlan` of up to 20 stages to the protocol; each stage uses one registered leaf SOP, and stages neither nest composite workflows nor form cycles. Systematic-review and cross-study protocols also define `eligibility` and `extractionFields`. Peer-review protocols assign each issue a stable `issueId`. In each turn that performs workflow research, call `guide` with the protocol ID and `activate=true` and wait for it to settle. The guide lists exact current inputs, saved outputs, workflow status and cumulative budget. Default scope is three discovery calls with at most eight results each and 24 distinct read targets across turns, with at most 12 unique works per active turn. Batch reads count unique works, and rereading a work does not consume the cumulative allowance again. Set `searchLimit` (1–100) and `readLimit` (1–500) after the user approves a scope change. Ordinary single-turn queries run outside this budget.
 
@@ -67,6 +68,8 @@ SOPs provide ordered phases, recipe examples, failure rules, and output contract
 
 Prefer batch metadata for known local refs: up to 50 unique refs, standard fields. Match external fingerprints in batches, each with a unique `inputId` and DOI or title; avoid repeating a full-library DOI scan per paper. Correct a parameter name once against the schema rather than guessing repeatedly.
 
+For resolver cleanup, page through the entire authorized scope or verified saved search before writing. Read actual URLs with `zotero_get_batch`. Match the parsed hostname and path, for example `go.exlibris.link` with one eight-character code, not keyword hits. Deduplicate by instance, library and key; record old values, versions and intended values. Stop on incomplete reads. Review [metadata updates](tools.en.md#zotero_batch_items) batch by batch. Stop and report remaining scope on conflict, refusal, partial completion or uncertainty.
+
 ## Evidence and safety boundaries
 
 - Locate sections from attachment metadata and annotations, retrieve relevant BM25 passages, and quote source text with verified locators.
@@ -77,10 +80,4 @@ Prefer batch metadata for known local refs: up to 50 unique refs, standard field
 
 ## Registration and maintenance
 
-`src/skills/` is Host-only. Each SOP declares TypeScript data and Markdown instructions; `definition.ts` renders shared contracts and JSON recipes, while `register.ts` uses optional `ctx.inject(['skills'])` registration. Core registers its 14 professional SOPs, five composite templates and one workflow coordinator from the General → Research workflows selection, all enabled by default; a composite workflow pulls in its required stage SOPs, and `researchEnabled` off withdraws every core Skill. Scholarly registers four professional SOPs. Fibers remove registrations when components or the registry unload, and a late or replaced registry rebinds automatically.
-
-The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.2.3-alpha.4`, and npm updates the lockfile.
-
-Test ownership: `tests/host/skills.spec.ts` covers composition and lifecycle; `tests/scholarly/skills.spec.ts` covers the external authorization catalog; `tests/host/skill-contracts.spec.ts` checks every recipe against recipe arguments, the parameter tables parsed from both language tool references, and real schema properties, with recursive nested-key checks and tool-name scans across model-facing fields; `tests/host/subagent-view.spec.ts` covers the scoped tool view and restriction lifecycle, `tests/host/subagent-guard.spec.ts` covers the one-time restriction, late-registered write tools, and execution-time denial; `tests/unit/tooling/client-graph-authority.spec.ts` refuses browser imports. Tests access neither a real library nor external indexes.
-
-Before release run focused specs, `npm run typecheck`, `npm test` and `npm run release:check`. Builds compile TS bodies directly, without copying Markdown assets. Release gates check client authority, coverage, build and packaging. Parameter contracts remain in the [tool reference](tools.en.md).
+The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.3.0-rc.1`, and npm updates the lockfile.

@@ -5,7 +5,6 @@
  * reducer's per-call output rules live in `reducer-evidence.spec.ts` (the
  * evidence a retrieve folds in), and `reducer-outputs.spec.ts` (export
  * artifacts, attachment resolution and hint precedence, operation counters).
- * @module tests/client/sources/reducer
  */
 
 import { describe, expect, it } from 'vitest'

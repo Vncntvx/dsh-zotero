@@ -18,12 +18,12 @@ import { coverageThresholds } from '../../../vitest.config.ts'
 
 it('locks the reviewed ratchet ceilings and grandfathered paths', () => {
   expect({ MAX_SPEC_LINES, MAX_HELPER_LINES, HELPER_SIZE_BASELINE }).toEqual({
-    MAX_SPEC_LINES: 726,
+    MAX_SPEC_LINES: 722,
     MAX_HELPER_LINES: 300,
     HELPER_SIZE_BASELINE: {
-      'tests/client/helpers/source-fixtures.ts': 128,
-      'tests/client/helpers/apply-world.ts': 350,
-      'tests/client/helpers/library-panel-harness.tsx': 146,
+      'tests/client/helpers/source-fixtures.ts': 127,
+      'tests/client/helpers/apply-world.ts': 349,
+      'tests/client/helpers/library-panel-harness.tsx': 145,
       'tests/host/support/enrichment-parse-endpoints.ts': 332,
       'tests/host/support/enrichment-parse-jobs.ts': 323,
     },

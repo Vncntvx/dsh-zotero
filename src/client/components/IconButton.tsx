@@ -2,7 +2,6 @@
  * Icon-only control built on the host `Button`. `ui-primitives` has no round or
  * square icon-only variant, so this adapter supplies geometry only; fill,
  * hover, focus, disabled state, and typography stay the host's.
- * @module dsh-zotero/client/components/IconButton
  */
 
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'

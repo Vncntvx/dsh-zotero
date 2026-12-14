@@ -8,7 +8,6 @@
  * promotion. These are composition-level versions of that invariant — the
  * real service, its real tool registration, and a registry mounted between
  * two calls.
- * @module tests/scholarly/service-jobs-late-registry
  */
 
 import { ToolCallId } from '@deepseek-ai/dsh-llm'

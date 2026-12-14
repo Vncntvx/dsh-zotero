@@ -11,7 +11,6 @@
  * - `academic`: Standard 768-dim multilingual baseline (Alibaba GTE Multilingual Base).
  *
  * Shipped as a pure module allowlisted for browser and node import.
- * @module dsh-zotero/enrichment-model-catalog
  */
 
 export const SEMANTIC_MODEL_KEYS = [
@@ -45,7 +44,6 @@ export interface SemanticModelEntry {
   readonly key: SemanticModelKey
   /** Underlying physical model identifier (used for disk directories). */
   readonly physicalKey: string
-  /** Human-readable display label. */
   readonly label: string
   /** Underlying model name for display. */
   readonly physicalModel: string
@@ -61,9 +59,7 @@ export interface SemanticModelEntry {
   readonly dimension: number
   /** Hard context window ceiling. */
   readonly maxTokens: number
-  /** Supported languages. */
   readonly languages: readonly string[]
-  /** Upstream license. */
   readonly license: string
   /**
    * Pooling over the token embeddings the encoder returns, verified for every
@@ -80,7 +76,6 @@ export interface SemanticModelEntry {
   readonly queryPrefix: string
   /** Instruction prefix applied before tokenizing a document/passage. */
   readonly documentPrefix: string
-  /** Pinned asset files. */
   readonly files: readonly SemanticModelFileEntry[]
 }
 

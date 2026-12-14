@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/local/search-query
- */
-
 import type { ZoteroSearchRequest } from '../types.js'
 import { setPage } from './pagination.js'
 import { isLiteralSearchTag } from '../search-tags.js'

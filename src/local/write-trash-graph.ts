@@ -3,7 +3,6 @@
  * delete drive the same children-first per-node PATCH and the same read-back
  * proof; polarity, receipts, and error policy stay with the callers, whose
  * failure contracts genuinely differ.
- * @module dsh-zotero/local/write-trash-graph
  */
 
 import { libraryPrefix, PERSONAL_LIBRARY } from '../refs.js'

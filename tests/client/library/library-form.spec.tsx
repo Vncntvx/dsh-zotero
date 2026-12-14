@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for the library settings form and row configuration section
- * (plugins.row.config) for the dsh-zotero#library component.
- * @module tests/client/library/library-form
- */
-
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { CitationFormController } from '../../../src/client/citation-form-controller.ts'

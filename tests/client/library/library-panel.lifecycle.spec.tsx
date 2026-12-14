@@ -3,7 +3,6 @@
  * Probe-driven chrome and the session view's lifecycle: the diagnostics menu
  * facts, the offline note with and without a diagnosis, and the per-session
  * cache a removed session drops.
- * @module tests/client/library/library-panel.lifecycle
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

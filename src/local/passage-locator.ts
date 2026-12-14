@@ -6,14 +6,12 @@
  * ranking each candidate item's evidence; the enrichment row installs a
  * locator over its committed MinerU Markdown index so parsed-only documents
  * are found too. The slot is read per request and withdrawn on unmount.
- * @module dsh-zotero/local/passage-locator
  */
 
 import type { ZoteroLocatePassageCandidateView } from '../contract.js'
 
 export type PassageLocateCandidate = ZoteroLocatePassageCandidateView
 
-/** One bounded locate request. */
 export interface PassageLocateInput {
   readonly query: string
   /** Maximum candidates the caller will display. */

@@ -1,12 +1,3 @@
-/**
- * The zotero Remote service: the web tab's live surface. The configuration
- * plane reads and writes the namespace through the shared configuration form,
- * so the Remote carries the facts and actions the settings plane cannot take
- * itself: the connectivity probe, attachment resolution, diagnostics,
- * protocol wake-up, and write-grant revocation.
- * @module tests/remote
- */
-
 import { Context } from '@deepseek-ai/cordis'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { mkdtemp } from 'node:fs/promises'
@@ -23,7 +14,6 @@ import { statusView } from '../helpers/status-view.ts'
 /** A signal that never aborts: direct calls pass the carrier signal the gateway would inject. */
 const LIVE_SIGNAL = new AbortController().signal
 
-/** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
 afterEach(async () => {
   await lane?.ctx.fiber.dispose()

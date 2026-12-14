@@ -4,7 +4,6 @@
  * unavailable fact is rendered rather than faked, downloads carry the staged
  * fields (and `force` only when asked), and a stale status response never
  * overwrites a newer one.
- * @module tests/client/enrichment/enrichment-model-controller
  */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'

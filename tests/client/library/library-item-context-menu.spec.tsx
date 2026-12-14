@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * The library item list hands every row the `zoteroItem` context-menu target.
- * @module tests/client/library/library-item-context-menu
  */
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

@@ -3,7 +3,6 @@
  * character count. Code and display math are kept out of the request entirely;
  * every translated chunk carries the document title, outline and section so a
  * long paper keeps one vocabulary from start to finish.
- * @module dsh-zotero/client/parsed-translation
  */
 import {
   ZOTERO_READER_TRANSLATION_CONTEXT_CHARS,

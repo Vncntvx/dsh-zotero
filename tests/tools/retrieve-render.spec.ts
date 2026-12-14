@@ -1,7 +1,6 @@
 /**
  * The `zotero_retrieve` evidence renderer: coverage, locators, skipped
  * sources, cut flags, and honest empty-answer wording.
- * @module tests/tools/retrieve-render
  */
 
 import { describe, expect, it } from 'vitest'

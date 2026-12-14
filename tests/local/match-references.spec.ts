@@ -6,7 +6,6 @@
  * search-stub lane. The sweep can no longer see a server-declared cursor
  * (the walker derives windows arithmetically), so the old cursor-fence case
  * is covered by the walker's own pagination spec instead.
- * @module tests/local/match-references
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

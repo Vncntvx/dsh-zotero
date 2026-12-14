@@ -3,7 +3,6 @@
  * The inspector's reading anatomy: the abstract's own five-to-six-line window,
  * the section disclosure it lives inside, and the one text column every block
  * starts on.
- * @module tests/client/library/library-inspector-layout
  */
 import { LibraryPreferencesContext } from '../../../src/client/library-preferences.tsx'
 import { LIBRARY_DEFAULTS, LIBRARY_SECTIONS } from '../../../src/library-preferences.ts'

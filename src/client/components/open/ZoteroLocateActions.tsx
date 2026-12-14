@@ -2,7 +2,6 @@
  * Copy actions for locating a Zotero item: the title, to paste into Zotero
  * Quick Search (Cmd/Ctrl+F), and the canonical `zotero://select` deep link,
  * to paste into notes or an address bar.
- * @module dsh-zotero/client/components/open/ZoteroLocateActions
  */
 
 import clsx from 'clsx'

@@ -3,7 +3,6 @@
  * The enrichment settings page: the free/pro switch is independent of the token,
  * a configured token is masked, and the output-directory field stages a path
  * that reset clears back to the default.
- * @module tests/client/enrichment/enrichment-settings-form
  */
 
 import { fireEvent, render, screen as rtlScreen, within } from '@testing-library/react'

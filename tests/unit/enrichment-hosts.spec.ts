@@ -1,7 +1,6 @@
 /**
  * The MinerU host table: only the fixed API host is statically allowed, and
  * the endpoint builders address it.
- * @module tests/unit/enrichment-hosts
  */
 
 import { describe, expect, it } from 'vitest'

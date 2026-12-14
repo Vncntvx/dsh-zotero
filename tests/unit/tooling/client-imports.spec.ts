@@ -3,7 +3,6 @@
  * `/client` entry. The package root is an empty host entry in Node, so a root
  * import loses primitives or slots when the test platform or the loader
  * resolves it.
- * @module tests/unit/client-imports
  */
 
 import { readdirSync, readFileSync } from 'node:fs'

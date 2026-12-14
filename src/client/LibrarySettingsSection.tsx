@@ -2,7 +2,6 @@
  * Dedicated settings page for the `dsh-zotero#library` row in the Plugins
  * manager, rendered in the plugins.row.config slot. Library preferences and the
  * shared CSL defaults compose into one harness `SettingsForm` and one save.
- * @module dsh-zotero/client/LibrarySettingsSection
  */
 
 import { useMemo, type ReactNode } from 'react'

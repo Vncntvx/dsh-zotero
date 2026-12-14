@@ -2,7 +2,6 @@
 /**
  * In-app PDF reader button tests: sidebar opening, on-demand resolution,
  * error handling, and visual/aria states.
- * @module tests/client/open/PdfReadButton
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

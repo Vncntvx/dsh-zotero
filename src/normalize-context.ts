@@ -1,6 +1,5 @@
 /**
  * Shared identity and text rules used by Zotero record normalizers.
- * @module dsh-zotero/normalize-context
  */
 
 import { asRecord, asString, detachUtf16, isObjectKey } from './json.js'

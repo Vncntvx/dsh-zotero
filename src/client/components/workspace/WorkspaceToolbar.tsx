@@ -3,7 +3,6 @@
  * Connected shows a state dot, connection note, lens tabs (文献 | 导出),
  * session literature metrics ribbon, refresh control, and diagnostic menu.
  * Failures render as one full-width error banner with diagnosis and refresh.
- * @module dsh-zotero/client/components/workspace/WorkspaceToolbar
  */
 
 import { useState } from 'react'

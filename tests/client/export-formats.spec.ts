@@ -1,9 +1,3 @@
-/**
- * Tests for pure export formatting helpers: format labels, extensions, MIME types,
- * filename sanitization, filename synthesis, and artifact timestamps.
- * @module tests/client/export-formats
- */
-
 import { describe, expect, it } from 'vitest'
 import {
   artifactTimeOf,

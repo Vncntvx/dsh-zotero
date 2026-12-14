@@ -6,7 +6,6 @@
  * rather than folding into a function's block. The compact search-hit
  * projection `normalizeSearchItem` and its hostile-input contract live in
  * `normalize-search-item.spec.ts`.
- * @module tests/unit/normalize/normalize-item-detail
  */
 
 import { describe, expect, it } from 'vitest'

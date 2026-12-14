@@ -3,7 +3,6 @@
  * client-safe local sources and platform modules. Host codecs, the Typert
  * manifest, zod, and schemastery must fail at resolve time or via the
  * metafile allowlist.
- * @module tests/unit/client-graph-authority
  */
 
 import { describe, expect, it } from 'vitest'
@@ -87,6 +86,16 @@ describe('client graph authority', () => {
       expect.objectContaining({ kind: 'host-local', key: 'src/config.ts' }),
     ])
   })
+  it('keeps build inputs outside the source tree out of the host-local verdict', () => {
+    // A metafile carries build inputs that are not source — the manifest, the
+    // lockfile, fixtures. They are not host authority, so the local allowlist
+    // does not judge them; only the plugin's own `src/**` tree does.
+    const violations = clientGraphViolations(
+      metafileOf(['package.json', 'package-lock.json', 'tsconfig.client.json']),
+    )
+    expect(violations).toEqual([])
+  })
+
   it('allows client-safe local sources and the inline allowlist', () => {
     const violations = clientGraphViolations(
       metafileOf([
@@ -106,6 +115,7 @@ describe('client graph authority', () => {
         'src/enrichment-preferences.ts',
         'src/skills/research-stages.ts',
         'node_modules/clsx/dist/clsx.mjs',
+        'node_modules/character-entities/index.js',
         'node_modules/@deepseek-ai/dsh-util-values/lib/index.js',
       ]),
     )

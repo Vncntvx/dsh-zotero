@@ -11,6 +11,7 @@ import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { PERFORMANCE_REPORT_KIND, performanceRegressions } from './perf-regressions.mjs'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -31,6 +32,7 @@ await mkdir(dirname(output), { recursive: true })
 const env = { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch }
 const archivePath = join(scratch, `dsh-zotero-archive-${process.pid}.json`)
 const searchPath = join(scratch, `dsh-zotero-search-${process.pid}.json`)
+const researchStoreDirectory = join(scratch, `dsh-zotero-research-store-${process.pid}`)
 try {
   await run(
     process.execPath,
@@ -46,48 +48,69 @@ try {
     env,
     maxBuffer: 64 * 1024 * 1024,
   })
+  await mkdir(researchStoreDirectory, { recursive: true })
+  const researchStoreWorkloads = []
+  for (const artifactCount of [10, 100, 1000]) {
+    for (const revisionsPerArtifact of [1, 8]) {
+      const workloadPath = join(
+        researchStoreDirectory,
+        `${artifactCount}-artifacts-${revisionsPerArtifact}-revisions.json`,
+      )
+      const storageRoot = join(
+        researchStoreDirectory,
+        `${artifactCount}-artifacts-${revisionsPerArtifact}-revisions-storage`,
+      )
+      /** @param {'prepare' | 'measure'} phase */
+      const runResearchWorkload = async (phase) =>
+        await run(
+          process.execPath,
+          [
+            join(root, 'node_modules/vitest/vitest.mjs'),
+            'run',
+            'tests/host/research-store-wallclock.spec.ts',
+            '--pool=forks',
+          ],
+          {
+            cwd: root,
+            env: {
+              ...env,
+              RESEARCH_PERF_ARTIFACTS: String(artifactCount),
+              RESEARCH_PERF_REVISIONS: String(revisionsPerArtifact),
+              RESEARCH_PERF_PHASE: phase,
+              RESEARCH_PERF_STORAGE: storageRoot,
+              ...(phase === 'measure' ? { RESEARCH_PERF_OUTPUT: workloadPath } : {}),
+            },
+            maxBuffer: 64 * 1024 * 1024,
+          },
+        )
+      await runResearchWorkload('prepare')
+      await runResearchWorkload('measure')
+      researchStoreWorkloads.push(JSON.parse(await readFile(workloadPath, 'utf8')))
+    }
+  }
   const report = {
-    kind: 'release-machine wall-clock report; not a CI gate',
+    kind: PERFORMANCE_REPORT_KIND,
     node: process.version,
     generatedAt: new Date().toISOString(),
     archive: JSON.parse(await readFile(archivePath, 'utf8')),
     search: JSON.parse(await readFile(searchPath, 'utf8')),
+    researchStore: {
+      storage: 'JsonStorage per-record storage-domain backend',
+      workloads: researchStoreWorkloads,
+    },
   }
   await writeFile(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
   if (baseline !== undefined) {
     const previous = JSON.parse(await readFile(baseline, 'utf8'))
-    /** @type {string[]} */
-    const regressions = []
-    /**
-     * @param {unknown} current
-     * @param {unknown} before
-     * @param {string} path
-     */
-    const walk = (current, before, path) => {
-      if (typeof current === 'number' && typeof before === 'number' && before > 0) {
-        const ratio = current / before
-        if (/Ms$/u.test(path) && ratio > 1.25)
-          regressions.push(`${path}: ${before} -> ${current} (${(ratio * 100).toFixed(1)}%)`)
-        return
-      }
-      if (
-        current === null ||
-        before === null ||
-        typeof current !== 'object' ||
-        typeof before !== 'object'
-      )
-        return
-      const previousRecord = /** @type {Record<string, unknown>} */ (before)
-      for (const [key, value] of Object.entries(current)) {
-        if (key in previousRecord)
-          walk(value, previousRecord[key], path === '' ? key : `${path}.${key}`)
-      }
-    }
-    walk(report, previous, '')
+    const regressions = performanceRegressions(report, previous)
     if (regressions.length > 0)
-      throw new Error(`Wall-clock regression beyond 25%:\n${regressions.join('\n')}`)
+      throw new Error(`Performance regression beyond 25%:\n${regressions.join('\n')}`)
   }
   console.log(JSON.stringify({ output, baseline: baseline ?? null }, null, 2))
 } finally {
-  await Promise.all([rm(archivePath, { force: true }), rm(searchPath, { force: true })])
+  await Promise.all([
+    rm(archivePath, { force: true }),
+    rm(searchPath, { force: true }),
+    rm(researchStoreDirectory, { recursive: true, force: true }),
+  ])
 }

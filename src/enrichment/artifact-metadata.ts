@@ -5,7 +5,6 @@
  * probe arm additionally validates the source against the stored stamp. The
  * service and the test fixtures compose the same functions, so a probe always
  * means exactly what a single-target inspect means.
- * @module dsh-zotero/enrichment/artifact-metadata
  */
 
 import type { MineruClient } from './transport.js'

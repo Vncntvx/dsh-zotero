@@ -1,10 +1,3 @@
-/**
- * The `zotero_get` provider contract: item detail with lazy children and
- * collection names, and attachment resolution to verified on-disk files or
- * linked URLs.
- * @module tests/provider/get
- */
-
 import { attachmentTypeMessage } from '../../src/errors.js'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

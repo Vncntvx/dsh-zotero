@@ -22,7 +22,6 @@
  *
  * Reciprocal-rank fusion, equal weights, `k = 60`, matching the scholarly
  * subsystem's constant in `src/scholarly/fusion.ts`.
- * @module dsh-zotero/local/evidence-ranker
  */
 
 import { createHash } from 'node:crypto'

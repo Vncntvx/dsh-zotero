@@ -1,7 +1,6 @@
 /**
  * The WSL mount table: `/proc/mounts` line parsing, per-owner memoization of
  * the discovered drive map, and graceful behavior when the table is absent.
- * @module tests/local/wsl-mount-memo
  */
 import { describe, expect, it, vi } from 'vitest'
 import {

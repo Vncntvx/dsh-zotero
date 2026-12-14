@@ -1,7 +1,6 @@
 /**
  * Types for `scripts/fetch-semantic-model.mjs`, the build-time model fetcher.
  * Only the command-line contract is exposed; downloading is not unit-tested.
- * @module dsh-zotero/scripts/fetch-semantic-model
  */
 
 import type { SemanticDownloadSource } from '../lib/enrichment-model-catalog.js'

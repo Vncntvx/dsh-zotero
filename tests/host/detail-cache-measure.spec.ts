@@ -2,7 +2,6 @@
  * Measures whether `zotero_get_batch` rereads parent item details. Fifty
  * attachment refs share ten parents; the Local API log is the evidence for the
  * P3-02 cache decision (threshold: repeated parent reads at least 20%).
- * @module tests/host/detail-cache-measure
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

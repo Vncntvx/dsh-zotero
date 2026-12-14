@@ -2,7 +2,6 @@
 /**
  * The durable record is written when its content changes, not when the
  * navigation hook publishes a fresh object for an unchanged visible prefix.
- * @module tests/client/library/library-state-persistence
  */
 import { act, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

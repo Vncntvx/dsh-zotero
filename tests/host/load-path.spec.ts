@@ -10,7 +10,6 @@
  * The browser entry is a namespace plugin and is asserted in its own lane
  * (`tests/client/load-path`), because this lane excludes `src/client` from its
  * program. patterns-5 P-672/P-673.
- * @module tests/host/load-path
  */
 
 import { describe, expect, it } from 'vitest'

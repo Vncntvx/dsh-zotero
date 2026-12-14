@@ -3,7 +3,6 @@
  * service whose `register` defers to the caller's outcome, so the Zotero
  * service's registration states (ready, deferred-ready, failed) are driven
  * from one place instead of three drifting class copies.
- * @module tests/host/support/session-projections
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'

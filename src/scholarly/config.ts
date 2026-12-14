@@ -15,8 +15,6 @@
  *
  * Every field is volatile: a settings commit lands in the running fiber's
  * references without remounting, and each tool reads the live value per call.
- *
- * @module dsh-zotero/scholarly/config
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'

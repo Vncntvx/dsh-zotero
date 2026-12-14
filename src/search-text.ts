@@ -17,7 +17,6 @@
  *
  * Only the matching side is folded. Passage text, note text, and every other
  * string a tool returns stay verbatim: folding is an index, never a rewrite.
- * @module dsh-zotero/search-text
  */
 
 /**

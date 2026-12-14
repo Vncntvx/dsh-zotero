@@ -3,7 +3,6 @@
  * mode, the attachment-presence walk skips parentless rows and caches a
  * version-less result, and key batches omit an absent server claim while
  * forwarding the caller's cancellation.
- * @module tests/local/search/search-index-sources
  */
 
 import { describe, expect, it, vi } from 'vitest'

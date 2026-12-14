@@ -14,8 +14,6 @@
  *    {@link LibraryStatusReport}, so the caller reports "library status
  *    unavailable" instead of leaving every hit unmarked, which a reader would
  *    take for "not in the library".
- *
- * @module dsh-zotero/scholarly/zotero-link
  */
 
 import { parseRef } from '../refs.js'

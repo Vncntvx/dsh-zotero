@@ -9,7 +9,6 @@
  * the baseline describes the shipped path. It agrees with `rankChunks`: the
  * fused value is strictly monotone in BM25 position and both break ties by
  * chunk index, so the committed numbers do not change.
- * @module tests/local/retrieve/semantic-recall
  */
 
 import { readFileSync } from 'node:fs'

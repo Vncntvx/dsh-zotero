@@ -9,7 +9,6 @@
  * body, not in the title. The timestamp is the settled result's event time
  * (absolute time, no relative "just now" that would need a timer). Only
  * successful exports appear here.
- * @module dsh-zotero/client/components/ExportCard
  */
 
 import { useContext, useMemo, useState } from 'react'

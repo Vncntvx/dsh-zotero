@@ -3,7 +3,6 @@
  * The workspace view's pagination flows: appending sources in the sidebar,
  * appending evidence passages in the inspector, and appending session exports
  * in the exports lens.
- * @module tests/client/workspace/ZoteroWorkspaceView.pagination
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

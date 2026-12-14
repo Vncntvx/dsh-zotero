@@ -5,7 +5,6 @@
  * "parsing failed" line leaves a security rejection, a MinerU task error, and
  * a filesystem failure indistinguishable. The reason must survive that
  * boundary bounded and free of addresses and credentials.
- * @module tests/host/enrichment-parse-failure-receipt
  */
 
 import { JobId } from '@deepseek-ai/dsh-jobs'

@@ -8,7 +8,6 @@
  * stays closed. One arbiter shows the two disclosures in registration order,
  * so a browser that owes both sees them one at a time. The rendered modals are
  * checked against the same controller state.
- * @module tests/client/enable-notice
  */
 
 import { useSyncExternalStore } from 'react'

@@ -1,6 +1,5 @@
 /**
  * Zotero client toolviews: dedicated Chat cards for every registered Zotero tool.
- * @module dsh-zotero/client/toolviews
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'

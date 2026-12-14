@@ -3,7 +3,6 @@
  * The boolean toggle control's override marker: the badge with its reset
  * button renders when the field state marks an override. Value inputs ride
  * the harness's own `SettingsValueField`, so only the toggle lives here.
- * @module tests/client/fields
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

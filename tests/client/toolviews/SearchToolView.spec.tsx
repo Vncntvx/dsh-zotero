@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for SearchToolView:
- * literature hits, metadata badges, note match counts, links, and empty/fallback states.
- * @module tests/client/toolviews/SearchToolView
- */
-
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh } from '../../../src/client/locales.ts'

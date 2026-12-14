@@ -14,7 +14,6 @@
  * `localStorage` is unavailable; `localStorage` preserves an acknowledgement
  * across a restart. `EnableNoticeArbiter` shows one disclosure at a time in
  * registration order.
- * @module dsh-zotero/client/enable-notice
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'

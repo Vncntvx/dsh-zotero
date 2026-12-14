@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * The wide layout opens its third column for a selected row.
- * @module tests/client/library/library-panel-columns
  */
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

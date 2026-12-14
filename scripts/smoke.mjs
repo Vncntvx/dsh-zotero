@@ -4,7 +4,6 @@
  *
  * node scripts/smoke.mjs --profile-dir <dsh-home>/profiles/web [--dsh <bin.js>]
  * The selected profile must already contain the installed plugin tarball.
- * @module dsh-zotero/scripts/smoke
  */
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'

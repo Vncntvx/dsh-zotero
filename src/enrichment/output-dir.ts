@@ -2,7 +2,6 @@
  * Resolve the parsed-artifact root. Active callers retain the default creation
  * policy; cache lookup requests a safe canonical root without creating it or
  * requiring write access. Directory checks are shared with semantic models.
- * @module dsh-zotero/enrichment/output-dir
  */
 
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'

@@ -1,6 +1,5 @@
 /**
  * OpenAlex adapter querying api.openalex.org for global scholarly graph metadata.
- * @module dsh-zotero/scholarly/sources/openalex
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

@@ -8,7 +8,6 @@ import { resultReceipt } from '../helpers/result-receipts.ts'
  * `source-ledger.spec.ts`, the incremental contract in
  * `source-projection-incremental.spec.ts`, and the event fold's defensive
  * arms in `source-event-ledger-arms.spec.ts`.
- * @module tests/host/source-ledger-arms
  */
 
 import { describe, expect, it } from 'vitest'

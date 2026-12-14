@@ -6,7 +6,6 @@
  * so the scholarly job lifecycle lands in the same diagnostics surface as the
  * core heavy tools regardless of which component mounted first. A composition
  * without the core component gets a no-op sink.
- * @module dsh-zotero/scholarly/diagnostics
  */
 
 import type { Context } from '@deepseek-ai/cordis'

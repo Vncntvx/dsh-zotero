@@ -6,7 +6,6 @@
  * content entry is a real `ContentBlock`, and a call id is branded. Specs pass
  * only the arm they vary instead of restating the whole batch behind
  * `as never`, which used to hide contract drift.
- * @module tests/host/support/tool-batch
  */
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'

@@ -2,7 +2,6 @@
  * Feature CSS takes the palette through resolved aliases. This suite exercises
  * the two theme-ownership guards: static palette steps and the presenter's
  * document attributes.
- * @module tests/unit/style-guard-theme
  */
 import { describe, expect, it } from 'vitest'
 import {

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for BrowseToolView:
- * browse views, changes views, empty/running states, and error handling.
- * @module tests/client/toolviews/BrowseToolView
- */
-
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh } from '../../../src/client/locales.ts'

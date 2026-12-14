@@ -3,7 +3,6 @@
  * (`scripts/host-recipes.mjs`). This suite exercises the comparison with
  * scripted sources, then holds the committed baseline against the real
  * stylesheets and the pin.
- * @module tests/unit/host-recipes
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'

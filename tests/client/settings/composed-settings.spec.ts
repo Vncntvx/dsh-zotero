@@ -4,7 +4,6 @@
  * sections decide availability, one save follows the merged state and writes
  * each dirty section, and unmount discards every draft unless a write is in
  * flight. Mirrors the harness's Subagent settings-card composition.
- * @module tests/client/settings/composed-settings
  */
 
 import { describe, expect, it, vi } from 'vitest'

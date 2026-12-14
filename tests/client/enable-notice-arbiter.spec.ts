@@ -4,7 +4,6 @@
  * Every case owns one behaviour: the first owed entry is visible, dismissing it
  * admits the next, a component going off withdraws its debt, and disposing an
  * entry hands visibility to the remaining one.
- * @module tests/client/enable-notice-arbiter
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

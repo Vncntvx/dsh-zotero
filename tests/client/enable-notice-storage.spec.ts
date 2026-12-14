@@ -6,7 +6,6 @@
  * acknowledgement so the next enable asks again, the two components keep
  * separate keys, and a storage that refuses reads, writes, or removal still
  * honours the contract for the rest of the session.
- * @module tests/client/enable-notice-storage
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

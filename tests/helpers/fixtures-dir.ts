@@ -8,7 +8,6 @@
  * so a spec that moves between lanes keeps reading the same files: the paths
  * used to be `new URL('./fixtures/…', import.meta.url)` inside the spec, which
  * broke silently the moment that spec changed directory.
- * @module tests/helpers/fixtures-dir
  */
 
 import { readFileSync } from 'node:fs'

@@ -2,7 +2,6 @@
  * Model redirects stay inside the configured mirror's fixed host family. A
  * public HTTPS host outside that family is still a policy failure, and the
  * second hop is never requested.
- * @module tests/host/model-download-redirect
  */
 
 import { createHash } from 'node:crypto'

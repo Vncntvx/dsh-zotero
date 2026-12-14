@@ -6,7 +6,6 @@
  * the address query and the navigation parameters as presentation values only
  * — refresh matching compares the parsed path, never the exact string — and
  * an explicit navigation parameter wins over the query after a restore.
- * @module dsh-zotero/client/parsed-tab
  */
 import type { PdfArtifactRegion, TextRange } from '../reader/evidence.ts'
 

@@ -3,7 +3,6 @@
  * documented parameters, scope resolution through the {@link ScopeDirectory},
  * server-side paging that follows the Total-Results total, and the bounded
  * client-side note-body scan listed beside the paged results.
- * @module dsh-zotero/local/search-domain
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

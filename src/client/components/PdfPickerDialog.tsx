@@ -3,7 +3,6 @@
  * each row naming the action choosing it performs. The read action and the
  * parse action share it, so an item with several PDFs asks the same question
  * in the same place whichever action was pressed.
- * @module dsh-zotero/client/components/PdfPickerDialog
  */
 
 import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'

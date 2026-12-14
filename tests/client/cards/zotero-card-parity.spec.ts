@@ -9,7 +9,6 @@
  * It also re-asserts the key set at runtime, so a schema built through
  * indirection the compiler cannot see still fails here rather than in the
  * browser.
- * @module tests/client/cards/zotero-card-parity
  */
 
 import { describe, expect, it } from 'vitest'

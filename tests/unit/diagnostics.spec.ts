@@ -1,8 +1,3 @@
-/**
- * Unit tests for `src/diagnostics.ts` (the diagnostics ring and recorder).
- * @module tests/unit/diagnostics
- */
-
 import { describe, expect, it, vi } from 'vitest'
 import {
   DIAGNOSTIC_LOG_PREFIX,

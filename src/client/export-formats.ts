@@ -1,6 +1,5 @@
 /**
  * Pure file naming, MIME, and extension helpers for export formats.
- * @module dsh-zotero/client/export-formats
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

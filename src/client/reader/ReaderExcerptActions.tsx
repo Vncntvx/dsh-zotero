@@ -29,7 +29,6 @@ interface Props extends PropsLocale<'zoteroReader'> {
     screenshot?: boolean,
   ) => boolean
   readonly contextMenus?: ContextMenus
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
 }
 

@@ -3,7 +3,6 @@
  * Diagnostics integration in ZoteroPluginDetailSection: the log card lives
  * inside the one service status section, follows the section's single probe
  * answer, and keeps its own crash boundary.
- * @module tests/client/settings/ZoteroPluginDetailSection.diagnostics
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

@@ -1,6 +1,5 @@
 /**
  * Unified dispatch registry for all 7 scholarly source adapters.
- * @module dsh-zotero/scholarly/sources/index
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

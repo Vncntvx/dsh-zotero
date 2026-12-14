@@ -5,7 +5,6 @@
  * DNS, or on the in-flight gate.
  *
  * Every network seam is scripted; no test opens a socket or resolves a name.
- * @module tests/scholarly/transport-request-lifecycle
  */
 import { describe, expect, it, vi } from 'vitest'
 import {

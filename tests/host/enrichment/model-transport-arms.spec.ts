@@ -1,7 +1,6 @@
 /**
  * The download client's real filesystem seams and its abort/discard arms.
  * These are host-runtime paths that the scripted-fetch unit specs do not reach.
- * @module tests/host/enrichment/model-transport-arms
  */
 
 import { createHash } from 'node:crypto'

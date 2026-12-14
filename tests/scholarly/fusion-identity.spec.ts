@@ -4,8 +4,6 @@
  * Two indexes describing one work must merge; two different works that happen
  * to share a title, a research object, or most of a title must not. These are
  * the counterexamples the old title-similarity rule failed.
- *
- * @module tests/scholarly/fusion-identity
  */
 
 import { describe, expect, it } from 'vitest'

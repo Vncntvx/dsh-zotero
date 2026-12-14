@@ -3,7 +3,6 @@
  * created, a file that grows after its stat, a directory that moves between
  * write and revalidation, and a stored identity that names another operation.
  * Also: replay rules for persisted operations after a remount.
- * @module tests/host/enrichment-parse-jobs-persistence
  */
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { SessionId } from '@deepseek-ai/dsh-session'

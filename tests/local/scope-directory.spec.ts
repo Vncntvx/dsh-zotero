@@ -4,7 +4,6 @@
  * directory's own bookkeeping — which concurrent reads share one request,
  * which cancellation aborts it, which refresh generation survives, and when a
  * scope read must refuse a response that names a different object.
- * @module tests/local/scope-directory
  */
 
 import { describe, expect, it } from 'vitest'
@@ -231,9 +230,6 @@ describe('ScopeDirectory scope-listing sharing and cancellation', () => {
 
 describe('scope read key consistency', () => {
   it('refuses a scope read whose response names a different object than the request', async () => {
-    // The ref names COLL1234, but the body answers with another valid key:
-    // fail loud rather than silently re-pointing the scope (write-domain's
-    // readItem enforces the same rule).
     const client = {
       getJson: async () => ({
         json: { key: 'DIFF1234', data: { name: 'renamed' } },

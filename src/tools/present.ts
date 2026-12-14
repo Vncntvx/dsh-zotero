@@ -1,6 +1,5 @@
 /**
  * Shared presentation helpers for the model-facing tool renders.
- * @module dsh-zotero/tools/present
  */
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'

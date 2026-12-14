@@ -4,7 +4,6 @@
  * `scripts/build-reader-pdf.mjs` appends behind the PDF.js sheet carries the
  * palette contract by itself: every colour is a `--dsw-*` alias, never a literal
  * or a self-owned palette.
- * @module tests/unit/tooling/reader-shadow-theme
  */
 
 import { describe, expect, it } from 'vitest'

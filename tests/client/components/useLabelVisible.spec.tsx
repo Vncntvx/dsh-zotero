@@ -2,7 +2,6 @@
 /**
  * The hook measures label boxes on mount and container resize, so a tooltip
  * can follow the control into its icon-only state.
- * @module tests/client/components/useLabelVisible
  */
 
 import { act, renderHook } from '@testing-library/react'

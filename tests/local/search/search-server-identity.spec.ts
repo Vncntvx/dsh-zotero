@@ -2,7 +2,6 @@
  * The search page's instance identity: a response that names a different
  * serving instance than the scope claims must fail, while headerless answers
  * and unclaimed scopes stay lazy.
- * @module tests/local/search/search-server-identity
  */
 
 import { afterEach, beforeEach, expect, it } from 'vitest'

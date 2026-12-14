@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for EvidenceCard: open in Zotero deep-linking, protocol invocation,
- * mismatch read blocking, and passage rendering.
- * @module tests/client/components/EvidenceCard
- */
-
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EvidenceCard } from '../../../src/client/components/EvidenceCard.tsx'

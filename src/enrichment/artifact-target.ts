@@ -6,7 +6,6 @@
  * own meta, so a signed URL never travels through a wire result. An orphan
  * directory (the artifact committed before its index pointer) is resolvable
  * from meta alone.
- * @module dsh-zotero/enrichment/artifact-target
  */
 
 import type { ZoteroParseTargetView } from '../contract.js'

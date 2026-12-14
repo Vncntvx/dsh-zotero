@@ -1,7 +1,6 @@
 /**
  * Zotero export and changes retain a single registration throughout job
  * registry and settings changes. Background calls check live availability.
- * @module tests/host/background-parameter
  */
 
 import { afterEach, expect, it } from 'vitest'

@@ -7,7 +7,6 @@
  * module: the fold is read at one synchronous Session cut, the requested list
  * is cut into a bounded page, and the continuation is the next offset bound to
  * that session, list, instance and the revision the page was read at.
- * @module dsh-zotero/source-page
  */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -4,7 +4,6 @@
  * and the passage/character budgets that bound the evidence with the
  * `truncated` flag. Which sources are read at all lives in
  * `retrieve-sources.spec.ts`.
- * @module tests/provider/retrieve-ranking
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

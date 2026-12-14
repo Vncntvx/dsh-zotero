@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for ExportToolView:
- * citation code blocks, format badges, copy actions, item attribution links, and empty states.
- * @module tests/client/toolviews/ExportToolView
- */
-
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh } from '../../../src/client/locales.ts'

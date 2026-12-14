@@ -3,7 +3,6 @@
  * entry — a shared operation, a write approval, a queue slot, an HTTP gate —
  * raises this one identity so a cancelled call is recognized by `code` and by
  * the harness's `AbortError` name, with the caller's reason kept as the cause.
- * @module dsh-zotero/abort-error
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'

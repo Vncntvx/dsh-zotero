@@ -13,7 +13,6 @@
  *   scan read through, and serving a page from it compares that version with
  *   the batch read's; any drift drops the index and rescans once.
  * The TTL bounds memory only; freshness is the version fence's job.
- * @module dsh-zotero/local/search-index
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

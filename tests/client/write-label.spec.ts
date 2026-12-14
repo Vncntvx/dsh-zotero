@@ -1,8 +1,3 @@
-/**
- * Tests for writeStatusLabel helper.
- * @module tests/client/write-label
- */
-
 import { describe, expect, it } from 'vitest'
 import { writeStatusLabel } from '../../src/client/components/write-label.ts'
 import { zh } from '../../src/client/locales.ts'

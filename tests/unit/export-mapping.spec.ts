@@ -5,7 +5,6 @@
  * whole-token item-key mention: never positional guessing), identity
  * matching for RIS and CSL JSON, and bare refs for entries that cannot be
  * located.
- * @module tests/export-mapping
  */
 
 import { describe, expect, it } from 'vitest'

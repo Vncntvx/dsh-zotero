@@ -7,7 +7,6 @@
  * non-relative runtime imports are bare packages (the atomic-write seam and the
  * `HarnessError` base), so the CLI can load its TypeScript source directly with
  * Node's native type stripping.
- * @module dsh-zotero/enrichment/model-installation
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'

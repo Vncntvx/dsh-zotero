@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
  * Zotero composer toolbar button test suite.
- * @module tests/client/composer/ZoteroComposerButton
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

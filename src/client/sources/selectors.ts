@@ -6,7 +6,6 @@
  * so the host's workspace totals judge a source with exactly the predicates
  * the browser renders by; the workspace carries those totals, so nothing
  * here recounts a filtered union.
- * @module dsh-zotero/client/sources/selectors
  */
 
 import { normalizeRefKey } from '../../sources/evidence-match.js'

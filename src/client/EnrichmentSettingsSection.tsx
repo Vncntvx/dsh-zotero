@@ -4,7 +4,6 @@
  *
  * `view === 'summary'` returns the row's one-line description; `view === 'page'`
  * renders the full enrichment form inside the SettingsForm chrome.
- * @module dsh-zotero/client/EnrichmentSettingsSection
  */
 
 import { useMemo, type ReactNode } from 'react'

@@ -2,7 +2,6 @@
  * The build identity stamped into the client bundle: the guarded globals
  * read the esbuild `define` values inside a built bundle and degrade to
  * `unknown` in a plain module environment (the test runner).
- * @module tests/client/build-info
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

@@ -4,7 +4,6 @@
  * keep the early-exit and cancellation behaviour the previous two-pass code
  * had. Buffering chunks through a streaming decoder is what makes the single
  * pass safe across UTF-8 boundaries.
- * @module tests/host/result-delivery-inline-json
  */
 
 import { describe, expect, it } from 'vitest'

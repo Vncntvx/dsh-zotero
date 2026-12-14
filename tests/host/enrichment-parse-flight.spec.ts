@@ -1,7 +1,6 @@
 /**
  * The per-service single-flight coordinator: one shared task, independent
  * caller cancellation, and isolation between service instances.
- * @module tests/host/enrichment-parse-flight
  */
 
 import { createHash } from 'node:crypto'

@@ -2,7 +2,6 @@
  * Error boundary for the Zotero Sources tab.
  * Catches rendering exceptions in child components and displays an inline notice.
  * Resets state when `resetKey` changes.
- * @module dsh-zotero/client/components/ZoteroSurfaceBoundary
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'

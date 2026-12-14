@@ -18,7 +18,6 @@
  * One field table drives the whole card: the field specs the form edits, the
  * state the page renders, the display groups, and the numeric hint set, so a
  * field cannot silently vanish from the page or from its typed state.
- * @module dsh-zotero/client/zotero-card-controller
  */
 
 import {

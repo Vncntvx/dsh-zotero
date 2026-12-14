@@ -4,7 +4,6 @@
  * inspector's eyebrow. The listing is static per Zotero instance, so the panel
  * reads it once above the panes — the rail used to own this walk and repeated
  * it on every scope change, because the rail remounts with the scope key.
- * @module dsh-zotero/client/components/library/use-item-type-labels
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'

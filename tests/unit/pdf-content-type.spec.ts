@@ -5,7 +5,6 @@
  * \`isPdfCandidateContentType\` asks whether a source is worth handing to the
  * parser, which includes a missing type. They shared a name once, so an import
  * could silently swap one answer for the other.
- * @module tests/unit/pdf-content-type
  */
 
 import { describe, expect, it } from 'vitest'

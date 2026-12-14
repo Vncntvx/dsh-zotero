@@ -46,7 +46,7 @@ This document lists common issues, possible causes, and the matching fixes when 
 - URL attachments: when the attachment itself is an external URL rather than a local PDF file, "Read PDF" opens that address in a new browser tab.
 - Open refused: when the host refuses to open the reader bar or a new tab, the action row shows an inline hint in place.
 - Quick locating: to view the item in the local Zotero client, click "Copy title" and paste it into Zotero quick search (`Cmd+F` or `Ctrl+F`); or click "Copy Zotero link" and paste the canonical deep link (personal and group libraries supported) into an external note or the address bar.
-- **Reader write refused**: Reader write approval needs an active conversation turn. A save between turns is refused; the draft stays in the tab, and you can also make the change in Zotero's own editor.
+- **Reader write refused**: with `userWriteEnabled` on, direct owner Remote writes from Reader run without an active conversation turn or Agent session approval. Agent-initiated writes still require `writeEnabled`, an active session, any required preflight, session approval and plan review; an Agent write from an idle session is refused. The draft stays in the tab, and you can also make the change in Zotero's own editor.
 
 ## 8. Installation says nothing installable
 
@@ -54,7 +54,7 @@ This document lists common issues, possible causes, and the matching fixes when 
 - Cause: installing from a GitHub source branch builds locally, and pnpm blocks dependency builds by default.
 - Fix:
   - Recommended: install through the npm package name or a GitHub `#stable` / `#release` prebuilt branch.
-  - To build from source: add `dsh-zotero` to the `allowBuilds` list in the current profile's `pnpm-workspace.yaml`, then retry.
+  - To build from source: set `allowBuilds.dsh-zotero: true` in the current profile's `pnpm-workspace.yaml`, then retry.
 
 ## 9. Literature trail does not appear
 
@@ -68,7 +68,7 @@ This document lists common issues, possible causes, and the matching fixes when 
 ## 10. A single export exceeds the 50-item limit
 
 - Symptom: a tool call returns the `ZOTERO_INVALID_ARGUMENT` error and says the ref count is over the limit.
-- Cause: the five formats other than `citation` (`bibliography`, BibTeX, BibLaTeX, RIS, and CSL JSON) export at most 50 items per call, which comes from Zotero's `itemKey` request cap.
+- Cause: the six formats other than `citation` (`bibliography`, BibTeX, BibLaTeX, RIS, CSL JSON, and CSV) export at most 50 items per call, bounded by Zotero's `itemKey` request cap.
 - Fix: call `zotero_export` in batches of at most 50 items; or switch to `citation`, which batches automatically in groups of 50, though the config-file field `maxExportRefs` must be raised above 50 first.
 
 ## 11. Server ID or ref mismatch
@@ -80,7 +80,7 @@ This document lists common issues, possible causes, and the matching fixes when 
 ## 12. Configuration file changes do not take effect
 
 - Symptom: plugin behavior does not change after the configuration is edited.
-- Cause: the wrong file or wrong place. User-level configuration lives under `config` on the matching entry (`zotero` / `library` / `scholarly`) in the current profile's `cordis.patch.yml`; the YAML key nesting may also be wrong, or the entry may be overridden by a home patch or command-line overlay.
+- Cause: the wrong file or wrong place. User-level configuration lives under `config` on the matching entry (`zotero` / `library` / `scholarly` / `enrichment` / `reader`) in the current profile's `cordis.patch.yml`; the YAML key nesting may also be wrong, or the entry may be overridden by a home patch or command-line overlay.
 - Fix: open the **dsh-zotero** configuration area in the plugin manager and save once (the write lands in the current profile's `cordis.patch.yml`), then hit refresh on the service status card at the bottom of the detail page to verify the state; make sure the file you edited belongs to the profile used for this launch.
 
 ## 13. Tool cards do not expand in the conversation
@@ -110,7 +110,7 @@ This document lists common issues, possible causes, and the matching fixes when 
 
 ## 17. The result is committed-unverified (write submitted but unverified)
 
-- Symptom: a write tool returns `committed-unverified`, and the card shows a warning state with no success badge.
+- Symptom: a write tool returns `committed-unverified`, and the card shows a warning state.
 - Cause: Zotero accepted the write, but the response cannot prove the final state (the commit is unknown or the saved state is unverified).
 - Fix: do not retry; check by key/ref in Zotero whether the object was created or changed.
 
@@ -148,8 +148,8 @@ Note: diagnostic records stay in the current process memory and are cleared when
 ## 22. Literature trail is empty
 
 - Symptom: the literature trail tab is there, but the "Literature" view says "No Zotero papers in this session yet."
-- Cause: the session has not called any read tool yet (search, browse, detail, child objects, passages, attachment location, export); or the session was created before the plugin loaded, so the agent has no Zotero tools; or the session only wrote and did external scholarly retrieval. The literature trail records read tools and exports only, never writes, and never external papers.
-- Fix: first ask the agent in the conversation to search or read the library (for example `zotero_search`, `zotero_get`); confirm the session was created after the plugin loaded and retry; confirm the core `webEnabled` is on. Scholarly results appear in the trail only after they are saved into the Zotero library. Manual browsing in the literature panel does not write to the trail, which reflects agent tool calls only.
+- Cause: the session has not called any read tool yet (search, browse, detail, child objects, passages, attachment location, export); or the session was created before the plugin loaded, so the agent has no Zotero tools; or the session only wrote and did external scholarly retrieval. The literature trail records read tools and exports; writes are recorded by approval cards, and external papers appear once saved into the library.
+- Fix: first ask the agent in the conversation to search or read the library (for example `zotero_search`, `zotero_get`); confirm the session was created after the plugin loaded and retry; confirm the core `webEnabled` is on. Scholarly results appear in the trail only after they are saved into the Zotero library; the trail reflects agent tool calls.
 
 ## 23. The scholarly component will not mount because of legacy key fields
 
@@ -160,7 +160,7 @@ Note: diagnostic records stay in the current process memory and are cleared when
 ## 24. Scholarly calls fail with `ZOTERO_SCHOLARLY_CREDENTIAL_UNRESOLVED` / `ZOTERO_SCHOLARLY_CREDENTIALS_UNAVAILABLE`
 
 - Symptom: a `scholarly_*` tool call fails with one of these codes.
-- Cause: `UNRESOLVED` means the configured reference name is not a valid environment-variable name, or the credentials store holds no value for it; `UNAVAILABLE` means a reference is configured but no credentials service is mounted. Neither case falls back to anonymous access.
+- Cause: `UNRESOLVED` means the configured reference name is not a valid environment-variable name, or the credentials store holds no value for it; `UNAVAILABLE` means a reference is configured but no credentials service is mounted. Both cases fail closed.
 - Fix: check the reference spelling and grammar in the profile configuration for Scholarly Search (a letter or underscore first, then letters, digits, or underscores); confirm the reference has a value in the host credentials store (saved through the settings password controls, or supplied by the credentials manager/environment layer); for anonymous access, clear the reference in the configuration and remove the key; for `UNAVAILABLE`, mount a credentials provider (for example `@deepseek-ai/dsh-credentials-local`).
 
 ## 25. Revoke a saved write grant

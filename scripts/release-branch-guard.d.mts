@@ -1,4 +1,5 @@
 export const RELEASE_CHANNELS: readonly string[]
+export function isMergeBaseNonAncestor(error: unknown): boolean
 export function assertReleaseSource(args: {
   actualSha: string
   expectedSha: string

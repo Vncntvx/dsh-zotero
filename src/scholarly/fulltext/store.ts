@@ -1,7 +1,6 @@
 /**
  * Open-access text cache. HTML/JATS bodies and locally extracted PDF text live
  * on disk; MinerU bodies remain owned by enrichment and are looked up per read.
- * @module dsh-zotero/scholarly/fulltext/store
  */
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'

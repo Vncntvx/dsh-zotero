@@ -2,7 +2,6 @@
  * The configured archive limits reach the archive admission of a live
  * service: a busy slot and a full queue refuse the next parse instead of
  * waiting under the default limits.
- * @module tests/host/enrichment-archive-admission
  */
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { describe, expect, it } from 'vitest'

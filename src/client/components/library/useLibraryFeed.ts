@@ -13,7 +13,6 @@ import type {
  * lanes numbers its requests with a monotonic sequence; an answer whose
  * sequence is not the latest is dropped. Collection and saved-search lanes
  * belong to `useLibraryNavigation`, which fences them by library version.
- * @module dsh-zotero/client/components/library/useLibraryFeed
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

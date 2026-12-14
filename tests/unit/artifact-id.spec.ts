@@ -9,7 +9,6 @@
  * are the assertion — removing the brand from `ArtifactId` turns them into
  * unused-expectation errors, and widening the seam back to `string` makes
  * them compile, both of which fail `npm run typecheck`.
- * @module tests/unit/artifact-id
  */
 
 import { describe, expect, it } from 'vitest'

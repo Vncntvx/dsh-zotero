@@ -3,7 +3,6 @@
  * enums and the updatable field set derive from `src/constants.ts`, and the
  * year interval is the shared closed range. A drift between constants and
  * schema fails here instead of at runtime.
- * @module tests/unit/wire-schemas
  */
 
 import { describe, expect, it } from 'vitest'

@@ -4,7 +4,6 @@
  * shared shell counts only served sections, the save follows that merged state
  * and then writes each dirty section through its own revision fence, and
  * unmounting discards every draft unless a write is in flight.
- * @module dsh-zotero/client/composed-settings
  */
 
 import type { SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'

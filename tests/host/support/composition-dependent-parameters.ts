@@ -5,7 +5,6 @@
  * at a time and the two doc-contract specs run different ones. Both directions
  * skip these names and assert the prose marker instead, so the contract stays
  * checked rather than merely exempted.
- * @module tests/host/support/composition-dependent-parameters
  */
 
 /** Tool name to the parameters that only some compositions declare. */

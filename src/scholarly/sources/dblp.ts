@@ -1,6 +1,5 @@
 /**
  * DBLP adapter querying dblp.org Computer Science Bibliography API.
- * @module dsh-zotero/scholarly/sources/dblp
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

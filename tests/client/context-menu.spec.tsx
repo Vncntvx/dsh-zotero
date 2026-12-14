@@ -1,7 +1,6 @@
 /**
  * Unified context menu tests: library-panel lifetime, bibliography file action,
  * and Zotero item actions.
- * @module tests/client/context-menu
  */
 
 import { describe, expect, it, vi } from 'vitest'

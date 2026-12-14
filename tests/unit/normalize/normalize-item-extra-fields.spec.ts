@@ -2,7 +2,6 @@
  * The `extraFields` lossless-JSON gate: the `fields: 'all'` passthrough keeps
  * only the unconsumed `data` fields that survive the harness's strict JSON
  * round trip, so a value the wire cannot carry is dropped, never mangled.
- * @module tests/unit/normalize/normalize-item-extra-fields
  */
 
 import { describe, expect, it } from 'vitest'

@@ -1,8 +1,3 @@
-/**
- * Tests for model-dir resolution.
- * @module tests/unit/enrichment-model-dir
- */
-
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'

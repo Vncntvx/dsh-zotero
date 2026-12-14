@@ -5,7 +5,6 @@
  * inline delivery's text is the first content block the render emitted, and a
  * file delivery's content is only the receipt plus the attachment. Reading it
  * here keeps the ledger's artifacts and the export card on one rule.
- * @module dsh-zotero/sources/export-body
  */
 
 import type { ToolBlockLike } from './block-types.js'

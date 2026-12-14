@@ -4,7 +4,6 @@
  * whole catalog is in memory, so pagination is slicing, not server paging),
  * which is why their ordering and `nextOffset` rules differ from the
  * server-paged domains in `browse.spec.ts`.
- * @module tests/local/browse-catalog
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

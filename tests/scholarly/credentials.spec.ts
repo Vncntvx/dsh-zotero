@@ -1,7 +1,6 @@
 /**
  * The scholarly credential resolver: references are configuration, values are
  * resolved through the host credentials seam before every external call.
- * @module tests/scholarly/credentials
  */
 
 import { Context } from '@deepseek-ai/cordis'

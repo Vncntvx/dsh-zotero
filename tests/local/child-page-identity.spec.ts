@@ -3,7 +3,6 @@
  * its item type, the annotation page keeps the identity of the read that
  * supplied it, an empty page still verifies its parent, and the child-row
  * loader reads only the halves the caller needs.
- * @module tests/local/child-page-identity
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

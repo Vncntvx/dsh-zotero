@@ -9,7 +9,6 @@
  * reached through a symlink, so without this the same case would hit a
  * different guard per platform. Each case plants at the observation its target
  * window owns, and the call count pins that window.
- * @module tests/host/enrichment/model-transport-races
  */
 import { lstat, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 

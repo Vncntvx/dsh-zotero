@@ -12,7 +12,6 @@
  * One list, two consumers: the tooling guard spec keeps it equal to the
  * production dependency tree, and the install docs name it (an empty list
  * names nothing).
- * @module scripts/shared/build-approvals
  */
 
 /** Every install script this plugin's dependency tree needs a decision for.

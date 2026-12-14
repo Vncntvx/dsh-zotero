@@ -2,7 +2,6 @@
  * Pure block readers shared by the Sources panel: the truth ladder,
  * defensive meta validation, and the degradation matrix: all deterministic
  * over the frozen block.
- * @module tests/client/presenters
  */
 
 import type {

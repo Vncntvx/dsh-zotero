@@ -3,7 +3,6 @@
  * output-directory resolver, the real artifact store, and the real source-byte
  * reader. These run against a temporary directory so the adapters themselves —
  * not just the injected seams — are exercised.
- * @module tests/host/enrichment-host-adapters
  */
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'

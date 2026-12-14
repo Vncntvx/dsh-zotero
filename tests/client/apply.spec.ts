@@ -5,7 +5,6 @@
  * manager detail page, and mounts the zotero Typert Remote namespace for the
  * conversation tab's live status. The `webEnabled` gate's own behavior lives
  * in `apply-gating.spec.ts`; both share `helpers/apply-world.ts`.
- * @module tests/client/apply
  */
 
 import { describe, expect, it, vi } from 'vitest'

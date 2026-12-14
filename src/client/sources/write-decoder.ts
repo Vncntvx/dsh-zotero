@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/client/sources/write-decoder
- */
-
 import { boolField, numberField } from '../../json.ts'
 
 /**

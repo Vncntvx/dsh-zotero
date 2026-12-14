@@ -3,7 +3,6 @@
  * The write-grant revoke row: it appears only while a grant is stored, asks
  * for an explicit acknowledgement, calls the host, and disappears once the
  * refreshed probe reports no stored key.
- * @module tests/client/settings/write-grant
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

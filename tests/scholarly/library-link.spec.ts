@@ -5,8 +5,6 @@
  * Three facts have to stay distinguishable: the paper is held, the paper is
  * not held, and the lookup could not run. A layer that reports the third as the
  * second tells the model a paper is absent from a library it never read.
- *
- * @module tests/scholarly/library-link
  */
 
 import { describe, expect, it } from 'vitest'

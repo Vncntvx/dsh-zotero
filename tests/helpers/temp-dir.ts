@@ -1,6 +1,5 @@
 /**
  * Run an assertion against a temporary directory cleaned afterwards.
- * @module tests/helpers/temp-dir
  */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'

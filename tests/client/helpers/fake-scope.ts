@@ -3,7 +3,6 @@
  * semantics the card relies on (a resolved value layer, a composition base,
  * and a raw user layer whose field PRESENCE marks overrides, plus an atomic
  * revision-fenced `mutate`), and records every write the form performs.
- * @module tests/client/helpers/fake-scope
  */
 
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'

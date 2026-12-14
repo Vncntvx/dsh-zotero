@@ -3,7 +3,6 @@
  * typed projection fixture, and the production reader. A shape drift on any
  * side fails typecheck here rather than silently producing a green suite that
  * reads a value the engine would never publish.
- * @module tests/client/deliverables/turn-data-contract
  */
 
 import { expect, expectTypeOf, it } from 'vitest'

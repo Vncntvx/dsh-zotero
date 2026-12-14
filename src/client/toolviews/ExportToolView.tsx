@@ -1,10 +1,4 @@
 import { ToolItemRow } from './ToolItemRow.tsx'
-/**
- * Dedicated toolview card for `zotero_export`.
- * Renders formatted citations or BibTeX code blocks with one-click copy and item attribution.
- * @module dsh-zotero/client/toolviews/ExportToolView
- */
-
 import { useMemo } from 'react'
 import {
   CodeBlock,

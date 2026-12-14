@@ -1,6 +1,5 @@
 /**
  * The build approvals this plugin's published dependency tree requires: none.
- * @module scripts/shared/build-approvals
  */
 
 /** Every install script this plugin's dependency tree needs a decision for. */

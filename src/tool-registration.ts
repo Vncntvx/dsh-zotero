@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/tool-registration
- */
-
 import type { Context } from '@deepseek-ai/cordis'
 import type { ZoteroService } from './service.js'
 import { ResultDelivery, type ToolWrapper } from './result-delivery.js'

@@ -1,6 +1,5 @@
 /**
  * Common contracts, descriptors, and helpers shared across scholarly tools.
- * @module dsh-zotero/scholarly/tools/common
  */
 
 import type { Context } from '@deepseek-ai/cordis'

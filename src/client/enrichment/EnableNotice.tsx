@@ -4,7 +4,6 @@
  * It appears while the component is served and this client has not acknowledged
  * the current enable. It explains what enabling permits and does not gate the
  * component; every parse still needs an explicit submission of one document.
- * @module dsh-zotero/client/enrichment/EnableNotice
  */
 
 import type { ReactNode } from 'react'

@@ -17,8 +17,6 @@
  * path the upstream engine uses for late deliveries.
  * `turn-data-contract.spec.ts` pins the resulting data shape to the local
  * augmentation, so a change on either side fails typecheck and the spec.
- *
- * @module tests/client/deliverables/support/turn-projection
  */
 
 import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'

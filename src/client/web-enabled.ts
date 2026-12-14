@@ -4,7 +4,6 @@
  * (`rightSidebarEnabled`) and is not gated here. Until the first settings
  * snapshot arrives the gate reads enabled; an explicit `webEnabled: false`
  * withdraws the surface without a reload, and a later toggle restores it.
- * @module dsh-zotero/client/web-enabled
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'

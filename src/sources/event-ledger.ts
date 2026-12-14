@@ -6,7 +6,6 @@
  * State holds arguments and presentation facts. Only exports and valid durable
  * receipts retain content blocks; other tool bodies already live in the
  * session event log. The incremental workspace index owns aggregation.
- * @module dsh-zotero/sources/event-ledger
  */
 
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
@@ -73,7 +72,6 @@ export interface SourceLedgerProjectionState {
   readonly ledger: SourceLedgerState
 }
 
-/** The empty fold state. */
 export function emptyLedgerState(): SourceLedgerState {
   return { pending: {} }
 }

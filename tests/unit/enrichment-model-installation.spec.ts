@@ -6,7 +6,6 @@
  * cleanup error leaves an installed, ready bundle. Throwing there made the
  * manager report a failed install for a model that was on disk and ready, and
  * left the success branch that surfaces `cleanupError` unreachable.
- * @module tests/unit/enrichment-model-installation
  */
 
 import { createHash } from 'node:crypto'

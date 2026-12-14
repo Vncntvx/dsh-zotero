@@ -5,7 +5,6 @@
  * and the policy prompt section. The error
  * vocabulary (codes, `ZoteroError`, message constants) is part of the public
  * surface so consumers can route on typed failures.
- * @module dsh-zotero
  */
 
 export { default, ZoteroService } from './service.js'

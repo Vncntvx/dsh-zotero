@@ -4,7 +4,6 @@
  * CSL-sorted bibliography, and the translator formats whose per-document
  * entries the tool locates server-side against the merged batch body. The
  * panel's text arm stops at the rendered body; itemization is tool-only.
- * @module dsh-zotero/local/export-domain
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

@@ -3,7 +3,6 @@
  * resolved from a live item read, from the child row the detail already
  * listed, or from an attachment ref's own row; a cancellation that lands
  * after the parent read cancels the child batch.
- * @module tests/local/detail-locations
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

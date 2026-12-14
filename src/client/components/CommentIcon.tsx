@@ -2,7 +2,6 @@
  * Comment glyph for annotation rows. The host icon set exposes no
  * comment/message/bubble icon, so this SVG stands in; `currentColor` keeps its
  * colour on the host label token.
- * @module dsh-zotero/client/components/CommentIcon
  */
 
 interface CommentIconProps {

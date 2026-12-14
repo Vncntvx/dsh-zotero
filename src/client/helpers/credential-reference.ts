@@ -3,7 +3,6 @@
  * staged field spec that validates one. One definition, so the client cannot
  * drift from the host's `role('credential-ref')` grammar or from the other
  * form.
- * @module dsh-zotero/client/helpers/credential-reference
  */
 
 import type { SettingsFieldSpec } from '@deepseek-ai/dsh-client-ui-primitives/client'

@@ -8,6 +8,7 @@ import {
   assertReleaseAdvance,
   assertReleaseSource,
   assertReleaseTarget,
+  isMergeBaseNonAncestor,
 } from './release-branch-guard.mjs'
 import { prepareReleaseArtifact, verifyReleaseArtifact } from './release-artifact.mjs'
 
@@ -20,6 +21,16 @@ function git(args, cwd = root) {
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 60_000,
   }).trim()
+}
+/** @param {string} ancestor @param {string} descendant @returns {boolean} whether ancestor is reachable from descendant. */
+function isAncestor(ancestor, descendant) {
+  try {
+    git(['merge-base', '--is-ancestor', ancestor, descendant])
+    return true
+  } catch (error) {
+    if (isMergeBaseNonAncestor(error)) return false
+    throw error
+  }
 }
 const args = process.argv.slice(2)
 /**
@@ -93,27 +104,16 @@ try {
     const mainSha = refMap.get('refs/heads/main')
     if (!mainSha) throw new Error('The remote main branch is missing')
     git(['fetch', '--no-tags', remote, 'main', ...(oldRelease ? [branch] : [])])
-    let mainDescendsFromSource = false
-    try {
-      git(['merge-base', '--is-ancestor', sourceSha, mainSha])
-      mainDescendsFromSource = true
-    } catch {}
+    const mainDescendsFromSource = isAncestor(sourceSha, mainSha)
     let previous
     if (oldRelease) {
-      let present = false
-      try {
-        git(['cat-file', '-e', `${oldRelease}:release-provenance.json`])
-        present = true
-      } catch {}
-      if (present) previous = JSON.parse(git(['show', `${oldRelease}:release-provenance.json`]))
+      // `ls-tree` names the file only when the tree carries it; a bad ref or
+      // damaged repository throws.
+      const entry = git(['ls-tree', oldRelease, '--', 'release-provenance.json'])
+      if (entry !== '')
+        previous = JSON.parse(git(['show', `${oldRelease}:release-provenance.json`]))
     }
-    let descends = false
-    if (previous) {
-      try {
-        git(['merge-base', '--is-ancestor', previous.sourceSha, sourceSha])
-        descends = true
-      } catch {}
-    }
+    const descends = previous ? isAncestor(previous.sourceSha, sourceSha) : false
     assertReleaseAdvance({
       branch,
       sourceSha,

@@ -29,7 +29,6 @@
  * - `?itemType=annotation` — annotations, the only path that surfaces them.
  * Verified against Zotero 10.0.3 (`server_localAPI.js` + `xpcom/data/search.js`)
  * and live curl on 9.0.6 (issue #4).
- * @module dsh-zotero/local/children-wire
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

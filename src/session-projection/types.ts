@@ -3,7 +3,6 @@
  *
  * The browser imports this module for its type-only augmentation only; the
  * host unit and its wire schema live in `source-ledger.ts`.
- * @module dsh-zotero/session-projection/types
  */
 
 import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'

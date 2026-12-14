@@ -7,7 +7,6 @@
  * serve both the tool and the wire. The guard strips comments and literals
  * before looking for the identifier, so tool descriptions that mention the
  * old code and documentation comments do not count as usage.
- * @module tests/host/tool-args-vocabulary
  */
 
 import { readdir, readFile } from 'node:fs/promises'

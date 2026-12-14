@@ -2,7 +2,6 @@
  * The retrieve projection: ranked evidence with provenance and source kinds,
  * fulltext passages without invented page locators, and the caps that keep a
  * card's rows bounded while its total stays exact.
- * @module tests/unit/presentation-meta-retrieve
  */
 
 import { describe, expect, it } from 'vitest'

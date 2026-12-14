@@ -30,7 +30,6 @@
  *
  * The output is the block sequence only: Zotero wraps saved notes in its own
  * schema-versioned envelope, so this module never emits one.
- * @module dsh-zotero/note-format
  */
 
 /** Escape a text run so it can only ever render as text, never as markup. */

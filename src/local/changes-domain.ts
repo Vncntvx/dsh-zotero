@@ -27,7 +27,6 @@
  * read. The cursor is handed back only when the whole range was read, the
  * library version did not move during the fan-out, and the answering instance
  * is known; otherwise the caller must not advance at all.
- * @module dsh-zotero/local/changes-domain
  */
 
 import type { ZoteroHttpClient } from '../http-client.js'

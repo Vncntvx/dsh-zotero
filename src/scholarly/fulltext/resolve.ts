@@ -6,7 +6,6 @@
  * Semantic Scholar. Every attempt records why it failed, so the terminal error
  * can name the causes instead of asserting "likely a paywall": a 429, an
  * oversized PDF, and an absent copy are three different facts.
- * @module dsh-zotero/scholarly/fulltext/resolve
  */
 
 import { ZOTERO_SCHOLARLY_NO_FULLTEXT, ZoteroError, errorDetailOf } from '../../errors.js'
@@ -436,7 +435,6 @@ async function resolveDoiLikeRoute(
   let pmcid: string | undefined = target.kind === 'pmcid' ? target.id : undefined
   let doi: string | undefined = target.kind === 'doi' ? target.id : undefined
 
-  // Initiate Europe PMC lookup
   const epmcPromise = measurePerformance(sink, 'scholarly.europePmc', () =>
     lookupEuropePmc(
       target.kind === 'doi'

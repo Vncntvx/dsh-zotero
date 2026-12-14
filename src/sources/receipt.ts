@@ -2,7 +2,6 @@
  * Durable result handles are recovered only from recorded tool blocks. The
  * parser lives with the source ledger so the host projection and the browser
  * fallback read receipts the same way.
- * @module dsh-zotero/sources/receipt
  */
 
 import { announcedReceipt, attachmentIdOf } from '../result-receipt.js'

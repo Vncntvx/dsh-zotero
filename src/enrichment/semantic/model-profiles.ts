@@ -13,7 +13,6 @@
  * These are in-sample regression measurements, not a production false-hit
  * guarantee. Recompute with prepare-admission, encode-admission and
  * measure-admission after changing a pinned model. Unknown tiers fail closed.
- * @module dsh-zotero/enrichment/semantic/model-profiles
  */
 
 import type { SemanticModelKey } from '../../enrichment-model-catalog.js'

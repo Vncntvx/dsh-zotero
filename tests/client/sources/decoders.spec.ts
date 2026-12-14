@@ -1,7 +1,6 @@
 /**
  * The meta decoding layer: presentation projections decoded defensively,
  * absent or malformed fields degrade instead of crashing.
- * @module tests/client/sources/decoders
  */
 
 import { describe, expect, it } from 'vitest'

@@ -3,7 +3,6 @@
  * the default catalog model, the default `$DSH_HOME` root when no model
  * directory is configured, an unknown source, the explicit Hugging Face
  * source, and percentage arithmetic for a catalog entry with no pinned files.
- * @module tests/unit/enrichment-model-downloader-options
  */
 
 import { createHash } from 'node:crypto'

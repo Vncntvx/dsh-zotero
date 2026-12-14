@@ -1,7 +1,3 @@
-/**
- * @module dsh-zotero/service-lifecycle
- */
-
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 import type { Config, Options, ResolvedConfig } from './config.js'
 import { resolveConfig } from './config.js'

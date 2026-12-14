@@ -2,7 +2,6 @@
 /**
  * The source row and its dossier: provable fact badges, dossier visibility,
  * copy feedback, expansion, prefills, and the dossier sections.
- * @module tests/client/workspace/SourceRow
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

@@ -11,7 +11,6 @@
  * This module imports only Node built-ins and types, so Node's native
  * TypeScript stripping can load it from `scripts/fetch-semantic-model.mjs`
  * without pulling the ONNX runtime or tokenizer into the CLI process.
- * @module dsh-zotero/enrichment/model-bundle-inspector
  */
 
 import { createHash } from 'node:crypto'

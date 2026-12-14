@@ -4,7 +4,6 @@
  * tooltip and forwards its optional data rows and selection callback to the
  * host menu. Both omitted-prop arms are driven here so the wrapper's defaults
  * stay covered.
- * @module tests/client/components/MoreActionsMenu
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

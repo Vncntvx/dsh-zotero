@@ -5,7 +5,6 @@
  * itself failed); `checkedAt` is the absolute acquisition time. This is the
  * boundary between the controller (probe, session reads) and the view
  * (fixture-renderable presentation).
- * @module dsh-zotero/client/components/workspace/connection
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

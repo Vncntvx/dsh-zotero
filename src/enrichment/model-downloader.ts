@@ -14,7 +14,6 @@
  * commit marker must equal the catalog record and every pinned file must hash
  * to its pin on the same file-identity snapshot. A same-size corrupt file is
  * never "already-ready".
- * @module dsh-zotero/enrichment/model-downloader
  */
 
 import { join } from 'node:path'

@@ -2,7 +2,6 @@
  * Snapshot-consistency failure arms: a request that cannot be bound to a live
  * snapshot must fail before a second source read is served under the wrong
  * authority.
- * @module tests/local/retrieve/fulltext-snapshot-arms
  */
 import { expect, it, vi } from 'vitest'
 import type { FulltextSnapshotAccess } from '../../../src/local/fulltext-snapshots.js'

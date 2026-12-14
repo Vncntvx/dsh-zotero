@@ -5,7 +5,6 @@
  * relative to two probe sections registered at the band's own edges
  * (`TOOL_REPORT` and the ceiling). Both specs that read a position use these
  * probes, so they prove it against the same edges.
- * @module tests/helpers/prompt-band
  */
 
 import type { Context } from '@deepseek-ai/cordis'

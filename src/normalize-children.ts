@@ -1,6 +1,5 @@
 /**
  * Normalize Zotero note, annotation, and attachment child rows.
- * @module dsh-zotero/normalize-children
  */
 
 import { normalizeAttachmentRecord, type ZoteroAttachmentCandidate } from './attachments.js'

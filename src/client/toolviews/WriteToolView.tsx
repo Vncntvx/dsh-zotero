@@ -4,7 +4,6 @@
  * Each tool is one descriptor (icon, title key, summary builder) in the
  * table below; the receipt body is shared, so adding a write tool means
  * adding one descriptor, not another branch in the body.
- * @module dsh-zotero/client/toolviews/WriteToolView
  */
 
 import { useMemo } from 'react'

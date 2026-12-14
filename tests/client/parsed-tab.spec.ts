@@ -1,7 +1,6 @@
 /**
  * The parsed-document tab address: one identity per (session, attachment), and
  * a parse that never throws on a string the page does not own.
- * @module tests/client/parsed-tab
  */
 
 import { describe, expect, it } from 'vitest'

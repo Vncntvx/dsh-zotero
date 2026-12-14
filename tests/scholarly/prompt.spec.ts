@@ -8,7 +8,6 @@
  * tool; it only classifies the save entry when that entry is on the step's
  * surface. That boundary is pinned in the host lane
  * (`tests/host/lifecycle.spec.ts`).
- * @module tests/scholarly/prompt
  */
 
 import { describe, expect, it } from 'vitest'

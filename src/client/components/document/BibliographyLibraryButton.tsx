@@ -2,7 +2,6 @@
  * The shared "view in the Zotero library" button for bibliography surfaces:
  * the deliverable action, the document preview header, and the unpreviewable
  * empty state. The caller owns the localized label and the opener.
- * @module dsh-zotero/client/components/document/BibliographyLibraryButton
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'

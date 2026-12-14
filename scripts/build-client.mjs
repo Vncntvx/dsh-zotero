@@ -9,29 +9,13 @@
  * inlined. This mirrors what the harness's tsdown preset produces for its own
  * client packages; esbuild keeps the third-party toolchain to one dependency.
  *
- * The client graph is policed by **runtime authority**, not by post-hoc string
- * matching on the artifact:
- *
- * 1. Platform modules stay external (`EXTERNALS` + loader-handoff stub).
- * 2. Harness packages may only externalize or inline what the harness's own
- *    purity rule allows (`bundlePurityPlugin`).
- * 3. This package's local sources may only enter the client graph when they
- *    are client-safe (`CLIENT_SAFE_LOCAL` in
- *    `scripts/client-graph-authority.mjs`, that regex is the sole authority;
- *    currently `src/client/**` plus the shared pure surfaces `contract`,
- *    `settings-namespace`, `json`, `ref-grammar`, `export-items`,
- *    `changes-contract`, `browse-rows`, and `evidence-item`).
- * 4. Host-only packages (`@deepseek-ai/schemastery`) are refused at resolve time;
- *    `zod` is externalized as a shared platform module.
- *
- * Gates 3–4 are re-checked against esbuild's metafile on every successful
+ * Client graph rules are checked against esbuild's metafile on every successful
  * build (one-shot and watch), so minify settings and path comments cannot
  * hide a host-owned module. The loader-handoff self-check runs on the same
  * `onEnd` path.
  *
  * Pass `--watch` to rebuild on change (the dev overlay's HMR picks the file
  * up); authority and handoff gates still run on every rebuild.
- * @module dsh-zotero/scripts/build-client
  */
 
 import { execFileSync } from 'node:child_process'
@@ -480,8 +464,70 @@ function excerptMathFonts() {
   return JSON.stringify(faces.join(''))
 }
 
-/** @param {string} chunk @param {string} entry @returns {import('esbuild').BuildOptions} */
-function chunkOptions(chunk, entry) {
+/**
+ * Build the Reader's module-worker payload through the same purity and graph
+ * authority checks as every other browser bundle.
+ * @returns {Promise<{source: string, inputs: string[], watchFiles: string[]}>}
+ */
+export async function buildReaderTextWorker() {
+  const result = await esbuild.build({
+    absWorkingDir: root,
+    stdin: {
+      contents:
+        'import { textDocumentWorker } from "./text-document-bytes.ts"; addEventListener("message", textDocumentWorker)',
+      resolveDir: join(root, 'src/client/reader'),
+    },
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'browser',
+    conditions: ['worker'],
+    target: 'es2022',
+    format: 'esm',
+    minify: true,
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'reader-text-worker-purity',
+        setup(build) {
+          build.onResolve({ filter: /^@deepseek-ai\// }, (args) =>
+            coversClientSpecifier(args.path)
+              ? {
+                  errors: [
+                    {
+                      text: `Reader text worker cannot depend on a loader module: ${args.path}`,
+                    },
+                  ],
+                }
+              : undefined,
+          )
+        },
+      },
+      createClientAuthorityPlugin(),
+    ],
+  })
+  const source = result.outputFiles?.[0]?.text
+  if (source === undefined) throw new Error('Reader text worker produced no bundle')
+  const inputs = Object.keys(result.metafile?.inputs ?? {})
+  const watchFiles = inputs
+    .filter((input) => !input.startsWith('<'))
+    .map((input) => resolve(root, input))
+  return { source, inputs, watchFiles }
+}
+
+/**
+ * The Reader worker's build-time input: its governed payload and the files the
+ * watch context must rebuild when they change.
+ * @typedef {{ source: string, inputs: string[], watchFiles: string[] }} ReaderTextWorker
+ */
+
+/**
+ * @param {string} chunk
+ * @param {string} entry
+ * @param {ReaderTextWorker | undefined} worker - the Reader worker payload for the UI chunk.
+ * @returns {import('esbuild').BuildOptions}
+ */
+function chunkOptions(chunk, entry, worker) {
   return {
     ...options,
     entryPoints: [join(root, entry)],
@@ -490,24 +536,10 @@ function chunkOptions(chunk, entry) {
     define: {
       ...options.define,
       ...(chunk === READER_MATH_CHUNK && { __DSH_ZOTERO_EXCERPT_MATH_FONTS__: excerptMathFonts() }),
-      ...(chunk === READER_UI_CHUNK && {
-        __DSH_ZOTERO_TEXT_WORKER__: JSON.stringify(
-          esbuild.buildSync({
-            stdin: {
-              contents:
-                'import { textDocumentWorker } from "./text-document-bytes.ts"; addEventListener("message", textDocumentWorker)',
-              resolveDir: join(root, 'src/client/reader'),
-            },
-            bundle: true,
-            write: false,
-            platform: 'browser',
-            conditions: ['worker'],
-            target: 'es2022',
-            format: 'esm',
-            minify: true,
-          }).outputFiles[0].text,
-        ),
-      }),
+      ...(chunk === READER_UI_CHUNK &&
+        worker !== undefined && {
+          __DSH_ZOTERO_TEXT_WORKER__: JSON.stringify(worker.source),
+        }),
     },
     banner: {
       js: options.banner?.js.replace('factory:', `chunk: ${JSON.stringify(chunk)}, factory:`) ?? '',
@@ -515,14 +547,30 @@ function chunkOptions(chunk, entry) {
   }
 }
 
-const bundles = [
-  options,
-  chunkOptions(READER_UI_CHUNK, 'src/client/reader/ReaderTab.tsx'),
-  chunkOptions(READER_MATH_CHUNK, 'src/client/reader/math-fonts.ts'),
-  chunkOptions(PARSED_DOCUMENT_CHUNK, 'src/client/components/library/ParsedDocumentTab.tsx'),
-  chunkOptions(LIBRARY_WRITE_CHUNK, 'src/client/components/library/LibraryWriteUi.tsx'),
-  chunkOptions(LIBRARY_PANEL_CHUNK, 'src/client/components/library/ZoteroLibraryPanel.tsx'),
-]
+/**
+ * Every browser bundle, with the Reader worker payload computed before the UI
+ * chunk so its `define` stays a static literal the minifier can fold.
+ * @param {ReaderTextWorker | undefined} worker - the Reader worker payload.
+ * @returns {import('esbuild').BuildOptions[]}
+ */
+function bundlesOf(worker) {
+  return [
+    options,
+    chunkOptions(READER_UI_CHUNK, 'src/client/reader/ReaderTab.tsx', worker),
+    chunkOptions(READER_MATH_CHUNK, 'src/client/reader/math-fonts.ts', worker),
+    chunkOptions(
+      PARSED_DOCUMENT_CHUNK,
+      'src/client/components/library/ParsedDocumentTab.tsx',
+      worker,
+    ),
+    chunkOptions(LIBRARY_WRITE_CHUNK, 'src/client/components/library/LibraryWriteUi.tsx', worker),
+    chunkOptions(
+      LIBRARY_PANEL_CHUNK,
+      'src/client/components/library/ZoteroLibraryPanel.tsx',
+      worker,
+    ),
+  ]
+}
 
 /**
  * Build the browser client bundle, once or in watch mode.
@@ -536,6 +584,8 @@ const bundles = [
  */
 export async function buildClientBundle({ watch = false } = {}) {
   await buildReaderPdf(root, PLUGIN_ID)
+  const worker = await buildReaderTextWorker()
+  const bundles = bundlesOf(worker)
   if (watch) {
     const contexts = await Promise.all(bundles.map((config) => esbuild.context(config)))
     await Promise.all(contexts.map((context) => context.watch()))

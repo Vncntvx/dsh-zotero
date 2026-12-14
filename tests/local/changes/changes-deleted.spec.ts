@@ -5,7 +5,6 @@
  * cursor's `unserved` list, a 409 whose range withholds the cursor, and a
  * payload this domain cannot read. The version-map domains live in
  * `changes.spec.ts`.
- * @module tests/local/changes-deleted
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

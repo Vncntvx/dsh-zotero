@@ -3,7 +3,6 @@
  * Reader titles kept in memory per tab address for the host's open-time
  * `title(address)` call. A reload clears the map; the host's persisted
  * `TabRecord.title` restores the name.
- * @module tests/client/reader/tab-title
  */
 
 import { beforeEach, expect, it, vi } from 'vitest'

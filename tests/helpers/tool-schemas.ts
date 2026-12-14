@@ -4,7 +4,6 @@
  * `projectToolSchema` is the one projection the executor applies; routing the
  * registry through it makes every spec assert the same bytes the model
  * receives.
- * @module tests/helpers/tool-schemas
  */
 
 import { projectToolSchema, type ToolDefinition } from '@deepseek-ai/dsh-tools'

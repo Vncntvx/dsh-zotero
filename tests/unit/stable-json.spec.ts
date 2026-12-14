@@ -1,6 +1,5 @@
 /**
  * `stableJson` is the shared content-hash serializer for research records.
- * @module tests/unit/stable-json
  */
 
 import { describe, expect, it } from 'vitest'

@@ -4,7 +4,6 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
  * view, the page-view cache is bounded by the wire view plus the current
  * instance, the block store appends in short chunks, and the projection folds
  * nothing until its first view.
- * @module tests/host/source-ledger-cache
  */
 
 import { describe, expect, it, vi } from 'vitest'

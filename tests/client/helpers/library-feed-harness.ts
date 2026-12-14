@@ -2,7 +2,6 @@
  * The library-feed specs' shared mount: a scripted wire face that answers the
  * library listing, saved searches, collection lanes, search, one item detail,
  * and empty child pages, rendered through `useLibraryFeed`.
- * @module tests/client/helpers/library-feed-harness
  */
 
 import { renderHook } from '@testing-library/react'

@@ -5,8 +5,6 @@
  * input: an identifier no registry knows, a registry that answers with junk, a
  * reference whose fields disagree. Each of those is a distinct outcome the
  * model acts on, so each is exercised here.
- *
- * @module tests/scholarly/cite-verify
  */
 
 import { describe, expect, it } from 'vitest'

@@ -2,7 +2,6 @@
  * The semantic Worker imports the host-resolved Harness profile-resolution
  * banner before its business runtime, and the entry helper rewrites only
  * development `.js` specifiers.
- * @module tests/host/worker-bootstrap
  */
 
 import { readFileSync } from 'node:fs'

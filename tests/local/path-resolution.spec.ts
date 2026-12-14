@@ -1,6 +1,5 @@
 /**
  * Specification for the cross-platform attachment path resolution domain.
- * @module tests/local/path-resolution
  */
 
 import { describe, expect, it, vi } from 'vitest'

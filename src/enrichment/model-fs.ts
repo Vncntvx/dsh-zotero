@@ -9,7 +9,6 @@
  *
  * Dependency-free on purpose: Node's native TypeScript stripping loads these
  * modules from the CLI scripts, so nothing here may pull in a package.
- * @module dsh-zotero/enrichment/model-fs
  */
 
 import type { Stats } from 'node:fs'

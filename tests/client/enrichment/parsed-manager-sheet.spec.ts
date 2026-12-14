@@ -3,7 +3,6 @@
 // this suite, so the rules that keep the toolbar and the rows intact are
 // asserted where they are written. `readFileSync` because Vite's `?raw` runs
 // `.module.css` through the CSS pipeline, which returns the class map.
-// @module tests/client/enrichment/parsed-manager-sheet
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

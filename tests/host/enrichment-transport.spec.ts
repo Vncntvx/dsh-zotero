@@ -3,7 +3,6 @@
  * re-validation, method/body delivery, and — the security-critical part —
  * Authorization sent only to the fixed API host, never to a signed upload URL
  * or result CDN.
- * @module tests/host/enrichment-transport
  */
 
 import { describe, expect, it, vi } from 'vitest'

@@ -9,7 +9,6 @@
  *
  * The HF runtime is loaded lazily by {@link createEmbeddingTokenizer}, so the
  * dependency only loads when a model actually runs.
- * @module dsh-zotero/enrichment/semantic/tokenizer
  */
 
 /** The slice of the HF tokenizer this module relies on; tests stub it. */

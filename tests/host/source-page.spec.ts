@@ -3,7 +3,6 @@
  * projection's window. One behavior per case — session authorization, the
  * revision fence, the offset continuation, the per-target row cut, and the
  * serving bounds.
- * @module tests/host/source-page
  */
 
 import { describe, expect, it } from 'vitest'

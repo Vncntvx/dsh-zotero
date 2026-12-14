@@ -7,7 +7,6 @@
  * Ref identity parsing lives under `src/sources/` so the host's filter-count
  * aggregates share the one implementation; this module re-exports it for its
  * own callers.
- * @module dsh-zotero/client/actions/open-zotero
  */
 
 export {

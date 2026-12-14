@@ -2,7 +2,6 @@
  * The fixture gallery's shape contract: every fixture builds a workspace
  * whose sources are stable, renderable, and exercise the state it names.
  * This is the floor the visual baseline renders from.
- * @module tests/client/source-fixtures
  */
 
 import { describe, expect, it } from 'vitest'

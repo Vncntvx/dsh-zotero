@@ -1,6 +1,5 @@
 /**
  * The `scholarly_citations` tool: follows a paper's citation network (cites, references, related works).
- * @module dsh-zotero/scholarly/tools/citations
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -102,7 +101,6 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
 
         const fused = fuseRankedLists([{ sourceId: 'openalex', papers }])
 
-        // Check collision with Zotero
         const { notice: libraryNotice } = await annotateWithLibraryStatus(
           fused,
           host.zoteroService?.(),

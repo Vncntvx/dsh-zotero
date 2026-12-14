@@ -1,8 +1,6 @@
 /**
  * `scholarly_read` addressing: section selection, chunk continuation, and the
  * outline/chunk trade-off a structured paper forces.
- *
- * @module tests/scholarly/read/read-addressing
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

@@ -5,7 +5,6 @@
  * and the bounded-listing count the browse, children, item, and changes cards
  * all report. Kept here rather than inside a view file so those surfaces stay
  * consistent without a component-layer dependency in any direction.
- * @module dsh-zotero/client/evidence-labels
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

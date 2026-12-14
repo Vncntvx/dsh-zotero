@@ -3,7 +3,6 @@
  * The SourceExports component: the selected source's own export documents,
  * the note that the workspace windowed its list, and the note that some
  * exports cannot be isolated to this source.
- * @module tests/client/workspace/SourceExports
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

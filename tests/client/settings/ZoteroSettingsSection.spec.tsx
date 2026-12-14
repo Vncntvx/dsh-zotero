@@ -6,7 +6,6 @@
  * plain props, and drives user gestures with testing-library's fireEvent. The
  * page renders its whole grouped form at once (no disclosure chrome), so no
  * test point has to open it first.
- * @module tests/client/settings/ZoteroSettingsSection
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

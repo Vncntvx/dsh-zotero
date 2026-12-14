@@ -1,7 +1,6 @@
 /**
  * Identity-pinned cache for Zotero item types, fields, and creator types.
  * Browse and write operations share this provider-owned schema snapshot.
- * @module dsh-zotero/local/item-schema-directory
  */
 
 import { LruTtlCache } from '../ttl-cache.js'

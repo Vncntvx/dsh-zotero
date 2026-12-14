@@ -2,7 +2,6 @@
 /**
  * The one progress bar: it announces a name, a range, and a clamped value, and
  * draws the value's share of the range.
- * @module tests/client/components/ProgressBar.spec
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'

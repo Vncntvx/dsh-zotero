@@ -13,7 +13,6 @@
  * agents are the harness's own `stubAgent` shape (a plugin fiber per agent, so
  * the registry can attach its owner cleanup), and one controller is attached
  * from the root context, which serves every owner.
- * @module tests/helpers/real-jobs
  */
 
 import { Context, Service, type Fiber } from '@deepseek-ai/cordis'

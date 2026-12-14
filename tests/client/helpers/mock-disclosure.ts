@@ -1,8 +1,3 @@
-/**
- * Shared mock UseDisclosure helper and typed tool props factory for toolview specs.
- * @module tests/client/helpers/mock-disclosure
- */
-
 import { vi } from 'vitest'
 import type { UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'

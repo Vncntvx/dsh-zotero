@@ -2,7 +2,6 @@
 /**
  * Shared harness for the enrichment settings specs: the real section under the
  * primitives stub, a fake scope, and a full model port with spies.
- * @module tests/client/enrichment/support
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

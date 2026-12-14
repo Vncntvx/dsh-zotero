@@ -2,7 +2,6 @@
  * The pure tensor math behind local embeddings: masked mean/cls/last-token
  * pooling, L2 normalization, and cosine similarity, driven with synthetic
  * buffers so the math is checked without any model.
- * @module tests/unit/semantic-tensor
  */
 
 import { describe, expect, it } from 'vitest'

@@ -4,7 +4,6 @@
  * Host presentation (`presentation-meta`) and the browser Sources panel
  * (`sources/presenters`) must agree on one item vocabulary; this module is the
  * single definition and is CLIENT_SAFE (no refs, no errors, no codecs).
- * @module dsh-zotero/evidence-item
  */
 
 import type { FulltextArtifactProvenance } from './local/fulltext-enhancer.js'

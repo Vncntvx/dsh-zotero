@@ -2,7 +2,6 @@
  * Model endpoint failures through the pinned Host Gateway's public unary
  * dispatcher and carrier-safe failure serializer. The production manifest
  * supplies strict wire codecs; only the manager's filesystem is controlled.
- * @module tests/host/enrichment-model-gateway-errors
  */
 
 import { Context } from '@deepseek-ai/cordis'

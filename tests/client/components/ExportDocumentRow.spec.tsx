@@ -2,7 +2,6 @@
 /**
  * Branch tests for ExportDocumentRow: citation key source decoration,
  * citation key conflict notice, and export-key title presentation.
- * @module tests/client/components/ExportDocumentRow
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

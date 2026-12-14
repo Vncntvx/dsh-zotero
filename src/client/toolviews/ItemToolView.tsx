@@ -1,10 +1,4 @@
 import { ToolItemRow } from './ToolItemRow.tsx'
-/**
- * Dedicated toolview card for `zotero_get`.
- * Renders paper metadata, publication venues, attachments, and Zotero open links.
- * @module dsh-zotero/client/toolviews/ItemToolView
- */
-
 import { useMemo, type ReactNode } from 'react'
 import { IconDeliverDocRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'

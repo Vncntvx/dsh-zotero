@@ -6,7 +6,6 @@
  * turn into a fact. The item-assembly half of the same reducer lives in
  * `reducer.spec.ts`; the retrieval-evidence half lives in
  * `reducer-evidence.spec.ts`.
- * @module tests/client/sources/reducer-outputs
  */
 
 import { describe, expect, it } from 'vitest'

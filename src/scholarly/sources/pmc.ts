@@ -1,6 +1,5 @@
 /**
  * Europe PMC adapter querying www.ebi.ac.uk for biomedical literature and PMC JATS XML.
- * @module dsh-zotero/scholarly/sources/pmc
  */
 
 import type { ScholarlyHttp } from '../transport/http.js'

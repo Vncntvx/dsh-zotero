@@ -3,7 +3,6 @@
  * The document preview's open-library action: the bibliography guard, the
  * one accessible button, and the shared BibliographyAction underneath it.
  * Both document slots register this single component.
- * @module tests/client/document-preview-actions
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

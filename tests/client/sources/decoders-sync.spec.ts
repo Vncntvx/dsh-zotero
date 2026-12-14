@@ -1,6 +1,5 @@
 /**
  * Pure decoding of sync diffs and background job results.
- * @module tests/client/sources/decoders-sync
  */
 
 import { describe, expect, it } from 'vitest'

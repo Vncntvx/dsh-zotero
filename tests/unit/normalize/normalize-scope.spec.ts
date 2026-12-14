@@ -2,7 +2,6 @@
  * Library-scope projection specs: `normalizeScopeEntry` and its name
  * matching (`matchScopeName`, `nearScopeCandidates`), plus the item-side
  * field readers `normalizeCreators`, `normalizeVenue`, and `collectionKeysOf`.
- * @module tests/unit/normalize/normalize-scope
  */
 
 import { describe, expect, it } from 'vitest'

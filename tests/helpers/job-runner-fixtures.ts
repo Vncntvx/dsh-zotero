@@ -3,7 +3,6 @@
  * the live registry each case composes, and the execution stub the runner
  * reads. Two specs split along the runner's seams (start/kill, wait/promote)
  * and both need them.
- * @module tests/helpers/job-runner-fixtures
  */
 
 import { afterEach } from 'vitest'

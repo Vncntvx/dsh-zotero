@@ -3,7 +3,6 @@
  * three browse listings, two list pages, and one full item detail. They live
  * apart from `mountPanel` so the harness stays a mounted surface, not a shelf
  * of literals.
- * @module tests/client/helpers/library-panel-fixtures
  */
 
 import type {

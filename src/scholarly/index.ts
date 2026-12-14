@@ -16,8 +16,6 @@
  * semver-visible through a published subpath. A same-package test reaches
  * internals by relative path (`../src/scholarly/...`), which is the documented
  * form; it never needs the public surface widened.
- *
- * @module dsh-zotero/scholarly
  */
 
 export { default, ScholarlyService } from './service.js'

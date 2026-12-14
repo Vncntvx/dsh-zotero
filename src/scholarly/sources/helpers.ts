@@ -1,6 +1,5 @@
 /**
  * Shared string and metadata sanitizers for scholarly source adapters.
- * @module dsh-zotero/scholarly/sources/helpers
  */
 
 import type { ScholarlyPaper } from '../types.js'

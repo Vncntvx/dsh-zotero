@@ -3,7 +3,6 @@
  * not WSL drive records, the process-wide mount scan, root-shaped drive and
  * WSL mount URLs, UNC/WSL-UNC candidates, and a discovered drive whose file
  * is missing.
- * @module tests/local/path-resolution-arms
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'

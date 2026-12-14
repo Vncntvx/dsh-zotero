@@ -5,7 +5,6 @@
  * the keyboard contract lives on the listbox (roving tabindex, arrows).
  * The selected visual is a light background plus a 2px primary line on the
  * left edge. Badges share the row's single source of truth (`badgesOf`).
- * @module dsh-zotero/client/components/workspace/SourceListItem
  */
 
 import { memo, useCallback, useMemo } from 'react'

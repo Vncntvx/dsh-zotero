@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for useDiagnosticsFeed: the on-mount fetch, the visible-only poll,
- * the in-flight guard, and the error arm. Time is advanced with fake timers
- * and settlements ride owned deferreds, never sleeps.
- * @module tests/client/useDiagnosticsFeed
- */
-
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

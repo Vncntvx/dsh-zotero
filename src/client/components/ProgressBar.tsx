@@ -3,14 +3,12 @@
  * whose fill spans the value's clamped share of its range. Batch parsing,
  * model download, and index coverage all use it; the host has no shared
  * primitive.
- * @module dsh-zotero/client/components/ProgressBar
  */
 
 import clsx from 'clsx'
 import css from './ProgressBar.module.css'
 
 interface ProgressBarProps {
-  /** The completed amount. */
   readonly value: number
   /** The amount that fills the bar. A range of zero renders an empty bar. */
   readonly max: number

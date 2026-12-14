@@ -10,7 +10,6 @@
  * disagree. Only facts Zotero proved qualify. A ref whose type is unknown
  * is never promised to be a PDF, and a web-linked URL attachment is never
  * handed to the protocol handler (it silently ignores non-file attachments).
- * @module dsh-zotero/sources/source-capabilities
  */
 
 import { REF_IN_TEXT_PATTERN, type RefKind } from '../ref-grammar.js'

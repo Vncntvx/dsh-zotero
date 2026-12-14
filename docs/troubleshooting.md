@@ -46,7 +46,7 @@
 - **URL 附件**：附件本身是外部 URL（而不是本地 PDF 文件）时，「阅读 PDF」在浏览器新标签页打开该地址。
 - **打开被拒绝**：宿主拒绝打开阅读栏或新标签页时，动作行就地显示行内提示。
 - **快速定位**：若需在 Zotero 本地客户端中查看对应条目，点击「复制标题」，粘贴到 Zotero 快捷搜索栏（快捷键 `Cmd+F` 或 `Ctrl+F`）即可定位；或点击「复制链接」，将规范深链（支持个人库与群组库）粘贴到外部笔记或地址栏。
-- **阅读器写入被拒绝**：阅读器的写入审批需要 Harness 会话中有一个正在进行的轮次。轮次之间保存会被拒绝，草稿仍保留在标签页中；也可以直接在 Zotero 的编辑器中修改。
+- **阅读器写入被拒绝**：`userWriteEnabled` 开启后，宿主所有者从阅读器提交的 Remote 写入可直接执行，不需要活动对话轮次或 Agent 会话审批。若使用 Agent 发起的写入，仍需 `writeEnabled`、活动会话、必要的 preflight、会话审批和计划审查；空闲会话中的 Agent 写入会被拒绝，草稿仍保留在标签页中，也可以直接在 Zotero 的编辑器中修改。
 
 ## 8. 安装提示 nothing installable
 
@@ -54,7 +54,7 @@
 - **原因**：从 GitHub 源码分支安装时需在本地编译，而 pnpm 默认拦截依赖构建。
 - **排查**：
   - 推荐：改用 npm 包名或 GitHub `#stable` / `#release` 预构建分支安装。
-  - 若需从源码构建：在当前 profile 的 `pnpm-workspace.yaml` 中将 `dsh-zotero` 加入 `allowBuilds` 列表后重试。
+  - 若需从源码构建：在当前 profile 的 `pnpm-workspace.yaml` 中为 `dsh-zotero` 设置 `allowBuilds: true` 后重试。
 
 ## 9. 文献轨迹不显示
 
@@ -68,7 +68,7 @@
 ## 10. 单次导出超过 50 篇限制
 
 - **现象**：工具调用返回 `ZOTERO_INVALID_ARGUMENT` 错误，提示 refs 数量超出限制。
-- **原因**：除 `citation` 外的五种格式（`bibliography`、BibTeX、BibLaTeX、RIS 与 CSL JSON）单次最多导出 50 篇条目，来源是 Zotero `itemKey` 的请求上限。
+- **原因**：除 `citation` 外的六种格式（`bibliography`、BibTeX、BibLaTeX、RIS、CSL JSON 与 CSV）单次最多导出 50 篇条目，受 Zotero `itemKey` 请求上限约束。
 - **排查**：分批次调用 `zotero_export`，每批控制在 50 篇以内；或改用 `citation` 格式，它按 50 一组自动分批，但需先将配置文件中的 `maxExportRefs` 调至 50 以上。
 
 ## 11. Server ID 或 ref 不匹配
@@ -80,7 +80,7 @@
 ## 12. 配置文件修改后未生效
 
 - **现象**：修改配置后插件行为未发生改变。
-- **原因**：改错了文件或位置。用户层配置位于当前 profile 的 `cordis.patch.yml` 中对应条目（`zotero` / `library` / `scholarly`）的 `config`；也可能是 YAML 键层级写错，或该项被 home patch / 命令行 overlay 覆盖。
+- **原因**：改错了文件或位置。用户层配置位于当前 profile 的 `cordis.patch.yml` 中对应条目（`zotero` / `library` / `scholarly` / `enrichment` / `reader`）的 `config`；也可能是 YAML 键层级写错，或该项被 home patch / 命令行 overlay 覆盖。
 - **排查**：在插件管理器中打开 **dsh-zotero** 的配置区保存一次（写入落在当前 profile 的 `cordis.patch.yml`），并在详情页底部的服务状态卡点击刷新验证状态；确认修改的是当前启动所用 profile 的文件。
 
 ## 13. 对话中工具卡片未直接展开
@@ -110,7 +110,7 @@
 
 ## 17. 结果为 committed-unverified（写入已提交但未核验）
 
-- **现象**：写工具返回 `committed-unverified`，卡片显示警示状态，不显示成功徽标。
+- **现象**：写工具返回 `committed-unverified`，卡片显示警示状态。
 - **原因**：Zotero 已接受写入，但响应无法证明最终状态（提交未知或保存状态未核验）。
 - **排查**：不要重试；在 Zotero 中按 key/ref 核对对象是否已创建或变更。
 
@@ -148,8 +148,8 @@
 ## 22. 文献轨迹为空
 
 - **现象**：文献轨迹标签页已出现，但「文献」视图显示「本会话还没有 Zotero 文献」。
-- **原因**：本会话尚未调用任何读类工具（检索、浏览、详情、子对象、原文片段、附件定位、导出）；或会话创建于插件加载之前，Agent 没有可用的 Zotero 工具；或仅进行了写入与库外学术检索。文献轨迹只记录读类工具与导出，不记录写入，也不含库外文献。
-- **排查**：先在对话中让 Agent 检索或读取文献库（如 `zotero_search`、`zotero_get`）；确认会话在插件加载后创建并重试；确认核心 `webEnabled` 开启。学术检索结果需保存进 Zotero 文献库后才会出现在轨迹里。文献面板中的人工浏览不会写入轨迹，轨迹只反映 Agent 的工具调用。
+- **原因**：本会话尚未调用任何读类工具（检索、浏览、详情、子对象、原文片段、附件定位、导出）；或会话创建于插件加载之前，Agent 没有可用的 Zotero 工具；或仅进行了写入与库外学术检索。文献轨迹只记录读类工具与导出，写入由审批卡记录，库外文献保存入库后才出现。
+- **排查**：先在对话中让 Agent 检索或读取文献库（如 `zotero_search`、`zotero_get`）；确认会话在插件加载后创建并重试；确认核心 `webEnabled` 开启。学术检索结果需保存进 Zotero 文献库后才会出现在轨迹里；轨迹反映 Agent 的工具调用。
 
 ## 23. 学术检索组件因旧版密钥字段无法挂载
 
@@ -160,7 +160,7 @@
 ## 24. 学术检索报 `ZOTERO_SCHOLARLY_CREDENTIAL_UNRESOLVED` / `ZOTERO_SCHOLARLY_CREDENTIALS_UNAVAILABLE`
 
 - **现象**：`scholarly_*` 工具调用失败并返回上述错误码之一。
-- **原因**：`UNRESOLVED` 表示配置的引用名不是合法环境变量名，或凭据存储中没有该引用的值；`UNAVAILABLE` 表示配置了引用，但宿主没有装载凭据服务。两种情况都不会静默降级为匿名请求。
+- **原因**：`UNRESOLVED` 表示配置的引用名不是合法环境变量名，或凭据存储中没有该引用的值；`UNAVAILABLE` 表示配置了引用，但宿主没有装载凭据服务。两种情况都按 fail-closed 拒绝调用。
 - **修复**：检查 profile 配置中「学术检索」的引用名拼写与语法（首字符为字母或下划线，其后仅字母、数字、下划线）；确认该引用在宿主凭据存储中有值（设置页密码框保存，或由凭据管理/环境变量层提供）；只想匿名访问时在配置中清空引用并删除对应密钥；`UNAVAILABLE` 时让宿主装载凭据 provider（如 `@deepseek-ai/dsh-credentials-local`）。
 
 ## 25. 撤销已保存的写入授权

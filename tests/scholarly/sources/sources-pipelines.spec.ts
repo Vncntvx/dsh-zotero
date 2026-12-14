@@ -1,8 +1,6 @@
 /**
  * Adapter network pipelines: one request/response cycle per index, asserting the
  * URL each adapter builds and the record it returns.
- *
- * @module tests/scholarly/sources/sources-pipelines
  */
 
 import { describe, expect, it } from 'vitest'

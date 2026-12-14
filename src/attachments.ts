@@ -7,7 +7,6 @@
  * `getBestAttachment` does: PDF over other kinds, imported files first, then
  * earliest addition date, then key order. Single selection is the
  * ranking's first entry.
- * @module dsh-zotero/attachments
  */
 
 import { ZOTERO_UNEXPECTED, ZoteroError } from './errors.js'

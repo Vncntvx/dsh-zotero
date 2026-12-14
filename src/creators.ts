@@ -1,7 +1,6 @@
 /**
  * Creator display formatting shared by host tool output and the browser panel.
  * The module carries no host authority, so the client graph may import it.
- * @module dsh-zotero/creators
  */
 
 /** The creator role assumed when Zotero omits `creatorType`. */

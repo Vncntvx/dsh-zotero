@@ -9,7 +9,6 @@
  * explicit: an object key is never treated as a global identity. Group
  * libraries parse here and are served by the local provider; foreign user
  * ids still fail closed (`requireSupportedLocalRef`).
- * @module dsh-zotero/refs
  */
 
 import {

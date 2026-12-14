@@ -3,7 +3,6 @@
  * (direct notes/attachments + annotations via the filtered listing), and
  * attachment refs (their own annotations), with identity pinning and
  * fail-closed kind checks.
- * @module tests/provider/children
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

@@ -1,7 +1,6 @@
 /**
  * The Zotero card controller: field projection over the `zotero` namespace
  * and the inject face it hands to the slot registration.
- * @module tests/client/cards/zotero-card-controller
  */
 
 import { describe, expect, it, vi } from 'vitest'

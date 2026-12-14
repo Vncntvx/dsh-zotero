@@ -2,7 +2,6 @@
  * The write projection decoder: presentation meta for the write tools,
  * decoded defensively. Split from `decoders.spec.ts` along its own seam, since
  * that file already sits at the size ratchet.
- * @module tests/client/sources/decoders-write
  */
 
 import { describe, expect, it } from 'vitest'

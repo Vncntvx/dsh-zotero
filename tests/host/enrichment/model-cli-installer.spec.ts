@@ -1,4 +1,4 @@
-/** WP4/X2: exercise the shipped installer command in a child process. */
+/** Exercise the shipped installer command in a child process. */
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 

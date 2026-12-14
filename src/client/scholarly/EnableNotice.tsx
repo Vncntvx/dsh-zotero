@@ -5,7 +5,6 @@
  * the current enable. It explains what enabling permits and does not gate the
  * component; every external request still waits for the agent to call one of
  * its tools, which only exist while the component is mounted.
- * @module dsh-zotero/client/scholarly/EnableNotice
  */
 
 import type { ReactNode } from 'react'

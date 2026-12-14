@@ -3,7 +3,6 @@
  * library, the kind, and the key of a ref. Two rows are the same object only
  * when every field agrees, so the same key in two libraries — or in two
  * Zotero instances — never collapses into one selection.
- * @module dsh-zotero/client/components/library/navigation-identity
  */
 
 import { refFieldsOf } from '../../../ref-grammar.ts'

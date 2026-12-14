@@ -5,7 +5,6 @@
  * never dispatches `zotero_export`; this endpoint is its only export path and
  * it serves the provider's text arm (`service.exportText`), so the wire view
  * never carries per-document itemization.
- * @module tests/library-export-service
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

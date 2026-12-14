@@ -1,7 +1,6 @@
 /**
  * Shared domain types and limits for the MinerU document-enrichment component.
  * Pure data only — no host imports, so unit tests and the store can share it.
- * @module dsh-zotero/enrichment/types
  */
 
 import { ENRICHMENT_DOCUMENT_LIMITS, type EnrichmentMode } from '../enrichment-preferences.js'

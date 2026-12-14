@@ -20,7 +20,6 @@
  * and no credential ever passes through a seam. Entries are wire-shaped
  * (optional fields are simply absent, strings are pre-truncated), so the
  * strict remote codec can consume a snapshot as-is.
- * @module dsh-zotero/diagnostics
  */
 
 /** Severity of a diagnostic entry, ordered from most to least verbose. */

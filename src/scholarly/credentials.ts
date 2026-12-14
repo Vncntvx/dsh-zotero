@@ -6,7 +6,6 @@
  * call. An empty reference disables that optional key; a non-empty reference
  * that cannot be resolved is a configuration failure, never a silent
  * anonymous request.
- * @module dsh-zotero/scholarly/credentials
  */
 
 import type { Context } from '@deepseek-ai/cordis'

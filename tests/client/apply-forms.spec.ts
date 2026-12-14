@@ -1,7 +1,6 @@
 /**
  * Browser-half entry: the apply wiring registers the page dictionaries and
  * reads the five component settings namespaces through the shared form.
- * @module tests/client/apply-forms
  */
 
 import { describe, expect, it } from 'vitest'

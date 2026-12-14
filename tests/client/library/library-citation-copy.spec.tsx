@@ -3,7 +3,6 @@
  * The panel's citation-copy path end to end: selecting a library row and
  * pressing "copy citation" sends that row's ref to the panel's export face and
  * writes the returned citation text through the clipboard leaf.
- * @module tests/client/library/library-citation-copy
  */
 
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'

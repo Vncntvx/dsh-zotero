@@ -1,6 +1,5 @@
 /**
  * PubMed adapter querying NCBI E-Utilities (esearch.fcgi and efetch.fcgi).
- * @module dsh-zotero/scholarly/sources/pubmed
  */
 
 import { XMLParser } from 'fast-xml-parser'

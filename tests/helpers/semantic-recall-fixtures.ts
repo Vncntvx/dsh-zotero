@@ -11,7 +11,6 @@
  * This module is pure data and pure predicates: it imports nothing from `src/`,
  * so both the local and the scholarly lane can drive it with their own
  * ranking entry point, and a baseline generator can load it as plain data.
- * @module tests/helpers/semantic-recall-fixtures
  */
 
 export type RecallLanguage = 'en' | 'zh'

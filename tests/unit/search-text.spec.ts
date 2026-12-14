@@ -2,7 +2,6 @@
  * Zotero-parity search folding: the plugin's own matching has to fold text
  * exactly as `Zotero.Utilities.Internal.normalizeForSearch` does, or a query
  * the server's search answered stops matching inside the plugin.
- * @module tests/search-text
  */
 
 import { describe, expect, it } from 'vitest'

@@ -1,4 +1,4 @@
-/** WP4/D2: manager reservations must outlive validation, cancellation and cleanup. */
+/** Manager reservations must outlive validation, cancellation and cleanup. */
 import { realpath } from 'node:fs/promises'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

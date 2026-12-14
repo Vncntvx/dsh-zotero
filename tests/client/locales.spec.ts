@@ -3,7 +3,6 @@ import { clientLocaleSources, unusedLocaleKeys } from '../../scripts/locale-usag
  * Locale bundle discipline: key parity between zh and en, the retired-key
  * absence, non-empty values, no Chinese in the English copy, and none of the
  * stage claims the panel must not make.
- * @module tests/client/locales
  */
 
 import { describe, expect, it } from 'vitest'

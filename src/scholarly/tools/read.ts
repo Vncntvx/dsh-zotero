@@ -1,7 +1,6 @@
 /**
  * The `scholarly_read` tool: reads open-access full text of papers (arXiv, PMC, OA PDF).
  * Provides section outlines, section extraction, and natural-language passage matching.
- * @module dsh-zotero/scholarly/tools/read
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'

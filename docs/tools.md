@@ -4,7 +4,7 @@
 
 dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭，需启用 `writeEnabled`，只操作个人库（`zotero://user/0/`）。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
 
-读工具向 Native 和程序化调用提供声明的领域结果。Native 输出超过内联字节或 token 预算时，呈现有界回执和标准 Harness FileBlock。不可变附件保存 `{version:1, tool, request, data}`。后台受理返回独立的结果类型；完成后通过 `job_output` 获取附件。分页完整性由领域结果说明。
+读工具返回声明的领域结果，并说明分页完整性。Native 输出超过内联预算时，返回有界回执和 Harness FileBlock；后台操作完成后，可通过 `job_output` 获取结果附件。
 
 参数校验失败（例如把 `refs` 写成 `ref`）时，所有 dsh-zotero 工具都会在管线的 `invalid arguments` 错误后附一条纠错提示，同时指明被拒绝的参数名与声明的参数名。匹配忽略大小写与 `_`/`-`，相邻字符换位计为一次编辑。提示仅在存在唯一近似匹配时出现，标明拒绝与建议参数。
 
@@ -14,9 +14,7 @@ dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。�
 
 所有写工具的 `{kind:"declined"}` 均可携带 `feedback`：用户在计划卡输入的修改意见会完整返回模型，并显示为独立的用户反馈正文。自由文本始终拒绝当前计划；模型需要根据意见重新制定计划并再次请求批准。
 
-正文使用 `AttachmentStore.saveFileStream`，校验后的回执写入 `zotero_results` storage domain。超预算或受管理后台结果需要这两项服务；保存、索引、取消及完整性校验失败均明确报错。附件后端不支持文件时返回 `ZOTERO_OUTPUT_TOO_LARGE`，提示配置支持文件的后端后重新读取。所属 Zotero 后台任务成功后，`job_output` 追加同一文件引用并保留官方 canonical value。PTC 嵌套调用传递标准文件附加上下文。原始后台确认保留 `resultSessionId`；重启后可按持久回执读取已保存结果，但不会恢复运行任务。
-
-认证端点 `GET /api/zotero/result?sessionId=<id>&seq=<event>&index=<file>` 仅读取持久事件坐标指向的文件，或该事件后台确认对应的已核实回执，不接收任意路径或附件 ID。复制和下载须等待流完整结束并通过校验。附件遵循宿主生命周期，可能在会话结束后继续占用磁盘；插件不自行删除共享文件。
+超预算结果和受管理后台结果需要支持文件的宿主存储。保存、索引、取消或完整性校验失败会明确报错；存储后端不支持文件时返回 `ZOTERO_OUTPUT_TOO_LARGE`，配置支持文件的后端后重新读取。会话重启后仍可读取已保存的后台结果，运行中的任务不会恢复。附件遵循宿主生命周期，可能在会话结束后继续占用磁盘。
 
 ---
 
@@ -263,7 +261,7 @@ zotero_retrieve(mode="fulltext", source={kind: "ref", ref: "zotero://user/0/atta
 
 输出字段（按结果臂）：`query`、`queryTerms`、`coverage`、`passages`。
 
-覆盖统计针对当前范围内已保存的解析产物。`status` 可为 `complete`、`partial` 或 `unavailable`。覆盖完整仍可能没有命中。段落包含原文、标题路径、UTF-16 半开区间、产物 ID、指纹和解析代次，并提供可用的 Zotero ref。可使用 `zotero_retrieve` 按产物 ID 阅读上下文。检索会检查本地附件状态。旧式引用未限定 Zotero 实例，绑定其产物前会流式校验本地 PDF 的 SHA-256。链接附件的检查只发出不含凭据的 HEAD 请求。检索不会下载 PDF 或提交 MinerU 任务。
+覆盖统计针对当前范围内已保存的解析产物。`status` 可为 `complete`、`partial` 或 `unavailable`。覆盖完整仍可能没有命中。段落包含原文、标题路径、UTF-16 半开区间、产物 ID、指纹和解析代次，并提供可用的 Zotero ref。可使用 `zotero_retrieve` 按产物 ID 阅读上下文。检索会检查本地附件状态。旧式引用未限定 Zotero 实例，绑定其产物前会流式校验本地 PDF 的 SHA-256。链接附件的检查只发出不含凭据的 HEAD 请求，命中后读取本地产物。
 
 ### 示例
 
@@ -806,21 +804,24 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 
 ## zotero_update_item
 
-输出字段（按结果臂）： `changed`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`unchanged`、`version`。
-订正条目的标量元数据。字段合法性以 Zotero 的 `itemTypeFields` 为准：某字段不被该条目类型接受时，在任何 PATCH 之前拒绝；值必须是非空文本。写入携带条目版本前置条件（`If-Unmodified-Since-Version`）。
+输出字段（按结果臂）： `changed`、`cleared`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`unchanged`、`version`。
+订正个人库中未删除的普通条目。先用 `zotero_get` 或 `zotero_get_batch` 读取目标，用 `version` 或 `items[].item.version` 填写 `expectedVersion`，缺失时停止。写入携带条目版本前置条件（`If-Unmodified-Since-Version`）。
 
-标量更新先校验全部字段适用于条目类型，再严格比较规范化 wire 值，仅 PATCH 差异。已满足请求返回 `{kind: "applied", unchanged: true, changed: []}` 及实际读取的条目 `version`，不报告新的 `libraryVersion`，不获取写凭据。能力门与两级审批仍适用。
+`set` 可设置 `title`、`date`、`url`、`doi`、`abstractNote`、`publicationTitle`、`extra`，值必须是非空白文本。`clear` 可清除上述字段中除 `title` 外的六项。两者至少提供一个，提供的对象或数组不得为空；字段必须适用于该条目类型。无标题条目清除现有 URL 时必须同时设置标题。`clear` 不适用于标注。清除 `extra` 会删除整段内容，包括其中的引用键和外部标识符。若 Zotero 可能把 Extra 中的字段迁移到未填写的原生字段，需先核对并解决冲突。
+
+计划卡逐项展示版本、原值与目标值，隐藏 URL 中的凭据、查询串和片段并附摘要。超过 64 KiB 的计划会被拒绝，需缩小范围。仅 PATCH 差异，保存后由工具回读核验。`changed` 包含所有实际变动字段，`cleared` 是其中已清除的字段。已满足请求返回 `{kind: "applied", unchanged: true, changed: [], cleared: []}` 及实际条目版本，不报告新库版本，不获取写凭据。能力门与两级审批仍适用。
 
 编辑 Zotero 原生高亮或下划线时，使用标注 ref 和已读到的版本，可修改评论、颜色、页码标签及高亮或下划线类型。将评论或页码标签设为空字符串可清除该字段。同一次版本化 PATCH 可按名称添加或移除标签。
 
 ### 参数
 
-| 参数              | 类型    | 必填     | 说明                                                                                                                                                                                                             |
-| ----------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ref`             | string  | ✓        | 目标条目 ref（`zotero://user/0/item/<KEY>`）                                                                                                                                                                     |
-| `set`             | object  | ✓        | 至少一个字段：`title`、`date`、`url`、`doi`、`abstractNote`、`publicationTitle`、`extra`                                                                                                                         |
-| `expectedVersion` | integer | 标注必填 | 编辑前读到的版本。使用 `zotero://user/0/annotation/<KEY>` 时，`set` 可包含 `annotationComment`、`annotationColor`（六位十六进制颜色）、`annotationPageLabel` 或 `annotationType`（`highlight` 或 `underline`）。 |
-| `tagChanges`      | object  |          | 要添加（`add`）或移除（`remove`）的标注标签，两者均为名称列表。仅修改标签时传 `set={}`。                                                                                                                         |
+| 参数              | 类型    | 必填     | 说明                                                                                                                                                           |
+| ----------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ref`             | string  | ✓        | 目标条目 ref（`zotero://user/0/item/<KEY>`）                                                                                                                   |
+| `set`             | object  | 标注必填 | 非空元数据值。标注可设置 `annotationComment`、`annotationColor`（六位十六进制颜色）、`annotationPageLabel` 或 `annotationType`（`highlight` 或 `underline`）。 |
+| `clear`           | array   |          | 要清除的字段，不得重复或与 `set` 重叠。不得清除标题或无标题条目的唯一网址。                                                                                    |
+| `expectedVersion` | integer | ✓        | 编辑前读到的条目或标注版本，不是文库版本。                                                                                                                     |
+| `tagChanges`      | object  |          | 要添加（`add`）或移除（`remove`）的标注标签，两者均为名称列表。仅修改标签时传 `set={}`。                                                                       |
 
 ### 输出
 
@@ -834,7 +835,13 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 ### 示例
 
 ```text
-zotero_update_item(ref="zotero://user/0/item/ABCD1234", set={"title": "Attention Is All You Need (2017)", "doi": "10.48550/arXiv.1706.03762"})
+zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, set={"title": "Attention Is All You Need (2017)", "doi": "10.48550/arXiv.1706.03762"})
+```
+
+仅清除确认过的网址：
+
+```text
+zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, clear=["url"])
 ```
 
 ---
@@ -874,26 +881,37 @@ zotero_delete_library_tags(tags=["旧标签", "废弃"])
 
 ### 参数
 
-| 参数     | 类型     | 必填 | 说明                                                                                                                          |
-| -------- | -------- | ---- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `create` | object[] | —    | 批量创建的条目列表。每项包含 `itemType`（必填）、`title` 或 `url`，可选提供 `tags`、`collections`、`creators` 等字段          |
-| `update` | object[] | —    | 批量更新标签或合集的条目列表。每项包含 `ref`（必填），可选提供 `addTags`、`removeTags`、`addCollections`、`removeCollections` |
-| `delete` | string[] | —    | 移至回收站（Trash）的条目 ref 列表（`zotero://user/0/item/<KEY>`）                                                            |
+| 参数     | 类型     | 必填 | 说明                                                                                                                   |
+| -------- | -------- | ---- | ---------------------------------------------------------------------------------------------------------------------- |
+| `create` | object[] | —    | 批量创建的条目列表。每项包含 `itemType`（必填）、`title` 或 `url`，可选提供 `tags`、`collections`、`creators` 等字段   |
+| `update` | object[] | —    | 每项必填 `ref`，可传 `set`、`clear`、`expectedVersion`、`addTags`、`removeTags`、`addCollections`、`removeCollections` |
+| `delete` | string[] | —    | 移至回收站（Trash）的条目 ref 列表（`zotero://user/0/item/<KEY>`）                                                     |
 
 `create`、`update` 与 `delete` 至少提供一项，总数不得超过上限。
+
+只要有一项包含 `set` 或 `clear`，整批就只能包含 `update`，每个条目只能出现一次。标量编辑项必填 `expectedVersion`，字段规则同 `zotero_update_item`，可同时修改标签和合集。审批后重新核对所有目标；提交前任一版本或内容冲突都阻止整批写入。跳过无变化项，剩余项以一次原生 POST 提交，带库版本及逐项版本。提交后不保证原子性，按原始 `update` 索引结算；出现失败或未核验项时停止后续批次，按 ref 核对，禁止重发。
 
 ### 输出
 
 - 批量执行结果：`{kind: "applied" | "partial" | "failed", total, created: [...], updated: [...], deleted: [...], unverified: [...], failed: [...], libraryVersion?, serverId?}`；
   - `kind: "partial"` 表示部分操作已完成，其余操作失败或待核验；`kind: "failed"` 表示所有操作均失败。
   - `created`: `[{index, ref, key, version, itemType, title?, url?}]`，字段来自 Zotero 保存后的对象；
-  - `updated`: `[{ref, unchanged, addedTags, removedTags, addedCollections, removedCollections}]`
+  - `updated`: `[{index?, ref, version, unchanged, changed?, cleared?, addedTags, removedTags, addedCollections, removedCollections}]`，含标量编辑的批次均返回 `index`、`changed`、`cleared`；
   - `deleted`: `[{ref, key, deleted: true, version, children: [ref...]}]`，列出已核验移入回收站的根条目与所有后代；
   - `unverified`: `[{op: "create" | "update" | "delete", index, committed: true, retryable: false, reason, key?, ref?, version?, libraryVersion?, serverId}]`；
   - `failed`: `[{op, index?, ref?, code, message, completedRefs?}]`，记录单项失败；删除部分完成时 `completedRefs` 列出已确认移入回收站的对象；
 - 计划卡拒绝：`{kind: "declined"}`。
 
 ### 示例
+
+```text
+zotero_batch_items(update=[
+  {"ref": "zotero://user/0/item/ABCD1234", "expectedVersion": 12, "clear": ["url"]},
+  {"ref": "zotero://user/0/item/EFGH5678", "expectedVersion": 19, "clear": ["url"], "set": {"title": "Revised title"}}
+])
+```
+
+不含标量编辑时可以混合操作：
 
 ```text
 zotero_batch_items(
@@ -921,10 +939,8 @@ zotero_batch_items(
    - 没有可复用授权时，每个请求均须在 Zotero 本地授权弹窗中确认（允许一次、始终允许或拒绝）。多个独立条目更新共用不超过 50 个对象的原生批次；回收站和恢复批次按子对象先于父对象的依赖顺序执行。一次性授权由一个请求独占；全部弹窗共用每分钟五次的滚动预算，超出时可取消地等待；
    - 开启 `writePersistKey` 时，“始终允许”签发的持久密钥会安全保存在宿主凭据管理器中；设置页「基础设置 → 写入」分组提供撤销入口，撤销在凭据原子修改中移除宿主保存的密钥，下一次写入会重新弹窗。
    - 审批通过后的整个操作有 15 分钟总时限，覆盖排队、授权、写入和核验。完整读改写周期跨传输重建串行执行；取消仍保留未知提交的核对要求。
-3. Shell 写入检测（转审批）：
-   - 监听器检测指向本地 API 的写命令，并在命令执行前把它转成一次 Harness 审批请求，防止未授权脚本修改文献库。这是 best-effort，不是边界。
-
-   检测只读命令文本，无法覆盖所有路径。下列路径无法被检出：
+3. Shell 写入检测（命中即拒绝）：
+   - `tools/pre-execute` 识别已知命令形状中写入本地 API 的 shell 命令，并在执行前拒绝。检测只读取命令文本，下列路径无法被检出：
    - 写入脚本文件后再执行（`bash build.sh`）；
    - 命令文本中不出现端点的解释器调用（URL 在运行时拼出时的 `python -c '...'`、`node -e '...'`）；命令文本中写明端点的解释器调用仍会被检出；
    - 藏在环境变量、heredoc 或编码中的 URL；
@@ -932,7 +948,7 @@ zotero_batch_items(
    - `run_code` 的程序可在运行时构造网络请求，未进入 shell 文本检测；
    - 用户自有的任何二进制。
 
-   系统提示约束模型只使用写工具；绕开写工具的 shell 直写，由上述检测转成的审批把关。若要 shell 完全无法触碰文献库，应让会话不带无约束 shell：按 agent 使用 `tools.restrict({ deny: ["bash"] })`，或使用不含 shell 的预设。另外，被确认放行的原始写入运行在插件写域之外，因此没有计划卡、版本前置、Markdown 到笔记 HTML 的转换或 provenance。用户确认时同时接受这一范围。
+   系统提示约束模型只使用写工具；命中已知命令形状的 shell 直写会被拒绝。若要 shell 完全无法触碰文献库，应让会话不带无约束 shell：按 agent 使用 `tools.restrict({ deny: ["bash"] })`，或使用不含 shell 的预设。
 
 ---
 
@@ -998,6 +1014,7 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_WRITE_RATE_LIMITED`                | Zotero 授权或数据写请求被限流（429）                                                           |
 | `ZOTERO_WRITE_SURFACE_FAILED`              | 写入工具已注册，但写入面监听器失败；写入入口拒绝执行，直到下一次成功应用配置                   |
 | `ZOTERO_SUBAGENT_WRITE_DENIED`             | 受限子代理越权调用写工具；拒绝发生在执行前，`info.name` 为 `zotero-subagent-guard`             |
+| `ZOTERO_SHELL_WRITE_DENIED`                | shell 直写命中已知写命令形状，在执行前被拒绝；`info.name` 为 `ZoteroError`                     |
 | `ZOTERO_RESEARCH_BUDGET_EXHAUSTED`         | 研究流程的发现或读取预算已耗尽；拒绝发生在执行前，`info.name` 为 `zotero-research`             |
 
 ---
@@ -1117,7 +1134,7 @@ scholarly_read(id="2301.07041", query="attention mechanism")
 
 #### 网络边界
 
-检索类工具（`scholarly_search` / `scholarly_get` / `scholarly_citations` / `scholarly_verify`）只访问固定的学术索引主机白名单（`src/scholarly/transport/hosts.ts`），索引臂只允许 HTTPS，并逐跳做公网地址双门校验（词法门 + 解析门），拒绝回环、私网与其他非公网单播地址。全文解析是例外：开放获取 PDF 与 PDF 直链托管在出版商自己的域名上，因此该路径「不走主机白名单」，但仍逐跳校验地址是否为公网（回环与私网答案一律拒绝），重定向最多 5 跳。本机 fake-IP 代理下，白名单索引主机与 HTTPS 全文目标接受 `198.18.0.0/15` 占位地址（身份由已审阅主机名与 TLS 绑定）；明文 HTTP 全文目标仍要求真实公网地址，不接受占位地址。这意味着 `id` 传入的 URL 或其解析出的 PDF 地址可以是任意公网主机，请只读取可信来源的文献链接。
+检索类工具（`scholarly_search` / `scholarly_get` / `scholarly_citations` / `scholarly_verify`）只访问固定的学术索引主机白名单（`src/scholarly/transport/hosts.ts`）；索引请求仅使用 HTTPS，并逐跳执行公网地址双门校验（词法门与解析门），拒绝回环、私网及其他非公网单播地址。开放获取 PDF 可托管在白名单外的出版商主机；下载地址仍逐跳执行公网地址校验，最多跟随 5 次重定向。本机 fake-IP 代理下，白名单索引主机与 HTTPS 全文目标接受 `198.18.0.0/15` 占位地址（身份由已审阅主机名与 TLS 绑定）；明文 HTTP 全文目标要求真实公网地址。`id` 中的 URL 及其解析出的 PDF 地址可以是任意公网主机，请只读取可信来源的文献链接。
 
 ---
 

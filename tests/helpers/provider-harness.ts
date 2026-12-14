@@ -6,7 +6,6 @@
  * helper live here because every provider spec uses them. Domain fixtures
  * stay in the spec file that owns them. Shared limits and assertions are also
  * consumed by the tool, host, and opt-in integration lanes.
- * @module tests/helpers/provider-harness
  */
 
 import { mkdtempSync, rmSync } from 'node:fs'

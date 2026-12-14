@@ -5,7 +5,6 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../helpers/server/keys.js'
  * the uncertain-create receipt, and the recoverable Trash policy prompt. The
  * unit-level argument refusals, plan markdown, receipts, and delete previews
  * live in `./batch-items.spec.ts`.
- * @module tests/tools/batch-execution
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

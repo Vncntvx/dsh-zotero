@@ -7,7 +7,6 @@
  * `not_found`. Every tool that fans out over indexes funnels its failures
  * through here, so neither the one-line description nor the outcome wording
  * can drift between them.
- * @module dsh-zotero/scholarly/tools/failure
  */
 
 import { errorDetailOf } from '../../errors.js'

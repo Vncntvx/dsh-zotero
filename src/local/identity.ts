@@ -11,7 +11,6 @@
  * must come from the same Server-ID.** Reads carry their claimed identity in
  * a {@link LocalReadContext}; caches and helpers honor it, and a cache entry
  * served under a different identity is treated as stale regardless of TTL.
- * @module dsh-zotero/local/identity
  */
 
 import { ZOTERO_SERVER_ID_HEADER } from '../constants.js'

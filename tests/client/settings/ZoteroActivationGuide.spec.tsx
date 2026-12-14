@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Unit tests for ZoteroActivationGuide component (plugins.bundle.activation slot).
- * @module tests/client/settings/ZoteroActivationGuide
- */
-
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'

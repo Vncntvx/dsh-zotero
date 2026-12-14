@@ -3,7 +3,6 @@
  * This spec does not prove model execution or the current cosine policies.
  * semantic-admission-measurement.spec.ts recomputes those policies from the
  * separately archived real vectors without loading a model or using network.
- * @module tests/unit/semantic-runtime-report
  */
 
 import { readFileSync } from 'node:fs'

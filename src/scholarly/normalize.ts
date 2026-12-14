@@ -6,7 +6,6 @@
  * title evidence supplies the candidate gate. Records with distinct metadata,
  * such as a preprint and its published version, retain their record-level
  * metadata in `versions`.
- * @module dsh-zotero/scholarly/normalize
  */
 
 import { extractArxivId } from './sources/arxiv.js'
@@ -491,7 +490,6 @@ export function mergePaperInto(
     target.retracted = true
   }
 
-  // Sources union
   for (const src of source.sources) {
     if (!target.sources.includes(src)) {
       target.sources.push(src)

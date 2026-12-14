@@ -1,7 +1,6 @@
 /**
  * A diagnostics sink that records every line it is offered, for assertions in
  * the transport specs (read and write).
- * @module tests/helpers/recording-sink
  */
 
 import type { DiagnosticDetail, DiagnosticLevel, DiagnosticSink } from '../../src/diagnostics.js'

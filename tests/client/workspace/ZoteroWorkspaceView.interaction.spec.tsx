@@ -6,7 +6,6 @@
  * filter strip's paging, and the narrow-surface pane state. Every test drives
  * an input and asserts what that input produces; the states those flows start
  * from are asserted in `ZoteroWorkspaceView.states`.
- * @module tests/client/workspace/ZoteroWorkspaceView.interaction
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

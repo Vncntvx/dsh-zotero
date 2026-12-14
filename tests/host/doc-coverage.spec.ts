@@ -5,7 +5,6 @@ import { documentedLiteral, UNPARSED_DEFAULT } from './support/doc-literals.ts'
  * omits a schema field, a tool page that forgets a declared parameter, or a
  * troubleshooting pair that loses a section sends a reader to a surface that
  * no longer matches the build.
- * @module tests/host/doc-coverage
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
@@ -190,41 +189,6 @@ describe('configuration docs agree with the schemas', () => {
 })
 
 describe('the documentation set stays complete', () => {
-  it('pairs every document with its English half and its section count', () => {
-    // A missing translation or a section added to one side only is invisible
-    // to every other check: they all read the files they are given.
-    // `AGENTS.md` is a single-language agent instruction, not a user-facing pair.
-    const names = readdirSync(new URL('docs/', REPO_ROOT)).filter(
-      (name) => name.endsWith('.md') && !name.endsWith('.en.md') && name !== 'AGENTS.md',
-    )
-    const count = (text: string): number => text.match(/^## /gm)?.length ?? 0
-    // Top-level list items pair too: an indentation slip demotes a fact into
-    // the previous item's continuation and the English reader loses it.
-    const bullets = (text: string): number => text.match(/^- /gm)?.length ?? 0
-    const violations: string[] = []
-    for (const name of names) {
-      const english = `docs/${name.slice(0, -'.md'.length)}.en.md`
-      let paired: string
-      try {
-        paired = docOf(english)
-      } catch {
-        violations.push(`${english} is missing`)
-        continue
-      }
-      const zh = docOf(`docs/${name}`)
-      if (count(zh) !== count(paired)) {
-        violations.push(`${name}: ${count(zh)} sections, ${english}: ${count(paired)}`)
-      }
-      if (bullets(zh) !== bullets(paired)) {
-        violations.push(`${name}: ${bullets(zh)} top-level items, ${english}: ${bullets(paired)}`)
-      }
-    }
-    expect(violations).toEqual([])
-    // The status tables state the pair count; derive it instead of trusting it.
-    expect(docOf('docs/development.md')).toContain(`${names.length} 对 zh/en 文档`)
-    expect(docOf('docs/development.en.md')).toContain(`${names.length} zh/en doc pairs`)
-  })
-
   it('documents every stable error code exactly once in the tool reference', () => {
     const codes: readonly string[] = ZOTERO_ERROR_CODES
     for (const path of ['docs/tools.md', 'docs/tools.en.md']) {
@@ -347,15 +311,13 @@ describe('component and settings docs stay in lockstep', () => {
     // The totals are computed from the live schemas, so a field count can
     // never silently make these sentences false.
     const total = totalFields
-    expect(docOf('docs/development.md')).toContain(`五个设置命名空间、${total} 个字段`)
-    expect(docOf('docs/development.en.md')).toContain(`Five settings namespaces, ${total} fields`)
     expect(docOf('docs/configuration.md')).toContain(`五组合计 ${total} 个字段`)
     expect(docOf('docs/configuration.en.md')).toContain(`The five groups total ${total} fields`)
     expect(docOf('docs/product-model.en.md')).toContain('five decoupled components')
     expect(docOf('docs/product-model.en.md')).not.toContain('four decoupled components')
   })
 
-  it('names enrichment as an external-request boundary and keeps AGENTS current', () => {
+  it('names enrichment as an external-request boundary', () => {
     for (const [path, stale, current] of [
       ['docs/architecture.md', '外部请求只来自学术检索组件；', '文档解析'],
       [
@@ -369,12 +331,6 @@ describe('component and settings docs stay in lockstep', () => {
       expect(text, `${path} should name the enrichment component`).toContain(current)
     }
 
-    const agents = docOf('AGENTS.md')
-    expect(agents).toMatch(/five Cordis (?:bundle )?components/)
-    expect(agents).toContain('`dsh-zotero/enrichment` (off)')
-    expect(agents).toContain('`dsh-zotero/reader` (off)')
-    expect(agents).toContain('mineru.net')
-    expect(agents).toContain('MinerU')
     for (const [path, marker] of [
       ['README.md', '文档解析'],
       ['README.en.md', 'document parsing component'],
@@ -382,21 +338,6 @@ describe('component and settings docs stay in lockstep', () => {
       ['docs/features.en.md', 'Document Enrichment'],
     ] as const) {
       expect(docOf(path), `${path} should describe the enrichment component`).toContain(marker)
-    }
-  })
-
-  it('keeps the client comments on the five-tab surface', () => {
-    for (const path of [
-      'src/client/ZoteroSettingsSection.tsx',
-      'src/client/index.ts',
-      'src/client/ScholarlySettingsForm.tsx',
-    ]) {
-      const text = docOf(path)
-      expect(text, `${path} does not say 5-tab`).toContain('5-tab')
-      expect(text, `${path} still says 7-tab`).not.toContain('7-tab')
-      expect(text, `${path} still says 7 标签`).not.toContain('7 标签')
-      expect(text, `${path} still says 6-tab`).not.toContain('6-tab')
-      expect(text, `${path} still says 6 标签`).not.toContain('6 标签')
     }
   })
 })

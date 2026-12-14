@@ -6,7 +6,6 @@
  * refs (the group-library forms) the tools legitimately emit. The captures
  * are named, so consumers read them by meaning instead of a positional index
  * that shifts with the grammar.
- * @module dsh-zotero/ref-grammar
  */
 
 /** The object-key source: 8 uppercase alphanumerics. */

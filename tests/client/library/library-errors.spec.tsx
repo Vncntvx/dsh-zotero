@@ -4,7 +4,6 @@
  * code and translated where it renders, and a message the panel did not author
  * is quoted inside one localized sentence. The reader never meets a bare
  * English paragraph in a Chinese panel, and never a locale key in either.
- * @module tests/client/library/library-errors
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

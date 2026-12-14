@@ -2,7 +2,6 @@
  * The host protocol endpoint's one rejection reader. Both the Remote service
  * and the native launcher specs need the `RemoteError` fields, so the shape
  * lives here instead of being copied into each spec.
- * @module tests/host/support/open-protocol
  */
 import { executeOpenProtocol } from '../../../src/remote.js'
 

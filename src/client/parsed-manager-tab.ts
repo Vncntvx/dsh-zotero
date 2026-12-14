@@ -1,7 +1,6 @@
 /**
  * The parsed-document manager page: one session-scoped right-sidebar tab that
  * lists every committed artifact and owns open / reparse / discard actions.
- * @module dsh-zotero/client/parsed-manager-tab
  */
 
 /** The tab kind the manager page registers under. */

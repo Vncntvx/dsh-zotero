@@ -10,7 +10,6 @@
  * fixture's pin disagrees with the manifest.
  *
  * Usage: node scripts/extract-mirrored-deps.mjs <version> [harnessRoot]
- * @module scripts/extract-mirrored-deps
  */
 
 import { execFileSync } from 'node:child_process'

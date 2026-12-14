@@ -2,7 +2,6 @@
  * The diagnostics endpoints over the composed host: the ring the service
  * keeps, what a failing tool contributes to it, what the client-error intake
  * stores, and the debug threshold the `debug` config flag gates.
- * @module tests/host/diagnostics
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,7 +15,6 @@ import {
   setupHostLane,
 } from '../helpers/lanes/host-lane.js'
 
-/** The lane the current test booted; `afterEach` releases it. */
 let lane: HostLane | undefined
 
 /** A signal that never aborts: direct Remote calls pass the carrier signal the gateway would inject. */

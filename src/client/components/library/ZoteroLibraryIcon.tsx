@@ -2,7 +2,6 @@
  * The sidebar artwork for the library panel entry. Decorative, like every
  * panellist occupant: the sidebar owns the button, the accessible name, and
  * the selected state.
- * @module dsh-zotero/client/components/library/ZoteroLibraryIcon
  */
 
 interface ZoteroLibraryIconProps {

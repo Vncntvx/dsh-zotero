@@ -8,7 +8,6 @@
  * zero. The folding rules themselves live in `reducer.spec.ts`; this spec owns
  * the hit-count fields. The workspace-level omitted-row aggregate is asserted
  * beside them.
- * @module tests/client/sources/reducer-episode-counts
  */
 
 import { describe, expect, it } from 'vitest'

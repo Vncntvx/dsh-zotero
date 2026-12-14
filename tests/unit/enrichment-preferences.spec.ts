@@ -2,7 +2,6 @@ import { ARTIFACT_READER_DEFAULTS } from '../../src/artifact-reader-preferences.
 /**
  * The enrichment preferences contract: defaults, omitted-field resolution, and
  * refusal of malformed values (which are never repaired).
- * @module tests/unit/enrichment-preferences
  */
 
 import { describe, expect, it } from 'vitest'

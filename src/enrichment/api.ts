@@ -1,4 +1,4 @@
-/** Runtime contracts for the two MinerU APIs. @module dsh-zotero/enrichment/api */
+/** Runtime contracts for the two MinerU APIs. */
 import { z } from 'zod'
 import { ZoteroError, ZOTERO_ENRICHMENT_TASK_FAILED } from '../errors.js'
 import { sanitizedErrorDetail } from './transport.js'

@@ -35,6 +35,16 @@ export function assertReleaseSource({ actualSha, expectedSha, status }) {
 export const RELEASE_CHANNELS = Object.freeze(['release', 'stable'])
 
 /**
+ * `git merge-base --is-ancestor` uses exit status 1 for a negative result;
+ * other failures throw.
+ * @param error {unknown} the `execFileSync` error from that git invocation.
+ * @returns {boolean} whether Git reported that the commits are not ancestors.
+ */
+export function isMergeBaseNonAncestor(error) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 1
+}
+
+/**
  * The installation channel is one reviewed branch on the project's own remote.
  * @param target {ReleaseTargetFacts} the branch, remote name, and remote URL.
  * @returns {void}

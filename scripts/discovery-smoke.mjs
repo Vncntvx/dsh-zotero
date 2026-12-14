@@ -16,7 +16,6 @@
  * install script, so the run proves exactly what a user gets.
  *
  * Usage: node scripts/discovery-smoke.mjs [--dsh <dsh-binary>] [--home <dir>]
- * @module scripts/discovery-smoke
  */
 
 import { execFile, execFileSync, spawn } from 'node:child_process'

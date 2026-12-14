@@ -5,8 +5,6 @@
  * caller requested, and does it name the DOI that was requested? A registry
  * that answers 200 with HTML, an empty body, broken JSON, or another work's
  * record is a failure, not a citation.
- *
- * @module tests/scholarly/citation-format
  */
 
 import { describe, expect, it } from 'vitest'

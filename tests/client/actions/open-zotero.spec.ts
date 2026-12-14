@@ -2,7 +2,6 @@
 /**
  * The canonical Zotero deep links: URL construction, ref enrichment, and
  * group-library support, plus the PDF capability of one source.
- * @module tests/client/actions/open-zotero
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'

@@ -2,7 +2,6 @@
 /**
  * The protocol-failure notice entry: no notice renders nothing; a notice
  * renders the localized warning banner and clears through its dismissal.
- * @module tests/client/ZoteroToast
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

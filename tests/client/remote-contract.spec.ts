@@ -5,7 +5,6 @@
  * serves both halves; the parity cases below still read each arm's own
  * wrappers, so a wrapper wired to the wrong schema: or a schema dropped from
  * one arm's import: fails here instead of on the wire.
- * @module tests/client/remote-contract
  */
 
 import { describe, expect, it } from 'vitest'

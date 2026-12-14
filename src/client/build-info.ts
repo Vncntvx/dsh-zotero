@@ -5,7 +5,6 @@
  * bundle: the npm artifact ships its stamped values, and a plain module
  * environment (the test runner) degrades to `unknown` through the `typeof`
  * guards instead of throwing on the undeclared identifiers.
- * @module dsh-zotero/client/build-info
  */
 
 /** The package version stamped into the bundle; `unknown` outside a built bundle. */

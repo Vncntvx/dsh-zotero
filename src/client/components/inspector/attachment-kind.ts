@@ -3,7 +3,6 @@
  * sets the badge and the kinds the Reader opens; the filename supplies the
  * host `FileTypeIcon` kind and a short label for other formats. A Zotero title
  * such as "markdown" or "Full Text PDF" often carries no usable extension.
- * @module dsh-zotero/client/components/inspector/attachment-kind
  */
 
 import {

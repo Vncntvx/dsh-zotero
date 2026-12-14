@@ -8,7 +8,6 @@
  * over-budget projections drop their detail field and set `detailOmitted`
  * instead of inventing a per-field truncation policy. The complete data stays
  * in the canonical result and the trajectory Inspect.
- * @module dsh-zotero/presentation-meta
  */
 
 import type { ZoteroExportItem } from './types.js'

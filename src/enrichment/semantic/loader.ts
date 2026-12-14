@@ -12,7 +12,6 @@
  * a re-injection creates a new generation rather than reviving this loader.
  * Every failure surfaces as `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`, never a
  * silent lexical-only result.
- * @module dsh-zotero/enrichment/semantic/loader
  */
 
 import { resolve } from 'node:path'

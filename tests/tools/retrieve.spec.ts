@@ -2,7 +2,6 @@
  * The `zotero_retrieve` tool surface: ranked evidence and coverage end to
  * end, attachment-policy and argument validations, and the evidence render
  * with its coverage, locators, skipped sources, and cut flags.
- * @module tests/tools/retrieve
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

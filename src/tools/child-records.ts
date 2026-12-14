@@ -5,7 +5,6 @@
  * same three shapes (note, annotation, attachment), and the output schema is
  * the model contract, so a drift between the two files would fork the
  * contract. A single source keeps them identical by construction.
- * @module dsh-zotero/tools/child-records
  */
 
 /** One child note row: ref, text, truncation flag, and optional parent. */

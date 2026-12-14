@@ -2,7 +2,6 @@
  * `scholarly_read query=`: the ranking scope is admitted before the source
  * read, so an accepted request keeps its committed generation for the whole
  * read, and the caller releases it exactly once.
- * @module tests/scholarly/read/read-ranking-scope
  */
 
 import { mkdtempSync } from 'node:fs'

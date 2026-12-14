@@ -5,7 +5,6 @@
  * through the real card store rather than a hand-built source. One parameterised
  * suite keeps the two specs from drifting: adding an assertion here tests both
  * components' wiring at once.
- * @module tests/client/helpers/enable-notice-wiring
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

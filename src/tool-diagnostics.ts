@@ -8,7 +8,6 @@
  * therefore spans dispatch entry to result publication, including post-execute
  * and finalization. A retrying wrapper above this listener re-stamps the start,
  * so `ms` covers the last attempt.
- * @module dsh-zotero/tool-diagnostics
  */
 
 import type { Context } from '@deepseek-ai/cordis'

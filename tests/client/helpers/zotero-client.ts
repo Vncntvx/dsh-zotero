@@ -1,7 +1,6 @@
 /**
  * Shared browser-face stubs for client component specs: the complete
  * ZoteroClientFace and the session composer actions the library panel injects.
- * @module tests/client/helpers/zotero-client
  */
 
 import { vi } from 'vitest'

@@ -1,10 +1,4 @@
 import { ToolItemRow } from './ToolItemRow.tsx'
-/**
- * Dedicated toolview card for `zotero_search`.
- * Renders literature search hits, metadata badges, notes matches, and Zotero open links.
- * @module dsh-zotero/client/toolviews/SearchToolView
- */
-
 import { useMemo } from 'react'
 import { IconSearchOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'

@@ -1,6 +1,5 @@
 /**
  * Item identity and instance match rules of the session source model.
- * @module tests/client/sources/evidence-match
  */
 
 import { describe, expect, it } from 'vitest'

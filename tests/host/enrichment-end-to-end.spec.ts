@@ -3,7 +3,6 @@
  * an earlier explicit parse. The real artifact store and source index are
  * seeded through their public writes. The MinerU transport is the external
  * boundary. Parsing fails the test rather than generating fixtures.
- * @module tests/host/enrichment-end-to-end
  */
 
 import { createHash } from 'node:crypto'

@@ -2,7 +2,6 @@
  * Dynamic-listing validation over a persisted filtered index: a cached page is
  * only served when the ordered key stream still proves the same revision, and
  * a stream that cannot be proven is never accepted as an empty result.
- * @module tests/local/search/search-persistence-listing
  */
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Test suite for WriteToolView, the write cards:
- * write receipts (batch, note, tags, membership, collection, item, saved
- * search, library tags), plan-review decline banners, committed-unverified
- * warnings, error state rendering, and running states.
- * @module tests/client/toolviews/WriteToolView
- */
-
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh } from '../../../src/client/locales.ts'

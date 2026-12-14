@@ -4,7 +4,6 @@
  * ref's ownership is proven, and which requested sources are reported as
  * skipped. The ranking itself lives in `retrieve-ranking.spec.ts` and the
  * note-first-class paths in `retrieve-notes.spec.ts`.
- * @module tests/provider/retrieve-sources
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

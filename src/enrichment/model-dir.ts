@@ -6,7 +6,6 @@
  * directory. Files are stored under their physical model key (e.g.
  * `qwen3-0.6b`); semantic tier keys (e.g. `balanced`) map to them without disk
  * migration.
- * @module dsh-zotero/enrichment/model-dir
  */
 
 import { join } from 'node:path'

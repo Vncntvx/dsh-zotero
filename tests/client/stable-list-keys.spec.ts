@@ -3,7 +3,6 @@
  *
  * React keys must survive insertion and reordering. A skeleton placeholder is
  * the one legitimate index key: its rows have no entity and never reorder.
- * @module tests/client/stable-list-keys
  */
 
 import { readdir, readFile } from 'node:fs/promises'

@@ -3,7 +3,6 @@
  * pills keep their top breathing room, adjacent rows own a hairline boundary,
  * and the three row actions never leave the metadata line. jsdom has no layout,
  * so these invariants are read from the CSS the bundle ships.
- * @module tests/unit/tooling/parsed-manager-layout
  */
 
 import { readFileSync } from 'node:fs'

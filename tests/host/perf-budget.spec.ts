@@ -2,7 +2,6 @@
  * Deterministic operation budgets: request/byte counts, archive shape, and
  * fusion candidates. Wall-clock measurements stay in the release-machine
  * reports; these assertions never depend on CPU speed.
- * @module tests/host/perf-budget
  */
 
 import { readFile } from 'node:fs/promises'

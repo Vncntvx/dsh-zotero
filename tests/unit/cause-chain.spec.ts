@@ -1,7 +1,6 @@
 /**
  * The bounded cause-chain walk: cycles stop, deep chains stop at their depth
  * budget, and a wide AggregateError still reaches a matching member.
- * @module tests/unit/cause-chain
  */
 
 import { describe, expect, it } from 'vitest'

@@ -2,7 +2,6 @@
  * The durable-result receipt line, parsed once for both halves. The host
  * route and the browser reader must agree on what counts as an announcement,
  * or a persisted body becomes unreachable on one side of the wire.
- * @module dsh-zotero/result-receipt
  */
 
 import { RESULT_RECEIPT_PREFIX } from './constants.js'

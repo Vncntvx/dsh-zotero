@@ -6,7 +6,6 @@
  * The implementation lives under `src/sources/` so the host's filter-count
  * aggregates judge a source with exactly the predicate the browser renders
  * by; this module is the stable client-side path for its consumers.
- * @module dsh-zotero/client/sources/source-capabilities
  */
 
 export {

@@ -9,8 +9,6 @@
  * Rejections name the hostname only. A message here reaches tool output and
  * diagnostic lines, and a scholarly URL can carry a credential
  * (`?api_key=…`, the only form NCBI accepts) or the DOI a user is researching.
- *
- * @module dsh-zotero/scholarly/transport/allowlist
  */
 
 import {

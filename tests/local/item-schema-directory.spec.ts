@@ -4,7 +4,6 @@
  * what is under test is the directory's own bookkeeping — which concurrent
  * schema reads share one request, which claims stay separate, and how the
  * cache keys follow the identity that served them.
- * @module tests/local/item-schema-directory
  */
 
 import { describe, expect, it } from 'vitest'

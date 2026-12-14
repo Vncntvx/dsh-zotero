@@ -2,7 +2,6 @@
 /**
  * The library panel's attachment reading: a session-anchored file address in
  * the right sidebar, and inline resolve/refusal errors.
- * @module tests/client/library/library-panel.reader
  */
 
 import { act, cleanup, screen, waitFor, fireEvent } from '@testing-library/react'

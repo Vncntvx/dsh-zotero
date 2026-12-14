@@ -1,4 +1,4 @@
-/** Scripted MinerU transport with public DNS and no sockets. @module tests/host/support/mineru-transport */
+/** Scripted MinerU transport with public DNS and no sockets. */
 import { MineruClient } from '../../../src/enrichment/transport.ts'
 
 type FetchCall = { url: string; init: RequestInit }

@@ -6,7 +6,6 @@
  * captured for and reports nothing for any other scope. `ToolStep.capture`
  * hands the spec the real object, so trimming and the scope-missing fallback
  * both exercise the production path.
- * @module tests/helpers/tool-step
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'

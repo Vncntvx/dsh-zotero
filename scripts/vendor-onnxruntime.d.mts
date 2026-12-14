@@ -2,7 +2,6 @@
  * Vendored semantic runtime assets: generated under
  * `assets/onnxruntime/<version>/` from the pinned `onnxruntime-web` dev
  * dependency, then loaded by `src/enrichment/semantic/runtime.ts`.
- * @module scripts/vendor-onnxruntime
  */
 
 /** The provenance record a packaged runtime directory carries. */

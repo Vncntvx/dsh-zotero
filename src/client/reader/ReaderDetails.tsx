@@ -50,7 +50,6 @@ interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwit
   readonly canExport?: boolean
   readonly inputActions?: Pick<InputActions, 'insertQuote' | 'persistDraft'>
   readonly contextMenus?: ReaderTabFace['contextMenus']
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
 }
 

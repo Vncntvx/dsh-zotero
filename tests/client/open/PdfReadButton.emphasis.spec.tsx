@@ -2,7 +2,6 @@
 /**
  * The caller-selected button emphasis: the inspector's action row asks for a
  * primary read button, every other surface keeps the outline default.
- * @module tests/client/open/PdfReadButton.emphasis
  */
 
 import { cleanup, render, screen } from '@testing-library/react'

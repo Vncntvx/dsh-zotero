@@ -6,7 +6,6 @@
  *
  * The DNS seam is stubbed, so no test here opens a socket or resolves a real
  * name; the transport spec's lexical cases stay beside `allowlist.ts`.
- * @module tests/scholarly/network
  */
 import { describe, expect, it, vi } from 'vitest'
 import {

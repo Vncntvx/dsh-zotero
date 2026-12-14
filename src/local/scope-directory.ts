@@ -7,7 +7,6 @@
  * single-object resolutions compare their TTL at each lookup; breadcrumb nodes
  * also purge expired entries automatically. The provider owns this directory
  * and rebuilds it after a settings commit.
- * @module dsh-zotero/local/scope-directory
  */
 
 import { LRUCache } from 'lru-cache'
@@ -342,8 +341,6 @@ export class ScopeDirectory {
       },
     )
     const entry = normalizeScopeEntry(json)
-    // The ref is authority: an answer that names a different object is a
-    // contract breach. write-domain's readItem enforces the same rule.
     if (entry.key !== ref.key) {
       throw new ZoteroError(
         `Zotero answered the scope read with a different object than ${ref.key}; the response cannot be used.`,

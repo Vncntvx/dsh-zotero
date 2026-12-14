@@ -5,7 +5,6 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
  * A `mode:"fulltext"` retrieve settles as its own literature-trail fact: the
  * trail records that a complete document was read in windows, without treating
  * the windows as ranked evidence. The workspace wire schema must accept it.
- * @module tests/host/source-ledger-fulltext
  */
 
 import { describe, expect, it } from 'vitest'

@@ -2,7 +2,6 @@
  * MinerU's inline HTML becomes what the host renderer draws: superscripts and
  * subscripts as TeX, emphasis as Markdown, everything else as its own text.
  * Fenced code keeps its contents verbatim.
- * @module tests/client/parsed-markdown
  */
 
 import { describe, expect, it } from 'vitest'

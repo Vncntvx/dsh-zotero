@@ -23,8 +23,6 @@
  * exist and the injection never fires. When the registry mounts late, the
  * injection lists the agents that already exist and subscribes to later
  * creations; its dispose unsubscribes and lifts every restriction it installed.
- *
- * @module dsh-zotero/subagent-guard
  */
 
 import type { Context } from '@deepseek-ai/cordis'

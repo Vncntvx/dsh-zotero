@@ -1,6 +1,5 @@
 /**
  * Normalize Local API rows into compact search records and shared item facts.
- * @module dsh-zotero/normalize-search
  */
 
 import { journalNameOf } from './journal-metrics.js'

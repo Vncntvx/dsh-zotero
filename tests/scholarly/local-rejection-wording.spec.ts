@@ -6,7 +6,6 @@
  * telling the reader to wait for the indexes to recover. Deterministic policy
  * refusals and remote failures keep the original wording, and a partial
  * failure counts the local refusals the same way.
- * @module tests/scholarly/local-rejection-wording
  */
 
 import { describe, expect, it } from 'vitest'

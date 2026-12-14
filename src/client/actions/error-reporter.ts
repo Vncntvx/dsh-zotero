@@ -21,7 +21,6 @@
  *
  * There is no module-level binding: an unload or a second plugin instance must
  * not leave a stale reporter reachable.
- * @module dsh-zotero/client/actions/error-reporter
  */
 
 import type { ZoteroClientErrorReport } from '../../contract.ts'

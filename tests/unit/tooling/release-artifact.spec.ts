@@ -54,7 +54,7 @@ async function artifact(root: string) {
     { cwd: base },
   )
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: base, encoding: 'utf8' }).trim()
-  writeBuildState(base)
+  await writeBuildState(base)
   const out = join(root, 'artifact')
   return { out, sha, verified: prepareReleaseArtifact(out, sha, base) }
 }

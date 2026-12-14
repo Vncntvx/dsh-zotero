@@ -3,7 +3,6 @@
  * The SourceAuditPanel component: citation generation (BibTeX / GB/T 7714),
  * one-click copy actions, coverage progress calculation, retrieval timeline,
  * source availability breakdown, and the technical ref identifier.
- * @module tests/client/workspace/SourceAuditPanel
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

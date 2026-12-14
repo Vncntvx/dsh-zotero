@@ -5,7 +5,6 @@ import { serveExportText } from '../helpers/server/export.js'
  * translator formats, and the never mid-truncated output limit. `exportText`
  * is the panel's arm: same rendered/citation output, but no tool-side
  * per-document itemization. Both arms independently verify the requested keys.
- * @module tests/provider/export
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

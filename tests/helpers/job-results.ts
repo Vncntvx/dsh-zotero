@@ -3,7 +3,6 @@
  * see: one `ToolExecutionResult` from the host lane and one forwarded tool
  * batch. Both throw a test-only error naming what the call actually answered,
  * so a refusal is never mistaken for a missing id.
- * @module tests/helpers/job-results
  */
 
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'

@@ -37,7 +37,6 @@ type Props = PropsLocale<'zoteroReader'> &
   BatchSource & {
     readonly tabSignal: AbortSignal
     readonly inputActions: Pick<InputActions, 'insertQuote' | 'persistDraft'>
-    /** Transient host notice for settled operations. */
     readonly notify?: (text: string, tone?: 'success') => void
   }
 

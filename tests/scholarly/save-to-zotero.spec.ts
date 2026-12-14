@@ -4,7 +4,6 @@
  * normal approval seam, and reports the applied / declined / unverified arms.
  * The Zotero side is a stub: this spec pins the bridge's own mapping, not the
  * write domain it delegates to.
- * @module tests/scholarly/save-to-zotero
  */
 
 import { describe, expect, it } from 'vitest'

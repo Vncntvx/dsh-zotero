@@ -4,7 +4,6 @@
  * actions, progress, the component-unavailable note, and token masking.
  * Rendering-only; controller behavior lives in
  * enrichment-model-controller.spec.ts.
- * @module tests/client/enrichment/enrichment-model-form
  */
 
 import { fireEvent } from '@testing-library/react'

@@ -3,7 +3,6 @@
  * under test settles, instead of a duration the spec guessed. A sleep only
  * approximates "the walk has two requests in flight" or "the queue is still
  * blocked"; on a loaded machine it approximates a different point entirely.
- * @module tests/helpers/sync
  */
 
 /** A promise together with its resolvers; the pre-ES2024 shape of `Promise.withResolvers`. */

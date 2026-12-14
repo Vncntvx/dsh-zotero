@@ -6,8 +6,6 @@
  * `Uint8Array` chunks and copies them into a fresh buffer also carries its own
  * default ceiling, and the two ceilings drift apart. These helpers decode as
  * they read, so a large body costs one pass and one string.
- *
- * @module dsh-zotero/transport-bounds
  */
 
 import { raceWithSignal } from './race-signal.js'

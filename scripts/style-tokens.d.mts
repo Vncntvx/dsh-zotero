@@ -1,8 +1,3 @@
-/**
- * Types for `scripts/style-tokens.mjs`, driven by `tests/unit/tooling/style-tokens`.
- * @module dsh-zotero/scripts/style-tokens
- */
-
 /** The committed snapshot of the palette the client stylesheets consume. */
 export interface StyleTokenSnapshot {
   /** The pinned harness version the palette was read from. */

@@ -1,7 +1,6 @@
 /**
  * One-line display text of a thrown value, shared by the render-fault
  * fallbacks (surface and card boundaries).
- * @module dsh-zotero/client/error-text
  */
 
 /** The first line of a thrown value, as a fallback's one-line detail. */

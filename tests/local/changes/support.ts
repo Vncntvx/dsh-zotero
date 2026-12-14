@@ -9,7 +9,6 @@
  * `format` `versions`, and no `limit` on a diff, while the probe carries
  * `limit=1`. Those assertions are the contract: a versioned read that quietly
  * paginates fails here rather than pinning a version past the rows it hid.
- * @module tests/provider/changes-server
  */
 
 import { expect } from 'vitest'

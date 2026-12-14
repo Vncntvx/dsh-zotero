@@ -2,7 +2,6 @@
  * The reader's toolbar notice affordance: a warning button that opens the
  * active issues in a host dialog, with the same conditions mirrored to
  * assistive technology. Transient outcomes leave through the shell toast lane.
- * @module dsh-zotero/client/reader/ReaderIssues
  */
 
 import { useState, type ReactNode } from 'react'

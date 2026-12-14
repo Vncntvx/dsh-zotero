@@ -1,9 +1,3 @@
-/**
- * Dedicated toolview card for `zotero_retrieve`.
- * Renders extracted evidence passages, source badges, page numbers, and copy actions.
- * @module dsh-zotero/client/toolviews/RetrieveToolView
- */
-
 import { useMemo } from 'react'
 import { IconBrowseOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'

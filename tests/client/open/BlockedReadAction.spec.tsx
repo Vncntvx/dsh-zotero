@@ -2,7 +2,6 @@
 /**
  * BlockedReadAction tests: the mismatch-gated PDF read renders aria-disabled
  * with its reason exposed, and stays inert on click.
- * @module tests/client/open/BlockedReadAction
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

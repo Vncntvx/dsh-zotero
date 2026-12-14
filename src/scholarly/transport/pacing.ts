@@ -3,8 +3,6 @@
  * The HTTP transport's shared concurrency gate owns in-flight admission.
  *
  * Intervals come from `hosts.ts`; this module owns no host list of its own.
- *
- * @module dsh-zotero/scholarly/transport/pacing
  */
 
 import { intervalForHost } from './hosts.js'

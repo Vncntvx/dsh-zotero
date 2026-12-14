@@ -3,7 +3,6 @@
  * sentence, in the same notice-chip style, wherever a row or a candidate
  * carries a conflict. The document row's title-area variant stays in
  * `ExportDocumentRow`, whose `<p>` sits in a different styling module.
- * @module dsh-zotero/client/components/CitationKeyConflictNotice
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

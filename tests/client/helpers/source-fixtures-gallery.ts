@@ -5,7 +5,6 @@
  * truncation, and a large whole-text artifact). The multi-item collections
  * live in `source-fixtures-collections.ts`; the neutral builders both halves
  * compose live in `source-fixtures.ts`.
- * @module tests/client/helpers/source-fixtures-gallery
  */
 
 import type { SourceItem, SourceWorkspace } from '../../../src/sources/model.js'

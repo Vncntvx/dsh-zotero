@@ -4,7 +4,6 @@
  *
  * `view === 'summary'` returns the row's one-line description. `view === 'page'`
  * renders the full Scholarly configuration form inside the SettingsForm chrome.
- * @module dsh-zotero/client/ScholarlySettingsSection
  */
 
 import { useMemo, type ReactNode } from 'react'

@@ -4,7 +4,6 @@
  * The complete candidate, including any missing suffix, is canonicalized and
  * checked before creation. This module has no plugin-domain imports so the
  * model-installation CLI can load its TypeScript source directly.
- * @module dsh-zotero/enrichment/safe-directory-path
  */
 import { access, constants, mkdir, realpath, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'

@@ -5,7 +5,6 @@
  * builders both `reducer.spec.ts` and `reducer-scopes.spec.ts` walk. What two
  * or more of the reducer specs use lives here; single-spec projections (the
  * retrieve projection) stay with the one spec that reads them.
- * @module tests/client/sources/reducer-fixtures
  */
 
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'

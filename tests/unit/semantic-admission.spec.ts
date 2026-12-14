@@ -2,7 +2,6 @@
  * The admission rule and the baked tier table: an absolute floor refuses a
  * wholly unrelated corpus, the relative margin keeps a same-topic set together,
  * ties stay deterministic, and a bad or missing profile fails closed.
- * @module tests/unit/semantic-admission
  */
 
 import { describe, expect, it } from 'vitest'

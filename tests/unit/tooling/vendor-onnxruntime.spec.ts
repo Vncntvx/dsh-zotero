@@ -3,7 +3,6 @@
  * the loader that names it, and the tarball gate: the pin is exact and shared,
  * the packaged files match their provenance hashes, and the license ships
  * beside them. `verify:pack` re-checks the same facts before publishing.
- * @module tests/unit/vendor-onnxruntime
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

@@ -3,7 +3,6 @@
  * writer is still validating (before and after the physical-directory probe),
  * an aborted deletion whose signal carries or omits a reason, and a committed
  * bundle whose staging cleanup fails.
- * @module tests/host/enrichment/model-manager-races
  */
 import { readdir, readFile, realpath } from 'node:fs/promises'
 

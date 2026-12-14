@@ -1,4 +1,4 @@
-/** WP4/D2/D4/X2: real CLI processes, real public file locks, and controlled I/O windows. */
+/** Real CLI processes, real public file locks, and controlled I/O windows. */
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 

@@ -16,7 +16,6 @@
  * The cache used to be module-scoped, which made it outlive the plugin, leak
  * across test cases, and key the session view by session id alone. The client
  * registration now creates one store and disposes it with the registration.
- * @module dsh-zotero/client/components/library/library-view-store
  */
 
 import type { ZoteroStatusView } from '../../../contract.ts'

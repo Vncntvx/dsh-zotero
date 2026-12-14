@@ -2,7 +2,6 @@
  * Removal admission and settlement arms: a second removal while the first owns
  * the target, removal while a download is live, a non-removal failure wrapped
  * with the delete code, and a failed download reservation dropped by removal.
- * @module tests/host/enrichment/model-removal-arms
  */
 import { mkdir, readFile } from 'node:fs/promises'
 

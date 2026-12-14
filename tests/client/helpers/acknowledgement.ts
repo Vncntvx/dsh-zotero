@@ -3,7 +3,6 @@
  * starts unacknowledged, `remember` flips the visible flag, `forget` clears it
  * when the component is observed off. Each disclosure gets its own instance,
  * mirroring the per-key storage a browser keeps.
- * @module tests/client/helpers/acknowledgement
  */
 
 import type { EnableNoticeAcknowledgement } from '../../../src/client/enable-notice.ts'

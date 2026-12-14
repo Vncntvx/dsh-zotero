@@ -6,7 +6,6 @@
  * each requested item by deterministic multi-tier fingerprinting (DOI,
  * normalized title, first author & year disambiguation, extra citekeys),
  * item key, or identifier. Positional guessing is never used.
- * @module dsh-zotero/export-mapping
  */
 
 import type { ZoteroExportItem } from './types.js'

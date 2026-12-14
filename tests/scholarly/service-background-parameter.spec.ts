@@ -3,7 +3,6 @@
  * the deployment can serve it: the flag is on and a job registry is mounted.
  * A registry that unloads degrades to the foreground schema, and a live switch
  * flip re-registers the schemas.
- * @module tests/scholarly/service-background-parameter
  */
 
 import { afterEach, describe, expect, it } from 'vitest'

@@ -13,7 +13,6 @@
  * plugin's diagnostics snapshot, and the client-error intake; the settings
  * page reads and writes the namespace through the harness's own settings
  * scope instead, so this service carries no user-layer mutation.
- * @module dsh-zotero/remote
  */
 
 import { ZoteroRemoteService } from './remote-service.js'
