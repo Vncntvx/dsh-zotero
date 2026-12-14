@@ -1,6 +1,5 @@
 /**
  * Shared presentation for write tools and write presentation schemas.
- * @module dsh-zotero/write-present
  */
 
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
@@ -465,6 +464,9 @@ export const BATCH_ITEMS_OUTPUT_SCHEMA = {
             properties: {
               ref: { type: 'string', required: true },
               version: { type: 'integer', required: true },
+              index: { type: 'integer' },
+              changed: { type: 'array', items: { type: 'string' } },
+              cleared: { type: 'array', items: { type: 'string' } },
               addedTags: { type: 'array', items: { type: 'string' }, required: true },
               removedTags: { type: 'array', items: { type: 'string' }, required: true },
               addedCollections: { type: 'array', items: { type: 'string' }, required: true },

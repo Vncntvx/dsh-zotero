@@ -4,11 +4,10 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * a PATCH exists (empty selection, over-limit lists, blank entries, group
  * targets), the assembly of add-only / remove-only / both shapes, and the
  * receipt and card arms the model reads back.
- * @module tests/tools/write/update-item-collections
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
 import { type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { itemJson } from '../../helpers/write-domain-fixtures.js'
 import { approvalLane } from '../../helpers/approval-stub.js'
@@ -34,28 +33,8 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-/** The registered definition, or a loud failure naming the missing tool. */
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-/** The model-facing text of a refused call. */
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_update_item_collections', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-/** A settled result carrying the given presentation meta. */
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) =>
+  refusalText(lane, 'zotero_update_item_collections', args)
 
 const patches = (requests: readonly { method: string }[]): readonly { method: string }[] =>
   requests.filter((r) => r.method === 'PATCH')
@@ -125,7 +104,7 @@ describe('zotero_update_item_collections assembly', () => {
 })
 
 describe('zotero_update_item_collections presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_update_item_collections')
+  const tool = () => definition(lane, 'zotero_update_item_collections')
 
   it('renders each settle arm, including one-sided changes', () => {
     const render = tool().output.render

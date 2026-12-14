@@ -4,7 +4,6 @@ import { assertWritePayload } from '../write-bounds.js'
  * remove settling in a single read-merge-write. Existing tag types are
  * preserved; an unchanged merge writes nothing and reports `unchanged`.
  * The plan-review approval runs before Zotero is contacted.
- * @module dsh-zotero/tools/update-item-tags
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -31,7 +30,7 @@ import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../writ
 import type { ZoteroService } from '../service.js'
 import type { ZoteroUpdateItemTagsOutcome, ZoteroUpdateItemTagsRequest } from '../types.js'
 
-export const UPDATE_ITEM_TAGS_PARAMETERS = {
+const UPDATE_ITEM_TAGS_PARAMETERS = {
   ref: {
     type: 'string',
     required: true,
@@ -54,7 +53,6 @@ type UpdateItemTagsArgs = InferArgs<typeof UPDATE_ITEM_TAGS_PARAMETERS>
 
 type UpdateItemTagsOutput = InferValue<typeof UPDATE_ITEM_TAGS_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function updateItemTagsPlan(args: UpdateItemTagsArgs): string {
   const add = args.add ?? []
   const remove = args.remove ?? []

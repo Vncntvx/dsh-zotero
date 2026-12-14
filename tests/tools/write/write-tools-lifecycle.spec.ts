@@ -10,6 +10,7 @@ import { expectValue, setupHostLane, type HostLane } from '../../helpers/lanes/h
 import type { MockZotero } from '../../helpers/mock-zotero.js'
 import { serveJson } from '../../helpers/server/serve.js'
 import { searchHit } from '../../helpers/server/objects.js'
+import { serveMetadataItem } from '../../helpers/write-domain-fixtures.js'
 
 const COLLECTION_KEY = 'COLL5678'
 
@@ -310,23 +311,7 @@ describe('zotero_update_item', () => {
   it('patches the requested fields under the item version precondition', async () => {
     const lane = await bootLane()
     serveCatalog(lane.mock)
-    lane.mock.route('GET', `/api/users/0/items/${ITEM_KEY}`, (_req, res, helpers) =>
-      helpers.raw(
-        200,
-        { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '10' },
-        JSON.stringify({
-          key: ITEM_KEY,
-          version: 10,
-          data: {
-            key: ITEM_KEY,
-            version: 10,
-            itemType: 'journalArticle',
-            tags: [],
-            collections: [],
-          },
-        }),
-      ),
-    )
+    serveMetadataItem(lane.mock, {}, 21)
     serveJson(
       lane.mock,
       '/api/itemTypeFields',
@@ -337,18 +322,11 @@ describe('zotero_update_item', () => {
       })),
       { 'Zotero-Server-ID': SERVER_ID },
     )
-    let body: Record<string, unknown> | undefined
-    lane.mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, res, helpers) => {
-      body = JSON.parse(lane.mock.requests[lane.mock.requests.length - 1]?.body ?? '{}') as Record<
-        string,
-        unknown
-      >
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '21' }, '')
-    })
     const result = expectValue(
       await lane.runTool('zotero_update_item', {
         ref: `zotero://user/0/item/${ITEM_KEY}`,
         set: { title: 'New title' },
+        expectedVersion: 10,
       }),
       'zotero_update_item',
     )
@@ -357,24 +335,24 @@ describe('zotero_update_item', () => {
       ref: `zotero://user/0/item/${ITEM_KEY}?server=${SERVER_ID}`,
       version: 21,
       changed: ['title'],
+      cleared: [],
+      unchanged: false,
       libraryVersion: 21,
       serverId: SERVER_ID,
     })
-    expect(lastPlan(lane)).toContain('- title: New title')
-    expect(body).toEqual({ title: 'New title' })
+    expect(lastPlan(lane)).toContain('Set title: [empty] -> New title')
     const patch = lane.mock.requests.find((request) => request.method === 'PATCH')
+    expect(JSON.parse(patch!.body)).toEqual({ version: 10, title: 'New title' })
     expect(patch?.headers['if-unmodified-since-version']).toBe('10')
 
     // The field set for one (instance, item type) is fetched once and
     // memoized: the second update of the same type re-reads the item and
     // re-patches, but never re-asks for the field list.
-    lane.mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, res, helpers) => {
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '22' }, '')
-    })
     expectValue(
       await lane.runTool('zotero_update_item', {
         ref: `zotero://user/0/item/${ITEM_KEY}`,
         set: { title: 'Second title' },
+        expectedVersion: 21,
       }),
       'zotero_update_item',
     )

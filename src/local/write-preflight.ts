@@ -3,6 +3,8 @@ import type { ZoteroWritePreflight } from '../types.js'
 import { ZOTERO_INVALID_ARGUMENT, ZoteroError } from '../errors.js'
 import type { WriteDomainDeps } from './write-deps.js'
 import { formatRef } from '../refs.js'
+import { previewMetadata } from './write-metadata.js'
+import { previewMetadataBatch } from './write-batch.js'
 import { preflightTrashGraphs, trashTargetOf } from './trash-item.js'
 import { prepareCreateCollection, prepareDeleteCollection } from './write-collections.js'
 import {
@@ -17,6 +19,10 @@ export async function preflightWrite(
   input: ZoteroWritePreflight,
   signal?: AbortSignal,
 ): Promise<import('../types.js').ZoteroWritePreflightResult> {
+  if (input.operation === 'metadata')
+    return 'item' in input.request
+      ? previewMetadata(deps, input.request, signal)
+      : previewMetadataBatch(deps, input.request, signal)
   if (input.operation === 'createCollection') {
     await prepareCreateCollection(deps, input.request, signal)
     return

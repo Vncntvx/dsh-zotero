@@ -3,11 +3,11 @@
  * tool end before the plan card, the domain end for any caller that reaches
  * the domain without that tool. One implementation per rule and one wording
  * per refusal, so the two ends never drift.
- * @module dsh-zotero/write-item-rules
  */
 
 import {
   WRITE_ITEM_NEEDS_TITLE_OR_URL_MESSAGE,
+  invalid as invalidArgs,
   writeCreatorNameMessage,
   writeFieldNotUpdatableMessage,
   writeItemTypeUnsupportedMessage,
@@ -18,11 +18,18 @@ import {
 } from './errors.js'
 import {
   ZOTERO_CREATABLE_ITEM_TYPES,
+  ZOTERO_CLEARABLE_ITEM_FIELDS,
   ZOTERO_UPDATABLE_ANNOTATION_FIELDS,
   ZOTERO_UPDATABLE_ITEM_FIELDS,
 } from './constants.js'
 import { isNonNegativeSafeInteger } from './json.js'
-import type { ZoteroCreatableItemType, ZoteroCreator, ZoteroUpdatableItemField } from './types.js'
+import type {
+  ZoteroCreatableItemType,
+  ZoteroCreator,
+  ZoteroUpdatableItemField,
+  ZoteroScalarEdit,
+  ZoteroBatchItemsRequest,
+} from './types.js'
 
 const CREATABLE_ITEM_TYPES: ReadonlySet<string> = new Set(ZOTERO_CREATABLE_ITEM_TYPES)
 
@@ -109,10 +116,45 @@ export function requireUpdatableField(field: string): asserts field is ZoteroUpd
     throw new ZoteroError(writeFieldNotUpdatableMessage(field), ZOTERO_INVALID_ARGUMENT)
 }
 
-/**
- * Validate and normalize the fields of an item update (`set`).
- * Item fields require non-blank values. Annotation comments and labels can be cleared.
- */
+export function hasScalarEdit(input: Partial<ZoteroScalarEdit>): boolean {
+  return input.set !== undefined || input.clear !== undefined
+}
+
+export function isMetadataBatch(input: ZoteroBatchItemsRequest): boolean {
+  return input.update?.some(hasScalarEdit) === true
+}
+
+export function scalarEdit(input: {
+  set?: Record<string, unknown>
+  clear?: readonly string[]
+  expectedVersion?: number
+}): ZoteroScalarEdit {
+  const { set, clear, expectedVersion } = input
+  if (!isNonNegativeSafeInteger(expectedVersion))
+    invalidArgs('expectedVersion must be a non-negative integer.')
+  if (set === undefined && clear === undefined) invalidArgs('Provide set or clear.')
+  if (set !== undefined && (set === null || typeof set !== 'object' || Array.isArray(set)))
+    invalidArgs('set must be an object.')
+  const fields =
+    set === undefined
+      ? undefined
+      : Object.fromEntries(validateItemUpdateFields(set, false, expectedVersion))
+  if (clear !== undefined) {
+    if (!Array.isArray(clear) || !clear.length) invalidArgs('clear must be a non-empty field list.')
+    if (new Set(clear).size !== clear.length) invalidArgs('clear must not repeat a field.')
+    for (const field of clear) {
+      if (!ZOTERO_CLEARABLE_ITEM_FIELDS.some((name) => name === field))
+        invalidArgs(`Cannot clear field ${field}.`)
+      if (fields && Object.hasOwn(fields, field)) invalidArgs(`Cannot both set and clear ${field}.`)
+    }
+  }
+  return {
+    expectedVersion,
+    ...(fields && { set: fields }),
+    ...(clear && { clear: [...clear] as ZoteroScalarEdit['clear'] }),
+  }
+}
+
 export function validateItemUpdateFields(
   set: Record<string, unknown> | undefined,
   annotation: boolean,
@@ -123,7 +165,7 @@ export function validateItemUpdateFields(
   if (entries.length === 0 && !hasTagChanges) {
     throw new ZoteroError(writeListEmptyMessage('set'), ZOTERO_INVALID_ARGUMENT)
   }
-  if ((annotation || expectedVersion !== undefined) && !isNonNegativeSafeInteger(expectedVersion))
+  if (!isNonNegativeSafeInteger(expectedVersion))
     throw new ZoteroError(
       'expectedVersion must be a non-negative integer.',
       ZOTERO_INVALID_ARGUMENT,
@@ -137,7 +179,7 @@ export function validateItemUpdateFields(
     if (typeof value !== 'string' || (!mayClear && value.trim() === '')) {
       throw new ZoteroError(writeNonBlankMessage(`set.${field}`), ZOTERO_INVALID_ARGUMENT)
     }
-    const normalized = annotation ? value.trim().normalize() : value.trim()
+    const normalized = value.trim().normalize()
     if (field === 'annotationColor' && !/^#[0-9a-f]{6}$/i.test(normalized))
       throw new ZoteroError(
         'annotationColor must be a six-digit hex color.',

@@ -20,6 +20,7 @@ import {
   ITEM_REF,
   SERVER_ID,
   serveItemRead,
+  serveMetadataItem,
   startWriteDomainMock,
   writeDeps,
   expectApplied,
@@ -245,26 +246,32 @@ describe('createItem', () => {
 describe('updateItem', () => {
   it('refuses an empty or unknown or blank selection before any network', async () => {
     const { deps } = writeDeps(mock)
-    await expect(updateItem(deps, { item: ITEM_REF, set: {} })).rejects.toMatchObject({
+    await expect(
+      updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: {} }),
+    ).rejects.toMatchObject({
       code: ZOTERO_INVALID_ARGUMENT,
       message: 'set must carry at least one item.',
     })
     const unknownField: Record<string, string> = { creators: 'Wu' }
     await expect(
-      updateItem(deps, { item: ITEM_REF, set: unknownField } as ZoteroUpdateItemRequest),
+      updateItem(deps, {
+        item: ITEM_REF,
+        expectedVersion: 10,
+        set: unknownField,
+      } as ZoteroUpdateItemRequest),
     ).rejects.toMatchObject({ code: ZOTERO_INVALID_ARGUMENT })
-    await expect(updateItem(deps, { item: ITEM_REF, set: { title: '   ' } })).rejects.toMatchObject(
-      {
-        code: ZOTERO_INVALID_ARGUMENT,
-        message: writeNonBlankMessage('set.title'),
-      },
-    )
+    await expect(
+      updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { title: '   ' } }),
+    ).rejects.toMatchObject({
+      code: ZOTERO_INVALID_ARGUMENT,
+      message: writeNonBlankMessage('set.title'),
+    })
     expect(mock.requests).toHaveLength(0)
   })
 
   it('patches the wire names under the item version precondition', async () => {
     grantAuthorize(mock)
-    serveItem({ itemType: 'journalArticle' })
+    serveMetadataItem(mock, {}, 21)
     mock.route('GET', '/api/itemTypeFields', (_req, res, helpers, search) =>
       helpers.json(
         ['title', 'date', 'DOI', 'publicationTitle', 'url', 'abstractNote', 'extra'].map(
@@ -272,17 +279,10 @@ describe('updateItem', () => {
         ),
       ),
     )
-    let body: Record<string, unknown> | undefined
-    mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, res, helpers) => {
-      body = JSON.parse(mock.requests[mock.requests.length - 1]?.body ?? '{}') as Record<
-        string,
-        unknown
-      >
-      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '21' }, '')
-    })
     const { deps } = writeDeps(mock)
     const result = await updateItem(deps, {
       item: ITEM_REF,
+      expectedVersion: 10,
       set: { title: 'New title', doi: '10.2/abc', date: '2025' },
     })
     expect(result).toEqual({
@@ -290,11 +290,18 @@ describe('updateItem', () => {
       ref: `zotero://user/0/item/${ITEM_KEY}?server=${SERVER_ID}`,
       version: 21,
       changed: ['date', 'doi', 'title'],
+      cleared: [],
+      unchanged: false,
       libraryVersion: 21,
       serverId: SERVER_ID,
     })
-    expect(body).toEqual({ title: 'New title', DOI: '10.2/abc', date: '2025' })
     const patch = mock.requests.find((request) => request.method === 'PATCH')
+    expect(JSON.parse(patch!.body)).toEqual({
+      version: 10,
+      title: 'New title',
+      DOI: '10.2/abc',
+      date: '2025',
+    })
     expect(patch?.headers['if-unmodified-since-version']).toBe('10')
   })
 
@@ -308,7 +315,7 @@ describe('updateItem', () => {
     )
     const { deps } = writeDeps(mock)
     await expect(
-      updateItem(deps, { item: ITEM_REF, set: { doi: '10.1/x' } }),
+      updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { doi: '10.1/x' } }),
     ).rejects.toMatchObject({
       code: ZOTERO_INVALID_ARGUMENT,
       message: writeFieldNotForItemTypeMessage('doi', 'webpage'),
@@ -321,7 +328,9 @@ describe('updateItem', () => {
     serveItem({ itemType: 'journalArticle' })
     mock.route('GET', '/api/itemTypeFields', (_req, res, helpers) => helpers.json({ fields: [] }))
     const { deps } = writeDeps(mock)
-    await expect(updateItem(deps, { item: ITEM_REF, set: { title: 'T' } })).rejects.toMatchObject({
+    await expect(
+      updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { title: 'T' } }),
+    ).rejects.toMatchObject({
       code: ZOTERO_UNEXPECTED,
     })
     expect(mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
@@ -343,7 +352,7 @@ describe('updateItem', () => {
     const { deps } = writeDeps(mock)
     let thrown: unknown
     try {
-      await updateItem(deps, { item: ITEM_REF, set: { title: 'T' } })
+      await updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { title: 'T' } })
     } catch (error) {
       thrown = error
     }
@@ -361,7 +370,11 @@ describe('updateItem', () => {
       helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID }, ''),
     )
     const { deps } = writeDeps(mock)
-    const result = await updateItem(deps, { item: ITEM_REF, set: { title: 'T' } })
+    const result = await updateItem(deps, {
+      item: ITEM_REF,
+      expectedVersion: 10,
+      set: { title: 'T' },
+    })
     expect(result).toMatchObject({
       kind: 'committed-unverified',
       reason: 'receipt-unknown',
@@ -375,7 +388,9 @@ describe('updateItem', () => {
   it('rejects an item read served by a different Zotero instance', async () => {
     serveItem({ itemType: 'journalArticle' }, { serverId: 'OTHER1234' })
     const { deps } = writeDeps(mock)
-    await expect(updateItem(deps, { item: ITEM_REF, set: { title: 'T' } })).rejects.toMatchObject({
+    await expect(
+      updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { title: 'T' } }),
+    ).rejects.toMatchObject({
       code: ZOTERO_SERVER_MISMATCH,
       message: SERVER_MISMATCH_MESSAGE,
     })

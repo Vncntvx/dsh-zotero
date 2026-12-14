@@ -1,12 +1,12 @@
 /**
  * Batched item create, tag/membership update, and Trash operations against the Local API.
- * @module dsh-zotero/local/write-batch
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ZOTERO_WRITE_OBJECT_BATCH } from '../constants.js'
 import {
   WRITE_LIST_SELECTION_MESSAGE,
+  invalid as invalidArgs,
   writeListTooLongMessage,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_UNEXPECTED,
@@ -14,7 +14,25 @@ import {
   ZoteroError,
 } from '../errors.js'
 import { formatRef, libraryPrefix, PERSONAL_LIBRARY, requireWritableRef } from '../refs.js'
-import { requireUniqueBatchItemKey } from '../write-item-rules.js'
+import {
+  requireUniqueBatchItemKey,
+  hasScalarEdit,
+  isMetadataBatch,
+  scalarEdit,
+} from '../write-item-rules.js'
+import { assertWritePayload } from '../write-bounds.js'
+import { isNonNegativeSafeInteger } from '../json.js'
+import {
+  metadataChange,
+  assertRegularItem,
+  metadataPlan,
+  metadataRows,
+  approvalOf,
+  verifyApproval,
+  checkVersion,
+  checkExtra,
+  type MetadataChange,
+} from './write-metadata.js'
 import { preflightTrashGraphs, trashTargetOf, type TrashSnapshot } from './trash-item.js'
 import { patchTrashNodes, trashWalkProgress, verifyTrashGraph } from './write-trash-graph.js'
 import {
@@ -31,6 +49,7 @@ import type {
   ZoteroBatchItemsResult,
   ZoteroBatchOperationFailure,
   ZoteroBatchUpdateItemResult,
+  ZoteroScalarEdit,
   ZoteroDeleteItemTarget,
   ZoteroObjectRef,
 } from '../types.js'
@@ -55,6 +74,8 @@ import {
 } from './write-domain.js'
 
 interface CheckedBatchUpdate {
+  readonly edit?: ZoteroScalarEdit
+  readonly expectedVersion?: number
   readonly ref: ZoteroObjectRef
   readonly addTags: string[]
   readonly removeTags: string[]
@@ -79,12 +100,16 @@ function prevalidateBatchDeletes(
 
 function prevalidateBatchUpdates(
   updates: readonly NonNullable<ZoteroBatchItemsRequest['update']>[number][],
-  serverId: string,
+  serverId?: string,
 ): CheckedBatchUpdate[] {
   const keys = new Set<string>()
   return updates.map((u) => {
     const writable = requireWritableRef(u.ref, ['item'])
-    const ref = requireWritableRefAtServer(writable, ['item'], serverId)
+    const ref =
+      serverId === undefined ? writable : requireWritableRefAtServer(writable, ['item'], serverId)
+    const edit = hasScalarEdit(u) ? scalarEdit(u) : undefined
+    if (u.expectedVersion !== undefined && !isNonNegativeSafeInteger(u.expectedVersion))
+      invalidArgs('Invalid expectedVersion.')
     requireUniqueBatchItemKey(keys, ref.key, 'update')
     const addTags = normalizeWriteList('addTags', u.addTags ?? [])
     const removeTags = normalizeWriteList('removeTags', u.removeTags ?? [])
@@ -95,6 +120,7 @@ function prevalidateBatchUpdates(
       typeof c === 'string' ? normalizeCollectionInput('removeCollections', c) : formatRef(c),
     )
     if (
+      !edit &&
       addTags.length === 0 &&
       removeTags.length === 0 &&
       addColInputs.length === 0 &&
@@ -102,7 +128,15 @@ function prevalidateBatchUpdates(
     ) {
       throw new ZoteroError(WRITE_LIST_SELECTION_MESSAGE, ZOTERO_INVALID_ARGUMENT)
     }
-    return { ref, addTags, removeTags, addColInputs, removeColInputs }
+    return {
+      ref,
+      addTags,
+      removeTags,
+      addColInputs,
+      removeColInputs,
+      edit,
+      expectedVersion: u.expectedVersion,
+    }
   })
 }
 
@@ -187,6 +221,120 @@ async function runBatchCreates(
   return undefined
 }
 
+function membershipChange(
+  update: CheckedBatchUpdate,
+  data: Record<string, unknown>,
+  cols: ReadonlyMap<string, string>,
+  serverId: string,
+  fields: Record<string, unknown>,
+) {
+  const tags =
+    update.addTags.length || update.removeTags.length
+      ? mergeTagList(tagState(data).tags, update.removeTags, update.addTags)
+      : undefined
+  const remove = update.removeColInputs.map((name) => cols.get(name)!)
+  const add = update.addColInputs.map((name) => cols.get(name)!)
+  const collections =
+    add.length || remove.length
+      ? mergeList(collectionState(data).collectionKeys, remove, add)
+      : undefined
+  if (tags?.changed) fields.tags = tags.merged
+  if (collections?.changed) fields.collections = collections.merged
+  return {
+    addedTags: tags?.added ?? [],
+    removedTags: tags?.removed ?? [],
+    addedCollections: collections?.added.map((key) => collectionRef(key, serverId)) ?? [],
+    removedCollections: collections?.removed.map((key) => collectionRef(key, serverId)) ?? [],
+  }
+}
+
+async function prepareMetadataBatch(
+  deps: WriteDomainDeps,
+  request: ZoteroBatchItemsRequest,
+  signal?: AbortSignal,
+) {
+  if (
+    request.create !== undefined ||
+    request.delete !== undefined ||
+    !request.update?.length ||
+    request.update.length > ZOTERO_WRITE_OBJECT_BATCH
+  )
+    invalidArgs('Metadata batches require 1-50 updates only.')
+  const updates = prevalidateBatchUpdates(request.update)
+  const serverId = await ensureServerId(deps, signal)
+  const keys = updates.map((u) => requireWritableRefAtServer(u.ref, ['item'], serverId).key)
+  if (updates.some((u) => u.addColInputs.length || u.removeColInputs.length))
+    deps.onCollectionsChanged?.()
+  const { byKey, libraryVersion } = await metadataRows(deps, keys, serverId, signal)
+  const cols = await resolveBatchCollections(deps, [], updates, serverId, signal)
+  if (libraryVersion === undefined)
+    throw new ZoteroError('Missing metadata library version.', ZOTERO_UNEXPECTED)
+  const changes: MetadataChange[] = []
+  const pending: Pending[] = []
+  const unchanged: ZoteroBatchUpdateItemResult[] = []
+  for (const [index, update] of updates.entries()) {
+    const { key } = update.ref
+    const ref = itemRef(key, serverId)
+    const row = byKey.get(key)
+    if (!row)
+      throw new ZoteroError(
+        `Missing metadata target ${ref}. No updates sent.`,
+        ZOTERO_WRITE_CONFLICT,
+      )
+    assertRegularItem(ref, row.data)
+    if (update.expectedVersion !== undefined) checkVersion(ref, update.expectedVersion, row.version)
+    const valid = await deps.itemTypeFields(row.itemType, signal)
+    const change = metadataChange(ref, row.data, update.edit, valid)
+    const { fields, changed, cleared } = change
+    const membership = membershipChange(update, row.data, cols, serverId, fields)
+    const receipt = {
+      index,
+      ref,
+      version: row.version,
+      changed,
+      cleared,
+      ...membership,
+      unchanged: !Object.keys(fields).length,
+    }
+    change.membership = receipt
+    change.resolved = [...update.addColInputs, ...update.removeColInputs].map((name) =>
+      cols.get(name)!,
+    )
+    checkExtra(change, valid)
+    changes.push(change)
+    if (receipt.unchanged) unchanged.push(receipt)
+    else
+      pending.push({
+        index,
+        entry: { key, version: row.version, fields, metadata: change },
+        receipt,
+      })
+  }
+  assertWritePayload(
+    pending.map(({ entry }) => ({ ...entry.fields, key: entry.key, version: entry.version })),
+  )
+  return { changes, serverId, libraryVersion, pending, unchanged }
+}
+
+export async function previewMetadataBatch(
+  deps: WriteDomainDeps,
+  request: ZoteroBatchItemsRequest,
+  signal?: AbortSignal,
+) {
+  const { changes, serverId } = await prepareMetadataBatch(deps, request, signal)
+  return {
+    kind: 'metadata' as const,
+    approval: approvalOf(serverId, changes),
+    plan: metadataPlan(changes, true),
+  }
+}
+
+interface Pending {
+  index: number
+  entry: KeyedItemUpdate
+  receipt: ZoteroBatchUpdateItemResult
+}
+
 async function runBatchUpdates(
   deps: WriteDomainDeps,
   checkedUpdates: readonly CheckedBatchUpdate[],
@@ -197,88 +345,37 @@ async function runBatchUpdates(
   unverified: ZoteroBatchOperationUnverified[],
   failed: ZoteroBatchOperationFailure[],
 ): Promise<number | undefined> {
-  let lastLibraryVersion: number | undefined
-  const pending: {
-    index: number
-    entry: KeyedItemUpdate
-    receipt: ZoteroBatchUpdateItemResult
-  }[] = []
+  const pending: Pending[] = []
   for (const [index, update] of checkedUpdates.entries()) {
     signal?.throwIfAborted()
     try {
-      const wantsTags = update.addTags.length > 0 || update.removeTags.length > 0
-      const wantsCollections = update.addColInputs.length > 0 || update.removeColInputs.length > 0
-      const readUpdateState = (data: Record<string, unknown>) => ({
-        tags: wantsTags ? tagState(data).tags : undefined,
-        collectionKeys: wantsCollections ? collectionState(data).collectionKeys : undefined,
-      })
       const result = await withItemStateWrite(
         deps,
         update.ref,
         signal,
-        readUpdateState,
+        (data) => ({ data }),
         async ({ snapshot, serverId: effectiveServerId, resultRef }) => {
-          let tagsChanged = false
-          let nextTags = snapshot.tags
-          let addedTags: string[] = []
-          let removedTags: string[] = []
-          if (snapshot.tags !== undefined) {
-            const merged = mergeTagList(snapshot.tags, update.removeTags, update.addTags)
-            tagsChanged = merged.changed
-            nextTags = merged.merged
-            addedTags = merged.added
-            removedTags = merged.removed
-          }
-
-          let collectionsChanged = false
-          let nextCollectionKeys = snapshot.collectionKeys
-          let addedCollections: string[] = []
-          let removedCollections: string[] = []
-          if (snapshot.collectionKeys !== undefined) {
-            const addKeys = update.addColInputs
-              .map((input) => resolvedColsMap.get(input))
-              .filter((key): key is string => key !== undefined)
-            const removeKeys = update.removeColInputs
-              .map((input) => resolvedColsMap.get(input))
-              .filter((key): key is string => key !== undefined)
-            const merged = mergeList(snapshot.collectionKeys, removeKeys, addKeys)
-            collectionsChanged = merged.changed
-            nextCollectionKeys = merged.merged
-            addedCollections = merged.added
-            removedCollections = merged.removed
-          }
-
-          if (!tagsChanged && !collectionsChanged) {
-            return {
-              ref: resultRef,
-              version: snapshot.version,
-              addedTags: [],
-              removedTags: [],
-              addedCollections: [],
-              removedCollections: [],
-              unchanged: true,
-            }
-          }
-
+          if (update.expectedVersion !== undefined)
+            checkVersion(resultRef, update.expectedVersion, snapshot.version)
           const patchBody: Record<string, unknown> = {}
-          if (tagsChanged) patchBody.tags = nextTags
-          if (collectionsChanged) patchBody.collections = nextCollectionKeys
+          const membership = membershipChange(
+            update,
+            snapshot.data,
+            resolvedColsMap,
+            effectiveServerId,
+            patchBody,
+          )
+          const receipt = {
+            ref: resultRef,
+            version: snapshot.version,
+            ...membership,
+            unchanged: !Object.keys(patchBody).length,
+          }
+          if (receipt.unchanged) return receipt
           pending.push({
             index,
             entry: { key: update.ref.key, version: snapshot.version, fields: patchBody },
-            receipt: {
-              ref: resultRef,
-              version: snapshot.version,
-              addedTags,
-              removedTags,
-              addedCollections: addedCollections.map((key) =>
-                collectionRef(key, effectiveServerId),
-              ),
-              removedCollections: removedCollections.map((key) =>
-                collectionRef(key, effectiveServerId),
-              ),
-              unchanged: false,
-            },
+            receipt,
           })
           return undefined
         },
@@ -296,7 +393,21 @@ async function runBatchUpdates(
       })
     }
   }
-  if (pending.length === 0) return lastLibraryVersion
+  return submitUpdates(deps, pending, serverId, signal, updated, unverified, failed)
+}
+
+async function submitUpdates(
+  deps: WriteDomainDeps,
+  pending: Pending[],
+  serverId: string,
+  signal: AbortSignal | undefined,
+  updated: ZoteroBatchUpdateItemResult[],
+  unverified: ZoteroBatchOperationUnverified[],
+  failed: ZoteroBatchOperationFailure[],
+  revision?: number,
+) {
+  if (pending.length === 0) return undefined
+  let lastLibraryVersion: number | undefined
   try {
     // Use keyed receipts at every batch size so one-item and multi-item
     // writes prove the same identity, version, and submitted fields.
@@ -305,18 +416,29 @@ async function runBatchUpdates(
       pending.map((entry) => entry.entry),
       serverId,
       signal,
+      revision,
     )
     lastLibraryVersion = batch.libraryVersion
     batch.verdicts.forEach((verdict, index) => {
       const entry = pending[index]!
       if (verdict.kind === 'unverified')
-        unverified.push(
-          batchOperationUnverified('update', entry.index, entry.receipt.ref, serverId),
-        )
+        unverified.push({
+          ...batchOperationUnverified('update', entry.index, entry.receipt.ref, serverId),
+          ...(revision === undefined
+            ? {}
+            : {
+                key: entry.entry.key,
+                libraryVersion: batch.libraryVersion,
+                ...(verdict.version === undefined
+                  ? {}
+                  : { version: verdict.version, reason: 'saved-state-unverified' as const }),
+              }),
+        })
       else if (verdict.kind === 'failed')
         failed.push({
           op: 'update',
           ref: entry.receipt.ref,
+          ...(revision === undefined ? {} : { index: entry.index }),
           code: verdict.error.code,
           message: verdict.error.message,
         })
@@ -324,7 +446,13 @@ async function runBatchUpdates(
         updated.push({ ...entry.receipt, version: verdict.version, unchanged: verdict.unchanged })
     })
   } catch (error) {
-    if (isWriteUnauthorized(error)) throw error
+    if (
+      isWriteUnauthorized(error) ||
+      (revision !== undefined &&
+        error instanceof ZoteroError &&
+        error.code === ZOTERO_WRITE_CONFLICT)
+    )
+      throw error
     if (error instanceof ZoteroWriteCommitUnknownError) {
       for (const entry of pending) {
         unverified.push(
@@ -338,6 +466,7 @@ async function runBatchUpdates(
         failed.push({
           op: 'update',
           ref: entry.receipt.ref,
+          ...(revision === undefined ? {} : { index: entry.index }),
           code: error instanceof ZoteroError ? error.code : ZOTERO_UNEXPECTED,
           message: error instanceof Error ? error.message : String(error),
         })
@@ -580,9 +709,14 @@ export async function batchItems(
       ZOTERO_INVALID_ARGUMENT,
     )
 
-  const serverId = await ensureServerId(deps, signal)
+  const prepared = isMetadataBatch(request)
+    ? await prepareMetadataBatch(deps, request, signal)
+    : undefined
+  if (request.approvedMetadata && !prepared) invalidArgs('Approved metadata intent is missing.')
+  const serverId = prepared?.serverId ?? (await ensureServerId(deps, signal))
+  if (prepared) verifyApproval(serverId, prepared.changes, request.approvedMetadata)
   const checkedDeletes = prevalidateBatchDeletes(deletes, serverId)
-  const checkedUpdates = prevalidateBatchUpdates(updates, serverId)
+  const checkedUpdates = prepared ? [] : prevalidateBatchUpdates(updates, serverId)
   const checkedCreates = prevalidateBatchCreates(creates)
   const resolvedColsMap = await resolveBatchCollections(
     deps,
@@ -593,7 +727,7 @@ export async function batchItems(
   )
 
   const created: ZoteroBatchCreateItemResult[] = []
-  const updated: ZoteroBatchUpdateItemResult[] = []
+  const updated: ZoteroBatchUpdateItemResult[] = prepared?.unchanged ?? []
   const deleted: ZoteroBatchDeleteItemResult[] = []
   const unverified: ZoteroBatchOperationUnverified[] = []
   const failed: ZoteroBatchOperationFailure[] = []
@@ -613,16 +747,27 @@ export async function batchItems(
     )
     if (v1 !== undefined) latestLibraryVersion = v1
 
-    const v2 = await runBatchUpdates(
-      deps,
-      checkedUpdates,
-      resolvedColsMap,
-      serverId,
-      signal,
-      updated,
-      unverified,
-      failed,
-    )
+    const v2 = prepared
+      ? await submitUpdates(
+          deps,
+          prepared.pending,
+          serverId,
+          signal,
+          updated,
+          unverified,
+          failed,
+          prepared.libraryVersion,
+        )
+      : await runBatchUpdates(
+          deps,
+          checkedUpdates,
+          resolvedColsMap,
+          serverId,
+          signal,
+          updated,
+          unverified,
+          failed,
+        )
     if (v2 !== undefined) latestLibraryVersion = v2
 
     const v3 = await runBatchDeletes(
@@ -638,6 +783,7 @@ export async function batchItems(
     )
     if (v3 !== undefined) latestLibraryVersion = v3
   } catch (error) {
+    if (prepared && unverified.length === 0 && updated.every((row) => row.unchanged)) throw error
     const completedRefs = [
       ...new Set([
         ...created.map((c) => c.ref),
@@ -701,6 +847,7 @@ export async function batchItems(
     throw error
   }
 
+  if (prepared) updated.sort((a, b) => a.index! - b.index!)
   const successful = created.length + updated.length + deleted.length
   const kind: ZoteroBatchItemsResult['kind'] =
     failed.length > 0 && successful === 0 && unverified.length === 0

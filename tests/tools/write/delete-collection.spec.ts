@@ -4,12 +4,11 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * DELETE (blank or group target), the best-effort preview whose failed reads
  * leave counts unknown instead of blocking, the receipt arms, and the card
  * titles.
- * @module tests/tools/write/delete-collection
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
 import { type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { approvalLane, resetApprovalStub, ApprovingQuestions } from '../../helpers/approval-stub.js'
 import {
@@ -31,28 +30,8 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-/** The registered definition, or a loud failure naming the missing tool. */
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-/** The model-facing text of a refused call. */
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_delete_collection', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-/** A settled result carrying the given presentation meta. */
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) =>
+  refusalText(lane, 'zotero_delete_collection', args)
 
 const deletes = (requests: readonly { method: string }[]): readonly { method: string }[] =>
   requests.filter((r) => r.method === 'DELETE')
@@ -309,7 +288,7 @@ describe('zotero_delete_collection preview', () => {
 })
 
 describe('zotero_delete_collection presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_delete_collection')
+  const tool = () => definition(lane, 'zotero_delete_collection')
   const ARGS = { collection: 'Field notes' }
 
   it('renders the receipt with and without a served-by line', () => {

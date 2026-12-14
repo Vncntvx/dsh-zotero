@@ -3,7 +3,6 @@
  * and the write domain share. One spec pins every refusal (message identity,
  * not just the error code), and every accepted shape, so the two ends cannot
  * drift and the rule module carries no untested arms.
- * @module tests/unit/write-item-rules
  */
 
 import { describe, expect, it } from 'vitest'
@@ -19,6 +18,7 @@ import {
   requireCreatableItemType,
   requireTitleOrUrl,
   requireUpdatableField,
+  scalarEdit,
   wireFieldOf,
 } from '../../src/write-item-rules.js'
 import { ZOTERO_INVALID_ARGUMENT, ZoteroError } from '../../src/errors.js'
@@ -106,5 +106,18 @@ describe('requireUpdatableField and wireFieldOf', () => {
     expect(wireFieldOf('doi')).toBe('DOI')
     expect(wireFieldOf('title')).toBe('title')
     expect(wireFieldOf('extra')).toBe('extra')
+  })
+})
+
+describe('scalarEdit', () => {
+  it('refuses a clear list that is empty or names a field it cannot clear', () => {
+    // An empty list would ask Zotero to clear nothing while claiming a change,
+    // and a field outside the clearable set cannot be cleared at all.
+    const empty = thrown(() => scalarEdit({ expectedVersion: 1, clear: [] }))
+    expect(empty.code).toBe(ZOTERO_INVALID_ARGUMENT)
+    expect(empty.message).toBe('clear must be a non-empty field list.')
+    const notClearable = thrown(() => scalarEdit({ expectedVersion: 1, clear: ['title'] }))
+    expect(notClearable.code).toBe(ZOTERO_INVALID_ARGUMENT)
+    expect(notClearable.message).toBe('Cannot clear field title.')
   })
 })

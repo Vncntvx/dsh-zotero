@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { approvalLane } from '../../helpers/approval-stub.js'
-import type { ToolResult } from '@deepseek-ai/dsh-tools'
+import { ok as resultOf } from '../support/tool-result.js'
 import { textOfBlocks } from '../../../src/tools/present.js'
 import { createNotePlan, renderCreateNote } from '../../../src/tools/create-note.js'
 import { updateItemTagsPlan, renderUpdateItemTags } from '../../../src/tools/update-item-tags.js'
@@ -86,10 +86,6 @@ const APPLIED_COLLECTIONS = {
   unchanged: false,
   libraryVersion: 13,
   serverId: 'srv',
-}
-
-function resultOf(meta: Record<string, unknown>): ToolResult {
-  return { content: [{ type: 'text', text: 'x' }], isError: false, meta } as unknown as ToolResult
 }
 
 describe('write tool renders', () => {

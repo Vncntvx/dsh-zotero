@@ -25,7 +25,6 @@
  * re-run: the tool re-reads and reapplies on top of what is there now.
  * Non-idempotent creates (note, item, collection) never retry: an unprovable
  * commit surfaces as `committed-unverified` with `retryable: false`.
- * @module dsh-zotero/local/write-domain
  */
 
 import { numericHeader } from './wire.js'
@@ -38,7 +37,6 @@ import {
   WRITE_ITEM_TYPE_MISSING_MESSAGE,
   WRITE_LIST_SELECTION_MESSAGE,
   WRITE_VERSION_MISSING_MESSAGE,
-  writeFieldNotForItemTypeMessage,
   writeObjectStateMissingMessage,
   requireNonBlank,
   ZOTERO_INVALID_ARGUMENT,
@@ -406,6 +404,7 @@ export function strictCollectionKeysOf(
 }
 
 import { collectionRef, itemRef } from './write-refs.js'
+import { updateMetadata } from './write-metadata.js'
 
 /** What one read-merge-write plan receives, and how it sends its patch. */
 interface ItemWriteContext<S> {
@@ -655,6 +654,12 @@ export async function updateItem(
   const annotation = localRef.kind === 'annotation'
   const { expectedVersion } = request
   const tagChanges = normalizeAnnotationTagChanges(request.tagChanges, annotation)
+  if (!annotation) return updateMetadata(deps, request, signal)
+  if (request.clear !== undefined || request.set === undefined)
+    throw new ZoteroError(
+      'Annotations require set and do not accept clear.',
+      ZOTERO_INVALID_ARGUMENT,
+    )
   const updates = validateItemUpdateFields(
     request.set,
     annotation,
@@ -673,25 +678,11 @@ export async function updateItem(
       ...(tagChanges === undefined ? {} : { tags: data.tags }),
     }),
     async ({ snapshot, serverId, resultRef, send }) => {
-      if (annotation) assertCurrentTextAnnotation(snapshot, expectedVersion)
-      else if (snapshot.itemType === 'annotation') {
-        throw new ZoteroError(
-          'Use an annotation ref to edit this annotation.',
-          ZOTERO_INVALID_ARGUMENT,
-        )
-      } else if (expectedVersion !== undefined && expectedVersion !== snapshot.version)
-        throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
-      const valid = annotation ? undefined : await deps.itemTypeFields(snapshot.itemType, signal)
+      assertCurrentTextAnnotation(snapshot, expectedVersion)
       const patch: Record<string, unknown> = {}
       const changed: string[] = []
       for (const [field, value] of updates) {
         const wire = wireFieldOf(field)
-        if (valid !== undefined && !valid.has(wire)) {
-          throw new ZoteroError(
-            writeFieldNotForItemTypeMessage(field, snapshot.itemType),
-            ZOTERO_INVALID_ARGUMENT,
-          )
-        }
         if (snapshot.fields[wire] !== value) {
           patch[wire] = value
           changed.push(field)
@@ -717,12 +708,10 @@ export async function updateItem(
       changed.sort()
       let libraryVersion: number
       try {
-        ;({ libraryVersion } = await send(
-          expectedVersion === undefined ? patch : { ...patch, version: expectedVersion },
-        ))
+        ;({ libraryVersion } = await send({ ...patch, version: expectedVersion }))
       } catch (error) {
         return receiptOfCommitUnknown(error, {
-          kind: annotation ? 'annotation' : 'item',
+          kind: 'annotation',
           key: localRef.key,
           serverId,
         })

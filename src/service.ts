@@ -213,6 +213,7 @@ import type {
   ZoteroWriteDeclined,
 } from './types.js'
 import type { ZoteroWriteCall } from './write-call.js'
+import { isMetadataBatch } from './write-item-rules.js'
 import { askPlanApproval, requestWriteApproval, type WritePlanDecision } from './write-approval.js'
 import type { ZoteroWritePreflight } from './types.js'
 
@@ -1463,7 +1464,12 @@ export class ZoteroService extends Service {
         preflight,
         call.exec.signal,
       )
-      if (checked?.kind === 'collection-delete') {
+      if (preflight.operation === 'metadata') {
+        if (checked?.kind !== 'metadata')
+          throw new ZoteroError('Metadata review is unavailable.', ZOTERO_UNEXPECTED)
+        executionRequest = { ...request, approvedMetadata: checked.approval } as typeof request
+        approvalCall = { ...call, plan: checked.plan }
+      } else if (checked?.kind === 'collection-delete') {
         const target = checked.target
         executionRequest = { ...request, approvedTarget: target } as typeof request
         approvalCall = {
@@ -1729,7 +1735,16 @@ export class ZoteroService extends Service {
     request: ZoteroUpdateItemRequest,
     call: ZoteroWriteCall,
   ): Promise<ZoteroUpdateItemOutcome | ZoteroWriteDeclined> {
-    return await this.dispatchWrite(call, 'updateItem', request)
+    if (call.source === 'owner-submitted' && request.clear !== undefined)
+      throw new ZoteroError('Clearing metadata requires Agent review.', ZOTERO_INVALID_ARGUMENT)
+    return await this.dispatchWrite(
+      call,
+      'updateItem',
+      request,
+      request.item.kind === 'item' && call.source !== 'owner-submitted'
+        ? { operation: 'metadata', request }
+        : undefined,
+    )
   }
 
   /**
@@ -1746,7 +1761,7 @@ export class ZoteroService extends Service {
   }
 
   /**
-   * Batch items operation: create/import, update tags/collections, delete.
+   * Batch items operation: create/import, update metadata/tags/collections, delete.
    * @param request - the batch operations.
    * @param call - the asking write call: its plan and its tool run.
    * @returns the outcome describing created, updated, and deleted items, or declined.
@@ -1755,7 +1770,19 @@ export class ZoteroService extends Service {
     request: ZoteroBatchItemsRequest,
     call: ZoteroWriteCall,
   ): Promise<ZoteroBatchItemsOutcome> {
-    return await this.dispatchWrite(call, 'batchItems', request)
+    const metadata = isMetadataBatch(request)
+    if (
+      metadata &&
+      (call.source === 'owner-submitted' ||
+        (request.update?.length ?? 0) > this.config.writeListMaxItems)
+    )
+      throw new ZoteroError('Invalid metadata batch scope or size.', ZOTERO_INVALID_ARGUMENT)
+    return await this.dispatchWrite(
+      call,
+      'batchItems',
+      request,
+      metadata ? { operation: 'metadata', request } : undefined,
+    )
   }
 
   async previewItemTrash(

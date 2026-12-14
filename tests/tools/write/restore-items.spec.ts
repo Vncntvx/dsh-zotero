@@ -3,11 +3,10 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * `zotero_restore_items`: the recoverable Trash restore — per-item versioned
  * PATCHes with a per-ref failure list, the declined arm, and the replayable
  * counts the card reads.
- * @module tests/tools/write/restore-items
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok } from '../support/tool-result.js'
 import {
   approvalAsks,
   ApprovingQuestions,
@@ -45,20 +44,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await lane.teardown()
 })
-
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
 
 function serveIdentityAndGrant(): void {
   lane.mock.route('GET', '/api/', (_req, _res, h) => h.json({}, { 'Zotero-Server-ID': SERVER_ID }))
@@ -377,7 +362,7 @@ describe('zotero_restore_items', () => {
   })
 
   it('names the card for every settle state', () => {
-    const tool = definition('zotero_restore_items')
+    const tool = definition(lane, 'zotero_restore_items')
     const args = { refs: [REF_1] }
     const present = tool.presentResult!
     expect(present(args, ok({ kind: 'declined' }))).toEqual({

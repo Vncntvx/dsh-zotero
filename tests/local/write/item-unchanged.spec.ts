@@ -3,8 +3,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { updateItem } from '../../../src/local/write-domain.ts'
 import {
   ITEM_REF,
-  ITEM_KEY,
-  SERVER_ID,
+  serveMetadataItem,
   grantAuthorize,
   serveItemRead,
   startWriteDomainMock,
@@ -25,7 +24,9 @@ it('returns the actual version for repeated satisfied updates without authorizat
     helpers.json([{ field: 'title' }]),
   )
   for (let call = 0; call < 2; call++)
-    expect(await updateItem(deps, { item: ITEM_REF, set: { title: 'Saved' } })).toMatchObject({
+    expect(
+      await updateItem(deps, { item: ITEM_REF, expectedVersion: 10, set: { title: 'Saved' } }),
+    ).toMatchObject({
       kind: 'applied',
       unchanged: true,
       changed: [],
@@ -44,7 +45,11 @@ it('rejects an invalid field even when another field already matches', async () 
     helpers.json([{ field: 'title' }]),
   )
   await expect(
-    updateItem(deps, { item: ITEM_REF, set: { title: 'Saved', doi: '10.1/new' } }),
+    updateItem(deps, {
+      item: ITEM_REF,
+      expectedVersion: 10,
+      set: { title: 'Saved', doi: '10.1/new' },
+    }),
   ).rejects.toMatchObject({ code: 'ZOTERO_INVALID_ARGUMENT' })
   expect(
     mock.requests.some(
@@ -54,19 +59,21 @@ it('rejects an invalid field even when another field already matches', async () 
 })
 
 it('submits only the differing wire fields from a mixed request', async () => {
-  serveItemRead(mock, { data: { title: 'Saved', DOI: '10.1/old' } })
+  serveMetadataItem(mock, { title: 'Saved', DOI: '10.1/old' }, 11)
   grantAuthorize(mock)
   mock.route('GET', '/api/itemTypeFields', (_req, _res, helpers) =>
     helpers.json([{ field: 'title' }, { field: 'DOI' }]),
   )
-  mock.route('PATCH', `/api/users/0/items/${ITEM_KEY}`, (_req, _res, helpers) =>
-    helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, ''),
-  )
   const { deps } = writeDeps(mock)
   expect(
-    await updateItem(deps, { item: ITEM_REF, set: { title: 'Saved', doi: '10.1/new' } }),
+    await updateItem(deps, {
+      item: ITEM_REF,
+      expectedVersion: 10,
+      set: { title: 'Saved', doi: '10.1/new' },
+    }),
   ).toMatchObject({ changed: ['doi'], version: 11 })
   expect(JSON.parse(mock.requests.find((request) => request.method === 'PATCH')!.body)).toEqual({
     DOI: '10.1/new',
+    version: 10,
   })
 })

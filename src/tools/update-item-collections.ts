@@ -4,7 +4,6 @@ import { assertWritePayload } from '../write-bounds.js'
  * membership with add and remove settling in a single read-merge-write.
  * Collections are named by ref or exact name; unknown or ambiguous names fail
  * before any write. The plan-review approval runs before Zotero is contacted.
- * @module dsh-zotero/tools/update-item-collections
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -40,7 +39,7 @@ import type {
   ZoteroUpdateItemCollectionsRequest,
 } from '../types.js'
 
-export const UPDATE_ITEM_COLLECTIONS_PARAMETERS = {
+const UPDATE_ITEM_COLLECTIONS_PARAMETERS = {
   ref: {
     type: 'string',
     required: true,
@@ -62,7 +61,6 @@ type UpdateItemCollectionsArgs = InferArgs<typeof UPDATE_ITEM_COLLECTIONS_PARAME
 
 type UpdateItemCollectionsOutput = InferValue<typeof UPDATE_ITEM_COLLECTIONS_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function updateItemCollectionsPlan(args: UpdateItemCollectionsArgs): string {
   const add = args.add ?? []
   const remove = args.remove ?? []

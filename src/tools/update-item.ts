@@ -1,7 +1,6 @@
 /**
  * The `zotero_update_item` tool updates scalar metadata or native PDF
  * annotation fields under a version precondition.
- * @module dsh-zotero/tools/update-item
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -26,14 +25,26 @@ import {
   unverifiedPresentationMeta,
 } from '../write-present.js'
 import { parseWritableRef, WRITE_REF_ARG_HINT } from './validate.js'
-import { validateItemUpdateFields } from '../write-item-rules.js'
+import { scalarEdit, validateItemUpdateFields } from '../write-item-rules.js'
+import { ZOTERO_CLEARABLE_ITEM_FIELDS, ZOTERO_UPDATABLE_ITEM_FIELDS } from '../constants.js'
+import { invalidArgs } from '../errors.js'
 import { normalizeAnnotationTagChanges } from '../local/write-domain.js'
 import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../write-approval.js'
 import type { ZoteroService } from '../service.js'
 import { assertWritePayload } from '../write-bounds.js'
 import type { ZoteroUpdateItemOutcome, ZoteroUpdateItemRequest } from '../types.js'
 
-export const UPDATE_ITEM_PARAMETERS = {
+export const ITEM_SET_FIELDS = Object.fromEntries(
+  ZOTERO_UPDATABLE_ITEM_FIELDS.map((key) => [key, { type: 'string' }]),
+) as Record<(typeof ZOTERO_UPDATABLE_ITEM_FIELDS)[number], { type: 'string' }>
+export const CLEAR_FIELDS = {
+  type: 'array',
+  items: { type: 'string', enum: ZOTERO_CLEARABLE_ITEM_FIELDS },
+  description:
+    'Explicitly clear distinct item fields. Never clear title or the only URL of an untitled item. Do not also set these fields.',
+} as const
+
+const UPDATE_ITEM_PARAMETERS = {
   ref: {
     type: 'string',
     required: true,
@@ -41,8 +52,10 @@ export const UPDATE_ITEM_PARAMETERS = {
   },
   expectedVersion: {
     type: 'integer',
-    description: 'Required for annotations.',
+    required: true,
+    description: 'Item version from the last read, not the library version.',
   },
+  clear: CLEAR_FIELDS,
   tagChanges: {
     type: 'object',
     additionalProperties: false,
@@ -54,23 +67,16 @@ export const UPDATE_ITEM_PARAMETERS = {
   },
   set: {
     type: 'object',
-    required: true,
     additionalProperties: false,
     properties: {
-      title: { type: 'string' },
-      date: { type: 'string' },
-      url: { type: 'string' },
-      doi: { type: 'string' },
-      abstractNote: { type: 'string' },
-      publicationTitle: { type: 'string' },
-      extra: { type: 'string' },
+      ...ITEM_SET_FIELDS,
       annotationComment: { type: 'string' },
       annotationColor: { type: 'string' },
       annotationPageLabel: { type: 'string' },
       annotationType: { type: 'string', enum: ['highlight', 'underline'] },
     },
     description:
-      'Fields for the target kind. Color is #rrggbb. Empty comment or page label clears it.',
+      'Provide nonblank item values or use clear. For annotations set is required: color is #rrggbb; empty comment or page label clears it.',
   },
 } as const
 
@@ -86,6 +92,7 @@ const UPDATE_ITEM_OUTPUT_SCHEMA = {
       properties: {
         ...APPLIED_ENVELOPE_PROPERTIES,
         changed: { type: 'array', items: { type: 'string' }, required: true },
+        cleared: { type: 'array', items: { type: 'string' } },
         unchanged: { type: 'boolean' },
       },
     },
@@ -94,7 +101,6 @@ const UPDATE_ITEM_OUTPUT_SCHEMA = {
 
 type UpdateItemOutput = InferValue<typeof UPDATE_ITEM_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function updateItemPlan(args: UpdateItemArgs): string {
   const entries = Object.entries((args.set ?? {}) as Record<string, string>)
   return [
@@ -112,6 +118,9 @@ export function updateItemPlan(args: UpdateItemArgs): string {
 function buildRequest(args: UpdateItemArgs): ZoteroUpdateItemRequest {
   const item = parseWritableRef(args.ref, ['item', 'annotation'])
   const tagChanges = normalizeAnnotationTagChanges(args.tagChanges, item.kind === 'annotation')
+  if (item.kind === 'item') return { item, ...scalarEdit(args) }
+  if (args.clear !== undefined || args.set === undefined)
+    invalidArgs('Annotations require set and do not accept clear.')
   const updates = validateItemUpdateFields(
     args.set,
     item.kind === 'annotation',
@@ -144,6 +153,7 @@ export function renderUpdateItem(_args: UpdateItemArgs, value: UpdateItemOutput)
       type: 'text',
       text: [
         `Updated ${value.ref} (version ${value.version}); changed ${value.changed.join(', ')}.`,
+        ...(value.cleared?.length ? [`Cleared: ${value.cleared.join(', ')}.`] : []),
         ...(value.libraryVersion === undefined
           ? []
           : [libraryVersionLine({ ...value, libraryVersion: value.libraryVersion })]),
@@ -193,7 +203,11 @@ export function registerUpdateItemTool(ctx: Context, service: ZoteroService): ()
       async execute(args, exec): Promise<ZoteroUpdateItemOutcome> {
         assertWritePayload(args, service.config.writeFieldMaxChars)
         const request = buildRequest(args)
-        return await service.updateItem(request, { exec, plan: updateItemPlan(args) })
+        return await service.updateItem(request, {
+          exec,
+          plan:
+            request.item.kind === 'annotation' ? updateItemPlan(args) : '**Update a Zotero item**',
+        })
       },
     }),
   )

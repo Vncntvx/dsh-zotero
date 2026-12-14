@@ -55,6 +55,31 @@ export function batchHeaders(version: number): Record<string, string> {
   return { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': String(version) }
 }
 
+/** Subsequent GETs observe PATCH results, omitting cleared fields like Zotero. */
+export function serveMetadataItem(
+  mock: MockZotero,
+  initial: Record<string, unknown>,
+  nextVersion: number,
+): void {
+  const data: Record<string, unknown> = { tags: [], collections: [], ...initial }
+  let version = 10
+  const path = `/api/users/0/items/${ITEM_KEY}`
+  mock.route('GET', path, (_req, _res, h) =>
+    h.json(itemJson(ITEM_KEY, version, data), batchHeaders(version)),
+  )
+  mock.route('PATCH', path, (_req, _res, h) => {
+    const patch: Record<string, unknown> = JSON.parse(mock.requests.at(-1)!.body)
+    if (patch.version !== version) return h.raw(412, batchHeaders(version), 'Stale')
+    for (const [field, value] of Object.entries(patch)) {
+      if (field === 'version') continue
+      if (value === '') delete data[field]
+      else data[field] = value
+    }
+    version = nextVersion++
+    h.raw(204, batchHeaders(version), '')
+  })
+}
+
 export function writeDeps(mock: MockZotero): {
   deps: WriteDomainDeps
   directory: ScopeDirectory

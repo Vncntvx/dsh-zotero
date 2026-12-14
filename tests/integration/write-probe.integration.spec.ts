@@ -14,7 +14,6 @@
  *
  * Zotero must be running with the local API enabled and someone at the
  * keyboard to answer the authorization dialogs.
- * @module tests/integration/write-probe
  */
 
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -34,6 +33,7 @@ import { batchItems } from '../../src/local/write-batch.js'
 import { createCollection } from '../../src/local/write-collections.js'
 import { ItemSchemaDirectory } from '../../src/local/item-schema-directory.js'
 import { testHttpClient, testWriteClient } from '../helpers/test-clients.js'
+import { probeMetadata } from './metadata-probe.js'
 
 const BASE_URL = process.env.ZOTERO_BASE_URL ?? 'http://127.0.0.1:23119/api'
 const PROBE_COLLECTION = '[dsh-zotero-probe]'
@@ -192,6 +192,10 @@ describe.runIf(process.env.ZOTERO_INTEGRATION === '1' && process.env.ZOTERO_WRIT
       expect(Boolean(saved.deleted)).toBe(false)
       expect(saved.parentItem).toBe(parent.key)
     })
+
+    it('clears metadata only on new probe records and verifies Trash cleanup', async () => {
+      await probeMetadata(deps, serverId, PROBE_COLLECTION)
+    }, 900_000)
 
     it('advances the library version the read client sees', async () => {
       const { headers } = await client.get('users/0/items', new URLSearchParams({ limit: '1' }), {})

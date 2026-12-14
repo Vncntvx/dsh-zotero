@@ -4,12 +4,12 @@
  * top-level deletion warning), the receipt arms, presentation projections,
  * and the delete previews. Execution through the approval seam runs against
  * the host lane in `./batch-execution.spec.ts`.
- * @module tests/tools/batch-items
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import { TOOL_ABORTED, type ToolDefinition, type ToolResult } from '@deepseek-ai/dsh-tools'
+import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from './support/tool-result.js'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import {
   ZOTERO_NOT_FOUND,
@@ -57,25 +57,7 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_batch_items', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) => refusalText(lane, 'zotero_batch_items', args)
 
 describe('zotero_batch_items argument refusals', () => {
   it('refuses an empty call with no operations', async () => {
@@ -238,7 +220,7 @@ describe('zotero_batch_items plan generation', () => {
 })
 
 describe('zotero_batch_items presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_batch_items')
+  const tool = () => definition(lane, 'zotero_batch_items')
 
   it('renders each settle arm, including declined and partial failures', () => {
     const render = tool().output.render

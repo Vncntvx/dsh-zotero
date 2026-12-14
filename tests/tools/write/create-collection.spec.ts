@@ -4,11 +4,10 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * group parent), the parent shapes it assembles, and the receipt arms:
  * including both `committed-unverified` reasons the no-retry wording hangs
  * on.
- * @module tests/tools/write/create-collection
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
 import { type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { collectionRow } from '../../helpers/server/objects.js'
 import { approvalLane } from '../../helpers/approval-stub.js'
@@ -30,28 +29,8 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-/** The registered definition, or a loud failure naming the missing tool. */
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-/** The model-facing text of a refused call. */
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_create_collection', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-/** A settled result carrying the given presentation meta. */
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) =>
+  refusalText(lane, 'zotero_create_collection', args)
 
 const posts = (requests: readonly { method: string; pathname: string }[]): readonly string[] =>
   requests
@@ -118,7 +97,7 @@ describe('zotero_create_collection assembly', () => {
 })
 
 describe('zotero_create_collection presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_create_collection')
+  const tool = () => definition(lane, 'zotero_create_collection')
   const ARGS = { name: 'Field notes' }
 
   it('renders both unverified reasons, keyed and unkeyed', () => {

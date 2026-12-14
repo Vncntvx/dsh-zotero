@@ -1,6 +1,6 @@
 import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok } from '../support/tool-result.js'
 import {
   approvalAsks,
   ApprovingQuestions,
@@ -41,20 +41,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await lane.teardown()
 })
-
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
 
 /** Identity ping plus the authorization grant the write key comes from. */
 function serveIdentityAndGrant(): void {
@@ -185,7 +171,7 @@ describe('zotero_update_note', () => {
   })
 
   it('names the card for every settle state', () => {
-    const tool = definition('zotero_update_note')
+    const tool = definition(lane, 'zotero_update_note')
     const args = { ref: NOTE_REF, markdown: '# Updated' }
     const present = tool.presentResult!
     expect(present(args, ok({ kind: 'declined' }))).toEqual({

@@ -15,7 +15,7 @@ const ref = 'zotero://user/0/item/ABCD1234'
 const long = 'x'.repeat(16_385)
 const requests: [string, Record<string, unknown>][] = [
   ['zotero_create_item', { itemType: 'book', title: 'title', abstractNote: long }],
-  ['zotero_update_item', { ref, set: { title: long } }],
+  ['zotero_update_item', { ref, expectedVersion: 10, set: { title: long } }],
   ['zotero_batch_items', { update: [{ ref, addTags: [long] }] }],
   ['zotero_create_collection', { name: long }],
   ['zotero_update_collection', { collection: 'collection', name: long }],

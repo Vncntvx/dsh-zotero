@@ -4,12 +4,11 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * any DELETE (empty list, over limit, blank names), the best-effort preview
  * whose rows may carry no count and whose listing may miss a requested name,
  * and the receipt and card arms.
- * @module tests/tools/write/delete-library-tags
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
 import { type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { previewLibraryTags } from '../../../src/tools/delete-library-tags.js'
 import { serveJson } from '../../helpers/server/serve.js'
@@ -30,28 +29,8 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-/** The registered definition, or a loud failure naming the missing tool. */
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-/** The model-facing text of a refused call. */
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_delete_library_tags', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-/** A settled result carrying the given presentation meta. */
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) =>
+  refusalText(lane, 'zotero_delete_library_tags', args)
 
 const deletes = (requests: readonly { method: string }[]): readonly { method: string }[] =>
   requests.filter((r) => r.method === 'DELETE')
@@ -181,7 +160,7 @@ describe('zotero_delete_library_tags preview', () => {
     // Cancellation outranks the best-effort degradation: a caller that aborted
     // mid-listing is never asked to approve the plan it already abandoned.
     const caller = new AbortController()
-    const tool = definition('zotero_delete_library_tags')
+    const tool = definition(lane, 'zotero_delete_library_tags')
     lane.mock.route('GET', '/api/users/0/items/tags', (_req, res, helpers) => {
       caller.abort()
       helpers.raw(404, { 'Content-Type': 'text/plain' }, 'Not found')
@@ -220,7 +199,7 @@ describe('zotero_delete_library_tags preview', () => {
 })
 
 describe('zotero_delete_library_tags presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_delete_library_tags')
+  const tool = () => definition(lane, 'zotero_delete_library_tags')
   const ARGS = { tags: ['methods'] }
 
   it('renders the receipt with and without a served-by line', () => {

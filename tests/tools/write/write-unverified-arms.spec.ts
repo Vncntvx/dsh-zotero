@@ -5,7 +5,6 @@
  * `zotero_update_item` projected every non-success outcome as `declined`, so
  * the row said nothing was written while the model's own text said the write
  * may have committed and must not be retried.
- * @module tests/tools/write/write-unverified-arms
  */
 
 import { describe, expect, it } from 'vitest'
@@ -26,7 +25,7 @@ describe('committed-unverified projections', () => {
     for (const [name, args] of [
       ['zotero_delete_collection', { collection: 'r' }],
       ['zotero_delete_library_tags', { tags: ['a'] }],
-      ['zotero_update_item', { ref: 'r', tags: { add: ['a'] } }],
+      ['zotero_update_item', { ref: 'r', expectedVersion: 10, clear: ['url'] }],
     ] as const) {
       const tool = lane.tool(name)!
       // The projection used to fold every non-success arm into `declined`, so
@@ -54,10 +53,13 @@ describe('committed-unverified projections', () => {
     ).not.toContain('declined')
     const update = lane.tool('zotero_update_item')!
     expect(
-      update.presentResult?.({ ref: 'zotero://user/0/item/ABCD1234', set: { title: 'Updated' } }, {
-        isError: false,
-        meta: unverified,
-      } as never)?.title,
+      update.presentResult?.(
+        { ref: unverified.ref, expectedVersion: 10, set: { title: 'Updated' } },
+        {
+          isError: false,
+          meta: unverified,
+        } as never,
+      )?.title,
     ).toMatch(/do not retry/)
     await lane.teardown()
   })

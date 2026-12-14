@@ -105,6 +105,17 @@ describe('Zotero save normalization', () => {
     ).toBe(false)
   })
 
+  it('rejects a relation echo the saved record does not carry as a relation map', () => {
+    // Zotero answered with something that is not a relation map at all, so
+    // there is nothing to compare the submitted relations against.
+    expect(
+      submittedFieldsMatch(
+        { relations: 'not-a-relation-map' },
+        { relations: { 'dc:relation': ['https://example.org/source'] } },
+      ),
+    ).toBe(false)
+  })
+
   it('compares submitted scalar values and canonicalizes notes with comments', () => {
     expect(submittedFieldsMatch({ title: 'Study' }, { title: 'Study' })).toBe(true)
     expect(submittedFieldsMatch({ title: 'Changed' }, { title: 'Study' })).toBe(false)

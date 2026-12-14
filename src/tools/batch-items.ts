@@ -1,9 +1,7 @@
 /**
  * The `zotero_batch_items` tool: execute batch item operations (create/import,
- * update tags/collections, delete) in a single reviewed plan card.
- * Previews blast radius for deletes before approval; executes creates via
- * native POST batch and updates/deletes sequentially under version preconditions.
- * @module dsh-zotero/tools/batch-items
+ * update metadata/tags/collections, delete) in a single reviewed plan card.
+ * Metadata edits require an update-only batch with a live diff before approval.
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -23,7 +21,11 @@ import {
   requireCreatableItemType,
   requireTitleOrUrl,
   requireUniqueBatchItemKey,
+  hasScalarEdit,
+  scalarEdit,
+  isMetadataBatch,
 } from '../write-item-rules.js'
+import { CLEAR_FIELDS, ITEM_SET_FIELDS } from './update-item.js'
 import { runPreview } from './degradable.js'
 import { renderDeclined } from './present.js'
 import {
@@ -44,7 +46,7 @@ import type {
   ZoteroBatchUpdateItemInput,
 } from '../types.js'
 
-export const BATCH_ITEMS_PARAMETERS = {
+const BATCH_ITEMS_PARAMETERS = {
   create: {
     type: 'array',
     description: 'Items to create or import into the personal library.',
@@ -93,7 +95,8 @@ export const BATCH_ITEMS_PARAMETERS = {
   },
   update: {
     type: 'array',
-    description: 'Existing items whose tags or collection memberships should be updated.',
+    description:
+      'Update metadata, tags or collections. With set or clear, use an update-only batch.',
     items: {
       type: 'object',
       additionalProperties: false,
@@ -101,8 +104,19 @@ export const BATCH_ITEMS_PARAMETERS = {
         ref: {
           type: 'string',
           required: true,
-          description: `A ${WRITE_REF_ARG_HINT} ref whose tags or collections change.`,
+          description: `A ${WRITE_REF_ARG_HINT} item ref.`,
         },
+        expectedVersion: {
+          type: 'integer',
+          description: 'Required with set or clear. Use the item version from zotero_get_batch.',
+        },
+        set: {
+          type: 'object',
+          additionalProperties: false,
+          properties: ITEM_SET_FIELDS,
+          description: 'Nonblank metadata values.',
+        },
+        clear: CLEAR_FIELDS,
         addTags: { type: 'array', items: { type: 'string' }, description: 'Tags to add.' },
         removeTags: { type: 'array', items: { type: 'string' }, description: 'Tags to remove.' },
         addCollections: {
@@ -255,6 +269,8 @@ export function buildBatchItemsRequest(
   })
 
   const updateKeys = new Set<string>()
+  if (updates.some(hasScalarEdit) && (args.create !== undefined || args.delete !== undefined))
+    invalidArgs('Metadata batches can only contain updates.')
   const validatedUpdates: ZoteroBatchUpdateItemInput[] = updates.map((u) => {
     const ref = parseWritableRef(assertNonBlank('update item ref', u.ref), ['item'])
     requireUniqueBatchItemKey(updateKeys, ref.key, 'update')
@@ -262,7 +278,9 @@ export function buildBatchItemsRequest(
     const removeTags = u.removeTags?.map((t) => assertNonBlank('removeTags', t))
     const addCols = u.addCollections?.map((c) => assertNonBlank('addCollections', c))
     const removeCols = u.removeCollections?.map((c) => assertNonBlank('removeCollections', c))
+    const edit = hasScalarEdit(u) ? scalarEdit(u) : undefined
     if (
+      !edit &&
       (!addTags || addTags.length === 0) &&
       (!removeTags || removeTags.length === 0) &&
       (!addCols || addCols.length === 0) &&
@@ -272,6 +290,7 @@ export function buildBatchItemsRequest(
     }
     return {
       ref,
+      ...(edit ?? (u.expectedVersion === undefined ? {} : { expectedVersion: u.expectedVersion })),
       ...(addTags && addTags.length > 0 ? { addTags } : {}),
       ...(removeTags && removeTags.length > 0 ? { removeTags } : {}),
       ...(addCols && addCols.length > 0 ? { addCollections: addCols } : {}),
@@ -354,6 +373,11 @@ function renderBatchItems(_args: BatchItemsArgs, value: BatchItemsOutput): Conte
     )
   }
   const unchangedCount = value.updated.filter((u) => u.unchanged).length
+  for (const item of value.updated)
+    if (item.index !== undefined)
+      lines.push(
+        `- [update] index ${item.index}: ${item.ref} (version ${item.version}); ${item.unchanged ? 'unchanged' : `changed: ${item.changed?.join(', ') || 'membership'}; cleared: ${item.cleared?.join(', ') || 'none'}`}`,
+      )
   if (unchangedCount > 0) {
     lines.push(`(${unchangedCount} of ${value.updated.length} updates resulted in no change).`)
   }
@@ -401,9 +425,9 @@ export function registerBatchItemsTool(ctx: Context, service: ZoteroService): ()
     defineTool({
       name: 'zotero_batch_items',
       description:
-        'Create items, update tags and collections, or move items to trash in a single call. Operations are reviewed in one plan card before execution. ' +
+        'Create, update or trash items in one plan. Metadata requires expectedVersion per edit and an update-only batch. ' +
         WRITE_PLAN_OUTCOME_DESCRIPTION +
-        ' Results use kind: "applied", "partial", or "failed"; entries in unverified must be treated as committed: do not retry; reconcile by key/ref or check Zotero first.',
+        ' Result kind: applied, partial or failed.',
       parameters: BATCH_ITEMS_PARAMETERS,
       output: {
         schema: BATCH_ITEMS_OUTPUT_SCHEMA,
@@ -444,7 +468,9 @@ export function registerBatchItemsTool(ctx: Context, service: ZoteroService): ()
         const deletePreviews = await previewBatchItems(service, deletes, exec.signal)
         return await service.batchItems(request, {
           exec,
-          plan: batchItemsPlan(reviewed, deletePreviews),
+          plan: isMetadataBatch(request)
+            ? '**Update Zotero metadata**'
+            : batchItemsPlan(reviewed, deletePreviews),
           ...(request.delete !== undefined && request.delete.length > 0
             ? { risk: 'recoverable-delete' as const }
             : {}),

@@ -144,6 +144,21 @@ describe('saved-search writes', () => {
     expect(onSavedSearchesChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses an update whose conditions are empty', async () => {
+    // An empty condition list would ask Zotero to store a search that matches
+    // nothing while claiming a change to its conditions.
+    const { deps } = writeDeps(mock)
+    await expect(
+      updateSavedSearch(deps, {
+        search: parseRef('zotero://user/0/search/SEARCH01'),
+        conditions: [],
+      }),
+    ).rejects.toMatchObject({
+      code: ZOTERO_INVALID_ARGUMENT,
+      message: 'conditions cannot be empty.',
+    })
+  })
+
   it('uses the read version for update and delete preconditions', async () => {
     grantAuthorize(mock)
     const ref = parseRef('zotero://user/0/search/SEARCH01')

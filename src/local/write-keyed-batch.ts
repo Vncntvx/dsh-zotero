@@ -13,8 +13,10 @@ import type { WriteDomainDeps } from './write-deps.js'
 import { withWriteKey } from './write-domain.js'
 import { submittedFieldsMatch } from './write-content-proof.js'
 import { isWriteReceiptIndex } from './write-verdicts.js'
+import { metadataRows, metadataProof, type MetadataChange } from './write-metadata.js'
 
 export interface KeyedItemUpdate {
+  readonly metadata?: MetadataChange
   readonly key: string
   readonly version: number
   readonly fields: Readonly<Record<string, unknown>>
@@ -27,13 +29,14 @@ type KeyedItemVerdict =
       readonly unchanged: boolean
     }
   | { readonly kind: 'failed'; readonly error: ZoteroError }
-  | { readonly kind: 'unverified' }
+  | { readonly kind: 'unverified'; readonly version?: number }
 
 export async function writeKeyedItems(
   deps: WriteDomainDeps,
   entries: readonly KeyedItemUpdate[],
   serverId: string,
   signal?: AbortSignal,
+  revision?: number,
 ): Promise<{ libraryVersion: number; verdicts: KeyedItemVerdict[] }> {
   if (
     entries.length === 0 ||
@@ -45,7 +48,7 @@ export async function writeKeyedItems(
     deps.writer.batch(
       'users/0/items',
       entries.map((entry) => ({ ...entry.fields, key: entry.key, version: entry.version })),
-      { serverId, apiKey, signal },
+      { serverId, apiKey, signal, ifUnmodifiedSinceVersion: revision },
     ),
   )
   const buckets = [batch.successful, batch.success, batch.unchanged, batch.failed]
@@ -65,6 +68,7 @@ export async function writeKeyedItems(
       owners.set(key, indexes)
     }
   })
+  const incomplete = new Map<number, number>()
   const verdicts = entries.map((entry, index): KeyedItemVerdict => {
     const has = (bucket: Record<string, unknown>) => Object.hasOwn(bucket, String(index))
     const successful = has(batch.successful),
@@ -93,7 +97,7 @@ export async function writeKeyedItems(
       return { kind: 'failed', error: new ZoteroError(refusal.message, code) }
     }
     if (unchanged)
-      return batch.unchanged[index] === entry.key
+      return batch.unchanged[index] === entry.key && !entry.metadata
         ? { kind: 'applied', key: entry.key, version: entry.version, unchanged: true }
         : { kind: 'unverified' }
     const row = batch.successful[index],
@@ -103,13 +107,38 @@ export async function writeKeyedItems(
       (success && batch.success[index] !== entry.key) ||
       !isNonNegativeSafeInteger(row.version) ||
       row.version <= entry.version ||
+      row.version > batch.libraryVersion ||
       data?.key !== entry.key ||
-      data.version !== row.version ||
-      !submittedFieldsMatch(data, entry.fields)
+      data.version !== row.version
     )
       return { kind: 'unverified' }
+    if (entry.metadata) {
+      const proof = metadataProof(entry.metadata, data)
+      if (proof !== 'complete') {
+        if (proof === 'missing') incomplete.set(index, row.version)
+        return { kind: 'unverified', version: row.version }
+      }
+    } else if (!submittedFieldsMatch(data, entry.fields)) return { kind: 'unverified' }
     return { kind: 'applied', key: entry.key, version: row.version, unchanged: false }
   })
+  if (incomplete.size) {
+    try {
+      const { byKey } = await metadataRows(
+        deps,
+        Array.from(incomplete.keys(), (i) => entries[i]!.key),
+        serverId,
+        signal,
+      )
+      for (const [index, version] of incomplete) {
+        const entry = entries[index]!
+        const saved = byKey.get(entry.key)
+        if (saved?.version === version && metadataProof(entry.metadata!, saved.data) === 'complete')
+          verdicts[index] = { kind: 'applied', key: entry.key, version, unchanged: false }
+      }
+    } catch {
+      // The POST settled. Failed verification leaves only these rows unverified.
+    }
+  }
   return { libraryVersion: batch.libraryVersion, verdicts }
 }
 

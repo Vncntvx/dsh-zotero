@@ -104,7 +104,7 @@ describe('write tool argument validation', () => {
         'zotero_update_item_collections',
         { ref: groupRef, add: ['zotero://group/55/collection/COLL1234'] },
       ],
-      ['zotero_update_item', { ref: groupRef, set: { title: 'T' } }],
+      ['zotero_update_item', { ref: groupRef, expectedVersion: 10, set: { title: 'T' } }],
     ] as const
     for (const [name, args] of cases) {
       const result = await lane.runTool(name, args)

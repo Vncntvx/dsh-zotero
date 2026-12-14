@@ -9,7 +9,6 @@
  * see trash go one key at a time through `GET /items/{key}`, which answers
  * the object itself whether it is trashed or not. Both paths dedupe, assert
  * instance identity, and require cross-request library-version agreement.
- * @module dsh-zotero/local/item-batch
  */
 
 import { numericHeader, itemKeyList } from './wire.js'
@@ -31,7 +30,6 @@ export class ItemBatchVersionDriftError extends ZoteroError {
   }
 }
 
-/** One batched read's behavior. */
 interface ItemKeyBatchOptions<T> {
   /** The instance claim every request must match; absent lets the headers choose. */
   readonly serverId?: string
@@ -55,7 +53,7 @@ interface ItemKeyBatchOptions<T> {
 }
 
 /** The rows one batched read returned, keyed by object key. */
-interface ItemKeyBatchResult<T> {
+export interface ItemKeyBatchResult<T> {
   readonly byKey: Map<string, T>
   readonly libraryVersion?: number
 }
@@ -69,7 +67,7 @@ interface ItemKeyBatchResult<T> {
  * @returns the rows by key and the library version every request agreed on.
  */
 export async function fetchItemKeyBatches<T>(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  deps: { client: ZoteroHttpClient; limits: Pick<LocalApiLimits, 'searchConcurrency'> },
   library: SupportedLocalLibrary,
   keys: readonly string[],
   options: ItemKeyBatchOptions<T>,
@@ -88,7 +86,7 @@ export async function fetchItemKeyBatches<T>(
  * requested keys out of the answer window.
  */
 async function fetchItemKeyScopes<T>(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  deps: { client: ZoteroHttpClient; limits: Pick<LocalApiLimits, 'searchConcurrency'> },
   library: SupportedLocalLibrary,
   unique: readonly string[],
   options: ItemKeyBatchOptions<T>,
@@ -131,7 +129,7 @@ async function fetchItemKeyScopes<T>(
  * fence decides what absence means.
  */
 async function fetchSingleItemObjects<T>(
-  deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
+  deps: { client: ZoteroHttpClient; limits: Pick<LocalApiLimits, 'searchConcurrency'> },
   library: SupportedLocalLibrary,
   unique: readonly string[],
   options: ItemKeyBatchOptions<T>,

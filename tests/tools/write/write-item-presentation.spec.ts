@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { approvalLane } from '../../helpers/approval-stub.js'
-import type { ToolResult } from '@deepseek-ai/dsh-tools'
+import { ok as resultOf } from '../support/tool-result.js'
 import { textOfBlocks } from '../../../src/tools/present.js'
 import {
   createCollectionPlan,
@@ -11,7 +11,7 @@ import {
   renderDeleteCollection,
 } from '../../../src/tools/delete-collection.js'
 import { createItemPlan, renderCreateItem } from '../../../src/tools/create-item.js'
-import { updateItemPlan, renderUpdateItem } from '../../../src/tools/update-item.js'
+import { renderUpdateItem } from '../../../src/tools/update-item.js'
 import { renderUpdateItemCollections } from '../../../src/tools/update-item-collections.js'
 import { renderUpdateItemTags } from '../../../src/tools/update-item-tags.js'
 import {
@@ -50,10 +50,6 @@ const UNVERIFIED = {
   retryable: false as const,
   reason: 'commit-unknown' as const,
   serverId: 'srv',
-}
-
-function resultOf(meta: Record<string, unknown>): ToolResult {
-  return { content: [{ type: 'text', text: 'x' }], isError: false, meta } as unknown as ToolResult
 }
 
 describe('collection lifecycle presentation', () => {
@@ -300,7 +296,7 @@ describe('item create and update presentation', () => {
   it('renders the updated item with the changed field names', () => {
     const text = textOfBlocks(
       renderUpdateItem(
-        { ref: 'r', set: { title: 'New' } },
+        { ref: 'r', expectedVersion: 10, set: { title: 'New' } },
         {
           kind: 'applied',
           ref: 'zotero://user/0/item/ITEMABC1',
@@ -314,12 +310,9 @@ describe('item create and update presentation', () => {
     expect(text).toContain('Updated zotero://user/0/item/ITEMABC1 (version 11)')
     expect(text).toContain('changed date, title')
     expect(text).toContain('Library version: 11 (served by srv)')
-    expect(textOfBlocks(renderUpdateItem({ ref: 'r', set: {} }, { kind: 'declined' }))).toContain(
-      'Declined',
-    )
-    expect(textOfBlocks(renderUpdateItem({ ref: 'r', set: {} }, UNVERIFIED))).toContain(
-      'Do not retry',
-    )
+    const args = { ref: 'r', expectedVersion: 10, set: { title: 'New' } }
+    expect(textOfBlocks(renderUpdateItem(args, { kind: 'declined' }))).toContain('Declined')
+    expect(textOfBlocks(renderUpdateItem(args, UNVERIFIED))).toContain('Do not retry')
   })
 
   it('builds the item plans from the closed field set', () => {
@@ -344,16 +337,6 @@ describe('item create and update presentation', () => {
     expect(minimal).toContain('- Title: (none)')
     expect(minimal).toContain('- URL: (none)')
     expect(minimal).not.toContain('- Date:')
-
-    const update = updateItemPlan({
-      ref: 'zotero://user/0/item/ITEMABC1',
-      set: { title: 'New title', date: '2025' },
-    })
-    expect(update).toContain('- Item: zotero://user/0/item/ITEMABC1')
-    expect(update).toContain('- title: New title')
-    expect(update).toContain('- date: 2025')
-    expect(update).toContain('refuses the write before any PATCH')
-    expect(updateItemPlan({ ref: 'r', set: {} })).not.toContain('- title:')
   })
 
   it('projects item outcomes into presentation meta and cards', async () => {
@@ -431,23 +414,38 @@ describe('item create and update presentation', () => {
     expect(update.output.presentationMeta?.({}, { kind: 'declined' })).toEqual({
       kind: 'declined',
     })
-    expect(update.presentCall?.({ ref: 'r', set: { title: 'T' } })).toMatchObject({
+    expect(
+      update.presentCall?.({ ref: 'r', expectedVersion: 10, set: { title: 'T' } }),
+    ).toMatchObject({
       card: 'generic',
       kind: 'edit',
       title: 'Update Zotero item',
       rawInput: 'r',
     })
-    expect(update.presentResult?.({ ref: 'r', set: {} }, resultOf({ kind: 'declined' }))).toEqual({
+    expect(
+      update.presentResult?.(
+        { ref: 'r', expectedVersion: 10, set: {} },
+        resultOf({ kind: 'declined' }),
+      ),
+    ).toEqual({
       card: 'generic',
       title: 'Zotero item: declined, nothing written',
     })
     expect(
-      update.presentResult?.({ ref: 'r', set: {} }, resultOf({ kind: 'applied', ref: 'r' })),
+      update.presentResult?.(
+        { ref: 'r', expectedVersion: 10, set: {} },
+        resultOf({ kind: 'applied', ref: 'r' }),
+      ),
     ).toEqual({
       card: 'generic',
       title: 'Zotero item updated: r',
     })
-    expect(update.presentResult?.({ ref: 'r', set: {} }, resultOf({ kind: 'applied' }))).toEqual({
+    expect(
+      update.presentResult?.(
+        { ref: 'r', expectedVersion: 10, set: {} },
+        resultOf({ kind: 'applied' }),
+      ),
+    ).toEqual({
       card: 'generic',
       title: 'Zotero item updated',
     })
@@ -468,6 +466,7 @@ describe('item create and update presentation', () => {
     if (!noIdentity.isError) throw new Error('unreachable')
     expect(noIdentity.error.message).toBe(WRITE_ITEM_NEEDS_TITLE_OR_URL_MESSAGE)
     const emptySet = await lane.runTool('zotero_update_item', {
+      expectedVersion: 10,
       ref: 'zotero://user/0/item/ITEMABC1',
       set: {},
     })

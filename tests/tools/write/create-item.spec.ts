@@ -4,11 +4,10 @@
  * leaves the module, so the spec pins every refusal the argument layer
  * issues before a request exists, the plan it shows, the receipt arms, and
  * the presentation projections that name an unverified commit.
- * @module tests/tools/write/create-item
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
 import { expectValue, type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
 import { ApprovingQuestions, resetApprovalStub, StubApproval } from '../../helpers/approval-stub.js'
 import {
@@ -47,28 +46,7 @@ afterEach(async () => {
   await lane.teardown()
 })
 
-/** The registered definition, or a loud failure naming the missing tool. */
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
-
-/** The model-facing text of a refused call. */
-async function refusal(args: Record<string, unknown>): Promise<string> {
-  const result = await lane.runTool('zotero_create_item', args)
-  if (!result.isError) throw new Error('expected the call to be refused')
-  return (result.content[0] as { text: string }).text
-}
-
-/** A settled result carrying the given presentation meta. */
-function ok(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}
+const refusal = (args: Record<string, unknown>) => refusalText(lane, 'zotero_create_item', args)
 
 describe('zotero_create_item argument refusals', () => {
   it('refuses an item type outside the closed set before any request', async () => {
@@ -276,7 +254,7 @@ describe('zotero_create_item execution', () => {
 })
 
 describe('zotero_create_item presentation', () => {
-  const tool = (): ToolDefinition => definition('zotero_create_item')
+  const tool = () => definition(lane, 'zotero_create_item')
 
   it('renders each receipt arm, including both unverified reasons', () => {
     const args = { itemType: 'book' }
@@ -395,7 +373,7 @@ describe('zotero_create_item presentation', () => {
 
   it('offers the pending card with the title, falling back to the url', () => {
     expect(
-      definition('zotero_create_item').presentCall!({ itemType: 'book', title: 'A study' }),
+      definition(lane, 'zotero_create_item').presentCall!({ itemType: 'book', title: 'A study' }),
     ).toMatchObject({
       card: 'generic',
       kind: 'edit',
@@ -403,13 +381,15 @@ describe('zotero_create_item presentation', () => {
       rawInput: 'A study',
     })
     expect(
-      definition('zotero_create_item').presentCall!({
+      definition(lane, 'zotero_create_item').presentCall!({
         itemType: 'webpage',
         url: 'https://example.org',
       }),
     ).toMatchObject({ rawInput: 'https://example.org' })
-    expect(definition('zotero_create_item').presentCall!({ itemType: 'book' })).toMatchObject({
-      rawInput: 'book',
-    })
+    expect(definition(lane, 'zotero_create_item').presentCall!({ itemType: 'book' })).toMatchObject(
+      {
+        rawInput: 'book',
+      },
+    )
   })
 })

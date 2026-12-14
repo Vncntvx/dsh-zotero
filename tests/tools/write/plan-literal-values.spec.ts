@@ -5,7 +5,7 @@ import { planBlock, planValue } from '../../../src/write-plan.js'
 import { createNotePlan } from '../../../src/tools/create-note.js'
 import { updateNotePlan } from '../../../src/tools/update-note.js'
 import { createItemPlan } from '../../../src/tools/create-item.js'
-import { updateItemPlan } from '../../../src/tools/update-item.js'
+import { metadataPlan } from '../../../src/local/write-metadata.js'
 import { createCollectionPlan } from '../../../src/tools/create-collection.js'
 import { deleteCollectionPlan } from '../../../src/tools/delete-collection.js'
 import { deleteLibraryTagsPlan } from '../../../src/tools/delete-library-tags.js'
@@ -16,10 +16,23 @@ import { batchItemsPlan } from '../../../src/tools/batch-items.js'
 const authored =
   'value\n# Injected heading\n- Library: zotero://group/9/\n[visit](https://example.org) &lt;secret&gt; `code`'
 const ref = 'zotero://user/0/item/ABCD1234'
+const update = (title: string) =>
+  metadataPlan(
+    [
+      {
+        ref,
+        before: { version: 10, itemType: 'book' },
+        fields: { title },
+        changed: ['title'],
+        cleared: [],
+      },
+    ],
+    false,
+  )
 const makers: [string, () => string][] = [
   ['note tags', () => createNotePlan({ markdown: 'body', tags: [authored] })],
   ['item metadata', () => createItemPlan({ itemType: 'book', title: authored })],
-  ['metadata update', () => updateItemPlan({ ref, set: { title: authored } })],
+  ['metadata update', () => update(authored)],
   ['tag update', () => updateItemTagsPlan({ ref, add: [authored] })],
   ['membership update', () => updateItemCollectionsPlan({ ref, add: [authored] })],
   ['collection creation', () => createCollectionPlan({ name: authored })],
@@ -76,7 +89,7 @@ it('shows every abstract, creator and scalar character beyond the old preview bo
   expect(JSON.parse(blocks[1]!.value)).toEqual([
     { creatorType: 'author', firstName: 'Ada', lastName: 'Lovelace' },
   ])
-  expect(updateItemPlan({ ref, set: { title } })).toContain(title.trim())
+  expect(update(title)).toContain(title.trim())
 })
 
 it('represents control and direction characters visibly while preserving literal punctuation', () => {

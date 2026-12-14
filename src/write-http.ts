@@ -20,7 +20,6 @@ import { stringifyWriteBody } from './write-bounds.js'
  * to the domain, which may authorize once and replay the same batch; a 412
  * that is not an identity mismatch is a version conflict and reaches the
  * model as `ZOTERO_WRITE_CONFLICT`.
- * @module dsh-zotero/write-http
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -268,14 +267,19 @@ export class ZoteroWriteHttpClient {
   async batch(
     path: string,
     entries: readonly unknown[],
-    opts: ZoteroWriteOptions,
+    opts: ZoteroWriteOptions & { ifUnmodifiedSinceVersion?: number },
   ): Promise<ZoteroBatchWrite> {
     const writeToken = nextWriteToken()
     const { body, headers } = await this.send(
       path,
       'POST',
       opts,
-      { 'Zotero-Write-Token': writeToken },
+      {
+        'Zotero-Write-Token': writeToken,
+        ...(opts.ifUnmodifiedSinceVersion === undefined
+          ? {}
+          : { 'If-Unmodified-Since-Version': String(opts.ifUnmodifiedSinceVersion) }),
+      },
       { body: stringifyWriteBody(entries), commitSensitive: true },
     )
     // The POST has crossed the commit boundary. A malformed receipt or a

@@ -134,7 +134,9 @@ describe('versioned native annotation edits', () => {
       { item, expectedVersion: 10, set: { annotationColor: '#FF' } },
       { item: ITEM_REF, set: { annotationComment: 'text' } },
     ]) {
-      await expect(updateItem(deps, request)).rejects.toMatchObject({
+      await expect(
+        updateItem(deps, request as Parameters<typeof updateItem>[1]),
+      ).rejects.toMatchObject({
         code: 'ZOTERO_INVALID_ARGUMENT',
       })
     }

@@ -1,6 +1,6 @@
 import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { definition } from '../support/tool-result.js'
 import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
 
 const REF = 'zotero://user/0/item/RESTORE1'
@@ -13,12 +13,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await lane.teardown()
 })
-
-function definition(name: string): ToolDefinition {
-  const tool = lane.tool(name)
-  if (tool === undefined) throw new Error(`tool ${name} not registered`)
-  return tool
-}
 
 it('preserves partial restore progress when cancellation interrupts result delivery', async () => {
   const ref = `${REF}?server=${SERVER_ID}`
@@ -38,7 +32,7 @@ it('preserves partial restore progress when cancellation interrupts result deliv
     failed: [],
   })
   const deferred: { content: readonly { type: string; text?: string }[] }[] = []
-  const tool = definition('zotero_restore_items')
+  const tool = definition(lane, 'zotero_restore_items')
   const outcome = await tool.execute({ refs: [REF] }, {
     name: 'zotero_restore_items',
     callId: 'cancelled-restore',

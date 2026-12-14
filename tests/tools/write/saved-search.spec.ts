@@ -5,11 +5,10 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
  * read. Execution through the approval seam is covered by the shared write
  * lanes; these cases pin the fail-fast contract the domain would otherwise
  * only reach after the user had already approved a plan.
- * @module tests/tools/write/saved-search
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ToolDefinition, ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition, ok as okResult } from '../support/tool-result.js'
 import {
   ApprovingQuestions,
   resetApprovalStub,
@@ -269,12 +268,7 @@ describe('saved-search execution through the approval seam', () => {
 
   it('names the create, update, and delete cards for every settle state', async () => {
     const lane = await bootLane({ writeEnabled: true })
-    const toolOf = (name: string): ToolDefinition => {
-      const tool = lane.tool(name)
-      if (tool === undefined) throw new Error(`tool ${name} not registered`)
-      return tool
-    }
-    const create = toolOf('zotero_create_saved_search')
+    const create = definition(lane, 'zotero_create_saved_search')
     const createArgs = { name: 'Recent', conditions: [] }
     expect(create.presentResult!(createArgs, okResult({ kind: 'declined' }))).toEqual({
       card: 'generic',
@@ -306,7 +300,7 @@ describe('saved-search execution through the approval seam', () => {
       rawInput: 'Recent',
     })
 
-    const update = toolOf('zotero_update_saved_search')
+    const update = definition(lane, 'zotero_update_saved_search')
     expect(update.presentResult!({ search: SEARCH_REF }, okResult({ kind: 'declined' }))).toEqual({
       card: 'generic',
       title: 'Zotero saved search: declined, nothing written',
@@ -318,7 +312,7 @@ describe('saved-search execution through the approval seam', () => {
       rawInput: SEARCH_REF,
     })
 
-    const remove = toolOf('zotero_delete_saved_search')
+    const remove = definition(lane, 'zotero_delete_saved_search')
     expect(
       remove.presentResult!(
         { search: SEARCH_REF },
@@ -578,12 +572,3 @@ describe('saved-search execution through the approval seam', () => {
     expect(lane.mock.requests.some((request) => request.method === 'DELETE')).toBe(false)
   })
 })
-
-/** A settled result carrying the given presentation meta. */
-function okResult(meta: unknown): ToolResult {
-  return {
-    content: [{ type: 'text', text: 'x' }],
-    isError: false,
-    meta: meta as ToolResult['meta'],
-  }
-}

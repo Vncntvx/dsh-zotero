@@ -17,7 +17,7 @@ import {
 } from '../../../src/errors.js'
 import type { ZoteroWriteCall } from '../../../src/write-call.js'
 import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
-import { itemJson } from '../../helpers/write-domain-fixtures.js'
+import { serveItemRead, batchHeaders } from '../../helpers/write-domain-fixtures.js'
 import { MockZotero } from '../../helpers/mock-zotero.js'
 import { zoteroError } from '../../helpers/provider-harness.js'
 import {
@@ -217,12 +217,7 @@ describe('the write gate at the service seam', () => {
     const lane = await bootLane({ writeEnabled: true })
     serveWrites(lane.mock)
     const item = { library: { type: 'user', id: 0 }, kind: 'item', key: 'ITEMABC1' } as const
-    lane.mock.route('GET', '/api/users/0/items/ITEMABC1', (_req, _res, h) =>
-      h.json(itemJson('ITEMABC1', 7, { collections: [] }), {
-        'Zotero-Server-ID': SERVER_ID,
-        'Last-Modified-Version': '7',
-      }),
-    )
+    serveItemRead(lane.mock, { version: 7 })
     lane.mock.route('GET', '/api/users/0/collections/top', (_req, _res, h) =>
       h.json([], {
         'Zotero-Server-ID': SERVER_ID,
@@ -250,6 +245,9 @@ describe('the write gate at the service seam', () => {
         'Last-Modified-Version': '7',
         'Total-Results': '1',
       }),
+    )
+    lane.mock.route('GET', '/api/itemTypeFields', (_req, _res, h) =>
+      h.json([{ field: 'title' }], batchHeaders(7)),
     )
     const plans = [
       '- tags plan',
@@ -287,7 +285,7 @@ describe('the write gate at the service seam', () => {
         callOf(plans[4]!, 'zotero_create_item'),
       ),
       await lane.ctx.zotero.updateItem(
-        { item, set: { title: 'T' } },
+        { item, expectedVersion: 7, set: { title: 'T' } },
         callOf(plans[5]!, 'zotero_update_item'),
       ),
       await lane.ctx.zotero.deleteLibraryTags(
@@ -299,16 +297,16 @@ describe('the write gate at the service seam', () => {
 
     expect(results).toEqual(plans.map(() => ({ kind: 'declined' })))
     const details = asks.map((ask) => ask.questions[0]?.detail)
-    expect(details[0]).toBe(plans[0])
-    expect(details[1]).toBe(plans[1])
-    expect(details[2]).toBe(plans[2])
+    expect(details.slice(0, 3)).toEqual(plans.slice(0, 3))
     expect(details[3]).toContain(
       `${plans[3]}\n- Resolved target: ${collection}?server=${SERVER_ID}`,
     )
     expect(details[3]).toContain('- Target version: 7')
     expect(details[3]).toContain('- Library version: 7')
     expect(details[3]).toContain('- Exact descendants: none')
-    expect(details.slice(4)).toEqual(plans.slice(4))
+    expect(details[4]).toBe(plans[4])
+    expect(details[5]).toContain('Set title: [empty] -> T')
+    expect(details.slice(6)).toEqual(plans.slice(6))
     expect(lane.mock.requests.every((request) => request.method === 'GET')).toBe(true)
   })
 })
