@@ -15,7 +15,7 @@ describe('research scope pages in sourcePage', () => {
     const ctx = setup({ allowed: true, state, session: sessionStub('session', 3) })
     composeResearchStorage(ctx, [{ id: 'stable-workspace', sessionIds: ['session'] }])
     const commit = (artifactId: string): ResearchCommit => ({
-      version: 1,
+      version: 2,
       artifactId,
       revision: artifactId === 'profile-item' ? 'a'.repeat(64) : 'b'.repeat(64),
       kind: 'EvidenceSet',
@@ -86,7 +86,7 @@ describe('research scope pages in sourcePage', () => {
   it('pages session research with the default limit and rejects scope on other targets', async () => {
     let state = emptyLedgerState()
     const commit = {
-      version: 1,
+      version: 2,
       artifactId: 'evidence',
       revision: 'a'.repeat(64),
       kind: 'EvidenceSet',

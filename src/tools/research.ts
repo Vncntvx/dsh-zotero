@@ -514,7 +514,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
                       (!input.sourceKind || source.kind === input.sourceKind) &&
                       (!input.callId || source.callId === input.callId),
                   )
-                  .map(({ text: _text, legacyId: _legacyId, ...summary }) => summary)
+                  .map(({ text: _text, ...summary }) => summary)
               : index
                   .summaries()
                   .filter(
@@ -528,7 +528,7 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
         if (input.target === 'history')
           return result(page(index.history(input.id), fence, cursor, limit))
         if (input.target === 'sources') {
-          const source = index.source(input.id, sessionId)
+          const source = index.source(input.id)
           return result(
             source === undefined
               ? { status: 'not-found' }

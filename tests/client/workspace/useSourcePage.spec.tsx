@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The trail pager: pages are appended to what the view already shows, the
- * revision the host reported fences the next request, a list identity change
- * retires the accepted pages, and a failure surfaces as a retryable error.
- * @module tests/client/workspace/useSourcePage
- */
 
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,12 +10,12 @@ import {
 } from '../../../src/client/components/workspace/useSourcePage.ts'
 import type { SourceFilter } from '../../../src/sources/filters.js'
 import type { ZoteroSourcePageResultView } from '../../../src/contract.ts'
+import { deferred } from '../../helpers/sync.ts'
 
 afterEach(() => {
   vi.clearAllMocks()
 })
 
-/** One page the host would answer for the given offset. */
 function pageOf(offset: number, total = 5): ZoteroSourcePageResultView {
   return {
     sessionId: 'session-1',
@@ -228,14 +222,35 @@ describe('useSourcePage', () => {
     expect(result.current.pages).toHaveLength(0)
   })
 
-  it('ignores response if signal was aborted while in flight', async () => {
-    let resolveCall: (result: RemoteResult<ZoteroSourcePageResultView>) => void
-    const call = vi.fn<SourcePageCall>().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveCall = resolve
+  it('keeps one eager request across repeated clicks and cancels it when disabled', async () => {
+    const pending = deferred<RemoteResult<ZoteroSourcePageResultView>>()
+    const call = vi.fn<SourcePageCall>().mockReturnValue(pending.promise)
+    const { result, rerender } = renderHook(
+      (enabled) =>
+        useSourcePage(call, {
+          sessionId: 'session-1',
+          target: { kind: 'sources', filter: 'all' },
+          offset: 0,
+          total: 5,
+          eager: true,
+          enabled,
         }),
+      { initialProps: true },
     )
+    act(() => result.current.loadMore())
+    rerender(true)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call.mock.calls[0]![1]?.aborted).toBe(false)
+    rerender(false)
+    expect(call.mock.calls[0]![1]?.aborted).toBe(true)
+    await act(async () => pending.resolve(okPage(pageOf(0))))
+    expect(result.current.loading).toBe(false)
+    expect(result.current.pages).toHaveLength(0)
+  })
+
+  it('ignores response if signal was aborted while in flight', async () => {
+    const pending = deferred<RemoteResult<ZoteroSourcePageResultView>>()
+    const call = vi.fn<SourcePageCall>().mockReturnValue(pending.promise)
     const { result, rerender } = renderHook(
       ({ filter }: { filter: SourceFilter }) =>
         useSourcePage(call, {
@@ -249,20 +264,14 @@ describe('useSourcePage', () => {
     act(() => result.current.loadMore())
     expect(call).toHaveBeenCalledTimes(1)
     rerender({ filter: 'pdf' })
-    await act(async () => {
-      resolveCall!(okPage(pageOf(2)))
-    })
+    expect(call.mock.calls[0]![1]?.aborted).toBe(true)
+    await act(async () => pending.resolve(okPage(pageOf(2))))
     expect(result.current.pages).toHaveLength(0)
   })
 
   it('ignores rejection if signal was aborted while in flight', async () => {
-    let rejectCall: (err: unknown) => void
-    const call = vi.fn<SourcePageCall>().mockImplementation(
-      () =>
-        new Promise((_, reject) => {
-          rejectCall = reject
-        }),
-    )
+    const pending = deferred<RemoteResult<ZoteroSourcePageResultView>>()
+    const call = vi.fn<SourcePageCall>().mockReturnValue(pending.promise)
     const { result, rerender } = renderHook(
       ({ filter }: { filter: SourceFilter }) =>
         useSourcePage(call, {
@@ -276,9 +285,7 @@ describe('useSourcePage', () => {
     act(() => result.current.loadMore())
     expect(call).toHaveBeenCalledTimes(1)
     rerender({ filter: 'pdf' })
-    await act(async () => {
-      rejectCall!(new Error('network aborted'))
-    })
+    await act(async () => pending.reject(new Error('network aborted')))
     expect(result.current.error).toBeUndefined()
   })
 })

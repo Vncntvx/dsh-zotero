@@ -3,7 +3,6 @@
  * The Sources panel consumes the host projection when it is present. A missing
  * projection is a syncing or unavailable state; it is never reconstructed
  * from the loaded chat window.
- * @module tests/client/workspace/SourcesTab.projection
  */
 
 import { act, cleanup, screen } from '@testing-library/react'
@@ -27,11 +26,11 @@ describe('the Sources panel projection path', () => {
     const { view } = mountTab(
       undefined,
       status,
+      workspaceOf([sourceOf({ title: 'Projected paper', ref: 'zotero://user/0/item/PRJ1' })]),
       undefined,
       sessionOf(),
       undefined,
       sessionsOf(),
-      workspaceOf([sourceOf({ title: 'Projected paper', ref: 'zotero://user/0/item/PRJ1' })]),
     )
     await act(async () => {})
     // The title renders in the workspace row and the inspector alike, so the
@@ -43,15 +42,7 @@ describe('the Sources panel projection path', () => {
   it('never folds the loaded chat window when no projection value arrives', async () => {
     // `null` asks the harness for an explicitly absent projection; the tab
     // must render its unavailable gate rather than reading chat rows.
-    const { view } = mountTab(
-      undefined,
-      connectedProbe(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      null,
-    )
+    const { view } = mountTab(undefined, connectedProbe(), null)
     expect(await screen.findByText(mockT('sourceProjectionStatusUnavailable'))).toBeDefined()
     view.unmount()
   })

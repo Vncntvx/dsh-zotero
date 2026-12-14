@@ -2,7 +2,6 @@
  * The source inspector: the unified grounding feed of the selected source.
  * Eliminates nested tabs in favor of a clean, linear, academic reading flow:
  * title & meta -> action row -> key passages -> export records (if any) -> inline audit panel.
- * @module dsh-zotero/client/components/workspace/SourceInspector
  */
 
 import { useMemo, useRef, useState } from 'react'
@@ -19,7 +18,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReactNode } from 'react'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView } from '../../../contract.ts'
 import type { SourceWorkspace } from '../../../sources/model.js'
 import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
@@ -184,7 +183,6 @@ export function SourceInspector({
 
   return (
     <main className={css.inspector}>
-      {/* 1. Header with back button, metadata, and core actions */}
       <div className={css.inspectorHead} data-inspector-panel="overview">
         <Button
           variant="outline"
@@ -246,7 +244,6 @@ export function SourceInspector({
       )}
       {selectionHidden && <p className={css.warning}>{t('selectionHiddenNote')}</p>}
 
-      {/* 2. Metadata overview card: collections and tags */}
       {(itemCollections.length > 0 || itemTags.length > 0) && (
         <div className={css.overviewCard}>
           <div className={css.overviewMetaGrid}>
@@ -279,7 +276,6 @@ export function SourceInspector({
         </div>
       )}
 
-      {/* 3. Key Passages flow */}
       <div className={css.inspectorBody}>
         <div className={css.section}>
           <h3 className={css.sectionLabel} data-inspector-panel="evidence">
@@ -300,7 +296,6 @@ export function SourceInspector({
           {claimsPanel}
         </div>
 
-        {/* 3. Export Artifacts */}
         <div className={css.section}>
           <h3 className={css.sectionLabel} data-inspector-panel="exports">
             {t('panelExports')}

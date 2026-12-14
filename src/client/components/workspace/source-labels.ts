@@ -5,7 +5,6 @@
  * render them; keeping them inside a component made the panel the only
  * importable home for two strings, which is how a dead component kept a
  * production import alive.
- * @module dsh-zotero/client/components/workspace/source-labels
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -31,11 +30,7 @@ export function scopeLabelOf(scope: SearchOccurrence['scope'], t: TranslateNS<'z
 }
 
 /** The active filters of one occurrence, joined for one line. */
-export function filterLineOf(
-  itemTypes: readonly string[],
-  tags: readonly string[],
-  _t: TranslateNS<'zotero'>,
-): string {
+export function filterLineOf(itemTypes: readonly string[], tags: readonly string[]): string {
   const parts = [...itemTypes, ...tags]
   return parts.length === 0 ? '' : parts.join(' · ')
 }

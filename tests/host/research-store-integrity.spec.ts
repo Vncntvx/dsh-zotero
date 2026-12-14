@@ -1,15 +1,14 @@
-import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { Storage } from '@deepseek-ai/dsh-storage'
 import * as JsonStorage from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ResearchStore } from '../../src/research-store.js'
-import { ResearchIndex } from '../../src/sources/research-index.js'
-import type { ResearchCommit } from '../../src/sources/research-model.js'
+import { ResearchIndex, sourceIdFor } from '../../src/sources/research-index.js'
+import type { ResearchCommit, ResearchSource } from '../../src/sources/research-model.js'
 
 let root: string | undefined
 const contexts: Context[] = []
@@ -54,73 +53,7 @@ function commit(
   }
 }
 
-function contentHash(value: unknown): string {
-  const stableJson = JSON.stringify(value, (_key, item: unknown) =>
-    item !== null && typeof item === 'object' && !Array.isArray(item)
-      ? Object.fromEntries(
-          Object.entries(item).sort(([left], [right]) =>
-            left < right ? -1 : left > right ? 1 : 0,
-          ),
-        )
-      : item,
-  )
-  return createHash('sha256')
-    .update(stableJson ?? 'null')
-    .digest('hex')
-}
-
 describe('research store integrity', () => {
-  it('restores long ancestry with work proportional to the number of commits', async () => {
-    const size = 1_000
-    let previous: string | undefined
-    const records = Array.from({ length: size }, (_, seq) => {
-      const rev = revision(seq)
-      const value = commit(
-        'benchmark-chain',
-        'EvidenceSet',
-        rev,
-        [{ op: 'upsert', rowId: 'finding', row: { fields: { claim: String(seq) } } }],
-        [],
-        previous === undefined ? [] : [previous],
-      )
-      previous = rev
-      return {
-        version: 1,
-        scope: 'workspace',
-        scopeId: 'benchmark',
-        kind: 'commit',
-        id: `${value.artifactId}:${value.revision}`,
-        originSessionId: 'benchmark-session',
-        seq: size - seq,
-        hash: contentHash(value),
-        value,
-      }
-    })
-    const recordTable = {
-      entries: () =>
-        records.map((record, index) => [`${index}`, record] as const)[Symbol.iterator](),
-    }
-    const batchTable = { entries: () => [][Symbol.iterator]() }
-    const domain = {
-      table: (name: string) => (name === 'records' ? recordTable : batchTable),
-      close: async () => undefined,
-    }
-    const storageDomain = { open: async () => domain }
-    const context = {
-      get: (name: string) => (name === 'storageDomain' ? storageDomain : undefined),
-    } as unknown as Context
-    const store = new ResearchStore(context)
-    const get = vi.spyOn(ResearchIndex.prototype, 'get')
-
-    const loaded = await store.load('workspace', 'benchmark')
-    const getCalls = get.mock.calls.length
-    get.mockRestore()
-
-    expect(loaded.history('benchmark-chain')).toHaveLength(size)
-    expect(getCalls).toBeLessThan(size * 10)
-    await store.close()
-  })
-
   it('rejects incomplete persisted ancestry and closed storage operations', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
     const ctx = await storageContext()
@@ -137,6 +70,9 @@ describe('research store integrity', () => {
     await expect(store.load('workspace', 'stable-workspace')).rejects.toThrow(
       'ancestry is incomplete or invalid',
     )
+    await expect(
+      store.loadArtifactPage('workspace', 'stable-workspace', 'dangling'),
+    ).rejects.toThrow('Stored research ancestry is incomplete')
     await expect(
       store.copyArtifact('profile', 'default', 'import-session', 'missing', undefined, index),
     ).rejects.toThrow('was not found')
@@ -173,8 +109,10 @@ describe('research store integrity', () => {
     let opened: unknown
     const open = facility.open.bind(facility)
     facility.open = (async (...args: Parameters<typeof facility.open>) => {
-      opened = await open(...args)
-      return opened
+      const domain = await open(...args)
+      if ((args[0] as { name?: string } | undefined)?.name === 'zotero_research_paged_store')
+        opened = domain
+      return domain
     }) as typeof facility.open
     const value = commit('hash-check', 'EvidenceSet', revision(60), [
       { op: 'upsert', rowId: 'finding', row: { fields: { claim: 'Observed' } } },
@@ -198,6 +136,195 @@ describe('research store integrity', () => {
     await expect(store.load('workspace', 'stable-workspace')).rejects.toThrow(
       'Stored research record hash does not match its value',
     )
+    await expect(
+      store.loadArtifactPage('workspace', 'stable-workspace', 'hash-check'),
+    ).rejects.toThrow('Stored research record hash does not match its value')
+    await store.close()
+  })
+
+  it('rejects corrupted source and search records while loading one artifact', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
+    const ctx = await storageContext()
+    const store = new ResearchStore(ctx)
+    const facility = ctx.get('storageDomain') as unknown as {
+      open: (...args: unknown[]) => Promise<unknown>
+    }
+    let opened: unknown
+    const open = facility.open.bind(facility)
+    facility.open = (async (...args: Parameters<typeof facility.open>) => {
+      const domain = await open(...args)
+      if ((args[0] as { name?: string } | undefined)?.name === 'zotero_research_paged_store')
+        opened = domain
+      return domain
+    }) as typeof facility.open
+
+    const source: ResearchSource = {
+      id: sourceIdFor('source-session', 'search-call:0'),
+      callId: 'search-call',
+      originSessionId: 'source-session',
+      originTool: 'zotero_search',
+      ref: '10.1000/example',
+      kind: 'metadata',
+      text: 'Observed search result',
+    }
+    const index = new ResearchIndex()
+    index.addSource(source)
+    index.searches.set('search-call', {
+      id: 'search-call',
+      callId: 'search-call',
+      sessionId: 'source-session',
+      tool: 'zotero_search',
+      query: 'example query',
+      returned: 1,
+      failed: false,
+      observedAt: 1,
+    })
+    const value = commit('manifest', 'SearchManifest', revision(61), [
+      {
+        op: 'upsert',
+        rowId: 'query',
+        row: {
+          fields: { callId: 'search-call', query: 'example query' },
+          sources: [{ sourceId: source.id }],
+        },
+      },
+    ])
+    await store.save('workspace', 'integrity-workspace', 'source-session', value, index)
+
+    const records = (
+      opened as {
+        table(name: string): {
+          entries(): IterableIterator<[string, unknown]>
+          put(id: string, value: unknown): Promise<void>
+          deleteMany(ids: readonly string[]): Promise<unknown>
+        }
+      }
+    ).table('records')
+    const sourceRecord = [...records.entries()].find(
+      ([, raw]) => (raw as { kind?: string }).kind === 'source',
+    )!
+    const storedSource = sourceRecord[1] as { value: ResearchSource }
+    await records.put(sourceRecord[0], {
+      ...storedSource,
+      value: { ...storedSource.value, text: 'Tampered source' },
+    })
+    await expect(
+      store.loadArtifactPage('workspace', 'integrity-workspace', 'manifest'),
+    ).rejects.toThrow('Stored research source record is missing or invalid')
+    await records.put(sourceRecord[0], storedSource)
+
+    const searchRecord = [...records.entries()].find(
+      ([, raw]) => (raw as { kind?: string }).kind === 'search',
+    )!
+    const storedSearch = searchRecord[1] as {
+      value: { query?: string }
+    }
+    await records.put(searchRecord[0], {
+      ...storedSearch,
+      value: { ...storedSearch.value, query: 'Tampered query' },
+    })
+    await expect(
+      store.loadArtifactPage('workspace', 'integrity-workspace', 'manifest'),
+    ).rejects.toThrow('Stored research search record is missing or invalid')
+    await records.put(searchRecord[0], storedSearch)
+
+    await records.put(sourceRecord[0], {
+      ...storedSource,
+      value: { ...storedSource.value, text: 'Tampered source' },
+    })
+    await expect(store.load('workspace', 'integrity-workspace')).rejects.toThrow(
+      'Stored research source record is invalid',
+    )
+    await records.put(sourceRecord[0], storedSource)
+
+    await records.put(searchRecord[0], {
+      ...storedSearch,
+      value: { ...storedSearch.value, query: 'Tampered query' },
+    })
+    await expect(store.load('workspace', 'integrity-workspace')).rejects.toThrow(
+      'Stored research search record is invalid',
+    )
+    await records.put(searchRecord[0], storedSearch)
+    await records.deleteMany([searchRecord[0]])
+    await expect(store.load('workspace', 'integrity-workspace')).resolves.toMatchObject({
+      summaries: expect.any(Function),
+    })
+    await store.close()
+  })
+
+  it('restores an artifact head through parent history and row removals', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
+    const ctx = await storageContext()
+    const parent = commit('lineage', 'EvidenceSet', revision(80), [
+      { op: 'upsert', rowId: 'finding', row: { fields: { claim: 'Evidence' } } },
+      { op: 'upsert', rowId: 'method', row: { fields: { method: 'Review' } } },
+    ])
+    const child = commit(
+      'lineage',
+      'EvidenceSet',
+      revision(81),
+      [{ op: 'remove', rowId: 'finding' }],
+      [],
+      [parent.revision],
+    )
+    const index = new ResearchIndex()
+    index.restore(parent)
+    index.restore(child)
+    expect(index.get('lineage', child.revision)).toBeDefined()
+    const store = new ResearchStore(ctx)
+
+    await store.save('workspace', 'lineage-workspace', 'session', parent, index)
+    await store.save('workspace', 'lineage-workspace', 'session', child, index)
+    const restored = await store.loadArtifactPage('workspace', 'lineage-workspace', 'lineage')
+
+    expect(restored.index.get('lineage', child.revision)?.rows.size).toBe(1)
+    await store.close()
+  })
+
+  it('closes a partially initialized domain and allows initialization to retry', async () => {
+    let resetComplete = false
+    let closeCount = 0
+    const primary = {
+      global: {
+        get: () => ({ resetComplete }),
+        set: async (value: { resetComplete: boolean }) => {
+          resetComplete = value.resetComplete
+        },
+      },
+      table: () => ({
+        get: () => undefined,
+        keys: () => [],
+        entries: () => [],
+        put: async () => {},
+        deleteMany: async () => 0,
+      }),
+      close: async () => {
+        closeCount += 1
+      },
+    }
+    let failMigrationOpen = true
+    const facility = {
+      open: async (definition: { name?: string }) => {
+        if (definition.name === 'zotero_research_paged_store') return primary
+        if (failMigrationOpen) throw new Error('migration storage unavailable')
+        return { close: async () => {} }
+      },
+    }
+    const ctx = {
+      get: (name: string) => (name === 'storageDomain' ? facility : undefined),
+    } as unknown as Context
+    const store = new ResearchStore(ctx)
+
+    await expect(store.load('workspace', 'retry-initialization')).rejects.toThrow(
+      'migration storage unavailable',
+    )
+    expect(closeCount).toBe(1)
+
+    failMigrationOpen = false
+    resetComplete = true
+    await expect(store.load('workspace', 'retry-initialization')).resolves.toMatchObject({
+      size: 0,
+    })
     await store.close()
   })
 

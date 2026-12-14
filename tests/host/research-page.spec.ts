@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ResearchIndex } from '../../src/sources/research-index.js'
+import { ResearchIndex, sourceIdFor } from '../../src/sources/research-index.js'
 import type { ResearchCommit } from '../../src/sources/research-model.js'
 import { pageResearchArtifacts } from '../../src/sources/ledger.js'
 
@@ -9,7 +9,7 @@ describe('Literature Trail research pages', () => {
   it('pages scoped artifact summaries, revision history and provenance-backed rows', () => {
     const index = new ResearchIndex()
     const source = {
-      id: 'read-call:0',
+      id: sourceIdFor('origin-session', 'read-call:0'),
       callId: 'read-call',
       originSessionId: 'origin-session',
       originTool: 'zotero_retrieve',

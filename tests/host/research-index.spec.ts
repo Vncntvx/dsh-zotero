@@ -1,13 +1,13 @@
 import { validateResearchStage } from '../../src/skills/research-stages.js'
 import { describe, expect, it, vi } from 'vitest'
-import { ResearchIndex } from '../../src/sources/research-index.js'
+import { ResearchIndex, sourceIdFor } from '../../src/sources/research-index.js'
 import type { ResearchCommit } from '../../src/sources/research-model.js'
 import { settledBlock, runningBlock } from './support/source-ledger-arms.js'
 
 const hash = (n: number) => n.toString(16).padStart(64, '0')
 const ref = 'zotero://user/0/item/AAAA1111'
 const base: ResearchCommit = {
-  version: 1,
+  version: 2,
   artifactId: 'data',
   revision: hash(1),
   kind: 'ExtractionTable',
@@ -81,7 +81,7 @@ describe('research index validation', () => {
     expect(new ResearchIndex().restoreCommits([{ commit: invalid, seq: 1 }])).toBe(false)
   })
 
-  it('keeps equal call-local source IDs separate across sessions', () => {
+  it('keeps equal call-local source IDs separate across sessions under one canonical ID', () => {
     const index = new ResearchIndex()
     for (const sessionId of ['session-a', 'session-b'])
       index.addSource({
@@ -92,17 +92,24 @@ describe('research index validation', () => {
         kind: 'fulltext',
         text: sessionId,
       })
-    const first = index.source('call:0', 'session-a')
-    const second = index.source('call:0', 'session-b')
+    const firstId = sourceIdFor('session-a', 'call:0')
+    const secondId = sourceIdFor('session-b', 'call:0')
+    const first = index.source(firstId)
+    const second = index.source(secondId)
     expect(index.sources.size).toBe(2)
+    expect(first?.id).toBe(firstId)
+    expect(second?.id).toBe(secondId)
     expect(first?.id).not.toBe(second?.id)
     expect(first?.text).toBe('session-a')
     expect(second?.text).toBe('session-b')
+    // Canonicalization leaves the call-local producer ID unchanged.
+    expect(index.source('call:0')).toBeUndefined()
   })
 
   it('merges artifact ancestry in dependency order and keeps observations with their origin', () => {
     const sourceIndex = new ResearchIndex()
     const target = new ResearchIndex()
+    const sourceId = sourceIdFor('origin-session', 'read:0')
     const question = { ...base, revision: hash(20), artifactId: 'question' }
     const evidence = {
       ...base,
@@ -114,7 +121,7 @@ describe('research index validation', () => {
         {
           op: 'upsert' as const,
           rowId: 'finding',
-          row: { fields: { claim: 'Observed' }, sources: [{ sourceId: 'read:0' }] },
+          row: { fields: { claim: 'Observed' }, sources: [{ sourceId }] },
         },
       ],
     }
@@ -150,10 +157,10 @@ describe('research index validation', () => {
         .map(({ id }) => id)
         .sort(),
     ).toEqual(['evidence', 'question'])
-    expect(target.get('evidence')?.rows.get('finding')?.sources).toEqual([{ sourceId: 'read:0' }])
+    expect(target.get('evidence')?.rows.get('finding')?.sources).toEqual([{ sourceId }])
     expect(target.get('evidence')?.commit.revision).toBe(revised.revision)
     expect(target.get('evidence', evidence.revision)).toBeDefined()
-    expect(target.source('read:0', 'origin-session')?.text).toBe('Observed passage')
+    expect(target.source(sourceId)?.text).toBe('Observed passage')
     expect(target.originSessionId('question')).toBe('origin-session')
     expect(target.summaries().every(({ scope }) => scope === 'workspace')).toBe(true)
   })
@@ -185,6 +192,7 @@ describe('research index validation', () => {
       end: 15,
       inputTruncated: false,
       isTruncated: true,
+      spillAvailable: false,
     }
     index.apply(runningBlock('window', 'zotero_retrieve', {}))
     index.apply(
@@ -291,5 +299,41 @@ describe('research index validation', () => {
     expect(
       index.validate({ ...next, status: 'skipped', changes: [], gaps: ['not applicable'] }),
     ).toBeUndefined()
+  })
+
+  it('surfaces an unsupported persisted commit as needs-review instead of not-found', () => {
+    const index = new ResearchIndex()
+    const legacy = { ...base, version: 1, artifactId: 'legacy', revision: hash(40) }
+    index.apply(
+      settledBlock('legacy-research', 'zotero_research', {}, { researchCommit: legacy }, 1),
+    )
+    expect(index.get('legacy')).toBeUndefined()
+    expect(index.summaries()).toEqual([
+      expect.objectContaining({
+        id: 'legacy',
+        kind: 'ExtractionTable',
+        stage: 'analysis',
+        status: 'needs-review',
+        heads: [],
+        rowCount: 0,
+      }),
+    ])
+  })
+
+  it('rejects an unsupported commit at the restore boundary as needs-review', () => {
+    const index = new ResearchIndex()
+    const legacy = { ...base, version: 1, artifactId: 'legacy', revision: hash(40) }
+    index.restore(legacy as unknown as ResearchCommit, [], [], 'origin-session', 1, 'workspace')
+    expect(index.get('legacy')).toBeUndefined()
+    expect(index.summaries()).toEqual([
+      expect.objectContaining({
+        id: 'legacy',
+        status: 'needs-review',
+        heads: [],
+        rowCount: 0,
+        originSessionId: 'origin-session',
+        scope: 'workspace',
+      }),
+    ])
   })
 })

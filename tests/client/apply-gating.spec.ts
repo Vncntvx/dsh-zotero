@@ -3,17 +3,29 @@
  * or restores live, the registration shape it controls, and the library
  * surface's withdrawal shape. The wiring seams these tests share live in
  * `helpers/apply-world.ts`.
- * @module tests/client/apply-gating
  */
 
 import { describe, expect, it, vi } from 'vitest'
+import type { SourcesTabFace } from '../../src/client/components/SourcesTab.tsx'
 import { applyEntry, fakeWorld } from './helpers/apply-world.ts'
 import { fakeScope } from './helpers/fake-scope.ts'
 
-// The page imports primitive icons; stub them with the shared DOM face so
-// this wiring-level spec does not load the real bundle (katex css, shiki, …).
-
 describe('the browser-half entry behind the webEnabled gate', () => {
+  it('passes the trail pager cancellation signal to the Remote endpoint', async () => {
+    const world = fakeWorld()
+    const sourcePage = vi.fn()
+    const { remote } = world.ctx as { remote: { zotero: Partial<SourcesTabFace> } }
+    remote.zotero.sourcePage = sourcePage
+    await applyEntry(world)
+    world.injected.find((entry) => entry.name === 'conversation.view')?.register()
+    const tab = world.registered.find((entry) => entry.name === 'conversation.view')
+    const inject = tab?.options.inject as () => SourcesTabFace
+    const request = { sessionId: 's', target: { kind: 'research-list' } } as const
+    const { signal } = new AbortController()
+    await inject().sourcePage!(request, signal)
+    expect(sourcePage.mock.calls[0]?.[1]).toBe(signal)
+  })
+
   it('keeps optional models and jobs out of the core UI fiber dependencies', async () => {
     const world = fakeWorld()
     await applyEntry(world)

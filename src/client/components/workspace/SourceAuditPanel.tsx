@@ -3,7 +3,6 @@
  * progress, and an in-place citation code preview (BibTeX / GB/T 7714) with
  * one-click copy feedback. Rendered in the 3rd column on wide containers and
  * embedded at the bottom of the inspector feed on narrower surfaces.
- * @module dsh-zotero/client/components/workspace/SourceAuditPanel
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -15,7 +14,7 @@ import {
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroLibraryExportRequestView,
   ZoteroLibraryExportResultView,
@@ -223,7 +222,7 @@ export function SourceAuditPanel({
       item.searches.map((search, index) => {
         const scope = scopeLabelOf(search.scope, t)
         const mode = modeLabelOf(search.mode, t)
-        const filters = filterLineOf(search.itemTypes, search.tags, t)
+        const filters = filterLineOf(search.itemTypes, search.tags)
         const hits =
           search.total === undefined || search.total === search.returned
             ? t('searchEpisodeHitsNoTotal', { returned: search.returned })
@@ -262,7 +261,6 @@ export function SourceAuditPanel({
 
   return (
     <div className={css.auditCard}>
-      {/* 1. In-place citation generator */}
       <div className={css.citationBox}>
         <div className={css.citationTabsRow}>
           <SegmentedTabs
@@ -302,7 +300,6 @@ export function SourceAuditPanel({
         )}
       </div>
 
-      {/* 2. Full-text index coverage */}
       {coverage !== undefined && (
         <div className={css.coverageBarWrap}>
           <div className={css.coverageStats}>
@@ -314,7 +311,6 @@ export function SourceAuditPanel({
         </div>
       )}
 
-      {/* 3. Retrieval audit occurrences */}
       {searchRows.length > 0 ? (
         <div className={css.section}>
           <h4 className={css.auditSectionTitle}>{t('retrievalTimeline')}</h4>
@@ -329,7 +325,6 @@ export function SourceAuditPanel({
         </div>
       )}
 
-      {/* 4. Availability by source */}
       {availabilityEntries.length > 0 && (
         <div className={css.section}>
           <span className={css.sectionLabel}>{t('availabilityTitle')}</span>
@@ -348,7 +343,6 @@ export function SourceAuditPanel({
         </div>
       )}
 
-      {/* 5. Technical ref identifier (always visible, no disclosure needed) */}
       <div className={css.refCard}>
         <div className={css.refHeader}>
           <span className={css.refLabel}>{t('refLine')}</span>

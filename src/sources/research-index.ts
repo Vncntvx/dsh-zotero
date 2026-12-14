@@ -14,9 +14,11 @@ import {
 import {
   RESEARCH_MAX_ROWS,
   researchCommit,
+  researchKind,
   researchSource,
   researchSearchAttempt,
   type ResearchCommit,
+  type ResearchHistory,
   type ResearchRow,
   type ResearchSearchAttempt,
   type ResearchSource,
@@ -37,14 +39,34 @@ type Snapshot = {
   readonly rows: ReadonlyMap<string, ResearchRow>
   readonly seq: number
 }
-type Artifact = { readonly heads: Set<string>; readonly revisions: Map<string, Snapshot> }
+type Artifact = {
+  readonly heads: Set<string>
+  readonly revisions: Map<string, Snapshot>
+  readonly revisionOrder: string[]
+}
 
-function sourceIdFor(originSessionId: string, legacyId: string): string {
-  return `source:${originSessionId.length}:${originSessionId}:${legacyId.length}:${legacyId}`
+/**
+ * Build the canonical source ID from the origin session and the producer's
+ * call-local ID. The length prefixes keep pairs distinct; an already canonical
+ * ID passes through unchanged.
+ */
+export function sourceIdFor(originSessionId: string, sourceId: string): string {
+  const prefix = `source:${originSessionId.length}:${originSessionId}:`
+  return sourceId.startsWith(prefix) ? sourceId : `${prefix}${sourceId.length}:${sourceId}`
+}
+
+/** A persisted research record the current commit schema cannot read. */
+interface UnsupportedArtifact {
+  readonly kind: ResearchCommit['kind']
+  readonly stage: string
 }
 
 export class ResearchIndex {
   private readonly artifacts = new Map<string, Artifact>()
+  private readonly artifactOrder: string[] = []
+  /** Artifact identities named by a persisted record the current format rejects. */
+  private readonly unsupported = new Map<string, UnsupportedArtifact>()
+  private readonly unsupportedOrder: string[] = []
   readonly sources = new Map<string, ResearchSource>()
   readonly searches = new Map<string, ResearchSearchAttempt>()
   private readonly origins = new Map<string, string>()
@@ -62,6 +84,7 @@ export class ResearchIndex {
   }
 
   bindSession(sessionId: string): void {
+    if (this.sessionId === sessionId) return
     this.sessionId = sessionId
     const sources = [...this.sources.values()]
     this.sources.clear()
@@ -74,26 +97,18 @@ export class ResearchIndex {
   addSource(source: ResearchSource): void {
     const originSessionId = source.originSessionId ?? this.sessionId
     const normalized =
-      source.legacyId === undefined && originSessionId !== undefined
-        ? {
+      originSessionId === undefined
+        ? source
+        : {
             ...source,
             id: sourceIdFor(originSessionId, source.id),
             originSessionId,
-            legacyId: source.id,
           }
-        : source
     this.sources.set(normalized.id, normalized)
   }
 
-  source(id: string, originSessionId?: string): ResearchSource | undefined {
-    const direct = this.sources.get(id)
-    if (direct !== undefined) return direct
-    const origin = originSessionId ?? this.sessionId
-    const matches = [...this.sources.values()].filter(
-      (source) =>
-        source.legacyId === id && (origin === undefined || source.originSessionId === origin),
-    )
-    return matches.length === 1 ? matches[0] : undefined
+  source(id: string): ResearchSource | undefined {
+    return this.sources.get(id)
   }
 
   restore(
@@ -226,6 +241,8 @@ export class ResearchIndex {
     }
     if (tool === 'zotero_research') {
       if (block.isError) return
+      if (typeof meta?.['researchOriginSessionId'] === 'string')
+        this.bindSession(meta['researchOriginSessionId'])
       const parsed = researchCommit.safeParse(meta?.['researchCommit'])
       if (parsed.success) {
         if (typeof meta?.['researchOriginSessionId'] === 'string')
@@ -237,6 +254,10 @@ export class ResearchIndex {
         )
           this.scopes.set(parsed.data.artifactId, meta['researchScope'])
         this.add(parsed.data, block.seq)
+      } else {
+        // An unsupported or corrupt persisted record stays visible as a
+        // needs-review artifact.
+        this.noteUnsupported(meta?.['researchCommit'])
       }
       return
     }
@@ -361,16 +382,34 @@ export class ResearchIndex {
     this.revision++
   }
 
-  history(id: string) {
-    return [...(this.artifacts.get(id)?.revisions.values() ?? [])]
-      .reverse()
-      .map(({ commit, seq }) => ({
-        revision: commit.revision,
-        parents: commit.parents,
-        status: commit.status,
-        gaps: commit.gaps,
-        seq,
-      }))
+  history(id: string): ResearchHistory[] {
+    return this.historyPage(id, 0, Number.MAX_SAFE_INTEGER).items
+  }
+
+  historyPage(
+    id: string,
+    offset: number,
+    limit: number,
+  ): { readonly items: ResearchHistory[]; readonly total: number } {
+    const artifact = this.artifacts.get(id)
+    const total = artifact?.revisionOrder.length ?? 0
+    const start = Math.max(0, total - offset - limit)
+    const end = Math.max(0, total - offset)
+    const items: ResearchHistory[] = []
+    if (artifact !== undefined) {
+      for (let at = end - 1; at >= start; at -= 1) {
+        const snapshot = artifact.revisions.get(artifact.revisionOrder[at]!)!
+        const { commit, seq } = snapshot
+        items.push({
+          revision: commit.revision,
+          parents: commit.parents,
+          status: commit.status,
+          gaps: commit.gaps,
+          seq,
+        })
+      }
+    }
+    return { items, total }
   }
 
   isCurrentInput(input: ResearchSubmission['inputs'][number]): boolean {
@@ -437,7 +476,7 @@ export class ResearchIndex {
     const existing = this.artifacts.get(value.artifactId)?.revisions.values().next().value
     if (existing !== undefined && existing.commit.kind !== value.kind)
       return 'Artifact kind cannot change.'
-    if (!replay && existing?.commit.version === 2 && existing.commit.stage !== value.stage)
+    if (!replay && existing !== undefined && existing.commit.stage !== value.stage)
       return 'Artifact stage cannot change.'
     const inputIds = new Set<string>()
     const resolved = new Set(value.changes.map(({ rowId }) => rowId))
@@ -479,10 +518,7 @@ export class ResearchIndex {
         if (!replay && seenLinks.has(link.sourceId))
           return 'Each row may use a source ID only once.'
         seenLinks.add(link.sourceId)
-        const source = this.source(
-          link.sourceId,
-          this.origins.get(value.artifactId) ?? this.sessionId,
-        )
+        const source = this.source(link.sourceId)
         if (source === undefined) return `Unknown local source ${link.sourceId}.`
         if (
           link.quote !== undefined &&
@@ -515,14 +551,42 @@ export class ResearchIndex {
     return undefined
   }
 
+  private noteUnsupported(value: unknown): void {
+    const record = asRecord(value)
+    const id = typeof record?.['artifactId'] === 'string' ? record['artifactId'] : undefined
+    if (id === undefined || this.artifacts.has(id) || this.unsupported.has(id)) return
+    const kind = researchKind.safeParse(record?.['kind'])
+    const stage =
+      typeof record?.['stage'] === 'string' && record['stage'].length > 0
+        ? record['stage']
+        : undefined
+    if (!kind.success || stage === undefined) return
+    this.unsupported.set(id, { kind: kind.data, stage })
+    this.unsupportedOrder.push(id)
+    this.revision++
+  }
+
   private add(commit: ResearchCommit, seq: number): void {
+    // Reject a persisted record outside the current version at restore time.
+    if ((commit as { readonly version?: unknown }).version !== 2) {
+      this.noteUnsupported(commit)
+      return
+    }
     if (this.get(commit.artifactId, commit.revision) || this.validate(commit, true) !== undefined)
       return
-    const artifact = this.artifacts.get(commit.artifactId) ?? {
+    if (this.unsupported.delete(commit.artifactId)) {
+      const position = this.unsupportedOrder.indexOf(commit.artifactId)
+      if (position !== -1) this.unsupportedOrder.splice(position, 1)
+    }
+    const current = this.artifacts.get(commit.artifactId)
+    const artifact = current ?? {
       heads: new Set<string>(),
       revisions: new Map<string, Snapshot>(),
+      revisionOrder: [],
     }
     artifact.revisions.set(commit.revision, { commit, rows: this.rowsFor(commit), seq })
+    artifact.revisionOrder.push(commit.revision)
+    if (current === undefined) this.artifactOrder.push(commit.artifactId)
     for (const parent of commit.parents) artifact.heads.delete(parent)
     artifact.heads.add(commit.revision)
     this.artifacts.set(commit.artifactId, artifact)
@@ -534,17 +598,14 @@ export class ResearchIndex {
     const cached = visited.get(key)
     if (cached !== undefined) return cached
     // A snapshot is stale when an input has changed since its recorded
-    // revision or when a legacy v1 commit uses a hierarchical stage.
+    // revision.
     visited.set(key, true)
-    const stale =
-      (snapshot.commit.version === 1 && snapshot.commit.stage.includes('/')) ||
-      snapshot.commit.inputs.some((input) => {
-        const original = this.get(input.artifactId, input.revision)
-        const latest = this.get(input.artifactId)
-        if (latest === undefined || original === undefined || this.stale(latest, visited))
-          return true
-        return !this.sameInput(input, original, latest)
-      })
+    const stale = snapshot.commit.inputs.some((input) => {
+      const original = this.get(input.artifactId, input.revision)
+      const latest = this.get(input.artifactId)
+      if (latest === undefined || original === undefined || this.stale(latest, visited)) return true
+      return !this.sameInput(input, original, latest)
+    })
     visited.set(key, stale)
     return stale
   }
@@ -565,26 +626,52 @@ export class ResearchIndex {
   }
 
   summaries(): ResearchSummary[] {
+    return this.summaryPage(0, Number.MAX_SAFE_INTEGER).items
+  }
+
+  summaryPage(offset: number, limit: number) {
     const visited = new Map<string, boolean>()
-    return [...this.artifacts].map(([id, artifact]) => {
-      const heads = [...artifact.heads].sort()
-      const snapshot = artifact.revisions.get(heads[0]!)!
-      const { commit, rows } = snapshot
+    const order = [...this.artifactOrder, ...this.unsupportedOrder]
+    const items = order.slice(offset, offset + limit).flatMap((id) => {
+      const summary = this.summary(id, visited)
+      return summary === undefined ? [] : [summary]
+    })
+    return { items, total: order.length }
+  }
+
+  summary(id: string, visited = new Map<string, boolean>()): ResearchSummary | undefined {
+    const artifact = this.artifacts.get(id)
+    if (artifact === undefined) {
+      const unsupported = this.unsupported.get(id)
+      if (unsupported === undefined) return undefined
       return {
         id,
-        kind: commit.kind,
-        stage: commit.stage,
-        heads,
-        rowCount: rows.size,
+        kind: unsupported.kind,
+        stage: unsupported.stage,
+        heads: [],
+        rowCount: 0,
+        status: 'needs-review',
         ...(this.scopes.get(id) === undefined ? {} : { scope: this.scopes.get(id) }),
         ...(this.origins.get(id) === undefined ? {} : { originSessionId: this.origins.get(id) }),
-        status:
-          heads.length > 1
-            ? 'conflict'
-            : this.stale(snapshot, visited)
-              ? 'needs-review'
-              : commit.status,
       }
-    })
+    }
+    const heads = [...artifact.heads].sort()
+    const snapshot = artifact.revisions.get(heads[0]!)!
+    const { commit, rows } = snapshot
+    return {
+      id,
+      kind: commit.kind,
+      stage: commit.stage,
+      heads,
+      rowCount: rows.size,
+      ...(this.scopes.get(id) === undefined ? {} : { scope: this.scopes.get(id) }),
+      ...(this.origins.get(id) === undefined ? {} : { originSessionId: this.origins.get(id) }),
+      status:
+        heads.length > 1
+          ? 'conflict'
+          : this.stale(snapshot, visited)
+            ? 'needs-review'
+            : commit.status,
+    }
   }
 }

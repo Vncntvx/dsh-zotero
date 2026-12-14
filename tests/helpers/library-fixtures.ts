@@ -2,14 +2,15 @@
  * Minimal legal domain records for the library panel's host endpoints. A
  * fixture a test did not override is complete for its type, so no spec needs
  * `as any` to hand a partial object to a spy.
- * @module tests/library-fixtures
  */
 
 import type { ZoteroBrowseResult, ZoteroItemDetail, ZoteroSearchResult } from '../../src/types.js'
 import { itemRef } from './server/keys.js'
 
 /** A `collections` browse page with no rows; override any field per test. */
-export function browseResult(overrides: Partial<ZoteroBrowseResult> = {}): ZoteroBrowseResult {
+export function browseResult(
+  overrides: Partial<Extract<ZoteroBrowseResult, { kind: 'collections' }>> = {},
+): ZoteroBrowseResult {
   return {
     kind: 'collections',
     items: [],

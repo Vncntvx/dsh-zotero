@@ -4,7 +4,6 @@
  * overview label helpers (`scopeLabelOf`, `filterLineOf`, `modeLabelOf`). The
  * rendered faces live in `ZoteroWorkspaceView.states` (mount and assert), and
  * `ZoteroWorkspaceView.interaction` (clicks and keys driven to their output).
- * @module tests/client/workspace/ZoteroWorkspaceView.helpers
  */
 
 import { describe, expect, it } from 'vitest'
@@ -93,8 +92,8 @@ describe('overview label helpers', () => {
   })
 
   it('joins the episode filters and names both search modes', () => {
-    expect(filterLineOf(['journalArticle'], ['hot'], t)).toBe('journalArticle · hot')
-    expect(filterLineOf([], [], t)).toBe('')
+    expect(filterLineOf(['journalArticle'], ['hot'])).toBe('journalArticle · hot')
+    expect(filterLineOf([], [])).toBe('')
     expect(modeLabelOf('metadata', t)).toBe(zh.modeMetadata)
     expect(modeLabelOf('everything', t)).toBe(zh.modeEverything)
   })

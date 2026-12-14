@@ -5,7 +5,6 @@
  * lost. The windowing lives in `buildSourceWorkspace` — the one aggregation
  * rule both the host projection and the client's local fallback share — so
  * these pins hold for both feeders.
- * @module tests/client/sources/workspace-window
  */
 
 import { describe, expect, it } from 'vitest'
@@ -146,6 +145,7 @@ describe('buildSourceWorkspace windows', () => {
               start: i * 12_000,
               end: i * 12_000 + 12_000,
               isTruncated: true,
+              spillAvailable: false,
               attachmentRef: attachment,
             },
           },

@@ -30,7 +30,6 @@ import type { LibraryPreferences } from '../library-preferences.js'
  * only the live connectivity probe the dedicated conversation tab renders.
  * The namespace spelling comes from the shared settings-namespace module, so
  * the two halves cannot drift apart.
- * @module dsh-zotero/client
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -64,7 +63,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 // Type-only: the `sidebarRight` service the tab's `openResource` reads to reveal
 // resolved attachments in the right sidebar.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   IconSparkleRegular,
   IconCopyOutlineRegular,
@@ -811,7 +810,7 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               status: () => probe(),
               resolveAttachment: (ref: string) => ctx.remote.zotero.resolveAttachment(ref),
               exportCitation: (request) => ctx.remote.zotero.export(request),
-              sourcePage: (request) => ctx.remote.zotero.sourcePage(request),
+              sourcePage: (request, signal) => ctx.remote.zotero.sourcePage(request, signal),
               readUrlPdf: (request, signal) => ctx.remote.zotero.readUrlPdf(request, signal),
               releaseUrlPdf: (lease) =>
                 ctx.remote.zotero.releaseUrlPdf({ lease }).then((result) => {
@@ -1597,11 +1596,7 @@ function registerUi(ctx: ClientContext): void {
     )
     return () => void catalog.dispose()
   })
-  // Live connectivity for the conversation tab's status strip. This fiber is
-  // only created once `$mount` published the namespace, so the call site reads
-  // it directly. Concurrent probes share one in-flight call: multiple consumers
-  // can ask in the same tick, and one status read per tick is the product
-  // behavior, not a workaround.
+  // Share one in-flight status read across surfaces after `$mount` publishes the namespace.
   const statusProbe = createStatusProbe((signal) => ctx.remote.zotero.status(signal))
   const probe = statusProbe.probe
   ctx.effect(() => () => statusProbe.dispose())

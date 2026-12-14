@@ -3,7 +3,6 @@
  * Render error boundary tests for the Sources tab.
  * Verifies that rendering exceptions display the localized fallback notice
  * and reset on session key changes.
- * @module tests/client/workspace/SourcesTab.boundary
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -167,15 +166,7 @@ describe('the Sources tab keeps its registration when its body throws', () => {
         throw new Error('sources unavailable: malformed projection')
       },
     })
-    const { view } = mountTab(
-      undefined,
-      connectedProbe(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      hostile,
-    )
+    const { view } = mountTab(undefined, connectedProbe(), hostile)
     expect(view.container.querySelector('[data-zotero-surface-error]')).not.toBeNull()
     expect(view.container.textContent).toContain(zh.renderFailed)
     expect(
@@ -286,7 +277,8 @@ describe('the Sources tab keeps its registration when its body throws', () => {
   })
 
   it('still renders the normal workspace when nothing throws', async () => {
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), connectedProbe())
+    const chat = chatOf([toolRow(searchResult())])
+    const { view } = mountTab(chat, connectedProbe(), projectionOfChat(chat))
     expect(view.container.querySelector('[data-zotero-surface-error]')).toBeNull()
     expect(await screen.findAllByRole('option')).toHaveLength(1)
   })

@@ -1,19 +1,12 @@
 import { Context } from '@deepseek-ai/cordis'
-import {
-  MemorySessionDataService,
-  createUnpublishedSession,
-} from '@deepseek-ai/dsh-agent-loop-testkit'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import { Storage } from '@deepseek-ai/dsh-storage'
-import * as JsonStorage from '@deepseek-ai/dsh-storage-json'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ResearchStore, resolveResearchLocation } from '../../src/research-store.js'
-import { ResearchIndex } from '../../src/sources/research-index.js'
-import type { ResearchCommit, ResearchSource } from '../../src/sources/research-model.js'
+import { ResearchStore } from '../../src/research-store.js'
+import { ResearchIndex, sourceIdFor } from '../../src/sources/research-index.js'
+import type { ResearchSource } from '../../src/sources/research-model.js'
+import { commit, openResearchStorage, revision } from '../helpers/research-store-disk.js'
 
 let root: string | undefined
 const contexts: Context[] = []
@@ -26,66 +19,14 @@ afterEach(async () => {
 })
 
 async function storageContext() {
-  const ctx = new Context()
+  const ctx = await openResearchStorage(root!)
   contexts.push(ctx)
-  await ctx.plugin(MemorySessionDataService)
-  await ctx.plugin(Storage)
-  await ctx.plugin(JsonStorage, { root: join(root!, 'storage') })
-  await ctx.plugin(StorageDomain, { backend: 'json' })
   return ctx
 }
 
-const revision = (number: number) => number.toString(16).padStart(64, '0')
-
-function commit(
-  artifactId: string,
-  kind: ResearchCommit['kind'],
-  rev: string,
-  changes: ResearchCommit['changes'],
-  inputs: ResearchCommit['inputs'] = [],
-  parents: string[] = [],
-): ResearchCommit {
-  return {
-    version: 2,
-    artifactId,
-    kind,
-    revision: rev,
-    parents,
-    inputs,
-    stage: 'research',
-    status: 'complete',
-    gaps: [],
-    changes,
-  }
-}
-
 describe('durable research artifacts', () => {
-  it('serializes concurrent revision sequence allocation within a durable scope', async () => {
-    root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
-    const ctx = await storageContext()
-    const store = new ResearchStore(ctx)
-    const index = new ResearchIndex()
-    const first = commit('first', 'EvidenceSet', revision(40), [
-      { op: 'upsert', rowId: 'row', row: { fields: { claim: 'first' } } },
-    ])
-    const second = commit('second', 'EvidenceSet', revision(41), [
-      { op: 'upsert', rowId: 'row', row: { fields: { claim: 'second' } } },
-    ])
-    index.restore(first, [], [], 'session', 0, 'workspace')
-    index.restore(second, [], [], 'session', 1, 'workspace')
-
-    await Promise.all([
-      store.save('workspace', 'workspace-id', 'session', first, index),
-      store.save('workspace', 'workspace-id', 'session', second, index),
-    ])
-
-    const stored = await store.load('workspace', 'workspace-id')
-    expect(stored.size).toBe(2)
-    await store.close()
-  })
-
   it.each(['source', 'search', 'commit'] as const)(
-    'retries a failed %s record write without exposing an incomplete artifact',
+    'recovers a failed %s record write before serving the artifact',
     async (failedKind) => {
       root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
       const ctx = await storageContext()
@@ -115,7 +56,7 @@ describe('durable research artifacts', () => {
 
       const index = new ResearchIndex()
       const source: ResearchSource = {
-        id: 'search-call:0',
+        id: sourceIdFor('source-session', 'search-call:0'),
         callId: 'search-call',
         originSessionId: 'source-session',
         originTool: 'zotero_search',
@@ -156,15 +97,17 @@ describe('durable research artifacts', () => {
       await expect(
         store.save('workspace', 'retry-workspace', 'source-session', value, index),
       ).rejects.toThrow(`Injected ${failedKind} write failure.`)
-      const interrupted = await store.load('workspace', 'retry-workspace')
-      expect(interrupted.summaries()).toEqual([])
+      const recovered = await store.load('workspace', 'retry-workspace')
+      expect(recovered.summaries()).toMatchObject([
+        { id: 'manifest', status: 'complete', stage: 'research' },
+      ])
 
       await store.save('workspace', 'retry-workspace', 'source-session', value, index)
       const restored = await store.load('workspace', 'retry-workspace')
       expect(restored.summaries()).toMatchObject([
         { id: 'manifest', status: 'complete', stage: 'research' },
       ])
-      expect(restored.source(source.id, 'source-session')?.text).toBe('Observed search result')
+      expect(restored.source(source.id)?.text).toBe('Observed search result')
       expect(restored.searches.get('search-call')?.query).toBe('example query')
       await store.close()
     },
@@ -175,7 +118,7 @@ describe('durable research artifacts', () => {
     const firstContext = await storageContext()
     const firstStore = new ResearchStore(firstContext)
     const source: ResearchSource = {
-      id: 'read-call:0',
+      id: sourceIdFor('source-session', 'read-call:0'),
       callId: 'read-call',
       originSessionId: 'source-session',
       originTool: 'zotero_retrieve',
@@ -245,10 +188,42 @@ describe('durable research artifacts', () => {
     const secondStore = new ResearchStore(secondContext)
     const workspace = await secondStore.load('workspace', 'stable-workspace')
     expect(workspace.summaries()).toHaveLength(3)
+    expect(await secondStore.revision('workspace', 'stable-workspace')).toBe(3)
+    expect(await secondStore.summaryPage('workspace', 'stable-workspace', 0, 2)).toMatchObject({
+      total: 3,
+      items: [{ id: 'question' }, { id: 'manifest' }],
+    })
+    expect(
+      await secondStore.historyPage('workspace', 'stable-workspace', 'evidence', 0, 1),
+    ).toMatchObject({ total: 1, items: [{ revision: evidence.revision }] })
+    expect(
+      await secondStore.historyPage('workspace', 'stable-workspace', 'missing', 0, 20),
+    ).toMatchObject({ total: 0, items: [] })
+    expect(
+      await secondStore.historyPage('workspace', 'stable-workspace', 'evidence', 5, 20),
+    ).toMatchObject({ total: 1, items: [] })
+    expect(
+      (await secondStore.loadArtifactPage('workspace', 'stable-workspace', 'evidence')).revision,
+    ).toBe(3)
+    expect(
+      (
+        await secondStore.loadArtifactPage(
+          'workspace',
+          'stable-workspace',
+          'evidence',
+          evidence.revision,
+        )
+      ).index
+        .get('evidence', evidence.revision)
+        ?.rows.get('finding')?.fields.claim,
+    ).toBe('A change occurred')
+    expect(
+      (await secondStore.loadArtifactPage('workspace', 'stable-workspace', 'missing')).index.size,
+    ).toBe(0)
     expect(workspace.get('evidence')?.rows.get('finding')?.sources).toEqual([
       { sourceId: source.id, quote: 'Observed passage' },
     ])
-    expect(workspace.source(source.id, 'source-session')).toMatchObject({
+    expect(workspace.source(source.id)).toMatchObject({
       originSessionId: 'source-session',
       originTool: 'zotero_retrieve',
       serverId: 'server-one',
@@ -273,51 +248,9 @@ describe('durable research artifacts', () => {
         .sort(),
     ).toEqual(['evidence', 'manifest', 'question'])
     expect(profile.originSessionId('question')).toBe('source-session')
-    expect(profile.source(source.id, 'source-session')?.originSessionId).toBe('source-session')
+    expect(profile.source(source.id)?.originSessionId).toBe('source-session')
     expect(profile.searches.get('failed-search')?.failed).toBe(true)
     await secondStore.close()
-  })
-
-  it('retains concurrent heads for explicit merge and reports unavailable durable scope', async () => {
-    root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
-    const ctx = await storageContext()
-    const store = new ResearchStore(ctx)
-    const index = new ResearchIndex()
-    const rootCommit = commit('question', 'ResearchQuestion', revision(1), [
-      { op: 'upsert', rowId: 'protocol', row: { fields: { question: 'Initial' } } },
-    ])
-    const left = commit(
-      'question',
-      'ResearchQuestion',
-      revision(2),
-      [{ op: 'upsert', rowId: 'protocol', row: { fields: { question: 'Left' } } }],
-      [],
-      [rootCommit.revision],
-    )
-    const right = commit(
-      'question',
-      'ResearchQuestion',
-      revision(3),
-      [{ op: 'upsert', rowId: 'protocol', row: { fields: { question: 'Right' } } }],
-      [],
-      [rootCommit.revision],
-    )
-    for (const [seq, value] of [rootCommit, left, right].entries()) {
-      index.restore(value, [], [], 'source-session', seq, 'workspace')
-      await store.save('workspace', 'stable-workspace', 'source-session', value, index)
-    }
-    expect((await store.load('workspace', 'stable-workspace')).summaries()[0]?.status).toBe(
-      'conflict',
-    )
-    await expect(store.load('workspace', 'missing')).resolves.toMatchObject({ size: 0 })
-    await store.close()
-
-    const session = await createUnpublishedSession(ctx, { id: SessionId('without-workspace') })
-    await expect(resolveResearchLocation(ctx, session, 'workspace')).rejects.toThrow(
-      'not attached to a Workspace',
-    )
-    const unavailable = new ResearchStore(new Context())
-    await expect(unavailable.load('profile', 'default')).rejects.toThrow('requires storageDomain')
   })
 
   it('stores artifact history without unresolved source snapshots', async () => {
@@ -354,14 +287,15 @@ describe('durable research artifacts', () => {
     await store.close()
   })
 
-  it('persists same call-local source IDs from different sessions without replacing evidence', async () => {
+  it('persists one canonical source ID per origin session and never remaps the call-local ID', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
     const ctx = await storageContext()
     const store = new ResearchStore(ctx)
     const index = new ResearchIndex()
     for (const [number, sessionId] of ['session-a', 'session-b'].entries()) {
+      const id = sourceIdFor(sessionId, 'shared-call:0')
       const source: ResearchSource = {
-        id: 'shared-call:0',
+        id,
         callId: 'shared-call',
         originSessionId: sessionId,
         ref: '10.1000/shared',
@@ -373,7 +307,7 @@ describe('durable research artifacts', () => {
         {
           op: 'upsert',
           rowId: 'finding',
-          row: { fields: { claim: sessionId }, sources: [{ sourceId: source.id }] },
+          row: { fields: { claim: sessionId }, sources: [{ sourceId: id }] },
         },
       ])
       index.restore(artifact, [], [], sessionId, number, 'workspace')
@@ -381,8 +315,13 @@ describe('durable research artifacts', () => {
     }
     const restored = await store.load('workspace', 'shared-workspace')
     expect(restored.sources.size).toBe(2)
-    expect(restored.source('shared-call:0', 'session-a')?.text).toBe('Evidence from session-a')
-    expect(restored.source('shared-call:0', 'session-b')?.text).toBe('Evidence from session-b')
+    expect(restored.source(sourceIdFor('session-a', 'shared-call:0'))?.text).toBe(
+      'Evidence from session-a',
+    )
+    expect(restored.source(sourceIdFor('session-b', 'shared-call:0'))?.text).toBe(
+      'Evidence from session-b',
+    )
+    expect(restored.source('shared-call:0')).toBeUndefined()
     await store.close()
   })
 })

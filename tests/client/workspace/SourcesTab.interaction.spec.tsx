@@ -6,7 +6,6 @@
  * the composer, and the empty-state starters. Each test drives an input and
  * asserts the output that input produces; the states those flows start from are
  * asserted in `SourcesTab.states`.
- * @module tests/client/workspace/SourcesTab.interaction
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -32,6 +31,7 @@ import {
   type SessionsStub,
 } from '../helpers/sources-tab-harness.tsx'
 import { zoteroClientStub } from '../helpers/zotero-client.ts'
+import { workspaceOf } from '../helpers/source-fixtures.ts'
 
 // The real primitives bundle pulls heavy dependencies (katex, shiki, the
 // portal machinery); the tab only needs the shared DOM face.
@@ -72,7 +72,7 @@ describe('connectivity', () => {
     const status = vi
       .fn(async () => ({ ok: true, value: CONNECTED }))
       .mockResolvedValueOnce({ ok: true, value: UNAVAILABLE })
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, null)
     await act(async () => {})
     expect(screen.getByText(zh.statusUnavailable)).toBeDefined()
     expect(screen.getByText(/connection refused/)).toBeDefined()
@@ -107,7 +107,11 @@ describe('connectivity', () => {
         ],
       },
     })
-    const { view } = mountTab(chatOf([toolRow(foreign)]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(foreign)]),
+      status,
+      projectionOfChat(chatOf([toolRow(foreign)])),
+    )
     await act(async () => {})
     // Connected: the foreign qualifier is a mismatch against the verified id.
     expect(view.container.querySelector('[data-evidence-match="mismatch"]')).not.toBeNull()
@@ -133,10 +137,8 @@ describe('filters', () => {
       isError: true,
       error: { name: 'ZoteroError', code: 'ZOTERO_NOT_FOUND' },
     })
-    const { view } = mountTab(
-      chatOf([toolRow(searchResult()), toolRow(retrieve), toolRow(failed)]),
-      status,
-    )
+    const chat = chatOf([toolRow(searchResult()), toolRow(retrieve), toolRow(failed)])
+    const { view } = mountTab(chat, status, projectionOfChat(chat))
     await act(async () => {})
     // The search hit and the retrieve share one item; the failed get is its own.
     expect(view.container.querySelectorAll('[data-evidence-match]')).toHaveLength(2)
@@ -226,9 +228,8 @@ describe('composer prefills', () => {
     const status = connectedProbe()
     const setDraft = vi.fn()
     const retrieve = retrieveOf()
-    const { view } = mountTab(chatOf([toolRow(searchResult()), toolRow(retrieve)]), status, {
-      setDraft,
-    })
+    const chat = chatOf([toolRow(searchResult()), toolRow(retrieve)])
+    const { view } = mountTab(chat, status, projectionOfChat(chat), { setDraft })
     await act(async () => {})
     // The first source is selected by default; the overview shows the query
     // that surfaced it, and the passages tab carries the kept-passage count.
@@ -254,7 +255,7 @@ describe('composer prefills', () => {
   it('prefills the composer from the empty-state starters without submitting', async () => {
     const status = connectedProbe()
     const setDraft = vi.fn()
-    const { view } = mountTab(chatOf(), status, { setDraft })
+    const { view } = mountTab(chatOf(), status, workspaceOf([]), { setDraft })
     await act(async () => {})
     expect(screen.getByText(zh.noSources)).toBeDefined()
     fireEvent.click(screen.getByText(zh.starterFind))
@@ -268,7 +269,7 @@ describe('composer prefills', () => {
     expect(setDraft).toHaveBeenCalledWith(zh.starterExportSelectedTemplate)
     view.unmount()
 
-    const bare = mountTab(chatOf(), status)
+    const bare = mountTab(chatOf(), status, workspaceOf([]))
     await act(async () => {})
     expect(screen.queryByText(zh.starterFind)).toBeNull()
     bare.view.unmount()

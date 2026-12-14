@@ -44,7 +44,11 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { ResearchIndex } from './sources/research-index.js'
 import { ResearchStore } from './research-store.js'
 import { resolveResearchLocation } from './research-store.js'
-import { pageResearchArtifacts } from './sources/ledger.js'
+import {
+  pageResearchArtifacts,
+  pageResearchHistory,
+  pageResearchSummaries,
+} from './sources/ledger.js'
 import type { SourceLedgerProjectionState } from './sources/event-ledger.js'
 import { readSourcePage } from './source-page.js'
 import type { ZoteroSourcePageRequestView, ZoteroSourcePageResultView } from './contract.js'
@@ -654,20 +658,50 @@ export class ZoteroService extends Service {
     let page: ReturnType<SourceLedgerProjection['pageOf']>
     if (durableScope && request.target.kind.startsWith('research')) {
       const location = await resolveResearchLocation(this.ctx, session, durableScope)
-      const index = await this.researchStore.load(durableScope, location.id)
-      revision = index.revision
-      page =
-        request.revision !== undefined && request.revision !== revision
-          ? undefined
-          : pageResearchArtifacts(
-              index,
-              request.target as Extract<
-                ZoteroSourcePageRequestView['target'],
-                { kind: 'research' | 'research-list' | 'research-history' }
-              >,
-              offset,
-              limit,
-            )
+      const target = request.target as Extract<
+        ZoteroSourcePageRequestView['target'],
+        { kind: 'research' | 'research-list' | 'research-history' }
+      >
+      if (target.kind === 'research-list') {
+        const result = await this.researchStore.summaryPage(
+          durableScope,
+          location.id,
+          offset,
+          limit,
+        )
+        revision = result.revision
+        page =
+          request.revision !== undefined && request.revision !== revision
+            ? undefined
+            : pageResearchSummaries(result.items, result.total)
+      } else if (target.kind === 'research-history') {
+        const result = await this.researchStore.historyPage(
+          durableScope,
+          location.id,
+          target.id,
+          offset,
+          limit,
+        )
+        revision = result.revision
+        page =
+          request.revision !== undefined && request.revision !== revision
+            ? undefined
+            : result.total === 0
+              ? undefined
+              : pageResearchHistory(result.items, result.total)
+      } else {
+        const result = await this.researchStore.loadArtifactPage(
+          durableScope,
+          location.id,
+          target.id,
+          target.revision,
+        )
+        revision = result.revision
+        page =
+          request.revision !== undefined && request.revision !== revision
+            ? undefined
+            : pageResearchArtifacts(result.index, target, offset, limit)
+      }
     } else {
       page =
         request.revision !== undefined && request.revision !== revision

@@ -12,7 +12,6 @@
  * Session switches reset the whole surface through the view's `key`; the
  * view keeps its own filter and selection state. Composer prefills go
  * through the injected inputActions.setDraft and never submit.
- * @module dsh-zotero/client/components/SourcesTab
  */
 
 import { ResultSessionContext } from '../result-reader.ts'
@@ -23,13 +22,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroAttachmentLocationView,
   ZoteroLibraryExportRequestView,
   ZoteroLibraryExportResultView,
-  ZoteroSourcePageRequestView,
-  ZoteroSourcePageResultView,
   ZoteroUrlPdfView,
 } from '../../contract.ts'
 import type { LibraryPreferences } from '../../library-preferences.js'
@@ -43,6 +40,7 @@ import type {} from '../../session-projection/types.js'
 import { ZoteroSurfaceBoundary } from './ZoteroSurfaceBoundary.tsx'
 import { projectionGateOf, type ConnectionView } from './workspace/connection.ts'
 import { ZoteroWorkspaceView } from './workspace/ZoteroWorkspaceView.tsx'
+import type { SourcePageCall } from './workspace/useSourcePage.ts'
 import { WorkspaceToolbar } from './workspace/WorkspaceToolbar.tsx'
 import { useZoteroProbe } from './useZoteroProbe.ts'
 import workspaceCss from './workspace/workspace.module.css'
@@ -58,9 +56,7 @@ export interface SourcesTabFace {
     request: ZoteroLibraryExportRequestView,
   ) => Promise<RemoteResult<ZoteroLibraryExportResultView>>
   /** Read one bounded page of the trail behind the projection's window. */
-  sourcePage?: (
-    request: ZoteroSourcePageRequestView,
-  ) => Promise<RemoteResult<ZoteroSourcePageResultView>>
+  sourcePage?: SourcePageCall
   /** Download one URL attachment under the user-reading permission. */
   readUrlPdf?: (
     request: { ref: string },
@@ -91,7 +87,7 @@ export type SourcesTabProps = PropsRuntime<'conversation.view'> &
   InjectFace<SourcesTabFace>
 
 /** Clock formatter: absolute time, updated per acquisition (no relative timers). */
-export function currentTime(): string {
+function currentTime(): string {
   return formatTime(new Date(), true)
 }
 

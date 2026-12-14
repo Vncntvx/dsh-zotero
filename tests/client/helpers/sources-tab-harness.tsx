@@ -5,7 +5,6 @@
  * `mountTab`: the tab mounted with stubbed session/chat hooks and a scripted
  * status face. `SourcesTab.helpers`, `.states` and `.interaction` share this
  * one copy instead of carrying three drifting sets.
- * @module tests/client/helpers/sources-tab-harness
  */
 
 import { render } from '@testing-library/react'
@@ -248,13 +247,13 @@ export function sessionsOf(sessionId = 's1', cwd?: string): SessionsStub {
  *   the selector `useSessions` is called with, so a spec can pin the row the
  *   file address resolves against.
  * @param sessions - the catalog snapshot `useSessions` answers from.
- * @param projection - the composed projection value `useProjection` answers
- *   with; `undefined` builds a fixture projection from `chat` for legacy view
- *   specs, and `null` explicitly mounts without one to exercise the gate.
+ * @param projection - the composed projection value useProjection answers
+ *   with; null explicitly mounts without one to exercise the gate.
  */
 export function mountTab(
   chat: ChatSnapshot | undefined,
   status: StatusProbe,
+  projection: SourceWorkspace | null,
   inputActions?: { setDraft: (text: string) => void },
   session: SessionSnapshot | undefined = sessionOf(),
   capture?: {
@@ -263,12 +262,7 @@ export function mountTab(
     ) => void
   },
   sessions: SessionsStub = sessionsOf(),
-  projection?: SourceWorkspace | null,
 ): { view: ReturnType<typeof render> } {
-  const fixtureProjection =
-    projection === null
-      ? undefined
-      : (projection ?? (chat === undefined ? undefined : projectionOfChat(chat)))
   const props = {
     t: mockT,
     status,
@@ -286,7 +280,7 @@ export function mountTab(
       return chat === undefined ? undefined : sel(chat)
     },
     ...(inputActions === undefined ? {} : { inputActions }),
-    useProjection: () => fixtureProjection,
+    useProjection: () => (projection === null ? undefined : projection),
     useRemoteAccess: () => true,
     useAccess: () => true,
     useZoteroClient: () => zoteroClientStub(),

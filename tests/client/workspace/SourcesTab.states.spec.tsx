@@ -7,7 +7,6 @@
  * honest evidence/exports placeholders, and the empty state. Every test mounts
  * and asserts what the state renders; the probe and filter flows that change a
  * state under test live in `SourcesTab.interaction`.
- * @module tests/client/workspace/SourcesTab.states
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -25,6 +24,7 @@ import {
   connectedProbe,
   exportOf,
   mountTab,
+  projectionOfChat,
   searchResult,
   sessionOf,
   sessionsOf,
@@ -43,7 +43,7 @@ afterEach(cleanup)
 describe('connectivity strip states', () => {
   it('renders the checking strip, then the connected note and the diagnostic facts', async () => {
     const status = connectedProbe()
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     expect(screen.getByText(zh.checking)).toBeDefined()
     await act(async () => {})
     expect(screen.getByText(zh.statusConnectedNote)).toBeDefined()
@@ -84,7 +84,7 @@ describe('connectivity strip states', () => {
           resolveProbe = resolve
         }),
     )
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     await act(async () => {})
     expect(screen.getByText(zh.checking)).toBeDefined()
     view.unmount()
@@ -98,7 +98,7 @@ describe('connectivity strip states', () => {
       ok: false,
       error: { code: 'x', message: 'gateway offline', details: {} },
     }))
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     await act(async () => {})
     expect(screen.getByText('诊断: gateway offline')).toBeDefined()
     view.unmount()
@@ -108,7 +108,7 @@ describe('connectivity strip states', () => {
     const status = vi.fn(async () => {
       throw new Error('remote face unmounted')
     })
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     expect(screen.getByText(zh.checking)).toBeDefined()
     await act(async () => {})
     expect(screen.getByText('诊断: remote face unmounted')).toBeDefined()
@@ -119,7 +119,7 @@ describe('connectivity strip states', () => {
     const status = vi.fn(async () => {
       throw 'remote face unmounted'
     })
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     await act(async () => {})
     expect(screen.getByText('诊断: remote face unmounted')).toBeDefined()
     view.unmount()
@@ -133,7 +133,7 @@ describe('connectivity strip states', () => {
           rejectProbe = reject
         }),
     )
-    const { view } = mountTab(chatOf(), status)
+    const { view } = mountTab(chatOf(), status, projectionOfChat(chatOf()))
     await act(async () => {})
     expect(screen.getByText(zh.checking)).toBeDefined()
     view.unmount()
@@ -149,7 +149,7 @@ describe('sources states', () => {
   const withoutProjection = (
     chat: ReturnType<typeof chatOf>,
     status: Parameters<typeof mountTab>[1],
-  ) => mountTab(chat, status, undefined, undefined, undefined, undefined, null)
+  ) => mountTab(chat, status, null)
 
   it('shows a registration failure instead of falling back to the loaded chat window', async () => {
     const status = vi.fn(async () => ({
@@ -226,7 +226,11 @@ describe('sources states', () => {
       call: { name: 'zotero_get', argsRaw: '{"ref":"zotero://user/0/item/AAAAAAA0"}' },
       meta: { title: 'Paper 0', creators: 'Creator', notesPreview: [], annotationsPreview: [] },
     })
-    const { view } = mountTab(chatOf([toolRow(search), toolRow(get)]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(search), toolRow(get)]),
+      status,
+      projectionOfChat(chatOf([toolRow(search), toolRow(get)])),
+    )
     await act(async () => {})
     const lensTab = view.container
       .querySelector('[data-workspace-lens="sources"]')!
@@ -265,7 +269,11 @@ describe('sources states', () => {
         ],
       },
     })
-    const { view } = mountTab(chatOf([toolRow(foreign)]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(foreign)]),
+      status,
+      projectionOfChat(chatOf([toolRow(foreign)])),
+    )
     await act(async () => {})
     expect(screen.getByText(zh.omittedRowsNote.replace('{count}', '5'))).toBeDefined()
     // The mismatch row carries the issues badge; the selected inspector shows
@@ -281,7 +289,11 @@ describe('sources states', () => {
 
   it('shows honest placeholders on the inspector evidence panel and the exports lens', async () => {
     const status = connectedProbe()
-    const { view } = mountTab(chatOf([toolRow(searchResult())]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(searchResult())]),
+      status,
+      projectionOfChat(chatOf([toolRow(searchResult())])),
+    )
     await act(async () => {})
     // A search hit that was never retrieved onboards instead of claiming a
     // retrieval that did not happen.
@@ -302,12 +314,20 @@ describe('sources states', () => {
       isError: true,
       error: { name: 'ZoteroError', code: 'ZOTERO_INVALID_ARGUMENT' },
     })
-    const { view } = mountTab(chatOf([toolRow(failedSearch)]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(failedSearch)]),
+      status,
+      projectionOfChat(chatOf([toolRow(failedSearch)])),
+    )
     await act(async () => {})
     expect(screen.getByText(zh.noSources)).toBeDefined()
     view.unmount()
 
-    const filtered = mountTab(chatOf([toolRow(searchResult())]), status)
+    const filtered = mountTab(
+      chatOf([toolRow(searchResult())]),
+      status,
+      projectionOfChat(chatOf([toolRow(searchResult())])),
+    )
     await act(async () => {})
     // Zero-count filters are not rendered at all, so an empty filter state
     // is never actively reachable.
@@ -320,7 +340,11 @@ describe('sources states', () => {
   it('carries the exported count on the filter pill, the badge, and the exports tab', async () => {
     const status = connectedProbe()
     const exportCall = exportOf()
-    const { view } = mountTab(chatOf([toolRow(searchResult()), toolRow(exportCall)]), status)
+    const { view } = mountTab(
+      chatOf([toolRow(searchResult()), toolRow(exportCall)]),
+      status,
+      projectionOfChat(chatOf([toolRow(searchResult()), toolRow(exportCall)])),
+    )
     await act(async () => {})
     // The workflow header is gone; the filter pill, the row badge, and the
     // exports tab count are the count surfaces.
@@ -334,9 +358,11 @@ describe('sources states', () => {
 
   it('renders the sources list with a fallback key when the session id is missing', async () => {
     const status = connectedProbe()
+    const chat = chatOf([toolRow(searchResult())])
     const { view } = mountTab(
-      chatOf([toolRow(searchResult())]),
+      chat,
       status,
+      projectionOfChat(chat),
       undefined,
       sessionOf({ sessionId: undefined as never }),
     )

@@ -16,11 +16,11 @@
  * one-shot contract the specs use: fold every block, then freeze once. Both
  * paths share the same fold and the same freeze, so the incremental index
  * cannot drift from the pure builder.
- * @module dsh-zotero/sources/ledger
  */
 
 import { receiptOf } from './receipt.js'
 import { ResearchIndex } from './research-index.js'
+import type { ResearchSummary } from './research-model.js'
 import { exportBodyOf } from './export-body.js'
 import { windowedItem } from './window.js'
 import { SEARCH_DEFAULT_DIRECTION, SEARCH_DEFAULT_SORT } from '../constants.js'
@@ -712,29 +712,29 @@ export class SourceWorkspaceIndex {
     built.windowed ??= this.freezeWindowed(cache, overlay, currentServerId)
     const summary = built.windowed
     if (target.kind === 'research-list') {
-      const artifacts = this.research.summaries()
+      const { items: artifacts, total } = this.research.summaryPage(offset, limit)
       return {
         workspace: {
           ...summary,
           sources: [],
           exports: [],
-          research: artifacts.slice(offset, offset + limit),
+          research: artifacts,
         },
-        total: artifacts.length,
+        total,
       }
     }
     if (target.kind === 'research-history') {
-      const history = this.research.history(target.id)
-      if (history.length === 0) return undefined
+      const { items: history, total } = this.research.historyPage(target.id, offset, limit)
+      if (total === 0) return undefined
       return {
         workspace: {
           ...summary,
           sources: [],
           exports: [],
           research: [],
-          researchHistory: history.slice(offset, offset + limit),
+          researchHistory: history,
         },
-        total: history.length,
+        total,
       }
     }
     if (target.kind === 'research') {
@@ -752,10 +752,7 @@ export class SourceWorkspaceIndex {
             ...row,
             rowId,
             observations: (row.sources ?? []).flatMap(({ sourceId }) => {
-              const source = this.research.source(
-                sourceId,
-                this.research.originSessionId(target.id),
-              )
+              const source = this.research.source(sourceId)
               return source === undefined ? [] : [{ ...source, id: sourceId }]
             }),
           })),
@@ -1035,7 +1032,7 @@ export class SourceWorkspaceIndex {
       ...(this.research.revision === 0
         ? {}
         : {
-            research: this.research.summaries().slice(0, 50),
+            research: this.research.summaryPage(0, 50).items,
             researchTotal: this.research.size,
           }),
     }
@@ -1523,29 +1520,13 @@ export function pageResearchArtifacts(
 ): { readonly workspace: SourceWorkspace; readonly total: number } | undefined {
   const empty = new SourceWorkspaceIndex().workspace([], { windowed: false })
   if (target.kind === 'research-list') {
-    const artifacts = research.summaries()
-    return {
-      workspace: {
-        ...empty,
-        sources: [],
-        exports: [],
-        research: artifacts.slice(offset, offset + limit),
-      },
-      total: artifacts.length,
-    }
+    const { items: artifacts, total } = research.summaryPage(offset, limit)
+    return pageResearchSummaries(artifacts, total, empty)
   }
   if (target.kind === 'research-history') {
-    const history = research.history(target.id)
-    if (history.length === 0) return undefined
-    return {
-      workspace: {
-        ...empty,
-        sources: [],
-        exports: [],
-        researchHistory: history.slice(offset, offset + limit),
-      },
-      total: history.length,
-    }
+    const { items: history, total } = research.historyPage(target.id, offset, limit)
+    if (total === 0) return undefined
+    return pageResearchHistory(history, total, empty)
   }
   const artifact = research.get(target.id, target.revision)
   if (artifact === undefined) return undefined
@@ -1554,12 +1535,34 @@ export function pageResearchArtifacts(
     ...row,
     rowId,
     observations: (row.sources ?? []).flatMap(({ sourceId }) => {
-      const source = research.source(sourceId, research.originSessionId(target.id))
+      const source = research.source(sourceId)
       return source === undefined ? [] : [{ ...source, id: sourceId }]
     }),
   }))
   return {
     workspace: { ...empty, sources: [], exports: [], researchHeader: header, researchRows: rows },
     total: artifact.rows.size,
+  }
+}
+
+export function pageResearchSummaries(
+  summaries: readonly ResearchSummary[],
+  total: number,
+  empty = new SourceWorkspaceIndex().workspace([], { windowed: false }),
+) {
+  return {
+    workspace: { ...empty, sources: [], exports: [], research: [...summaries] },
+    total,
+  }
+}
+
+export function pageResearchHistory(
+  history: ReturnType<ResearchIndex['history']>,
+  total: number,
+  empty = new SourceWorkspaceIndex().workspace([], { windowed: false }),
+) {
+  return {
+    workspace: { ...empty, sources: [], exports: [], researchHistory: [...history] },
+    total,
   }
 }

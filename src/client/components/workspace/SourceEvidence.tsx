@@ -3,13 +3,12 @@
  * as rich passage cards with reader-scale typography, page labels,
  * jump-to-sidebar PDF actions, and grounding relation notes.
  * Facts only; nothing here implies the final answer used the passages.
- * @module dsh-zotero/client/components/workspace/SourceEvidence
  */
 
 import { useState } from 'react'
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView } from '../../../contract.ts'
 import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'

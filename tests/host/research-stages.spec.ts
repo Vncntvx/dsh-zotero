@@ -203,7 +203,7 @@ describe('research workflow dependencies', () => {
     let count = 0
     const save = (patch: Partial<ResearchCommit>) => {
       const commit: ResearchCommit = {
-        version: 1,
+        version: 2,
         revision: hash(++count),
         artifactId: 'protocol',
         kind: 'ResearchQuestion',

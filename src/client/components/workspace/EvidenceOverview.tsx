@@ -6,12 +6,11 @@
  * default workflow stays on the master-detail sources view; this board is the
  * aggregation surface. One card per evidence-bearing source, and the cards
  * carry their own facts, so no scope note is needed on the page itself.
- * @module dsh-zotero/client/components/workspace/EvidenceOverview
  */
 
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView } from '../../../contract.ts'
 import type { SourceWorkspace } from '../../../sources/model.js'
 import { filterSources } from '../../sources/selectors.ts'

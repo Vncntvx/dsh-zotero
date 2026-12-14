@@ -42,7 +42,7 @@ function commit(
   }
 }
 
-it('publishes a copied ancestry as one durable batch', async () => {
+it('recovers an interrupted ancestry copy and keeps indexed operations scoped', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-zotero-research-'))
   context = new Context()
   await context.plugin(Storage)
@@ -58,14 +58,32 @@ it('publishes a copied ancestry as one durable batch', async () => {
   let injected = false
   facility.open = async (...args) => {
     const domain = await open(...args)
-    const batches = domain.table('batches')
-    const put = batches.put.bind(batches)
-    batches.put = async (id, value) => {
-      if (!injected) {
-        injected = true
-        throw new Error('Injected copy batch failure.')
+    if ((args[0] as { name?: string } | undefined)?.name === 'zotero_research_paged_store') {
+      for (const name of [
+        'records',
+        'scopes',
+        'artifacts',
+        'artifact_pages',
+        'history_pages',
+        'journal_pages',
+        'pending',
+      ]) {
+        const table = domain.table(name) as unknown as {
+          entries: () => IterableIterator<[string, unknown]>
+        }
+        table.entries = () => {
+          throw new Error('Scope operations must not enumerate a full table.')
+        }
       }
-      await put(id, value)
+      const records = domain.table('records')
+      const put = records.put.bind(records)
+      records.put = async (id, value) => {
+        if (!injected && (value as { kind?: string }).kind === 'commit') {
+          injected = true
+          throw new Error('Injected indexed record failure.')
+        }
+        await put(id, value)
+      }
     }
     return domain
   }
@@ -85,8 +103,8 @@ it('publishes a copied ancestry as one durable batch', async () => {
 
   await expect(
     store.copyArtifact('profile', 'default', 'import-session', 'evidence', undefined, index),
-  ).rejects.toThrow('Injected copy batch failure.')
-  expect((await store.load('profile', 'default')).size).toBe(0)
+  ).rejects.toThrow('Injected indexed record failure.')
+  expect((await store.load('profile', 'default')).size).toBe(1)
 
   await store.copyArtifact('profile', 'default', 'import-session', 'evidence', undefined, index)
   expect((await store.load('profile', 'default')).history('evidence')).toHaveLength(2)

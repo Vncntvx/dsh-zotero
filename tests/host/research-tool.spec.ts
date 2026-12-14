@@ -1,10 +1,9 @@
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createToolResultMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 import { setupHostLane } from '../helpers/lanes/host-lane.js'
 import { composeResearchStorage } from '../helpers/research-storage.js'
+import { researchSubmission, researchToolDriver } from './support/research-tool-fixtures.js'
+import { sourceIdFor } from '../../src/sources/research-index.js'
 
 describe('zotero_research', () => {
   it('uses the Harness settlement as the commit point and fences reads to the calling session', async () => {
@@ -19,61 +18,16 @@ describe('zotero_research', () => {
       },
     )
     try {
-      async function agentFor(id: string) {
-        const session = await createUnpublishedSession(lane.ctx, { id: SessionId(id) })
-        return { id: session.header.id, session, ctx: lane.ctx } as unknown as Agent
-      }
+      const { agentFor, call } = researchToolDriver(lane)
       const owner = await agentFor('research-owner')
       const other = await agentFor('research-other')
       owner.session.append('turn/start', { turn: 1 })
       owner.session.append('step/start', { turn: 1, step: 1 })
-      let counter = 0
-      async function call(agent: Agent | undefined, args: object, log = false) {
-        const result = await lane.ctx.tools.execute({
-          agent,
-          signal: AbortSignal.timeout(1000),
-          calls: [
-            {
-              type: 'tool-call',
-              id: ToolCallId(`research-${++counter}`),
-              name: 'zotero_research',
-              arguments: JSON.stringify(args),
-            },
-          ],
-          ...(log ? { log: { turn: 1, step: 1 } } : {}),
-        })
-        return result.results[0]!.result
-      }
-      const submission = {
-        action: 'record',
-        artifactId: 'q',
-        kind: 'ResearchQuestion',
-        parents: [],
-        inputs: [],
-        stage: 'scope',
-        status: 'complete',
-        gaps: [],
-        changes: ['protocol', 'eligibility'].map((rowId) => ({
-          op: 'upsert',
-          rowId,
-          row: {
-            text: rowId,
-            fields:
-              rowId === 'protocol'
-                ? {
-                    question: 'question',
-                    scope: 'eligibility',
-                    workflow: 'zotero-systematic-review',
-                  }
-                : {},
-          },
-        })),
-      }
       const read = { action: 'read', target: 'artifacts', id: 'q', limit: 1 }
-      const staged = await call(owner, submission)
+      const staged = await call(owner, researchSubmission)
       expect(staged.isError).toBe(false)
       expect(await call(owner, read)).toMatchObject({ value: { result: { status: 'not-found' } } })
-      expect(await call(owner, submission, true)).toMatchObject({
+      expect(await call(owner, researchSubmission, true)).toMatchObject({
         value: staged.isError ? {} : staged.value,
       })
       const visible = await call(owner, read)
@@ -99,22 +53,24 @@ describe('zotero_research', () => {
       ])
         expect(await call(owner, { ...read, cursor: bad })).toMatchObject({ isError: true })
       expect(await call(undefined, read)).toMatchObject({ isError: true })
-      expect(await call(owner, { ...submission, gaps: ['x'.repeat(33_000)] })).toMatchObject({
+      expect(
+        await call(owner, { ...researchSubmission, gaps: ['x'.repeat(33_000)] }),
+      ).toMatchObject({
         isError: true,
       })
       expect(
-        await call(owner, { ...submission, changes: [{ op: 'upsert', rowId: 'invalid' }] }),
+        await call(owner, { ...researchSubmission, changes: [{ op: 'upsert', rowId: 'invalid' }] }),
       ).toMatchObject({ isError: true })
       expect(
         await call(owner, {
-          ...submission,
+          ...researchSubmission,
           changes: Array.from({ length: 51 }, (_, index) => ({
             op: 'remove',
             rowId: String(index),
           })),
         }),
       ).toMatchObject({ isError: true })
-      expect(await call(owner, submission, true)).toMatchObject({
+      expect(await call(owner, researchSubmission, true)).toMatchObject({
         value: { result: { id: 'q' } },
       })
       const list = { action: 'list', target: 'artifacts' }
@@ -188,10 +144,11 @@ describe('zotero_research', () => {
       expect(await call(owner, { action: 'list', target: 'sources' })).toMatchObject({
         value: { result: { total: 5 } },
       })
-      for (const nr of [0, 1, 2, 3, 4])
-        expect(
-          await call(owner, { action: 'read', target: 'sources', id: `${sourceCallId}:${nr}` }),
-        ).toMatchObject({
+      const ids = [0, 1, 2, 3, 4].map((nr) =>
+        sourceIdFor('research-owner', `${sourceCallId}:${nr}`),
+      )
+      for (const [nr, id] of ids.entries())
+        expect(await call(owner, { action: 'read', target: 'sources', id })).toMatchObject({
           value: { result: { locationStatus: nr === 0 ? 'observed' : 'metadata-only' } },
         })
       expect(
@@ -200,7 +157,7 @@ describe('zotero_research', () => {
         value: { result: { status: 'not-found' } },
       })
       const protocol = {
-        ...submission,
+        ...researchSubmission,
         artifactId: 'cross-study',
         changes: [
           {
@@ -227,7 +184,7 @@ describe('zotero_research', () => {
       const candidateResult = await call(
         owner,
         {
-          ...submission,
+          ...researchSubmission,
           kind: 'LiteratureSet',
           artifactId: 'candidate',
           stage: 'cross-study/candidates',
@@ -245,7 +202,7 @@ describe('zotero_research', () => {
       if (candidateResult.isError) throw new Error(JSON.stringify(candidateResult))
       const candidateInput = { artifactId: 'candidate', revision: revisionOf(candidateResult) }
       const extraction = {
-        ...submission,
+        ...researchSubmission,
         artifactId: 'extraction',
         stage: 'cross-study/extract',
         kind: 'ExtractionTable',
@@ -297,7 +254,7 @@ describe('zotero_research', () => {
           await call(
             owner,
             {
-              ...submission,
+              ...researchSubmission,
               stage: 'cross-study/screen',
               kind: 'LiteratureSet',
               artifactId: 'invalid-screening',
@@ -312,7 +269,7 @@ describe('zotero_research', () => {
       const screened = await call(
         owner,
         {
-          ...submission,
+          ...researchSubmission,
           artifactId: 'screening',
           inputs: [protocolInput, candidateInput],
           stage: 'cross-study/screen',

@@ -38,7 +38,7 @@ const message = z.string().min(1).max(4000)
 const revision = z.hash('sha256')
 const scalar = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()])
 
-export const researchStagePlan = z.strictObject({
+const researchStagePlan = z.strictObject({
   id: key,
   sop: key,
   requires: z.array(key).max(20),
@@ -73,7 +73,6 @@ export const researchSource = z.strictObject({
   id: key,
   callId: key,
   originSessionId: key.optional(),
-  legacyId: key.optional(),
   originTool: key.optional(),
   serverId: key.optional(),
   ref: z.string().min(1).max(2048),
@@ -121,7 +120,7 @@ const sourceLink = z.strictObject({
   quote: message.optional(),
   relation: z.enum(['supports', 'refutes', 'limits', 'uncertain']).optional(),
 })
-export const researchRow = z.strictObject({
+const researchRow = z.strictObject({
   text: message.optional(),
   fields: z.record(key, z.union([scalar, z.array(scalar).max(50)])),
   sources: z.array(sourceLink).max(20).optional(),
@@ -158,7 +157,7 @@ export const researchSubmission = z.strictObject({
   workflowPlan: z.array(researchStagePlan).min(1).max(20).optional(),
 })
 export const researchCommit = researchSubmission.extend({
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.literal(2),
   revision,
 })
 export const researchSummary = z.strictObject({

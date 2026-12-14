@@ -269,7 +269,7 @@ export function validateResearchRows(
         evidenceKinds.has(value.kind) &&
         (row.origin === 'author-report' || row.origin === 'author-interpretation') &&
         !(row.sources ?? []).some(({ sourceId }) => {
-          const source = index.source(sourceId, index.originSessionId(value.artifactId))
+          const source = index.source(sourceId)
           if (
             !source ||
             !source.text ||
@@ -290,7 +290,7 @@ export function validateResearchRows(
         evidenceKinds.has(value.kind) &&
         (row.origin === 'agent-inference' || row.origin === 'hypothesis') &&
         !(row.sources ?? []).some(({ sourceId }) => {
-          const source = index.source(sourceId, index.originSessionId(value.artifactId))
+          const source = index.source(sourceId)
           return Boolean(
             source?.text &&
             textual.has(source.kind) &&
@@ -385,7 +385,7 @@ export function validateResearchRows(
   const calls = new Set(sourceRows.map(([, row]) => row.fields['callId']))
   const observations = (row: ResearchRow) =>
     (row.sources ?? []).flatMap(({ sourceId }) => {
-      const source = index.source(sourceId, index.originSessionId(value.artifactId))
+      const source = index.source(sourceId)
       return source ? [source] : []
     })
   if (contract && value.kind === 'SearchManifest') {

@@ -9,12 +9,11 @@
  * artifacts page. Selection follows the fixed invariants (see below), the
  * keyboard contract is listbox semantics with roving tabindex, and narrow
  * surfaces collapse to one pane at a time through the mobile pane state.
- * @module dsh-zotero/client/components/workspace/ZoteroWorkspaceView
  */
 
 import { useMemo, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ZoteroAttachmentLocationView,
   ZoteroLibraryExportRequestView,
