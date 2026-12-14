@@ -19,13 +19,13 @@
  * its injects at mount time: the Typert registry (`typert`, whose endpoint
  * registration has to be up while the service mounts), and the in-memory
  * settings provider (`settings`).
- * @module tests/helpers/lanes/host-lane
  */
 
 import { Context, Service, type Fiber } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
 import { createVolatile, updateVolatile, volatileEntries } from '@deepseek-ai/cosmokit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -41,7 +41,6 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Options } from '../../../src/config.js'
 import ZoteroService from '../../../src/index.js'
 import { MockZotero } from '../mock-zotero.js'
-import { mountSystemPrompt } from './tool-context.js'
 
 /** The optional services a lane composes before the plugin mounts. */
 export interface HostLaneOptions {
@@ -151,12 +150,15 @@ export async function setupHostLane(
     // The required registry must live where the plugin mounts. The prompt is
     // still composed in an isolated fork so its own copy cannot shadow this
     // registry.
+    // The target install chain is `sessionData → sessionProjections →
+    // systemPrompt → tools`; each service injects the previous one from its own
+    // or an ancestor scope, so every link lives where the plugin mounts.
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
-    await mountSystemPrompt(ctx.isolate('sessionProjections'))
+    await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(ToolRuntime, {})
     ctx.tools.setRoot(new NativeToolRegistry())
     if (options.sessions === 'memory') {
-      await ctx.plugin(MemorySessionDataService)
       await ctx.plugin(SessionStore)
     }
     if (options.typert === true) await ctx.plugin(TypertRegistry)

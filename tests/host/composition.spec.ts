@@ -8,7 +8,6 @@
  * The scholarly component's row is the single authorization for the external
  * tools: the shipped patch leaves the row off, an explicit `disabled: false`
  * layer turns it on, and unloading the component withdraws what it added.
- * @module tests/composition
  */
 
 import { readFile } from 'node:fs/promises'
@@ -23,7 +22,9 @@ import EnrichmentService from '../../src/enrichment/index.js'
 import { PARSED_SEARCH_TOOL } from '../../src/constants.js'
 import {
   ENRICHMENT_SETTINGS_NAMESPACE,
+  READER_SETTINGS_NAMESPACE,
   SCHOLARLY_SETTINGS_NAMESPACE,
+  ZOTERO_SETTINGS_NAMESPACE,
 } from '../../src/settings-namespace.js'
 import { ZOTERO_LIBRARY_SETTINGS_NAMESPACE } from '../../src/contract.js'
 import { expectValue } from '../helpers/lanes/host-lane.js'
@@ -112,16 +113,20 @@ describe('the shipped bundle patch through a real Loader composition', () => {
     expect(assembly.sections.some((entry) => entry.name === 'scholarly:policy')).toBe(false)
   })
 
-  it('names the scholarly row with the namespace the browser reads', async () => {
+  it('ships only core and library enabled, with the namespaces the browser reads', async () => {
     // The harness serves a settings namespace per loader entry id, so the row
     // id is what the browser's config form addresses and what the plugin
     // manager's switch handles.
     const bundlePatch = await readFile(new URL('../../cordis.patch.yml', import.meta.url), 'utf8')
     const parsed = load(bundlePatch) as PatchOptions[]
     const rows = parsed.flatMap((patch) => patch.insert ?? [])
-    const row = rows.find((entry) => entry.name === 'dsh-zotero/scholarly')
-    expect(row).toBeDefined()
-    expect(row!.id).toBe(SCHOLARLY_SETTINGS_NAMESPACE)
+    expect(rows.map(({ name, id, disabled }) => [name, id, disabled ?? false]).sort()).toEqual([
+      ['dsh-zotero', ZOTERO_SETTINGS_NAMESPACE, false],
+      ['dsh-zotero/enrichment', ENRICHMENT_SETTINGS_NAMESPACE, true],
+      ['dsh-zotero/library', ZOTERO_LIBRARY_SETTINGS_NAMESPACE, false],
+      ['dsh-zotero/reader', READER_SETTINGS_NAMESPACE, true],
+      ['dsh-zotero/scholarly', SCHOLARLY_SETTINGS_NAMESPACE, true],
+    ])
   })
 
   it('registers the scholarly tools and their prompt section once the row is enabled', async () => {

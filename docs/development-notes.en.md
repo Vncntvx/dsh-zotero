@@ -2,33 +2,19 @@
 
 # Development Notes
 
-<!-- harness-reviewed: 0.2.3-alpha.4 -->
+<!-- harness-reviewed: 0.3.0-rc.1 -->
 
-Current host contract review: 2026-12-06, pin `0.2.3-alpha.4`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
-
-## Position
-
-This page records one situation only: we use an upstream capability (`deepseek-harness` or an external tool), but an upstream defect, incompleteness, or missing capability forces a local patch while we wait for a better upstream replacement. An upstream breaking change that we have already adapted to is not recorded. Internal architecture constraints, test gates, and release gates belong to `architecture.md`, `tests/README.md`, and `development.md` and are not repeated here.
-
-## Entry Requirements
-
-- **Upstream**: which host or external tool provides the capability, and the current pin or version.
-- **Upstream feature**: the capability we use.
-- **Upstream defect**: why the public upstream contract cannot be used directly; state the symptom and impact.
-- **Local patch**: how this repository works around it, including the symbols involved.
-- **Why this is a compromise**: the assumptions, costs, and things the patch cannot do.
-- **Upstream expectation**: the capability that would let us delete the patch; state a decidable condition.
-- **Review trigger**: when to re-check, and which upstream file, symbol, or command to inspect.
-- **Verification**: how tests prove the patch.
-- **Follow-up**: the removal or migration steps once upstream satisfies the expectation.
+Current host contract review: 2026-12-14, pin `0.3.0-rc.1`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
 
 ## Upgrade Review
 
 On every harness pin bump, check each entry's "upstream expectation": if it is now provided, migrate and delete the entry in the same change; if not, update only the pin and review date. Do not add an entry for a breaking change that is already adapted.
 
+`0.3.0-rc.1` review evidence: comparing the source of this repository's 81 direct upstream dependencies, 78 are byte-identical between `dsh-v0.3.0-alpha.1` and `dsh-v0.3.0-rc.1`. The three that changed are `@deepseek-ai/dsh-client-ui-plugin-manager` (tests only), `@deepseek-ai/dsh-client-ui-primitives` (`HoverCard.tsx` and its test), and `@deepseek-ai/dsh-client-ui-session-panel` (a new activity item actions slot and an ActivitySection refactor). Only DN-60 concerns a changed package: `MarkdownText` still has no `remoteImages` policy, `render.tsx`'s `imageSource` is unchanged, `/client` still exports neither `parseGfmWithMath` nor `texParses`, and the vendored grammar's source hashes are unchanged, so the patch is still required. The `@deepseek-ai/dsh-client-ui-rewind` package removed in rc.1 is not a dependency of this repository. No upstream expectation is provided, so this round migrates and deletes no entry.
+
 ## DN-1: Suppressing panel parse completion notices
 
-- **Upstream**: `@deepseek-ai/dsh-jobs` and `dsh-tool-jobs` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-jobs` and `dsh-tool-jobs` (pin `0.3.0-rc.1`).
 - **Upstream feature**: a panel parse job runs through `ctx.jobs`, and settlement posts a background-job status notice to the owning session.
 - **Upstream defect**: the notice only asks the model to read the job output; a parse job's output is a receipt (artifactId, character count, bounded preview) with no body or readable path. An idle session is woken by `followup`, the model searches the host filesystem, and it produces an unsolicited report.
 - **Local patch**: `EnrichmentParseJobs` in `src/enrichment/parse-jobs.ts` registers the job with `owner`, leaves `toolCall` empty, and holds overlapping `ctx.jobs.wait` successors (`holdNotice`, `PARSE_NOTICE_WAIT_MS`, `PARSE_NOTICE_REARM_MS`); settlement is marked `awaited`, so the tool-jobs delivery condition skips it. The waiters consume no output, cancel no job, and remove no settlement record.
@@ -55,16 +41,16 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Upstream**: pnpm 11 `strictDepBuilds`; `onnxruntime-web` transitively depends on `protobufjs`, which ships an empty `postinstall`.
 - **Upstream feature**: local semantic ranking uses onnxruntime-web.
 - **Upstream defect**: an undecided dependency build script makes the whole pnpm install exit non-zero (`ERR_PNPM_IGNORED_BUILDS`), and desktop plugin installation rolls back.
-- **Local patch**: the runtime is not a dependency but a packaged asset: `scripts/vendor-onnxruntime.mjs` copies the Node entry, wasm glue, and binary into `assets/onnxruntime/<version>/`, writes `provenance.json` (source, bytes, SHA-256) and the MIT license; `semantic/runtime.ts` loads the entry by absolute URL and points `env.wasm.wasmPaths` at that directory; `verify:pack` checks hashes, the license, and that the three files are in the package.
+- **Local patch**: the runtime is not a dependency but a packaged asset: `scripts/vendor-onnxruntime.mjs` copies the Node entry, wasm glue, and binary into `assets/onnxruntime/<version>/`, writes `provenance.json` (source, bytes, SHA-256) and the MIT license; `semantic/runtime.ts` loads the entry by absolute URL and sets `env.wasm.wasmPaths` to that directory as a `file:` URL ending in `/`; the value reaches a dynamic `import()`, which rejects a drive-letter path; `verify:pack` checks hashes, the license, and that the three files are in the package.
 - **Why this is a compromise**: the assets are generated and must be rebuilt on upgrades; `onnxruntime-common` remains a normal dependency; the package is 7.0 MB packed / 27.4 MB unpacked (`npm pack --dry-run`, 2026-11-21, including the vendored 14.8 MB wasm).
 - **Upstream expectation**: pnpm allows or exempts the build script, or `protobufjs` 8.x ships no `postinstall`.
-- **Review trigger**: onnxruntime-web upgrade (also update `SEMANTIC_RUNTIME_VERSION` and the exact devDependency), pnpm major, or a new runtime dependency.
+- **Review trigger**: onnxruntime-web upgrade (also update `SEMANTIC_RUNTIME_VERSION` and the exact devDependency), pnpm major, a new runtime dependency, or a change to how `wasmPaths` is resolved (a directory URL).
 - **Verification**: `vendor-onnxruntime.spec.ts`, `enrichment-semantic-runtime.spec.ts`, `build-approvals.spec.ts`, `verify-pack.spec.ts`; install the packed artifact into a clean profile with pnpm 11 and expect zero approvals.
 - **Follow-up**: move the runtime back to dependencies and delete the vendor script, packaged assets, and related guards.
 
 ## DN-9: The upstream "no session surface" refusal is prose only
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.3.0-rc.1`).
 - **Upstream feature**: the panel opens a local PDF through `openResource`.
 - **Upstream defect**: when the session has no mounted surface, upstream throws `new Error('sidebarRight: no session surface is mounted')` with no error code or distinguishable type.
 - **Local patch**: a `NO_SESSION_SURFACE_REFUSAL` substring constant, matched with `includes` because upstream prefixes `sidebarRight: `; other failures keep their original message.
@@ -112,7 +98,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-27: Tool parameter names are closed before execution
 
-- **Upstream**: the tool parameter DSL (pin `0.2.3-alpha.4`).
+- **Upstream**: the tool parameter DSL (pin `0.3.0-rc.1`).
 - **Upstream feature**: tool registration and parameter validation.
 - **Upstream defect**: the DSL produces an open root object, so unknown root parameters are accepted.
 - **Local patch**: the shared constructor marks the public schema `additionalProperties: false` and, on an unknown root parameter, calls the host `validateJsonSchemaValue` and throws `ToolArgsError` before any tool executes; declared fields still go through `defineTool`; unique approximate matches cover missing required/optional names without guessing ambiguous ones.
@@ -124,7 +110,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-29: Public test support and registry entry differences
 
-- **Upstream**: test-support packages (pin `0.2.3-alpha.4`).
+- **Upstream**: test-support packages (pin `0.3.0-rc.1`).
 - **Upstream feature**: host-lane `executeModelToolFixture`, `TestClient`/`SlotTestRuntime`, and published entries.
 - **Upstream defect**: the complete runtime root entry depends on loader-form `/client` artifacts; a package-internal Vitest 4 and the repository's Vitest 5 can split.
 - **Local patch**: an exact published-entry list in the test-support source gate; `client-test-platform.mjs` maps declared type paths to explicitly published production sources and fails on a missing contract or file; a single Vitest instance; real `TestClient`/`SlotTestRuntime`; the pin script fills harness overrides.
@@ -172,11 +158,11 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-50: Separate session approval and Zotero plan review
 
-- **Upstream**: `conversation.approval.detail` and the host approval command (pin `0.2.3-alpha.4`).
+- **Upstream**: `conversation.approval.detail` and the host approval command (pin `0.3.0-rc.1`).
 - **Upstream feature**: the host shows session approval and invocation details in the conversation.
 - **Upstream defect**: the host approval command owns the single `conversation.approval.detail` slot, and its response lacks a field for full plan feedback.
 - **Local patch**: after session approval, a separate Zotero plan card collects confirmation or complete revision feedback.
-- **Why this is a compromise**: write tools receive session authorization before presenting the specific write plan for review.
+- **Why this is a compromise**: Agent write tools receive session authorization before presenting the specific write plan for review; `userWriteEnabled` directly authorizes Reader owner Remote writes.
 - **Upstream expectation**: composable approval details and structured plan feedback in the approval response.
 - **Review trigger**: check the approval detail slot and response types on each host pin upgrade.
 - **Verification**: `tests/client/apply-gating.spec.ts`, `tests/client/apply.spec.ts`, and the plan-review and write specs.
@@ -220,7 +206,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-55: The deliverables turn-data augmentation is not exported publicly
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-deliverables` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-client-ui-deliverables` (pin `0.3.0-rc.1`).
 - **Upstream feature**: the deliverables card reads this turn's produced paths, changes, and delivery coordinates through `ConversationTurnDataMap['deliverables']`.
 - **Upstream defect**: the augmentation is declared only inside the package's `src/client/turn-deliverables.ts`; the public `/client` entry does not re-export it, and this repository forbids importing upstream `src/*` subpaths, so the client cannot type that key.
 - **Local patch**: `src/client/deliverables-turn-data.d.ts` restates `ProducedPath`, `PresentedPath`, `ChangesTurnData`, `DeliverablesTurnData`, and the `deliverables` key against the public `PresentedFile` from `@deepseek-ai/dsh-tool-present/types`; `tests/client/deliverables/turn-data-contract.spec.ts` pins the shape to the production reader.
@@ -244,7 +230,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-57: Restored sidebar tabs drop their navigation params
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.3.0-rc.1`).
 - **Upstream feature**: Resource tabs carry `params` through `sidebarRight.openResourceIn`; the `sidebar.right.pane.tab.title` seat renders the chip from `tab.navigation.params`, and the layout record captures `title(address)` once, at open time.
 - **Upstream defect**: After a browser reload `TabDomain.sync` rebuilds the occurrence with `params: undefined` (`tab-domain.ts`, the `hold` branch) while the layout record keeps the open-time `title(address)`. A Reader tab therefore falls back from the file name to "Reader", and the document name used by captures, citations, and the saved visit is lost with it.
 - **Local patch**: `src/client/reader/tab-title.ts` keeps up to 64 in-memory titles on open, note open, and Reader attachment switches so the host can call `title(address)` while creating the first `TabRecord`; title seats and document bodies read `params.title`, then the remembered title, then `tab.title`.
@@ -256,7 +242,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-58: Recursive source-ledger validation hits the host schema depth limit
 
-- **Upstream**: `@deepseek-ai/dsh-session-projection` (pin `0.2.3-alpha.4`) and `@deepseek-ai/dsh-chunked-list` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-session-projection` (pin `0.3.0-rc.1`) and `@deepseek-ai/dsh-chunked-list` (pin `0.3.0-rc.1`).
 - **Upstream feature**: Source projection stores and validates ordered source checkpoint records as a chunked-list chain.
 - **Upstream defect**: The recursively composed checkpoint schema reaches the host schema nesting limit on a sufficiently long valid chain and rejects a readable session projection.
 - **Local patch**: `src/session-projection/source-ledger.ts` walks each `previous` link iteratively, validates node shape with the Harness chunk schema, and rejects cycles; `tests/host/source-ledger-cache.spec.ts` covers a 100,000-block chain through schema replay, a malformed predecessor, and a cycle.
@@ -266,21 +252,21 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Verification**: `tests/host/source-ledger-cache.spec.ts` checks the 100,000-block replay, a malformed predecessor, and cycle detection; `npm run harness:check` verifies the pinned upstream version.
 - **Follow-up**: Delete the local iterative validation and this entry once upstream iterative validation covers the full chain contract; keep the regression cases.
 
-## DN-59: ui-conversation does not declare its file-reference dependency
+## DN-59: ui-conversation keeps file-reference in devDependencies
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-conversation` (pin `0.2.3-alpha.4`).
-- **Upstream feature**: The client conversation apply layer parses `file-reference` grammar in `apply.ts` as a runtime value dependency.
-- **Upstream defect**: `src/client/apply.ts` value-imports `@deepseek-ai/dsh-file-reference/grammar`, but that package's `package.json` does not declare `@deepseek-ai/dsh-file-reference`. The package is published at alpha.4, yet it never enters the npm dependency tree, so Vite fails while resolving the client graph.
-- **Local patch**: The root `devDependencies` declares the exact `@deepseek-ai/dsh-file-reference: 0.2.3-alpha.4` so `npm install` installs it; plugin source does not import it.
-- **Why this is a compromise**: This is a missing runtime dependency of a host package; the plugin only places the package in the dependency tree for the host. It lives in `devDependencies` because only the build and tests need it.
-- **Upstream expectation**: `dsh-client-ui-conversation` declares `@deepseek-ai/dsh-file-reference` in its own `dependencies` and ships it with the pin.
-- **Review trigger**: After a pin upgrade, check `dsh-client-ui-conversation`'s `apply.ts` import and its dependency declaration; remove this devDependency and entry once upstream declares it.
-- **Verification**: The client apply/parsed-document suites in `npm test` pass; `npm ls @deepseek-ai/dsh-file-reference` resolves to the pin.
-- **Follow-up**: Remove the devDependency once upstream declares it; keep the client suites as the regression.
+- **Upstream**: `@deepseek-ai/dsh-client-ui-conversation` (pin `0.3.0-rc.1`).
+- **Upstream feature**: The Client assembly loads the file-reference capability as a module dependency.
+- **Upstream defect**: `dsh-client-ui-conversation` imports `@deepseek-ai/dsh-file-reference` from `apply.ts`, but its published manifest still places the package in `devDependencies`; registry consumers do not install it from that field, so the plugin's client bundle needs it in the local manifest closure.
+- **Local patch**: The root `devDependencies` declares the exact `@deepseek-ai/dsh-file-reference: 0.3.0-rc.1` so the build and client tests resolve the package at the pin; plugin source does not import it directly.
+- **Why this is a compromise**: The host bundle references the package while leaving ownership to consumers in its published manifest; the plugin supplies the build input in devDependencies.
+- **Upstream expectation**: `dsh-client-ui-conversation` declares `@deepseek-ai/dsh-file-reference` in its published `dependencies`.
+- **Review trigger**: After a pin upgrade, check `packages/client/ui-conversation/package.json` at the target tag and the `apply.ts` import; remove this devDependency and entry once upstream moves it to `dependencies`.
+- **Verification**: `npm run build:client` and `tests/host/development-notes.spec.ts` pass; remove the patch once the upstream manifest moves the package to `dependencies`.
+- **Follow-up**: Remove the devDependency once upstream declares the runtime dependency; keep the client build and tests as the regression.
 
 ## DN-60: MarkdownText has no remote-image gate and does not expose the math grammar
 
-- **Upstream**: `@deepseek-ai/dsh-client-ui-primitives` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-client-ui-primitives` (pin `0.3.0-rc.1`).
 - **Upstream feature**: Parsed documents render GFM and math through `MarkdownText`; `imageSource` in `render.tsx` emits remote images as `<img src>`, while `math.ts` treats a span as math only when `texParses` succeeds.
 - **Upstream defect**: The pinned `MarkdownText` has no `remoteImages: 'allow' | 'block'` policy, and `imageSource` lets remote URLs through. Neither `parseGfmWithMath` nor `texParses` is exported from `/client`. The trigger is an image inside a span the host rejects as TeX, not an arbitrary `.png`: most image syntax is valid TeX. `&` (alignment tab), `#` (macro parameter), an unmatched `{`, or an undefined control sequence makes `texParses` fail, so the host falls back to GFM and emits `<img src>`; for example, `$![x](https://tracker.example/a?x=1&y=2)$` fails on `&`. The plugin previously pre-parsed with `micromark-extension-math`, which recognizes only `$...$`/`$$...$$` and does not validate KaTeX, so it missed this path and rewrote `\(...\)` as plain text, splitting formula semantics from the renderer.
 - **Local patch**: `src/sources/vendor/host-math.ts` and `host-tex-parses.ts` are generated from the pinned host source and hash-locked by `src/sources/vendor/host-math.lock.json`; `src/client/remote-image-links.ts` and `src/enrichment/markdown-images.ts` both pre-parse with that grammar. Invalid TeX is no longer a math node, so its image nodes are walked and rewritten to explicit links; valid formulas stay math nodes. Every Markdown path in `ParsedDocumentTab.tsx` and `ReaderTextDocument.tsx` passes through this gate. P0 is closed.
@@ -292,7 +278,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 
 ## DN-61: The plan-review intent has no localized display
 
-- **Upstream**: `@deepseek-ai/dsh-user-questions` (pin `0.2.3-alpha.4`).
+- **Upstream**: `@deepseek-ai/dsh-user-questions` (pin `0.3.0-rc.1`).
 - **Upstream feature**: The `plan-review` intent carries only `kind`, `approve`, and an optional `callId`; the `approval` intent is the one with `display: { question, detail, approve }`.
 - **Upstream defect**: The question and Apply/Cancel options in `src/write-approval.ts` can only send English wire copy; they cannot localize to the browser locale.
 - **Local patch**: None. The plugin adds no locale split or second answer value; `ctx.locale` is client-only, so the host-side `askPlanApproval` cannot read the browser locale. Writing Chinese into `option.label` would change the `approve` answer value and break `selected[0] === APPROVE_LABEL`.

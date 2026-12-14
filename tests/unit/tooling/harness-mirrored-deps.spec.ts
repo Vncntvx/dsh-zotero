@@ -7,7 +7,6 @@
  * `harness-state` reads the tag; with a registry-only install (CI) it reads the
  * committed fixture. This spec is what keeps the fixture honest: a pin bump
  * that forgets to re-extract it, or a mirror floor that drifted, fails here.
- * @module tests/unit/harness-mirrored-deps
  */
 
 import { readFileSync } from 'node:fs'

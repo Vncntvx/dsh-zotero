@@ -1,5 +1,5 @@
 {
-  "pin": "dsh-v0.2.3-alpha.4",
-  "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+  "pin": "dsh-v0.3.0-rc.1",
+  "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
   "packageManager": "pnpm@11.28.5"
 }

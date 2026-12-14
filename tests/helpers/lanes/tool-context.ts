@@ -1,12 +1,18 @@
 /** Minimal host tool runtime shared by independent verification lanes. */
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 
-/** Mount the prompt and its required registry, optionally isolated from the plugin under test. */
+/**
+ * Mount the host install chain every tool service depends on:
+ * `sessionData → sessionProjections → systemPrompt`. The registry requires a
+ * session-data provider before it registers prompts or tools.
+ */
 export async function mountSystemPrompt(ctx: Context): Promise<void> {
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
 }

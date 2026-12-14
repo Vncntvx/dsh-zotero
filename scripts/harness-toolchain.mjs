@@ -1,5 +1,12 @@
 import { execFileSync, execSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -154,17 +161,21 @@ export function extractHarnessToolchain(harnessRoot, pin) {
 export function readHarnessToolchain(harnessRoot, pin) {
   const snapshot = JSON.parse(readFileSync(toolchainFixture, 'utf8'))
   consumerDependencies(pin, snapshot)
-  let commit
-  if (existsSync(harnessRoot)) {
-    try {
-      commit = git(harnessRoot, ['rev-parse', '--verify', `${snapshot.pin}^{commit}`])
-    } catch {}
+  if (!existsSync(harnessRoot)) return snapshot
+
+  let checkoutRoot
+  try {
+    checkoutRoot = realpathSync(git(harnessRoot, ['rev-parse', '--show-toplevel']))
+  } catch {
+    // CI and consumer fixtures intentionally work from the committed snapshot
+    // when the sibling harness checkout is absent or is not a Git worktree.
+    return snapshot
   }
-  if (commit) {
-    const tagged = extractHarnessToolchain(harnessRoot, pin)
-    if (snapshot.commit !== tagged.commit || snapshot.packageManager !== tagged.packageManager)
-      throw new Error(`Harness toolchain snapshot disagrees with ${snapshot.pin}`)
-  }
+  if (checkoutRoot !== realpathSync(harnessRoot)) return snapshot
+
+  const tagged = extractHarnessToolchain(harnessRoot, pin)
+  if (snapshot.commit !== tagged.commit || snapshot.packageManager !== tagged.packageManager)
+    throw new Error(`Harness toolchain snapshot disagrees with ${snapshot.pin}`)
   return snapshot
 }
 

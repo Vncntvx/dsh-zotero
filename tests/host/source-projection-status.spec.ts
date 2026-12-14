@@ -4,19 +4,14 @@
  * stays explicit after the fiber unwinds, and a composed-but-pending attempt
  * reads as pending rather than absence. The fold itself is owned by
  * `source-ledger.spec.ts`.
- * @module tests/host/source-projection-status
  */
 
 import { describe, expect, it } from 'vitest'
 import { ZOTERO_SOURCE_PROJECTION_FAILED } from '../../src/contract.js'
 import { Context } from '@deepseek-ai/cordis'
-import {
-  MemorySessionDataService,
-  createUnpublishedSession,
-} from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { mountSystemPrompt } from '../helpers/lanes/tool-context.js'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { deferred } from '../helpers/sync.js'
 import { projectionHandle, stubProjections } from './support/session-projections.ts'
@@ -65,7 +60,6 @@ describe('the projection registration', () => {
     const ctx = new Context()
     await mountSystemPrompt(ctx.isolate('sessionProjections'))
     await ctx.plugin(ToolRuntime, {})
-    await ctx.plugin(MemorySessionDataService)
     const started = deferred<void>()
     const failure = new Error('projection storage unavailable')
     stubProjections(ctx, () => {
@@ -95,25 +89,24 @@ describe('the projection registration', () => {
 
   it('releases the projection registration with the service fiber', async () => {
     const ctx = new Context()
-    await mountSystemPrompt(ctx.isolate('sessionProjections'))
+    await mountSystemPrompt(ctx)
     await ctx.plugin(ToolRuntime, {})
-    const projections = new SessionProjectionRegistry(ctx)
     const serviceFiber = ctx.plugin(ZoteroService, {})
     await serviceFiber
 
     await expect(
       (ctx.get('zotero') as ZoteroService).sourceProjectionStatus(new AbortController().signal),
     ).resolves.toEqual({ state: 'ready' })
-    const registrations = (
-      projections as unknown as {
-        registrations: Map<string, { refs: number }>
-      }
-    ).registrations
-    expect(registrations.get('zoteroSources')?.refs).toBe(1)
+    // Observe a live registration through its snapshot; reference bookkeeping
+    // is private on this pin.
+    const session = await createUnpublishedSession(ctx, { id: SessionId('projection-release') })
+    const registered = () =>
+      ctx.sessionProjections.getProjections(session).meta.zoteroSources !== undefined
+    expect(registered()).toBe(true)
 
     await serviceFiber.dispose()
 
-    expect(registrations.get('zoteroSources')?.refs).toBe(0)
+    expect(registered()).toBe(false)
     await ctx.fiber.dispose()
   })
 

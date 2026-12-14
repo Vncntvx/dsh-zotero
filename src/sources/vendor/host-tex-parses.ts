@@ -1,5 +1,5 @@
 /**
- * Generated from @deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4. Do not edit.
+ * Generated from @deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.1. Do not edit.
  * Regenerate with `node scripts/sync-host-math.mjs --write`.
  */
 import katex from 'katex'

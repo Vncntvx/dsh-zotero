@@ -1,5 +1,5 @@
 /** One shared status request with an owned deadline and explicit retry after failure. */
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroStatusView } from '../contract.ts'
 
 const STATUS_PROBE_TIMEOUT_MS = 30_000

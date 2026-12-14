@@ -11,7 +11,6 @@
  *
  * Usage: node scripts/link-local-harness.mjs [--check]
  *   --check  report ok/relink/link without mutating node_modules
- * @module scripts/link-local-harness
  */
 
 import {

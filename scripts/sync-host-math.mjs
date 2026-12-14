@@ -93,7 +93,14 @@ function generatedMath(mathSource, version) {
 function currentVersion() {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const version = manifest.devDependencies?.[hostPackage]
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+-alpha\.\d+$/u.test(version))
+  // The vendored grammar is tied to one exact host release, so the pin must be
+  // an exact version — a range would let the installed source drift from the
+  // recorded hashes. Any upstream prerelease shape is accepted (`-alpha.N`,
+  // `-rc.N`, or a final release); only range syntax is refused.
+  if (
+    typeof version !== 'string' ||
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/u.test(version)
+  )
     throw new Error(`package.json has no exact ${hostPackage} pin`)
   return version
 }

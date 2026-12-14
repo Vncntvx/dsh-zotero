@@ -52,7 +52,6 @@ export { harnessUpperBoundOf } from './shared/harness-version.mjs'
  *   # After --write, refresh both lockfiles:
  *   npm install --package-lock-only
  *   npm install --package-lock-only --prefix tests/fixtures/dsh-cli-consumer
- * @module scripts/harness-state
  */
 
 import { execFileSync } from 'node:child_process'
@@ -68,7 +67,6 @@ import {
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { minVersion, satisfies, validRange } from 'semver'
-import { stripCommentsAndStrings } from './shared/source-scan.mjs'
 import { lockedPathOf, lockedProxyUndiciVersion } from './shared/lockfile.mjs'
 import {
   collectHarnessPackages,
@@ -111,12 +109,6 @@ import {
  * @typedef {{ version?: string, dependencies?: DependencyMap, devDependencies?: DependencyMap, peerDependencies?: DependencyMap }} LockEntry
  * @typedef {Record<string, LockEntry>} LockPackages
  * @typedef {{ packages: LockPackages }} Lockfile
- */
-
-/**
- * Referenced only so `noUnusedLocals` keeps the imported bindings.
- * @typedef {typeof satisfies} SemverSatisfiesImport
- * @typedef {typeof stripCommentsAndStrings} StripCommentsAndStringsImport
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')

@@ -5,7 +5,6 @@
  * registry freshness, and `scripts/harness-state.mjs` gates their floors
  * against the pin tag. One list, two consumers — a second copy here would let
  * the two checks drift apart silently.
- * @module scripts/shared/harness-mirrored-deps
  */
 
 export const HARNESS_MIRRORED = new Set([
@@ -34,6 +33,7 @@ export const HARNESS_MIRRORED = new Set([
   'micromark-util-sanitize-uri',
   'micromark-util-symbol',
   'micromark-util-types',
+  'pdfjs-dist',
   'react',
   'react-dom',
   'shiki',

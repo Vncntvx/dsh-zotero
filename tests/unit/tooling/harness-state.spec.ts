@@ -3,7 +3,6 @@
  * peers become >=pin and engines the bounded tested line, the lockfile resolves the pin, and vendored
  * framework floors match the sibling. Documents are out of scope: they record
  * what each released plugin version required, not the current pin.
- * @module tests/unit/harness-state
  */
 
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'

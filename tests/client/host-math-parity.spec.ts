@@ -46,7 +46,12 @@ describe('vendored host math', () => {
       generated: Record<string, string>
     }
     expect(lock.package).toBe('@deepseek-ai/dsh-client-ui-primitives')
-    expect(lock.version).toBe('0.2.3-alpha.4')
+    // The lock names the pin it was generated from; the pin script rewrites it.
+    expect(lock.version).toBe(
+      JSON.parse(readFileSync(new URL('package.json', root), 'utf8')).devDependencies[
+        '@deepseek-ai/dsh-client-ui-primitives'
+      ],
+    )
     expect(lock.sources['math.ts']).toBe(sha256(new URL('math.ts', hostRoot)))
     expect(lock.sources['katex.tsx']).toBe(sha256(new URL('katex.tsx', hostRoot)))
     expect(lock.generated['host-math.ts']).toBe(

@@ -2,7 +2,6 @@
  * The sibling monorepo's package enumerator, shared by the pin keeper and the
  * local link bootstrap so the two can never disagree about which
  * `@deepseek-ai/*` packages the harness tree carries.
- * @module scripts/shared/harness-packages
  */
 
 import { readFileSync, readdirSync } from 'node:fs'

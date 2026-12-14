@@ -6,7 +6,6 @@
  * in-process modules and a MockZotero answering the loopback calls. Specs
  * that need the loader's own seams (entry updates, row unloading) boot here;
  * the hand-built `ctx.plugin(...)` wiring lives in the host lane.
- * @module tests/helpers/lanes/composition-lane
  */
 
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -18,6 +17,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include, { type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
@@ -57,6 +57,7 @@ export async function setupCompositionLane(
   await writeFile(
     configPath,
     [
+      "- name: '@deepseek-ai/dsh-agent-loop-testkit'",
       "- name: '@deepseek-ai/dsh-session-projection'",
       "- name: '@deepseek-ai/dsh-system-prompt'",
       "- name: '@deepseek-ai/dsh-tools'",
@@ -73,6 +74,7 @@ export async function setupCompositionLane(
   // itself would skip that step, so every composition spec would pass even if
   // the shipped entry shape stopped surviving it.
   const modules = new Map<string, { default: unknown }>([
+    ['@deepseek-ai/dsh-agent-loop-testkit', { default: MemorySessionDataService }],
     ['@deepseek-ai/dsh-session-projection', { default: SessionProjectionRegistry }],
     ['@deepseek-ai/dsh-system-prompt', { default: SystemPrompt }],
     ['@deepseek-ai/dsh-tools', { default: ToolRuntime }],

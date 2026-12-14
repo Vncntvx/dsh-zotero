@@ -166,8 +166,7 @@ it('reports a closed session as not found', async () => {
   ).rejects.toBeInstanceOf(ZoteroError)
 })
 
-it('replays a stale checkpoint through the registry and locates the annotation comment', async () => {
-  lane = await setupCompositionLane()
+it('replays a stale checkpoint through the unit contract and locates the annotation comment', async () => {
   const now = createEventFactory()
   const comment = 'The control group excludes the relevant population.'
   const position = { pageIndex: 6, rects: [{ x: 1, y: 2, width: 3, height: 4 }] }
@@ -197,21 +196,17 @@ it('replays a stale checkpoint through the registry and locates the annotation c
       },
     }),
   ]
-  const registry = lane.context.sessionProjections
-  const checkpoint = { zoteroSources: { ver: 7, seq: SessionSeq(2), val: { invalid: true } } }
-  expect(registry.viewCheckpoint(checkpoint)).toEqual({})
-  expect(registry.restoreFloor(checkpoint)).toBe(0)
-  const { checkpoint: rebuilt, snapshot } = registry.restore(
-    checkpoint,
-    events,
-    SessionLogOffset(0),
-    buildSessionHeader(SessionId('locate-replay')),
-    SessionLogOffset(0),
-  )
-  expect(rebuilt.zoteroSources?.ver).toBe(8)
-  expect(snapshot.values.zoteroSources).toBeDefined()
+  // The host sends a persisted row with a different `ver` back to `init`. The
+  // plugin stamps that version and refuses unusable state, so a stale row
+  // starts the fold at `init` and the log replays from there.
   const projection = createSourceLedgerProjection()
-  const state = projection.definition.stateSchema.parse(rebuilt.zoteroSources?.val)
+  const { definition } = projection
+  expect(definition.stateVersion).toBe(8)
+  expect(definition.stateSchema.safeParse({ invalid: true }).success).toBe(false)
+  const header = buildSessionHeader(SessionId('locate-replay'))
+  const zero = SessionLogOffset(0)
+  let state = definition.init(header, zero)
+  for (const event of events) state = definition.apply(state, event)
   expect(
     locateProjectionEvidence(projection.fullWorkspaceOf(state), 'excludes the relevant population'),
   ).toMatchObject([

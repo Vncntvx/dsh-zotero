@@ -4,7 +4,6 @@
  * `node_modules` is still judged by its build freshness. Small source trees
  * exercise the import scan's syntax and traversal rules independently of
  * repository size.
- * @module tests/unit/harness-artifacts
  */
 
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'

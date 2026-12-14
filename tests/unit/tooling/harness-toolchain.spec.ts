@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import {
@@ -9,11 +10,22 @@ import {
   readHarnessToolchain,
 } from '../../../scripts/harness-toolchain.mjs'
 import snapshot from '../../fixtures/harness-toolchain-pin.json' with { type: 'json' }
+import { withTempDir } from '../../helpers/temp-dir.js'
 
 const pin = snapshot.pin.slice('dsh-v'.length)
 
-it('accepts a consumer manifest and lockfile at the current pin', () => {
+it('uses the committed snapshot without a sibling checkout', () => {
   expect(readHarnessToolchain('/absent/sibling', pin)).toEqual(snapshot)
+})
+
+it('requires the pinned tag when a sibling Git checkout is present', async () => {
+  await withTempDir(async (root) => {
+    execFileSync('git', ['init', '--quiet', root])
+    expect(() => readHarnessToolchain(root, pin)).toThrow()
+  })
+})
+
+it('accepts a consumer manifest and lockfile at the current pin', () => {
   const manifest = JSON.parse(readFileSync(consumerManifestPath, 'utf8'))
   const lock = JSON.parse(readFileSync(consumerLockPath, 'utf8'))
   expect(consumerProblems(manifest, lock, pin, snapshot)).toEqual([])
