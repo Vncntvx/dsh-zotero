@@ -3,7 +3,6 @@ import { assertWritePayload } from '../write-bounds.js'
  * The `zotero_create_collection` tool: create a collection, optionally under a
  * parent. A sibling that already carries the name refuses the write before any
  * POST. A read-only sibling check runs before approval and again before dispatch.
- * @module dsh-zotero/tools/create-collection
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -33,7 +32,7 @@ import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../writ
 import type { ZoteroService } from '../service.js'
 import type { ZoteroCreateCollectionOutcome, ZoteroCreateCollectionRequest } from '../types.js'
 
-export const CREATE_COLLECTION_PARAMETERS = {
+const CREATE_COLLECTION_PARAMETERS = {
   name: {
     type: 'string',
     required: true,
@@ -69,7 +68,6 @@ const CREATE_COLLECTION_OUTPUT_SCHEMA = {
 
 type CreateCollectionOutput = InferValue<typeof CREATE_COLLECTION_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function createCollectionPlan(args: CreateCollectionArgs): string {
   return [
     '**Create a Zotero collection**',

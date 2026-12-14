@@ -13,7 +13,6 @@
  *
  * It follows the harness's own `SettingsFormModel` pattern: staged edits,
  * revision-fenced atomic mutations, discard on unmount.
- * @module dsh-zotero/client/scholarly-form-controller
  */
 
 import {
@@ -30,7 +29,7 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { CREDENTIAL_REFERENCE, credentialRefFieldSpec } from './helpers/credential-reference.ts'
 export { CREDENTIAL_REFERENCE }
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { asFormScope } from './helpers/form-scope.ts'
 import type { NamespaceStatus } from './helpers/namespace-status.ts'
 import {
@@ -338,7 +337,6 @@ export class ScholarlyFormController {
       return {}
     }
     const response = await this.credentialsPort.describe(refs)
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- dispose() can run during the await.
     if (this.disposed || !response.ok) return undefined
     if (sequence === this.credentialReadSequence) {
       const next: Partial<Record<ScholarlySecretKey, ScholarlyCredentialAnswer>> = {}

@@ -3,7 +3,6 @@
  * server-side collection navigation with breadcrumb walks, saved searches,
  * scoped tag facets, item types, and per-type metadata fields). Argument
  * cross-constraints fail closed at the entry before any request.
- * @module dsh-zotero/local/browse-domain
  */
 
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -64,9 +63,6 @@ import type {
   ZoteroBrowseRequest,
   ZoteroBrowseResult,
   ZoteroCollectionInfo,
-  ZoteroCreatorTypeInfo,
-  ZoteroItemFieldInfo,
-  ZoteroItemTypeInfo,
   ZoteroLibraryInfo,
   ZoteroTagInfo,
 } from '../types.js'
@@ -159,26 +155,18 @@ export async function runBrowse(
   }
 }
 
-/**
- * The shared result envelope for a browse page.
- *
- * Every arm of this module returns the same shape, so a change to paging
- * (an additional cursor field, a different omission rule) belongs here
- * rather than in six places. `kind` decides the payload type, so callers
- * pass the slice they actually return.
- */
-function browsePage(
-  kind: ZoteroBrowseKind,
+function browsePage<K extends ZoteroBrowseKind>(
+  kind: K,
   page: {
     libraryVersion?: number
-    items: ZoteroBrowseItem[]
+    items: ZoteroBrowseItem<NoInfer<K>>[]
     total: number
     offset: number
     next: number | undefined
     library?: SupportedLocalLibrary
     serverId?: string
   },
-): ZoteroBrowseResult {
+) {
   return {
     kind,
     ...(page.libraryVersion !== undefined ? { libraryVersion: page.libraryVersion } : {}),
@@ -212,7 +200,6 @@ async function browseLibraries(
 export async function discoverLibraries(client: ZoteroHttpClient, signal?: AbortSignal) {
   let serverId: string | undefined
   const items: ZoteroLibraryInfo[] = []
-  // personal always present
   items.push({ library: PERSONAL_LIBRARY, name: 'My Library' })
   // try to discover groups; Zotero 7/8/9 may 404
   try {
@@ -558,18 +545,17 @@ async function browseItemFields(
  * memory, so pagination is slicing, and a request past the end is legitimate
  * (unlike a server-paged page, where it would contradict the total).
  */
-function clientSlicedPage(
-  kind: 'itemTypes' | 'itemFields',
-  items: readonly (ZoteroItemTypeInfo | ZoteroItemFieldInfo | ZoteroCreatorTypeInfo)[],
+function clientSlicedPage<K extends 'itemTypes' | 'itemFields'>(
+  kind: K,
+  items: readonly ZoteroBrowseItem<NoInfer<K>>[],
   request: ZoteroBrowseRequest,
   serverId: string | undefined,
-): ZoteroBrowseResult {
+) {
   const slice = items.slice(request.offset, request.offset + request.limit)
   return browsePage(kind, {
     items: slice,
     total: items.length,
     offset: request.offset,
-    // Client-sliced: a request past the end of the list is legitimate.
     next: nextOffsetOf(request.offset, slice.length, items.length),
     ...(serverId !== undefined ? { serverId } : {}),
   })

@@ -12,7 +12,6 @@
  * plugin details page. The official `<SettingsForm>` supplies the chrome
  * (status lines, failed notice, save button); this module owns the group cards
  * and per-field controls.
- * @module dsh-zotero/client/ZoteroSettingsForm
  */
 
 import type { ReactNode } from 'react'
@@ -32,7 +31,7 @@ import {
   type ZoteroCardState,
 } from './zotero-card-controller.ts'
 import type { ZoteroLocaleKey } from './locales.ts'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../contract.ts'
 import { WriteGrantAction } from './components/WriteGrantAction.tsx'
 import css from './ZoteroSettingsForm.module.css'
@@ -52,7 +51,6 @@ interface ZoteroSettingsFormProps {
   t: (key: ZoteroLocaleKey) => string
   /** The card snapshot, from the surface's bound selector. */
   state: ZoteroCardState
-  /** The form's staged-edit actions. */
   actions: ZoteroFormActions
   /** Live connectivity probe, for the write-grant row. */
   probe?: () => Promise<RemoteResult<ZoteroStatusView>>

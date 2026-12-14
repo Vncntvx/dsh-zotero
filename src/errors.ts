@@ -16,7 +16,7 @@ import {
   ZOTERO_URL_PDF_NETWORK,
   type ZoteroErrorCode,
 } from './error-codes.js'
-/** Stable error classes and codes for the Zotero domain. @module dsh-zotero/errors */
+/** Stable error classes and codes for the Zotero domain. */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
@@ -103,7 +103,7 @@ export function invalid(message: string): never {
 }
 
 /** Setting checkbox label in Zotero Preferences -> Advanced -> Allow other applications... */
-export const ZOTERO_ALLOW_OTHER_APPLICATIONS_HINT =
+const ZOTERO_ALLOW_OTHER_APPLICATIONS_HINT =
   'Allow other applications on this computer to communicate with Zotero'
 
 /** Shown when Zotero cannot be reached at all. */
@@ -487,6 +487,7 @@ export const ZOTERO_REMOTE_REASON: Record<
   ZOTERO_WRITE_CONFLICT: 'zotero/write',
   ZOTERO_WRITE_RATE_LIMITED: 'zotero/write',
   ZOTERO_SUBAGENT_WRITE_DENIED: 'zotero/write',
+  ZOTERO_SHELL_WRITE_DENIED: 'zotero/write',
   ZOTERO_RESEARCH_BUDGET_EXHAUSTED: 'zotero/capability-unavailable',
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE: 'zotero/write',
 }

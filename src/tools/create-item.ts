@@ -3,7 +3,6 @@
  * field set. No BibTeX/CSL-JSON channel exists: `POST /items` only accepts
  * Zotero item JSON, so the entry is assembled field by field. The
  * plan-review approval runs before Zotero is contacted.
- * @module dsh-zotero/tools/create-item
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -38,7 +37,7 @@ import type { ZoteroService } from '../service.js'
 import { assertWritePayload } from '../write-bounds.js'
 import type { ZoteroCreateItemOutcome, ZoteroCreateItemRequest } from '../types.js'
 
-export const CREATE_ITEM_PARAMETERS = {
+const CREATE_ITEM_PARAMETERS = {
   itemType: {
     type: 'string',
     required: true,
@@ -82,7 +81,6 @@ const CREATE_ITEM_OUTPUT_SCHEMA = {
 
 type CreateItemOutput = InferValue<typeof CREATE_ITEM_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function createItemPlan(args: CreateItemArgs): string {
   const lines = [
     '**Create a Zotero item**',

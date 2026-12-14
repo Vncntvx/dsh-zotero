@@ -4,8 +4,6 @@
  *
  * Fixtures shared with the markup/store specs live in their own files; this one
  * covers only what a resolver failure has to say.
- *
- * @module tests/scholarly/resolution
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,7 +93,7 @@ describe('PDF text extraction & fulltext resolution', () => {
 
   it('extracts plain text from valid PDF buffer', async () => {
     const text = await extractPdfText(new Uint8Array(Buffer.from(minimalPdf)))
-    expect(text).toContain('[page 1]')
+    expect(text).toMatch(/\[page 1\][\s\S]*Hello World Test/)
   })
 
   it('resolves fulltext for arXiv HTML paper', async () => {

@@ -1,6 +1,5 @@
 /**
  * Normalize a parent item and its bounded child listings into item detail.
- * @module dsh-zotero/normalize-item-detail
  */
 
 import { journalNameOf } from './journal-metrics.js'
@@ -210,7 +209,12 @@ export function normalizeItemDetail(input: NormalizeItemDetailInput): ZoteroItem
   const year = parsedYearOf(parsedDate)
   const version = record.version
   const versionNumber =
-    typeof version === 'number' && Number.isInteger(version) ? version : undefined
+    typeof version === 'number' &&
+    Number.isSafeInteger(version) &&
+    version >= 0 &&
+    (data?.version === undefined || data.version === version)
+      ? version
+      : undefined
   const tags = normalizeTags(data)
   const itemType = asString(data?.itemType) ?? asString(record.itemType) ?? ''
   const publicationTitle =

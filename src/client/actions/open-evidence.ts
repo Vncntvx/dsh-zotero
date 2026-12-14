@@ -7,11 +7,10 @@
  * session reader with the evidence target, or download an authorized URL PDF
  * and hand its lease to the reader tab. The helper is read-only; it never
  * writes the library.
- * @module dsh-zotero/client/actions/open-evidence
  */
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ZoteroAttachmentLocationView, ZoteroUrlPdfView } from '../../contract.ts'
 import type { LibraryPreferences } from '../../library-preferences.ts'

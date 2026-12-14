@@ -5,11 +5,10 @@
  * the in-memory key; Zotero's own copy of an Always-Allow key is untouched,
  * so the copy says the next write asks again rather than claiming a Zotero
  * change.
- * @module dsh-zotero/client/components/WriteGrantAction
  */
 
 import { useState, type ReactNode } from 'react'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button, RiskConfirmation } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from '../locales.ts'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../../contract.ts'

@@ -4,7 +4,6 @@
  * collections, and source relations. The plan-review approval runs before
  * Zotero is contacted; the markdown body is converted to note HTML by the
  * write domain under the escape-unknown grammar.
- * @module dsh-zotero/tools/create-note
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -43,7 +42,7 @@ import type { ZoteroService } from '../service.js'
 import { assertWritePayload } from '../write-bounds.js'
 import type { ZoteroCreateNoteOutcome, ZoteroCreateNoteRequest } from '../types.js'
 
-export const CREATE_NOTE_PARAMETERS = {
+const CREATE_NOTE_PARAMETERS = {
   parentItem: {
     type: 'string',
     description: `A ${WRITE_REF_ARG_HINT} ref the note attaches under as a child note; omit for a standalone note. A child note inherits its parent's collections. Provide metadata fields (parentItem, collections, tags, sourceRefs) before markdown in the arguments.`,
@@ -111,7 +110,6 @@ const CREATE_NOTE_OUTPUT_SCHEMA = {
 
 type CreateNoteOutput = InferValue<typeof CREATE_NOTE_OUTPUT_SCHEMA>
 
-/** The deterministic plan markdown the approval card renders. */
 export function createNotePlan(args: CreateNoteArgs): string {
   // buildRequest already refused non-empty collections on a child note, so a
   // planned child write never carries collections. The card must say what the

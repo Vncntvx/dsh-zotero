@@ -16,8 +16,8 @@ const TOOL_NAMES = [
   ...SCHOLARLY_TOOL_NAMES,
 ] as const
 
-describe('Zotero tool environment contract', () => {
-  it('declares every registered tool independent of the selected environment', async () => {
+describe('Zotero tool host contract', () => {
+  it('declares every registered tool independent of host selection', async () => {
     const lane = await setupHostLane(
       { writeEnabled: true, userWriteEnabled: true },
       {
@@ -30,7 +30,7 @@ describe('Zotero tool environment contract', () => {
     try {
       for (const name of TOOL_NAMES) {
         expect(lane.tool(name), name).toBeDefined()
-        expect(lane.tool(name)?.environment, name).toBe('independent')
+        expect(lane.tool(name)?.host, name).toBe('independent')
       }
     } finally {
       await lane.teardown()

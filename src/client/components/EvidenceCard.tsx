@@ -6,11 +6,10 @@
  * tags and page labels, and the per-source availability lines. Everything
  * here is provable session facts: the panel never claims the passages
  * supported the answer.
- * @module dsh-zotero/client/components/EvidenceCard
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { IconLinkOutlineRegular, Tag, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroAttachmentLocationView } from '../../contract.ts'
 import { joinNonEmpty, shortKeyOf } from '../../sources/presenters.js'

@@ -72,7 +72,6 @@ function FileResultBody(props: Props & { sessionId: string }) {
           />
         </>
       )}
-      {/* Failure message at the card end. */}
       {state.error && (
         <p role="alert" className={`${noticeCss.notice} ${noticeCss.noticeError}`}>
           {state.error}

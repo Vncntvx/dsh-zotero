@@ -30,8 +30,10 @@ afterEach(async () => {
 })
 
 describe('plugin tool parameter closure', () => {
-  it('advertises closed root parameters for all thirty actual registrations', () => {
-    for (const name of [...ZOTERO_TOOL_NAMES, ...SCHOLARLY_TOOL_NAMES])
+  const toolNames = [...ZOTERO_TOOL_NAMES, ...SCHOLARLY_TOOL_NAMES]
+
+  it(`advertises closed root parameters for all ${toolNames.length} actual registrations`, () => {
+    for (const name of toolNames)
       expect(lane.tool(name)?.parameters, name).toHaveProperty('additionalProperties', false)
   })
 

@@ -108,7 +108,9 @@ function renderGetBatch(_args: Args, value: Output): ContentBlock[] {
   ]
   for (const entry of value.items) {
     if (entry.status === 'ok')
-      lines.push(`- ${entry.ref}: ${entry.item.title || entry.item.itemType}`)
+      lines.push(
+        `- ${entry.item.ref ?? entry.ref}: ${entry.item.title || entry.item.itemType} (${entry.item.version === undefined ? 'version unavailable; do not edit' : `item version ${entry.item.version}`})${entry.item.url ? ` URL: ${entry.item.url}` : ''}`,
+      )
     else
       lines.push(
         `- ${entry.ref}: ${entry.code} — ${entry.message}${entry.next === undefined ? '' : ` (${entry.next})`}`,

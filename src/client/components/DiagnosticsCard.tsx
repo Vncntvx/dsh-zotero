@@ -12,11 +12,10 @@
  * surface and leaves the connection card above it rendering. It paints only
  * after the first answer arrives, so a diagnostics-off page never flashes an
  * empty card.
- * @module dsh-zotero/client/components/DiagnosticsCard
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   Button,
   DisclosureRow,

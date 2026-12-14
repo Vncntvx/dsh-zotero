@@ -4,7 +4,6 @@
  * different `Zotero-Server-ID`, even inside the TTL window. After a profile
  * or database switch, same-key objects are different objects, so serving the
  * old instance's cached graph would be a provenance error.
- * @module tests/provider/identity
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -38,7 +37,11 @@ import {
 } from '../helpers/server/objects.js'
 import { serveJson, serveStatus } from '../helpers/server/serve.js'
 import { deferred } from '../helpers/sync.js'
-import { normalizedServerId, serverIdFromHeaders } from '../../src/local/identity.js'
+import {
+  assertServedObjectKey,
+  normalizedServerId,
+  serverIdFromHeaders,
+} from '../../src/local/identity.js'
 import { observedServerId } from '../../src/local/changes-cursor.js'
 
 it('normalizes both reported identities and persisted fallback claims', () => {
@@ -46,6 +49,15 @@ it('normalizes both reported identities and persisted fallback claims', () => {
   expect(serverIdFromHeaders(new Headers(), ' S1 ')).toBe('S1')
   expect(observedServerId(' S1 ')).toBe('S1')
   expect(normalizedServerId(' \t ')).toBeUndefined()
+})
+
+it('refuses a served object that names another key', () => {
+  // The URL named one key and the body answered with another: serving it
+  // would attach one item's metadata to another item's identity.
+  expect(() => assertServedObjectKey({ key: 'OTHER1234' }, 'ABCD1234')).toThrow(
+    'Zotero returned a different or invalid item than ABCD1234.',
+  )
+  expect(() => assertServedObjectKey({ key: 'ABCD1234' }, 'ABCD1234')).not.toThrow()
 })
 
 let mock: ProviderHarness['mock']

@@ -2,12 +2,11 @@
  * Guidance modal rendered when enabling dsh-zotero (plugins.bundle.activation slot).
  * Directs users to enable Zotero's local API in Advanced Preferences to prevent 403 errors,
  * with live connectivity self-check and direct navigation into the details page.
- * @module dsh-zotero/client/components/plugin/ZoteroActivationGuide
  */
 
 import type { ReactNode } from 'react'
 import { Button, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ZOTERO_REMOTE_PACKAGE, type ZoteroStatusView } from '../../../contract.ts'
 import { DiagnosisBox } from '../DiagnosisBox.tsx'

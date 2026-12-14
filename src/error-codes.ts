@@ -97,6 +97,8 @@ export const ZOTERO_WRITE_CONFLICT = 'ZOTERO_WRITE_CONFLICT'
 export const ZOTERO_WRITE_RATE_LIMITED = 'ZOTERO_WRITE_RATE_LIMITED'
 /** A subagent attempted a write reserved for the root agent. */
 export const ZOTERO_SUBAGENT_WRITE_DENIED = 'ZOTERO_SUBAGENT_WRITE_DENIED'
+/** A shell command matched a direct-write shape against the Local API and was denied. */
+export const ZOTERO_SHELL_WRITE_DENIED = 'ZOTERO_SHELL_WRITE_DENIED'
 /** The active research workflow has exhausted its discovery or read budget. */
 export const ZOTERO_RESEARCH_BUDGET_EXHAUSTED = 'ZOTERO_RESEARCH_BUDGET_EXHAUSTED'
 /**
@@ -191,6 +193,7 @@ export const ZOTERO_ERROR_CODES = [
   ZOTERO_WRITE_CONFLICT,
   ZOTERO_WRITE_RATE_LIMITED,
   ZOTERO_SUBAGENT_WRITE_DENIED,
+  ZOTERO_SHELL_WRITE_DENIED,
   ZOTERO_RESEARCH_BUDGET_EXHAUSTED,
   ZOTERO_WRITE_APPROVAL_UNAVAILABLE,
 ] as const

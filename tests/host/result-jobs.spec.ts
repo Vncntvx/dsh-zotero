@@ -77,7 +77,7 @@ it('reuses one body across repeated owned job_output calls', async () => {
         ? {
             parent: {
               token: parent.exec.token,
-              environment: parent.exec.environment,
+              host: parent.exec.host,
             },
           }
         : {}),

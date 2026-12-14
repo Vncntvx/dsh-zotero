@@ -24,8 +24,6 @@ import type { ZoteroAttachmentLocationView } from '../contract.js'
  * Cordis Service plugin providing `ctx.zoteroLibrary` and its Typert remote
  * endpoints: browse, collection path, search, item detail, citation/BibTeX
  * export, approved writes, and URL PDF read/release.
- *
- * @module dsh-zotero/library/service
  */
 
 import type {
@@ -166,19 +164,18 @@ export class ZoteroLibraryService extends ZoteroRemoteService {
     })
   }
 
-  async journalMetrics(
+  journalMetrics(
     request: ZoteroJournalMetricsRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroJournalMetricsView> {
-    return await (() =>
-      this.metrics.lookup(zoteroJournalMetricsRequestSchema.parse(request), signal))()
+    return this.metrics.lookup(zoteroJournalMetricsRequestSchema.parse(request), signal)
   }
 
-  async refreshJournalMetrics(
+  refreshJournalMetrics(
     _request: Record<string, never>,
     signal: AbortSignal,
   ): Promise<ZoteroJournalMetricsRefreshView> {
-    return await this.metrics.refresh(signal)
+    return this.metrics.refresh(signal)
   }
 
   /** Read one existing URL attachment after independent user-reading authorization. */
@@ -638,11 +635,11 @@ export class ZoteroLibraryService extends ZoteroRemoteService {
    * @param signal - caller cancellation.
    * @returns the rows from root to target and the version they were read at.
    */
-  async collectionPath(
+  collectionPath(
     request: ZoteroCollectionPathRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroCollectionPathResultView> {
-    return await (() => requireZoteroService(this.ctx, signal).collectionPath(request, signal))()
+    return requireZoteroService(this.ctx, signal).collectionPath(request, signal)
   }
 
   /**

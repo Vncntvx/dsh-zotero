@@ -7,7 +7,6 @@
  * (`network.ts`) must stay clear of node and undici declaration files, so
  * this cannot live beside the rest of the concurrency pool, and the client
  * bundle imports the waiter below from here too.
- * @module dsh-zotero/race-signal
  */
 
 import { TOOL_ABORTED_CODE, TOOL_ABORTED_MESSAGE } from './abort.js'
@@ -29,7 +28,7 @@ export class AbortError extends Error {
  * @param signal - the aborted signal.
  * @returns the cancellation error.
  */
-export function abortReason(signal: AbortSignal): AbortError | Error {
+function abortReason(signal: AbortSignal): AbortError | Error {
   const reason: unknown = signal.reason
   if (
     reason instanceof Error &&

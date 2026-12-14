@@ -10,7 +10,6 @@ import { parseRefIdentity } from './source-capabilities.js'
  * legacy projection versions are carried); reads are defensive, so an absent
  * or malformed field degrades to nothing instead of crashing the panel. Only
  * the fields the panel renders are decoded.
- * @module dsh-zotero/sources/decoders
  */
 
 import { artifactOf, evidenceItemsOf } from './presenters.js'
@@ -197,15 +196,16 @@ function fulltextReadOf(value: unknown): Omit<FulltextRead, 'callIds'> | null {
   const end = countField(value, 'end')
   const inputTruncated = boolField(value, 'inputTruncated')
   const isTruncated = boolField(value, 'isTruncated')
-  // Older facts predate this field; default them to false.
-  const spillAvailable = boolField(value, 'spillAvailable') ?? false
+  // `spillAvailable` is required by the wire schema. Reject a malformed fact.
+  const spillAvailable = boolField(value, 'spillAvailable')
   if (
     sourceLabel === undefined ||
     totalChars === undefined ||
     start === undefined ||
     end === undefined ||
     inputTruncated === undefined ||
-    isTruncated === undefined
+    isTruncated === undefined ||
+    spillAvailable === undefined
   )
     return null
   const rawItem = value.item

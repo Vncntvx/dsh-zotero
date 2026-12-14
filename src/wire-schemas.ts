@@ -133,18 +133,11 @@ import {
  * and the updatable-field set is pinned to it by
  * `tests/unit/wire-schemas.spec.ts`. The parity specs read both arms and keep
  * a hand-written refusal table per schema.
- * @module dsh-zotero/wire-schemas
  */
 
 import { z } from 'zod'
 import type { InvocationDescriptor, TypertCodec } from '@deepseek-ai/dsh-typert-protocol'
-import type {
-  ZoteroLibraryExportFormatView,
-  ZoteroLibraryExportRequestView,
-  ZoteroLibraryExportResultView,
-  ZoteroLibrarySortField,
-} from './contract.js'
-import type { ZoteroItemizedExportFormat } from './types.js'
+import type { ZoteroLibraryExportRequestView, ZoteroLibraryExportResultView } from './contract.js'
 import {
   ZOTERO_CLIENT_ERROR_REPORT_TYPE_SYMBOL,
   ZOTERO_COLLECTION_PATH_REQUEST_TYPE_SYMBOL,
@@ -219,13 +212,8 @@ function lazySchema<S extends z.ZodType>(factory: () => S): z.ZodLazy<S> {
   return z.lazy(() => (schema ??= factory()))
 }
 
-/**
- * The panel's sort fields, derived from the domain's one array so the two
- * cannot drift (`tests/unit/wire-schemas.spec.ts` additionally pins the
- * exact order).
- */
 export const zoteroLibrarySortSchema = lazySchema(() =>
-  z.enum(ZOTERO_SORT_FIELDS as [ZoteroLibrarySortField, ...ZoteroLibrarySortField[]]),
+  z.enum(ZOTERO_SORT_FIELDS),
 ) satisfies z.ZodType<Contract.ZoteroLibrarySortField>
 
 /**
@@ -299,7 +287,6 @@ export const zoteroStatusSchema = lazySchema(() =>
 /** Wire schema: resolveAttachment parameter (a non-empty string ref). */
 const zoteroRefSchema = lazySchema(() => z.string().min(1))
 
-/** Wire schema: resolveAttachment result. */
 const zoteroAttachmentLocationSchema = lazySchema(() =>
   z
     .object({
@@ -373,7 +360,6 @@ export const zoteroProtocolUrlSchema = lazySchema(() =>
   z.string().max(2048).startsWith('zotero://'),
 )
 
-/** Wire schema: openProtocol result. */
 const zoteroOpenProtocolResultSchema = lazySchema(() =>
   z
     .object({
@@ -1204,18 +1190,12 @@ const zoteroItemDetailSchema = lazySchema(() =>
     .readonly(),
 ) satisfies z.ZodType<Contract.ZoteroItemDetailView>
 
-/** Wire schema: the export formats, derived from the domain's one ordered array. */
 export const zoteroLibraryExportFormatSchema = lazySchema(() =>
-  z.enum(
-    ZOTERO_EXPORT_FORMATS as [ZoteroLibraryExportFormatView, ...ZoteroLibraryExportFormatView[]],
-  ),
+  z.enum(ZOTERO_EXPORT_FORMATS),
 ) satisfies z.ZodType<Contract.ZoteroLibraryExportFormatView>
 
-/** Wire schema: the translator export formats, derived from the sibling array. */
 export const zoteroLibraryItemizedExportFormatSchema = lazySchema(() =>
-  z.enum(
-    ZOTERO_ITEMIZED_EXPORT_FORMATS as [ZoteroItemizedExportFormat, ...ZoteroItemizedExportFormat[]],
-  ),
+  z.enum(ZOTERO_ITEMIZED_EXPORT_FORMATS),
 )
 
 /**

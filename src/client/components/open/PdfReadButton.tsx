@@ -2,7 +2,6 @@
  * The in-app "Read PDF" button. Opens the PDF in DeepSeek Harness's right
  * sidebar reader via `openFile`, resolving the attachment location through
  * `resolveAttachment` when no local path is known yet.
- * @module dsh-zotero/client/components/open/PdfReadButton
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -17,7 +16,7 @@ import {
   type ButtonVariant,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView } from '../../../contract.ts'
 import type { PdfCapability } from '../../sources/source-capabilities.ts'
 import css from './open.module.css'

@@ -1,17 +1,3 @@
-/**
- * Runtime constants of the Zotero domain. Kept out of `types.ts` so that
- * module stays types-only. `ZOTERO_SORT_FIELDS` and the export-format arrays
- * are typed against their unions in `types.ts`, so the two cannot drift: the
- * typecheck rejects a member absent from the union and a union member absent
- * from the array; `tests/unit/refs.spec.ts` pins the exact sort array because
- * the search tool's `sort` enum derives from it, and
- * `tests/unit/wire-schemas.spec.ts` pins the export-format arrays because the
- * wire enum and both tools' enums derive from them.
- * @module dsh-zotero/constants
- */
-
-import type { ZoteroExportFormat, ZoteroSortField, ZoteroItemizedExportFormat } from './types.js'
-
 /** The id the built-in local provider registers under; also the provider config default. */
 export const LOCAL_PROVIDER_ID = 'local'
 
@@ -48,31 +34,15 @@ export const ZOTERO_TOTAL_RESULTS_HEADER = 'total-results'
 export const ZOTERO_RETRY_AFTER_HEADER = 'retry-after'
 
 /** The sort fields `zotero_search` accepts, in Zotero's own vocabulary. */
-export const ZOTERO_SORT_FIELDS: readonly ZoteroSortField[] = [
-  'dateModified',
-  'dateAdded',
-  'date',
-  'title',
-  'creator',
-] as const
+export const ZOTERO_SORT_FIELDS = ['dateModified', 'dateAdded', 'date', 'title', 'creator'] as const
 
-/** The export formats the tool and the panel accept, in Zotero's own order. */
-export const ZOTERO_EXPORT_FORMATS: readonly ZoteroExportFormat[] = [
+export const ZOTERO_ITEMIZED_EXPORT_FORMATS = ['bibtex', 'biblatex', 'ris', 'csljson'] as const
+
+export const ZOTERO_EXPORT_FORMATS = [
   'citation',
   'bibliography',
-  'bibtex',
-  'biblatex',
-  'ris',
-  'csljson',
+  ...ZOTERO_ITEMIZED_EXPORT_FORMATS,
   'csv',
-] as const
-
-/** The translator export formats: the rendered-body arms, in Zotero's own order. */
-export const ZOTERO_ITEMIZED_EXPORT_FORMATS: readonly ZoteroItemizedExportFormat[] = [
-  'bibtex',
-  'biblatex',
-  'ris',
-  'csljson',
 ] as const
 
 /** `zotero_search` argument defaults; the tool and the corpus's pagination-fold identity share them. */
@@ -285,8 +255,7 @@ export const ZOTERO_CREATABLE_ITEM_TYPES = [
  * Scalar fields `zotero_update_item` may set (closed set).
  * Runtime constant kept here to preserve `types.ts` as types-only.
  */
-export const ZOTERO_UPDATABLE_ITEM_FIELDS = [
-  'title',
+export const ZOTERO_CLEARABLE_ITEM_FIELDS = [
   'date',
   'url',
   'doi',
@@ -294,6 +263,7 @@ export const ZOTERO_UPDATABLE_ITEM_FIELDS = [
   'publicationTitle',
   'extra',
 ] as const
+export const ZOTERO_UPDATABLE_ITEM_FIELDS = ['title', ...ZOTERO_CLEARABLE_ITEM_FIELDS] as const
 
 export const ZOTERO_UPDATABLE_ANNOTATION_FIELDS = [
   'annotationComment',

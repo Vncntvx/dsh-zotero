@@ -6,7 +6,6 @@
  * instance's identity as a provenance qualifier
  * (`?server=<Zotero-Server-ID>`). Everything in this module is a plain
  * lossless-JSON-safe DTO; tool `execute` bodies return these values directly.
- * @module dsh-zotero/types
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -28,7 +27,11 @@ export type { PersonalLibrary, GroupLibrary, SupportedLocalLibrary, ZoteroResolv
 export { ZOTERO_CREATABLE_ITEM_TYPES, ZOTERO_UPDATABLE_ITEM_FIELDS } from './constants.js'
 import {
   ZOTERO_CREATABLE_ITEM_TYPES,
+  type ZOTERO_EXPORT_FORMATS,
+  type ZOTERO_ITEMIZED_EXPORT_FORMATS,
+  type ZOTERO_SORT_FIELDS,
   ZOTERO_UPDATABLE_ANNOTATION_FIELDS,
+  ZOTERO_CLEARABLE_ITEM_FIELDS,
   ZOTERO_UPDATABLE_ITEM_FIELDS,
 } from './constants.js'
 import type { ZoteroErrorCode } from './error-codes.js'
@@ -130,11 +133,7 @@ export type ZoteroSearchScope =
   | { kind: 'savedSearch'; refOrName: string }
   | { kind: 'trash' }
 
-/**
- * Sort field names accepted by `zotero_search`. Mirrors the runtime
- * `ZOTERO_SORT_FIELDS` array in `constants.ts`; keep the two in sync.
- */
-export type ZoteroSortField = 'dateModified' | 'dateAdded' | 'date' | 'title' | 'creator'
+export type ZoteroSortField = (typeof ZOTERO_SORT_FIELDS)[number]
 
 export type ZoteroSortDirection = 'asc' | 'desc'
 
@@ -548,7 +547,6 @@ export interface ZoteroFulltextRead {
 }
 
 interface ZoteroRetrieveRequestBase {
-  /** Which mode produced this request. */
   mode: ZoteroRetrieveMode
 }
 
@@ -769,18 +767,14 @@ export type ZoteroAttachmentLocation = {
 } & ({ kind: 'file'; path: string } | { kind: 'url'; url: string })
 
 /** Export/citation output formats. `citation`/`bibliography` use Zotero's CSL engine. */
-export type ZoteroExportFormat =
-  'citation' | 'bibliography' | 'bibtex' | 'biblatex' | 'ris' | 'csljson' | 'csv'
+export type ZoteroExportFormat = (typeof ZOTERO_EXPORT_FORMATS)[number]
 
 /**
  * The export formats Zotero renders as a whole-body translator export (no CSL
  * engine): the arms whose text the panel serves un-itemized and the tool
  * serves with one located entry per exported document.
  */
-export type ZoteroItemizedExportFormat = Exclude<
-  ZoteroExportFormat,
-  'citation' | 'bibliography' | 'csv'
->
+export type ZoteroItemizedExportFormat = (typeof ZOTERO_ITEMIZED_EXPORT_FORMATS)[number]
 
 /**
  * Export request for one or more items. Export is single-library only: all refs
@@ -883,16 +877,22 @@ export interface ZoteroFulltextPayload {
   totalChars?: number
 }
 
-/** A single relation extracted from Zotero data.relations */
 export interface ZoteroRelation {
   predicate: string
   targetUri: string
   targetRef?: string
 }
 
-/** Bounded browse kinds (v3 lock: no recursive collection) */
-export type ZoteroBrowseKind =
-  'libraries' | 'collections' | 'savedSearches' | 'tags' | 'itemTypes' | 'itemFields'
+interface BrowseItems {
+  libraries: ZoteroLibraryInfo
+  collections: ZoteroCollectionInfo
+  savedSearches: ZoteroSavedSearchInfo
+  tags: ZoteroTagInfo
+  itemTypes: ZoteroItemTypeInfo
+  itemFields: ZoteroItemFieldInfo | ZoteroCreatorTypeInfo
+}
+
+export type ZoteroBrowseKind = keyof BrowseItems
 
 export interface ZoteroBrowseRequest {
   kind: ZoteroBrowseKind
@@ -982,21 +982,14 @@ export interface ZoteroCreatorTypeInfo {
   localized?: string
 }
 
-export type ZoteroBrowseItem =
-  | ZoteroLibraryInfo
-  | ZoteroCollectionInfo
-  | ZoteroSavedSearchInfo
-  | ZoteroTagInfo
-  | ZoteroItemTypeInfo
-  | ZoteroItemFieldInfo
-  | ZoteroCreatorTypeInfo
+export type ZoteroBrowseItem<K extends ZoteroBrowseKind = ZoteroBrowseKind> = BrowseItems[K]
 
-export interface ZoteroBrowseResult {
+export type ZoteroBrowseResult = {
+  [K in ZoteroBrowseKind]: { kind: K; items: BrowseItems[K][] }
+}[ZoteroBrowseKind] & {
   readonly libraryVersion?: number
-  kind: ZoteroBrowseKind
   library?: SupportedLocalLibrary
   serverId?: string
-  items: ZoteroBrowseItem[]
   total: number
   offset: number
   returned: number
@@ -1187,7 +1180,6 @@ export interface ZoteroCreateNoteResult {
   tags: string[]
   /** The source relations as Zotero recorded them, echoed back as `zotero://...` refs. Never filled from the request. */
   sourceRefs: string[]
-  /** The library version the write advanced the library to. */
   libraryVersion: number
   serverId?: string
 }
@@ -1344,7 +1336,6 @@ export interface ZoteroCreateCollectionResult {
   version: number
   name: string
   parentRef?: string
-  /** The library version the write advanced the library to. */
   libraryVersion: number
   serverId?: string
 }
@@ -1476,25 +1467,33 @@ export interface ZoteroCreateItemResult {
   title?: string
   tags?: string[]
   collections?: string[]
-  /** The library version the write advanced the library to. */
   libraryVersion: number
   serverId?: string
 }
 
 export type ZoteroUpdatableItemField = (typeof ZOTERO_UPDATABLE_ITEM_FIELDS)[number]
 
-export interface ZoteroUpdateItemRequest {
-  /** The item whose scalar fields change. */
-  item: ZoteroObjectRef
-  /** The version observed by the caller. Required for annotations. */
-  expectedVersion?: number
-  /** Field updates for the target kind. An empty annotation comment or page label clears it. */
-  set: Partial<
-    Record<ZoteroUpdatableItemField | (typeof ZOTERO_UPDATABLE_ANNOTATION_FIELDS)[number], string>
-  >
-  /** Add or remove native annotation tags under the same expected version. */
-  tagChanges?: { readonly add?: readonly string[]; readonly remove?: readonly string[] }
+export type ZoteroClearableItemField = (typeof ZOTERO_CLEARABLE_ITEM_FIELDS)[number]
+export interface ZoteroScalarEdit {
+  set?: Partial<Record<ZoteroUpdatableItemField, string>>
+  clear?: readonly ZoteroClearableItemField[]
+  expectedVersion: number
 }
+
+export interface ZoteroMetadataApproval {
+  readonly serverId: string
+  readonly fingerprints: readonly string[]
+}
+
+export type ZoteroUpdateItemRequest = { item: ZoteroObjectRef; expectedVersion: number } & (
+  | (ZoteroScalarEdit & { tagChanges?: never; approvedMetadata?: ZoteroMetadataApproval })
+  | {
+      set: Partial<Record<(typeof ZOTERO_UPDATABLE_ANNOTATION_FIELDS)[number], string>>
+      clear?: never
+      approvedMetadata?: never
+      tagChanges?: { readonly add?: readonly string[]; readonly remove?: readonly string[] }
+    }
+)
 
 export interface ZoteroUpdateItemResult {
   kind: 'applied'
@@ -1503,7 +1502,7 @@ export interface ZoteroUpdateItemResult {
   version: number
   /** The fields this call changed. */
   changed: string[]
-  /** The library version the write advanced the library to. */
+  cleared?: string[]
   libraryVersion?: number
   unchanged?: boolean
   serverId?: string
@@ -1529,7 +1528,7 @@ export interface ZoteroDeleteLibraryTagsResult {
 
 export type ZoteroBatchCreateItemInput = ZoteroCreateItemRequest
 
-export interface ZoteroBatchUpdateItemInput {
+export interface ZoteroBatchUpdateItemInput extends Partial<ZoteroScalarEdit> {
   ref: ZoteroObjectRef
   addTags?: string[]
   removeTags?: string[]
@@ -1538,6 +1537,7 @@ export interface ZoteroBatchUpdateItemInput {
 }
 
 export interface ZoteroBatchItemsRequest {
+  approvedMetadata?: ZoteroMetadataApproval
   create?: ZoteroBatchCreateItemInput[]
   update?: ZoteroBatchUpdateItemInput[]
   delete?: ZoteroObjectRef[]
@@ -1556,6 +1556,9 @@ export interface ZoteroBatchCreateItemResult {
 }
 
 export interface ZoteroBatchUpdateItemResult {
+  index?: number
+  changed?: string[]
+  cleared?: string[]
   ref: string
   version: number
   addedTags: string[]
@@ -1702,6 +1705,10 @@ export type ZoteroCreateAnnotationsResult = Pick<
 
 /** Read-only checks required before asking the user to approve these writes. */
 export type ZoteroWritePreflight =
+  | {
+      readonly operation: 'metadata'
+      readonly request: ZoteroUpdateItemRequest | ZoteroBatchItemsRequest
+    }
   | { readonly operation: 'createCollection'; readonly request: ZoteroCreateCollectionRequest }
   | { readonly operation: 'updateNote'; readonly request: ZoteroUpdateNoteRequest }
   | { readonly operation: 'deleteCollection'; readonly request: ZoteroDeleteCollectionRequest }
@@ -1712,6 +1719,7 @@ export type ZoteroWritePreflight =
     }
 
 export type ZoteroWritePreflightResult =
+  | { readonly kind: 'metadata'; readonly approval: ZoteroMetadataApproval; readonly plan: string }
   | {
       readonly kind: 'collection-delete'
       readonly target: ZoteroDeleteCollectionTarget

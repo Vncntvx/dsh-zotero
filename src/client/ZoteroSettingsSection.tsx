@@ -18,8 +18,6 @@
  * and therefore one save; the Literature panel tab composes the `library` and
  * `zotero` namespaces into that save the same way the harness composes its
  * Subagent settings card.
- *
- * @module dsh-zotero/client/ZoteroSettingsSection
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
@@ -30,7 +28,7 @@ import {
   type SettingsFormLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../contract.ts'
 import type {
   InjectFace,

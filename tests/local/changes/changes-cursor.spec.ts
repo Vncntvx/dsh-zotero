@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { cursorLibraryMismatchMessage } from '../../../src/local/changes-cursor.js'
+import { cursorFor, cursorLibraryMismatchMessage } from '../../../src/local/changes-cursor.js'
 import { type LocalApiProvider } from '../../../src/local/provider.js'
 import type { ZoteroChangesCursor, ZoteroChangesInclude } from '../../../src/types.js'
 import {
@@ -43,6 +43,14 @@ afterEach(async () => {
 })
 
 describe('changes cursor and version integrity', () => {
+  it('mints no cursor when every requested kind ended up unserved', () => {
+    // The cursor certifies the kinds it actually tracked. With nothing left
+    // to track there is nothing to certify, so no cursor is offered at all.
+    expect(cursorFor(SERVER_ID, PERSONAL_LIBRARY, 42, new Set(['items']), new Set(['items']))).toBe(
+      undefined,
+    )
+  })
+
   it('takes a baseline reading and mints the cursor the next call diffs from', async () => {
     mock.route('GET', `${apiPath()}/items/top`, (req, res, helpers, search) => {
       expect(search.get('limit')).toBe('1')

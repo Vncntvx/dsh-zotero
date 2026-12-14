@@ -1,11 +1,10 @@
 /**
  * The Zotero action in the host conversation text context menu.
- * @module dsh-zotero/client/components/ChatEvidenceActions
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { passageKey } from '../../sources/evidence-locate.js'
 import type {

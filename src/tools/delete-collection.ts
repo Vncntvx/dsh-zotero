@@ -4,7 +4,6 @@ import { assertWritePayload } from '../write-bounds.js'
  * name. The plan card carries an item count and the exact host-resolved
  * collection subtree before approval. Entries keep their items; descendants
  * go with the parent.
- * @module dsh-zotero/tools/delete-collection
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -34,7 +33,7 @@ import { WRITE_PLAN_OUTCOME_DESCRIPTION, WRITE_PLAN_LIBRARY_LINE } from '../writ
 import type { ZoteroService } from '../service.js'
 import type { ZoteroDeleteCollectionOutcome, ZoteroDeleteCollectionRequest } from '../types.js'
 
-export const DELETE_COLLECTION_PARAMETERS = {
+const DELETE_COLLECTION_PARAMETERS = {
   collection: {
     type: 'string',
     required: true,

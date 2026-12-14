@@ -2,7 +2,6 @@
  * Match a selected conversation text against the session's proved evidence.
  *
  * The host matches the complete source ledger for the authorized session.
- * @module dsh-zotero/sources/evidence-locate
  */
 
 import type { ZoteroLocatePassageCandidateView } from '../contract.js'
@@ -11,10 +10,10 @@ import { clipUtf16Prefix } from '../utf16.js'
 import type { SourceWorkspace } from './model.js'
 
 /** The minimum selected/passage length that can identify a source. */
-export const EVIDENCE_LOCATE_MIN_CHARS = 12
+const EVIDENCE_LOCATE_MIN_CHARS = 12
 
 /** The most candidates one action shows. */
-export const EVIDENCE_LOCATE_MAX_CANDIDATES = 5
+const EVIDENCE_LOCATE_MAX_CANDIDATES = 5
 
 export type EvidenceLocateCandidate = ZoteroLocatePassageCandidateView
 

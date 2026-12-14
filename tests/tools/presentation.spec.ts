@@ -3,10 +3,10 @@
  * the search page projection, the completed-card titles through the
  * `it.each` table, and the generic-card fallback for metadata the tools do
  * not recognize.
- * @module tests/tools/presentation
  */
 
-import { type ToolDefinition, type ToolResult } from '@deepseek-ai/dsh-tools'
+import type { ToolResult } from '@deepseek-ai/dsh-tools'
+import { definition as registeredTool, ok } from './support/tool-result.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 
@@ -21,11 +21,7 @@ afterEach(async () => {
 })
 
 describe('tool presentation', () => {
-  function definition(name: string): ToolDefinition {
-    const tool = lane.tool(name)
-    if (tool === undefined) throw new Error(`tool ${name} not registered`)
-    return tool
-  }
+  const definition = (name: string) => registeredTool(lane, name)
 
   it('declares a pending card for every tool', () => {
     expect(
@@ -262,24 +258,14 @@ describe('tool presentation', () => {
       'Zotero changes: 1 changed or deleted',
     ],
   ])('renders a completed card for %s', (name, args, meta, title) => {
-    const result: ToolResult = {
-      content: [{ type: 'text', text: 'x' }],
-      isError: false,
-      meta: meta as ToolResult['meta'],
-    }
-    expect(definition(name).presentResult!(args, result)).toEqual({ card: 'generic', title })
+    expect(definition(name).presentResult!(args, ok(meta))).toEqual({ card: 'generic', title })
   })
 
   it('falls back to the generic card for the other tools on bad metadata', () => {
-    const err = (meta: unknown): ToolResult => ({
+    const err = (meta: ToolResult['meta']): ToolResult => ({
       content: [{ type: 'text', text: 'Error: x' }],
       isError: true,
-      ...(meta === undefined ? {} : { meta: meta as ToolResult['meta'] }),
-    })
-    const ok = (meta: unknown): ToolResult => ({
-      content: [{ type: 'text', text: 'x' }],
-      isError: false,
-      ...(meta === undefined ? {} : { meta: meta as ToolResult['meta'] }),
+      meta,
     })
     const argsFor: Record<string, Record<string, unknown>> = {
       zotero_get: { ref: 'zotero://user/0/item/ABCD1234' },

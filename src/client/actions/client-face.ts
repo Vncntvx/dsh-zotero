@@ -6,13 +6,12 @@
  * `ctx.slots.provideRoot` as `useZoteroClient`. Components never read a
  * module-level mutable binding, so an unload, HMR, or a second plugin instance
  * cannot leave a stale dispatcher, resolver, or reporter behind.
- * @module dsh-zotero/client/actions/client-face
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView, ZoteroClientErrorReport } from '../../contract.ts'
 import { reportCrashedSurface, type ErrorReporter } from './error-reporter.ts'
 

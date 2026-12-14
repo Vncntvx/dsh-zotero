@@ -1,5 +1,5 @@
 /** Official EasyScholar fields selectable in settings. */
-export const JOURNAL_METRIC_FIELDS = [
+const JOURNAL_METRIC_FIELDS = [
   'sci',
   'sciif',
   'sciUp',

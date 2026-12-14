@@ -150,17 +150,20 @@ describe('arXiv query construction and search fallback', () => {
     expect(query).toContain('ti:')
   })
 
-  it('retries with the loosened query when the strict one finds nothing', async () => {
+  it('retries with the relaxed query when the strict one finds nothing', async () => {
+    const query = { query: 'nonexistent phrase', limit: 5, sort: 'relevance' } as const
+    const strictQuery = buildArxivSearchQuery(query)
+    const relaxedQuery = buildArxivSearchQuery(query, true)
     const queries: string[] = []
     const http = createScholarlyHttp({
       publicAccess: stubPublicAccess,
       fetchImpl: async (url) => {
-        queries.push(decodeURIComponent(String(url)))
-        // Only the any-word form matches; the strict form returns an empty feed.
-        const isLoose = /all:/.test(decodeURIComponent(String(url)))
-        const entry = isLoose
-          ? '<entry><id>http://arxiv.org/abs/2101.00009v1</id><title>Loose Hit</title><summary>S</summary><published>2021-01-01T00:00:00Z</published><author><name>A</name></author></entry>'
-          : ''
+        const searchQuery = new URL(String(url)).searchParams.get('search_query') ?? ''
+        queries.push(searchQuery)
+        const entry =
+          searchQuery === relaxedQuery
+            ? '<entry><id>http://arxiv.org/abs/2101.00009v1</id><title>Loose Hit</title><summary>S</summary><published>2021-01-01T00:00:00Z</published><author><name>A</name></author></entry>'
+            : ''
         return new Response(
           `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">${entry}</feed>`,
         )
@@ -168,13 +171,10 @@ describe('arXiv query construction and search fallback', () => {
       pacer: new (await import('../../../src/scholarly/transport/pacing.js')).HostPacer({}),
     })
 
-    const papers = await searchArxiv(
-      { query: 'nonexistent phrase', limit: 5, sort: 'relevance' },
-      http,
-    )
-    // The strict attempt ran first, then the loosened one.
-    expect(queries.length).toBeGreaterThanOrEqual(2)
-    expect(papers.length).toBeGreaterThanOrEqual(0)
+    const papers = await searchArxiv(query, http)
+    expect(queries).toEqual([strictQuery, relaxedQuery])
+    expect(papers).toHaveLength(1)
+    expect(papers[0]?.title).toBe('Loose Hit')
   })
 
   it('does not loosen a date-sorted query', async () => {

@@ -1,10 +1,3 @@
-/**
- * The `zotero_get` tool surface: metadata reads with lazy children, notes,
- * annotations, attachments and collection names, the item render, and the
- * ref and argument checks that fail before any request.
- * @module tests/tools/get
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { expectedKindRefMessage, invalidRefMessage } from '../../src/refs.js'
 import { expectValue, type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
@@ -87,6 +80,7 @@ describe('zotero_get tool', () => {
     expect((result.content[0] as { text: string }).text).toBe(
       [
         'zotero://user/0/item/ABCD1234?server=S1 — FlashAttention-2 (2023) [journalArticle]',
+        'Item version: 3',
         'Creators: Tri Dao',
         'ICML · 2023-07-28 · DOI: 10.1234/fa2',
         'URL: https://arxiv.org/abs/2307.08691',
@@ -164,7 +158,7 @@ describe('zotero_get tool', () => {
       'zotero_get',
     )
     expect((result.content[0] as { text: string }).text).toBe(
-      'zotero://user/0/item/ABCD1234 — Bare [journalArticle]\nChildren: 0 total',
+      'zotero://user/0/item/ABCD1234 — Bare [journalArticle]\nItem version unavailable; do not edit.\nChildren: 0 total',
     )
   })
 

@@ -6,6 +6,7 @@ import {
   nextOffsetOrFail,
   readOrderedKeyListing,
   readPagesConcurrentlyFolded,
+  requireCompleteKeys,
 } from '../../src/local/pagination.js'
 
 const orderedRevision = { serverId: 'S1', libraryVersion: 7 }
@@ -87,6 +88,17 @@ it.each([
 
 it('accepts an empty out-of-range page as the end of a listing', () => {
   expect(nextOffsetOrFail(10, 0, 3, 'listing', 10)).toBeUndefined()
+})
+
+it('refuses a complete key listing whose rows disagree with its total', () => {
+  // The listing claims to be complete, so the rows it carries must add up to
+  // the total it reports; a short answer is a truncated read, not a short one.
+  expect(() =>
+    requireCompleteKeys('ITEM1111\nITEM2222', new Headers({ 'Total-Results': '3' }), 'items'),
+  ).toThrow('Zotero returned an invalid key listing for items')
+  expect(requireCompleteKeys('ITEM1111', new Headers({ 'Total-Results': '1' }), 'items')).toEqual([
+    'ITEM1111',
+  ])
 })
 
 function rowsOf(total: number): { key: string }[] {

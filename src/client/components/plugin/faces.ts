@@ -2,10 +2,9 @@
  * The inject faces this plugin's Plugins-page entries publish. A face is what a
  * registration's `inject` factory returns: plain readonly members the component
  * reads straight off its props: no compartment, no source/hook split.
- * @module dsh-zotero/client/components/plugin/faces
  */
 
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroDiagnosticsView, ZoteroStatusView } from '../../remote.ts'
 
 /**

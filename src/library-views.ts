@@ -1,16 +1,3 @@
-/**
- * Domain↔wire mappings for the library panel's nine Remote endpoints
- * (browse, collection path, search, item detail, child page, export, write,
- * readUrlPdf, releaseUrlPdf). The
- * browser panel speaks the contract views (`src/contract.ts`); the service
- * speaks the domain records (`src/types.ts`). These pure functions are where
- * the two shapes meet on the host half, and fields the panel does not render
- * are dropped here: the search result's note supplement and the detail's
- * relations/version/serverId/extraFields stay
- * host-side.
- * @module dsh-zotero/library-views
- */
-
 import { ZOTERO_CHILD_PAGE_ROWS } from './constants.js'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { parseRef, parseSupportedRef } from './refs.js'
@@ -23,17 +10,12 @@ import type {
   ZoteroChildCollection,
   ZoteroChildPage,
   ZoteroChildPageRequest,
-  ZoteroCollectionInfo,
   ZoteroExportRequest,
   ZoteroExportTextResult,
   ZoteroGetRequest,
   ZoteroInclude,
   ZoteroItemDetail,
-  ZoteroLibraryInfo,
   ZoteroNoteRecord,
-  ZoteroSavedSearchInfo,
-  ZoteroTagInfo,
-  ZoteroItemTypeInfo,
   ZoteroSearchOptions,
   ZoteroSearchRequest,
   ZoteroSearchResult,
@@ -59,7 +41,6 @@ import type {
   ZoteroSearchResultView,
 } from './contract.js'
 
-/** Wire browse request → domain request; the panel's three kinds map one-to-one. */
 export function browseRequestOf(view: ZoteroLibraryBrowseRequestView): ZoteroBrowseRequest {
   return {
     kind: view.kind,
@@ -92,11 +73,6 @@ export function browseViewOf(
   }
 }
 
-/**
- * The domain rows are one union, and the result's `kind` contractually selects
- * the row shape, so each arm narrows by cast. Every kind outside the panel's
- * five means a tool listing was routed through the panel endpoint.
- */
 function itemsViewOf(
   result: ZoteroBrowseResult,
 ): Pick<ZoteroLibraryBrowseResultView, 'kind' | 'items'> {
@@ -104,16 +80,16 @@ function itemsViewOf(
     case 'libraries':
       return {
         kind: 'libraries',
-        items: result.items.map((row): ZoteroLibraryRowView => {
-          const library = row as ZoteroLibraryInfo
-          return { kind: 'library', library: library.library, name: library.name }
-        }),
+        items: result.items.map(({ library, name }): ZoteroLibraryRowView => ({
+          kind: 'library',
+          library,
+          name,
+        })),
       }
     case 'collections':
       return {
         kind: 'collections',
-        items: result.items.map((row): ZoteroCollectionRowView => {
-          const collection = row as ZoteroCollectionInfo
+        items: result.items.map((collection): ZoteroCollectionRowView => {
           return {
             kind: 'collection',
             ref: collection.ref,
@@ -129,8 +105,7 @@ function itemsViewOf(
     case 'savedSearches':
       return {
         kind: 'savedSearches',
-        items: result.items.map((row): ZoteroSavedSearchRowView => {
-          const search = row as ZoteroSavedSearchInfo
+        items: result.items.map((search): ZoteroSavedSearchRowView => {
           // The browse listing already normalized (and refused malformed)
           // condition rows, so the closed records cross as they are.
           return {
@@ -144,13 +119,12 @@ function itemsViewOf(
     case 'tags':
       return {
         kind: 'tags',
-        items: result.items.map((row) => ({ kind: 'tag', tag: (row as ZoteroTagInfo).tag })),
+        items: result.items.map(({ tag }) => ({ kind: 'tag', tag })),
       }
     case 'itemTypes':
       return {
         kind: 'itemTypes',
-        items: result.items.map((row) => {
-          const item = row as ZoteroItemTypeInfo
+        items: result.items.map((item) => {
           return {
             kind: 'itemType',
             itemType: item.itemType,
@@ -166,7 +140,7 @@ function itemsViewOf(
         ZOTERO_UNEXPECTED,
       )
     default:
-      return assertNever(result.kind)
+      return assertNever(result)
   }
 }
 
@@ -413,7 +387,6 @@ function rowsViewOf<T, V>(
   return rowsPageOf(collection, rowOf)
 }
 
-/** Domain item detail → wire view; relations/version/serverId/extraFields stay host-side. */
 export function itemViewOf(detail: ZoteroItemDetail): ZoteroItemDetailView {
   const notes = rowsViewOf(detail.notes, noteRowOf)
   const annotations = rowsViewOf(detail.annotations, annotationRowOf)

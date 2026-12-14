@@ -6,7 +6,6 @@
  * listing, because the Local API never returns annotations from the bare children
  * endpoint, so an annotations-only include reads no bare listing. Ref
  * provenance is checked by the provider.
- * @module dsh-zotero/tools/get
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -215,6 +214,11 @@ const FILE_ENVIRONMENT_MESSAGE =
 
 export function renderGet(_args: GetArgs, value: GetOutput): ContentBlock[] {
   const lines = [formatSearchLine(value.ref, value.title, value.year, value.itemType)]
+  lines.push(
+    value.version === undefined
+      ? 'Item version unavailable; do not edit.'
+      : `Item version: ${value.version}`,
+  )
   const creators = formatCreatorsList(value.creators)
   if (creators !== '') {
     lines.push(`Creators: ${creators}`)

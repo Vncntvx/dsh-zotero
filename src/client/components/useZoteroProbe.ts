@@ -1,12 +1,10 @@
 /**
- * Shares the `zoteroStatus` probe across status surfaces and centralizes its
+ * Shares the connectivity probe across status surfaces and centralizes its
  * overlap and unmount guards.
- *
- * @module dsh-zotero/client/useZoteroProbe
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroStatusView } from '../../contract.ts'
 
 interface ZoteroProbeState {

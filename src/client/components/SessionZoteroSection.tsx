@@ -6,12 +6,11 @@
  * It reads the shared status probe and the `zoteroSources` projection; it
  * opens the Literature Panel tab but cannot switch conversation views (the
  * section owner props expose no `selectView`).
- * @module dsh-zotero/client/components/SessionZoteroSection
  */
 
 import { useSyncExternalStore, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroStatusView } from '../../contract.ts'
@@ -34,7 +33,6 @@ type Props = PropsRuntime<'conversation.session.panel.section'> &
   PropsLocale<'zotero'> &
   InjectFace<SessionZoteroFace>
 
-/** Render the Literature section. */
 export function SessionZoteroSection({
   probe,
   libraryEnabled,

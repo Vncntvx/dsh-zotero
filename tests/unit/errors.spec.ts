@@ -9,6 +9,7 @@ import {
   errorMessageOf,
   isNotFoundError,
   isUnreachableCause,
+  writeNoteTooLongMessage,
 } from '../../src/errors.js'
 
 function withCause(cause: unknown): Error {
@@ -120,5 +121,13 @@ describe('isNotFoundError', () => {
     expect(isNotFoundError(new ZoteroError('missing', ZOTERO_NOT_FOUND))).toBe(true)
     expect(isNotFoundError(new ZoteroError('other', ZOTERO_UNEXPECTED))).toBe(false)
     expect(isNotFoundError(new Error('missing'))).toBe(false)
+  })
+})
+
+describe('writeNoteTooLongMessage', () => {
+  it('names the bound the note exceeded and how to get under it', () => {
+    expect(writeNoteTooLongMessage(1200)).toBe(
+      'The note markdown exceeds the 1200-character bound; shorten it or split the note.',
+    )
   })
 })

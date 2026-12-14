@@ -2,7 +2,6 @@
  * Tests must not sleep on the wall clock. A positive `setTimeout` makes a
  * passing test depend on machine speed; deferred gates and fake timers are the
  * supported substitutes.
- * @module tests/host/test-timing-guard
  */
 
 import { readdir, readFile } from 'node:fs/promises'
@@ -12,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 
 const tests = fileURLToPath(new URL('..', import.meta.url))
 const wallClock =
-  /setTimeout\(\s*(?:\(\)\s*=>\s*)?(?:resolve|done|next|finish)\b[^,]*,\s*[1-9][0-9]*\s*\)/u
+  /setTimeout\(\s*(?:\(\)\s*=>\s*)?(?:resolve|done|next|finish)\b[^;\n]*,\s*[1-9][0-9]*\s*\)/u
 const files = async (directory: string): Promise<string[]> => {
   const entries = await readdir(directory, { withFileTypes: true })
   const nested = await Promise.all(
@@ -28,6 +27,8 @@ const files = async (directory: string): Promise<string[]> => {
 
 describe('test timing', () => {
   it('has no positive wall-clock timeout', async () => {
+    const nestedCallback = 'set' + "Timeout(() => resolve(text.replaceAll('a', 'b')), 50)"
+    expect(wallClock.test(nestedCallback)).toBe(true)
     const offenders: string[] = []
     for (const file of await files(tests)) {
       const text = await readFile(file, 'utf8')
