@@ -7,51 +7,29 @@
  *
  * The probe state and the one command live in {@link useParsePdfAction}; the
  * button and its picker only render that state.
- * @module dsh-zotero/client/enrichment/ParsePdfAction
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Button,
   IconDeliverDocRegular,
   IconSparkleRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { ParsedDocuments } from '../parsed-documents.ts'
-import type {
-  ZoteroAttachmentRowView,
-  ZoteroDocumentArtifactRequestView,
-  ZoteroDocumentArtifactResultView,
-} from '../../contract.ts'
+import { useProbeRevision, type ParsedArtifactProbe } from '../parsed-documents.ts'
+import type { ZoteroAttachmentRowView } from '../../contract.ts'
 import { PdfPickerDialog } from '../components/PdfPickerDialog.tsx'
 
-/** The metadata read, bound to one session by the composition root. */
-export type ParsedArtifactReader = (
-  request: ZoteroDocumentArtifactRequestView,
-  signal?: AbortSignal,
-) => Promise<RemoteResult<ZoteroDocumentArtifactResultView>>
-
-interface ParsePdfActionProps {
-  readonly t: TranslateNS<'zotero'>
-  readonly sessionId: string
-  /** The item's PDF attachments, Zotero's best choice first. */
-  readonly attachments: readonly ZoteroAttachmentRowView[]
-  /** Absent without enrichment read access: the action stays a plain submit. */
-  readonly read?: ParsedArtifactReader
-  /** Bumped after a parse finishes so the probe re-reads the store. */
-  readonly revision?: number
-  /** Commit/discard invalidation from the parsed-document provider. */
-  readonly documents?: ParsedDocuments
-  /** Opens the submit form for one attachment. */
+export interface PdfParseFace extends ParsedArtifactProbe {
   readonly onParse: (attachment: ZoteroAttachmentRowView) => void
-  /** Opens a committed artifact as its own right-sidebar tab. */
   readonly onOpenParsed?: (attachment: ZoteroAttachmentRowView) => void
 }
 
-/** One attachment's committed-artifact answer. */
-type Probe = { readonly kind: 'ready' } | { readonly kind: 'absent' }
+interface ParsePdfActionProps extends PdfParseFace {
+  readonly t: TranslateNS<'zotero'>
+  /** The item's PDF attachments, Zotero's best choice first. */
+  readonly attachments: readonly ZoteroAttachmentRowView[]
+}
 
-/** The live command one parse action exposes to its button and picker. */
 interface ParsePdfActionState {
   readonly primary: ZoteroAttachmentRowView | undefined
   readonly ready: boolean
@@ -61,7 +39,7 @@ interface ParsePdfActionState {
   readonly ariaLabel: string | undefined
   readonly picking: boolean
   readonly attachments: readonly ZoteroAttachmentRowView[]
-  readonly probes: ReadonlyMap<string, Probe> | undefined
+  readonly readyRefs: ReadonlySet<string> | undefined
   readonly open: () => void
   readonly closePicker: () => void
   readonly select: (attachment: ZoteroAttachmentRowView) => void
@@ -81,53 +59,31 @@ function useParsePdfAction({
   onParse,
   onOpenParsed,
 }: ParsePdfActionProps): ParsePdfActionState {
-  const [probes, setProbes] = useState<ReadonlyMap<string, Probe>>()
+  const [readyRefs, setReadyRefs] = useState<ReadonlySet<string>>()
   const [picking, setPicking] = useState(false)
-  const [probeEpoch, setProbeEpoch] = useState(0)
-  const epoch = useRef(0)
+  const probeRevision = useProbeRevision(documents)
   const attachmentKey = attachments.map((attachment) => attachment.ref).join('\n')
   const primary = attachments[0]
 
   useEffect(() => {
-    if (documents === undefined) return
-    return documents.probeRevision.subscribe(() => setProbeEpoch((epoch) => epoch + 1))
-  }, [documents])
-
-  useEffect(() => {
-    if (read === undefined) return setProbes(new Map())
-    const current = ++epoch.current
-    setProbes(undefined)
+    if (read === undefined || !attachmentKey) return setReadyRefs(new Set())
+    setReadyRefs(undefined)
     const abort = new AbortController()
-    void read({ sessionId, op: 'probe', refs: attachments.map((a) => a.ref) }, abort.signal)
+    void read({ sessionId, op: 'probe', refs: attachmentKey.split('\n') }, abort.signal)
       .then((result) => {
-        if (current !== epoch.current || abort.signal.aborted) return
+        if (abort.signal.aborted) return
         // A failed batch is absence across the board, never an error banner
         // beside "Read PDF": the action stays available as a submit.
         const states = result.ok && result.value.kind === 'probed' ? result.value.results : []
-        setProbes(
-          new Map(
-            attachments.map((attachment) => [
-              attachment.ref,
-              states.find((row) => row.ref === attachment.ref)?.state === 'ready'
-                ? ({ kind: 'ready' } as Probe)
-                : ({ kind: 'absent' } as Probe),
-            ]),
-          ),
-        )
+        setReadyRefs(new Set(states.filter((row) => row.state === 'ready').map((row) => row.ref)))
       })
       .catch(() => {
-        if (current !== epoch.current || abort.signal.aborted) return
-        setProbes(new Map(attachments.map((attachment) => [attachment.ref, { kind: 'absent' }])))
+        if (!abort.signal.aborted) setReadyRefs(new Set())
       })
-    return () => {
-      epoch.current += 1
-      abort.abort()
-    }
-    // `attachmentKey` stands in for the array identity the wire compares.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [read, sessionId, attachmentKey, revision, probeEpoch])
+    return () => abort.abort()
+  }, [read, sessionId, attachmentKey, revision, probeRevision])
 
-  const ready = attachments.some((attachment) => probes?.get(attachment.ref)?.kind === 'ready')
+  const ready = attachments.some((attachment) => readyRefs?.has(attachment.ref))
   const only = attachments.length === 1
   const open = () => {
     // A single PDF acts directly; several ask which one, in the same shape the
@@ -139,8 +95,7 @@ function useParsePdfAction({
   }
   const select = (attachment: ZoteroAttachmentRowView) => {
     setPicking(false)
-    const parsed = probes?.get(attachment.ref)?.kind === 'ready'
-    if (parsed === true && onOpenParsed !== undefined) onOpenParsed(attachment)
+    if (readyRefs?.has(attachment.ref) && onOpenParsed !== undefined) onOpenParsed(attachment)
     else onParse(attachment)
   }
 
@@ -148,7 +103,7 @@ function useParsePdfAction({
     primary,
     ready,
     only,
-    disabled: probes === undefined,
+    disabled: readyRefs === undefined,
     label: t(ready ? 'libraryParsedView' : only ? 'libraryParsePdf' : 'libraryParsePdfAny'),
     ariaLabel:
       only && primary !== undefined
@@ -158,7 +113,7 @@ function useParsePdfAction({
         : undefined,
     picking,
     attachments,
-    probes,
+    readyRefs,
     open,
     closePicker: () => setPicking(false),
     select,
@@ -175,7 +130,7 @@ function ParsePdfPicker({ state, t }: { state: ParsePdfActionState; t: Translate
       t={t}
       title={t('libraryPickPdf')}
       options={state.attachments.map((attachment) => {
-        const parsed = state.probes?.get(attachment.ref)?.kind === 'ready'
+        const parsed = state.readyRefs?.has(attachment.ref)
         return {
           key: attachment.ref,
           title: attachment.title,
@@ -187,10 +142,6 @@ function ParsePdfPicker({ state, t }: { state: ParsePdfActionState; t: Translate
   )
 }
 
-/**
- * One action, two states. Opening the action probes artifact metadata; the
- * probe is a read-only call.
- */
 export function ParsePdfAction(props: ParsePdfActionProps) {
   const { t } = props
   const state = useParsePdfAction(props)

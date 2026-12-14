@@ -24,7 +24,7 @@ import type {
   ZoteroDocumentMaintenanceRemote,
 } from '../../contract.ts'
 import { artifactIdOf } from '../../contract.ts'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { ParseDocumentDialog } from './ParseDocumentDialog.tsx'
 import type {
   DocumentParseCapabilities,

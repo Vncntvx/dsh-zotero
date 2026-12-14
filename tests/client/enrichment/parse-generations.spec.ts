@@ -19,7 +19,7 @@ import {
   parseCapabilities,
   parseHarness,
   parseRemote,
-} from './support/parse-ports.ts'
+} from '../helpers/parse-ports.ts'
 
 const harnesses: ReturnType<typeof parseHarness>[] = []
 function harness(options: Parameters<typeof parseHarness>[0] = {}) {

@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ZoteroStartDocumentParseResultView } from '../../../src/contract.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { deferred } from '../../helpers/sync.ts'
-import { parseIntegrationWorld, en, PARSE_SESSION } from './support/parse-integration.tsx'
-import { PARSE_JOB } from './support/parse-ports.ts'
+import { parseIntegrationWorld, en, PARSE_SESSION } from '../helpers/parse-integration.tsx'
+import { PARSE_JOB } from '../helpers/parse-ports.ts'
 import { ENRICHMENT_DEFAULTS } from '../../../src/enrichment-preferences.ts'
 
 const worlds: ReturnType<typeof parseIntegrationWorld>[] = []

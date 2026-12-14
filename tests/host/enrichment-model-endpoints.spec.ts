@@ -4,7 +4,6 @@
  * committed settings, unknown values are refused at the wire boundary, and the
  * ranker is lexical with the feature off but fail-closed with it on and the
  * model absent.
- * @module tests/host/enrichment-model-endpoints
  */
 
 import { Context } from '@deepseek-ai/cordis'
@@ -18,13 +17,10 @@ import {
   ZOTERO_INVALID_ARGUMENT,
 } from '../../src/errors.ts'
 
-const services: EnrichmentService[] = []
+const contexts: Context[] = []
 
 afterEach(async () => {
-  for (const service of services.splice(0)) {
-    // The fiber effect owns disposal; the tests construct on a bare Context.
-    void service
-  }
+  for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
 })
 
 function statusOf(overrides: Partial<SemanticModelStatus> = {}): SemanticModelStatus {
@@ -68,12 +64,12 @@ function serviceOf(
   config: ConstructorParameters<typeof EnrichmentService>[1],
   manager: ModelDownloadManager = managerOf(),
 ): EnrichmentService {
-  const service = new EnrichmentService(new Context(), config, {
+  const ctx = new Context()
+  contexts.push(ctx)
+  return new EnrichmentService(ctx, config, {
     client: {} as never,
     downloads: manager,
   })
-  services.push(service)
-  return service
 }
 
 const LIVE = new AbortController().signal

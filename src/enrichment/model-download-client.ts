@@ -13,7 +13,6 @@
  * response against a closed connection. Streamed bytes land in an exclusively
  * created file inside a caller-owned directory; predictable temp symlinks are
  * not followed.
- * @module dsh-zotero/enrichment/model-download-client
  */
 
 import { createHash } from 'node:crypto'
@@ -70,13 +69,13 @@ export const DEFAULT_SOURCE_ORDER: readonly SemanticDownloadSource[] = Object.fr
  * the mirror operator, while a redirect to any other public host is a policy
  * failure.
  */
-export const MODEL_SOURCE_HOSTS: Record<SemanticDownloadSource, readonly string[]> = Object.freeze({
+const MODEL_SOURCE_HOSTS: Record<SemanticDownloadSource, readonly string[]> = Object.freeze({
   'hf-mirror': ['hf-mirror.com'],
   huggingface: ['huggingface.co', 'hf.co'],
 })
 
 /** Whether `hostname` belongs to the configured mirror's fixed host family. */
-export function isModelSourceHost(source: SemanticDownloadSource, hostname: string): boolean {
+function isModelSourceHost(source: SemanticDownloadSource, hostname: string): boolean {
   return MODEL_SOURCE_HOSTS[source].some(
     (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
   )

@@ -13,7 +13,6 @@ import { ENRICHMENT_DEFAULTS, ENRICHMENT_OCR_LANGUAGE_PATTERN } from '../enrichm
  * flight is aborted when its last waiter leaves, so one cancelled job cannot
  * kill another waiter. Only the private active-parse domain calls this module;
  * ordinary readers consume artifacts through the lookup slot.
- * @module dsh-zotero/enrichment/parse-once
  */
 
 import { createHash } from 'node:crypto'
@@ -85,14 +84,16 @@ interface ParseOnceInput {
   readonly mode: EnrichmentMode
   /** Omitted means the published MinerU default; pro mode does not send this parameter. */
   readonly ocrLanguage?: string
-  readonly bytes: Uint8Array
+  bytes: Uint8Array | undefined
+  /** Releases the acquisition owner's reference after this parse no longer needs it. */
+  releaseSourceBytes?: () => void
   /**
    * The SHA-256 of `bytes`, when the caller already hashed them — the service
    * fingerprints once for its cache write and hands the digest in, so the
    * same bytes are not hashed again here. Absent (tests, direct callers),
    * one is computed.
    */
-  readonly fingerprint?: string
+  fingerprint?: string
   /** Resolved precise-API token; present only in pro mode. */
   readonly token?: string
   readonly signal?: AbortSignal
@@ -115,11 +116,13 @@ export interface ParseOnceResult {
   readonly cached: boolean
 }
 
-type ParseCacheIdentity = Pick<ParseOnceInput, 'identity' | 'generation' | 'mode' | 'ocrLanguage'> &
-  (
-    | { readonly fingerprint: string; readonly bytes?: Uint8Array }
-    | { readonly fingerprint?: string; readonly bytes: Uint8Array }
-  )
+type ParseCacheIdentity = Pick<
+  ParseOnceInput,
+  'identity' | 'generation' | 'mode' | 'ocrLanguage'
+> & {
+  readonly fingerprint?: string
+  readonly bytes?: Uint8Array
+}
 
 /** Cache key folds identity, mode, generation, and the exact content fingerprint. */
 export function cacheKeyOf(input: ParseCacheIdentity): string {
@@ -127,7 +130,12 @@ export function cacheKeyOf(input: ParseCacheIdentity): string {
     throw new ZoteroError('A UUID parse generation is required.', ZOTERO_INVALID_ARGUMENT)
   }
   const fingerprint =
-    input.fingerprint ?? (input.bytes !== undefined ? contentFingerprintOf(input.bytes) : undefined)
+    input.fingerprint ?? (input.bytes === undefined ? undefined : contentFingerprintOf(input.bytes))
+  if (fingerprint === undefined)
+    throw new ZoteroError(
+      'Document bytes are unavailable for the parse cache key.',
+      ZOTERO_INVALID_ARGUMENT,
+    )
   if (!SHA256.safeParse(fingerprint).success) {
     throw new ZoteroError(
       'A SHA-256 document fingerprint or bytes are required.',
@@ -359,9 +367,11 @@ export class ParseFlight {
     key: string,
     callerSignal: AbortSignal | undefined,
     task: (flightSignal: AbortSignal) => Promise<ParseOnceResult>,
+    onJoin: () => void = () => {},
   ): Promise<ParseOnceResult> {
     callerSignal?.throwIfAborted()
     const existing = this.entries.get(key)
+    if (existing !== undefined) onJoin()
     const entry = existing ?? this.start(key, task)
     entry.waiters += 1
     const wait =
@@ -407,7 +417,9 @@ function cachedResultOf(
     artifact.meta.sourceId !== sourceKeyOf(input.identity) ||
     artifact.meta.generation !== input.generation ||
     artifact.meta.mode !== input.mode ||
-    artifact.meta.contentFingerprint !== (input.fingerprint ?? contentFingerprintOf(input.bytes))
+    artifact.meta.contentFingerprint !==
+      (input.fingerprint ??
+        (input.bytes === undefined ? undefined : contentFingerprintOf(input.bytes)))
   ) {
     throw new ZoteroError(
       'The parsed artifact does not match its cache identity.',
@@ -415,6 +427,12 @@ function cachedResultOf(
     )
   }
   return { artifact, cacheKey, cached: true }
+}
+
+function releaseDocumentBytes(input: ParseOnceInput): void {
+  if (input.releaseSourceBytes !== undefined) input.bytes = undefined
+  input.releaseSourceBytes?.()
+  input.releaseSourceBytes = undefined
 }
 
 /**
@@ -425,8 +443,27 @@ export async function parseOnce(
   input: ParseOnceInput,
   deps: ParseOnceDeps,
 ): Promise<ParseOnceResult> {
+  try {
+    return await parseOnceOwned(input, deps)
+  } finally {
+    releaseDocumentBytes(input)
+  }
+}
+
+async function parseOnceOwned(
+  input: ParseOnceInput,
+  deps: ParseOnceDeps,
+): Promise<ParseOnceResult> {
   input.signal?.throwIfAborted()
-  const cacheKey = cacheKeyOf(input)
+  const fingerprint =
+    input.fingerprint ?? (input.bytes === undefined ? undefined : contentFingerprintOf(input.bytes))
+  if (fingerprint === undefined)
+    throw new ZoteroError(
+      'Document bytes are unavailable for the parse cache key.',
+      ZOTERO_INVALID_ARGUMENT,
+    )
+  input.fingerprint = fingerprint
+  const cacheKey = cacheKeyOf({ ...input, fingerprint })
   const cached = await deps.store.get(cacheKey)
   input.signal?.throwIfAborted()
   if (cached !== undefined) return cachedResultOf(cached, input, cacheKey)
@@ -443,6 +480,7 @@ export async function parseOnce(
     `${deps.store.root}:${cacheKey}`,
     input.signal,
     async (flightSignal) => {
+      let documentBytes: Uint8Array | undefined = input.bytes
       // The parse's total deadline fused with the shared flight's cancellation;
       // its TimeoutReason names the parse timeout instead of a bare abort.
       using deadlineScope = deadline(flightSignal, totalTimeoutMs, MINERU_PARSE_TIMEOUT_REASON)
@@ -452,7 +490,11 @@ export async function parseOnce(
       // between the outer cache read and joining this flight.
       const cached = await deps.store.get(cacheKey)
       combined.throwIfAborted()
-      if (cached !== undefined) return cachedResultOf(cached, input, cacheKey)
+      if (cached !== undefined) {
+        const result = cachedResultOf(cached, input, cacheKey)
+        releaseDocumentBytes(input)
+        return result
+      }
       let task = await deps.store.getTask(cacheKey)
       combined.throwIfAborted()
       if (task !== undefined && Date.now() - task.createdAt >= 24 * 60 * 60_000) {
@@ -471,7 +513,6 @@ export async function parseOnce(
       // until the upload lands; dropping the reference afterwards releases a
       // pro-sized buffer (up to the API's 200 MB) for the rest of the poll
       // loop, which can run for many minutes.
-      let documentBytes: Uint8Array | undefined = input.bytes
       try {
         if (!task.uploaded) {
           if (documentBytes === undefined) {
@@ -484,10 +525,12 @@ export async function parseOnce(
           combined.throwIfAborted()
           await upload(task.uploadUrl, documentBytes, deps.client, combined)
           documentBytes = undefined
+          releaseDocumentBytes(input)
           task = { taskId, createdAt: task.createdAt, uploaded: true }
           await deps.store.putTask(cacheKey, task)
         } else {
           documentBytes = undefined
+          releaseDocumentBytes(input)
         }
 
         input.onProgress?.('waiting')
@@ -554,7 +597,7 @@ export async function parseOnce(
               ? {}
               : { sourceUrl: canonicalSourceIdentityOf(input.identity) }),
             mode: input.mode,
-            contentFingerprint: input.fingerprint ?? contentFingerprintOf(input.bytes),
+            contentFingerprint: fingerprint,
             taskId,
             files:
               payload.contentList === undefined ? ['full.md'] : ['full.md', 'content_list.json'],
@@ -591,5 +634,6 @@ export async function parseOnce(
         throw error
       }
     },
+    () => releaseDocumentBytes(input),
   )
 }

@@ -1,27 +1,27 @@
 /** Real panel/parse surface assembly; substitute only accepted config, access, jobs and Remote. */
-import { createLibraryViewStore } from '../../../../src/client/components/library/library-view-store.ts'
+import { createLibraryViewStore } from '../../../src/client/components/library/library-view-store.ts'
 import { cleanup, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import type { ZoteroItemDetailView } from '../../../../src/contract.ts'
-import { ENRICHMENT_DEFAULTS } from '../../../../src/enrichment-preferences.ts'
-import { LIBRARY_DEFAULTS } from '../../../../src/library-preferences.ts'
-import { en } from '../../../../src/client/locales.ts'
-import { createDocumentParseSurface } from '../../../../src/client/enrichment/parse-surface.tsx'
+import type { ZoteroItemDetailView } from '../../../src/contract.ts'
+import { ENRICHMENT_DEFAULTS } from '../../../src/enrichment-preferences.ts'
+import { LIBRARY_DEFAULTS } from '../../../src/library-preferences.ts'
+import { en } from '../../../src/client/locales.ts'
+import { createDocumentParseSurface } from '../../../src/client/enrichment/parse-surface.tsx'
 import {
   ZoteroLibraryPanel,
   type ZoteroLibraryPanelProps,
-} from '../../../../src/client/components/library/ZoteroLibraryPanel.tsx'
-import type { DocumentParseRemote } from '../../../../src/client/enrichment/parse-controller.ts'
+} from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'
+import type { DocumentParseRemote } from '../../../src/client/enrichment/parse-controller.ts'
 import {
   ParsedManagerTab,
   type ParsedManagerTabProps,
-} from '../../../../src/client/enrichment/ParsedManagerTab.tsx'
-import { parsedManagerTabAddress } from '../../../../src/client/parsed-manager-tab.ts'
-import { attachmentRef } from '../../../helpers/server/keys.ts'
-import { fakeScope } from '../../helpers/fake-scope.ts'
-import { ITEM_DETAIL, mountPanel, searchPage } from '../../helpers/library-panel-harness.tsx'
-import { makeTranslate } from '../../helpers/mock-translate.ts'
+} from '../../../src/client/enrichment/ParsedManagerTab.tsx'
+import { parsedManagerTabAddress } from '../../../src/client/parsed-manager-tab.ts'
+import { attachmentRef } from '../../helpers/server/keys.ts'
+import { fakeScope } from './fake-scope.ts'
+import { ITEM_DETAIL, mountPanel, searchPage } from './library-panel-harness.tsx'
+import { makeTranslate } from './mock-translate.ts'
 import { observable, parseJobs, parseRemote, PARSE_SESSION } from './parse-ports.ts'
 import { vi } from 'vitest'
 

@@ -8,10 +8,11 @@ import {
   type DocumentParseRemote,
   type DocumentParseSelection,
   type ParseSnapshotSource,
-} from '../../../../src/client/enrichment/parse-controller.ts'
-import type { ZoteroParseReceiptView } from '../../../../src/contract.ts'
-import { attachmentRef } from '../../../helpers/server/keys.ts'
-import { progress } from '../../../helpers/sync.ts'
+} from '../../../src/client/enrichment/parse-controller.ts'
+import type { ZoteroParseReceiptView } from '../../../src/contract.ts'
+import { ParsedDocuments, type ParsedArtifactRead } from '../../../src/client/parsed-documents.ts'
+import { attachmentRef } from '../../helpers/server/keys.ts'
+import { progress } from '../../helpers/sync.ts'
 
 export const PARSE_SESSION = 'parse-session' as Parameters<IJobs['watchRows']>[0]
 export const PARSE_JOB = 'zotero-parse-1234' as Parameters<IJobs['observe']>[1]
@@ -20,6 +21,21 @@ export const PARSE_SELECTION: DocumentParseSelection = {
   sessionId: PARSE_SESSION,
   target: { kind: 'attachment', ref: attachmentRef() },
   label: 'Selected PDF',
+}
+
+export function probeFace({ ready = new Set() }: { ready?: ReadonlySet<string> } = {}) {
+  const read = vi.fn<ParsedArtifactRead>(async (request) => {
+    if (request.op !== 'probe') throw new Error(`unexpected ${request.op}`)
+    return {
+      ok: true,
+      value: {
+        kind: 'probed',
+        results: request.refs.map((ref) => ({ ref, state: ready.has(ref) ? 'ready' : 'missing' })),
+      },
+    }
+  })
+  const documents = new ParsedDocuments(read, () => observable(true), vi.fn())
+  return { read, documents }
 }
 
 export function observable<T>(

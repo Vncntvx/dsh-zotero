@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EnrichmentFormController } from '../../../src/client/enrichment-form-controller.ts'
 import { emptyCredentialPort } from '../helpers/credential-port.ts'
 import { ENRICHMENT_DEFAULTS } from '../../../src/enrichment-preferences.ts'
-import { parseIntegrationWorld, en, PARSE_ACTIONS } from './support/parse-integration.tsx'
+import { parseIntegrationWorld, en, PARSE_ACTIONS } from '../helpers/parse-integration.tsx'
 
 const worlds: ReturnType<typeof parseIntegrationWorld>[] = []
 beforeEach(() => localStorage.clear())

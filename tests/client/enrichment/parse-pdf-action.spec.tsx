@@ -1,24 +1,14 @@
 // @vitest-environment jsdom
-/**
- * The item-level parse action is state-aware: the same button submits a parse
- * while no artifact exists and opens the committed artifact once one does. An
- * item with several PDFs asks which one first, in the same chooser the read
- * action uses. Opening is the panel's tab, never an in-place dialog.
- */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Mock } from 'vitest'
 import { ParsePdfAction } from '../../../src/client/enrichment/ParsePdfAction.tsx'
-import type {
-  ZoteroAttachmentRowView,
-  ZoteroDocumentArtifactRequestView,
-  ZoteroDocumentArtifactResultView,
-} from '../../../src/contract.ts'
+import { PdfActions } from '../../../src/client/components/library/PdfActions.tsx'
+import type { ZoteroAttachmentRowView } from '../../../src/contract.ts'
 import { attachmentRef } from '../../helpers/server/keys.ts'
 import { mockT } from '../helpers/mock-translate.ts'
-import { ParsedDocuments } from '../../../src/client/parsed-documents.ts'
+import type { ParsedArtifactRead } from '../../../src/client/parsed-documents.ts'
+import { probeFace } from '../helpers/parse-ports.ts'
 
 afterEach(cleanup)
 
@@ -33,62 +23,15 @@ const OTHER: ZoteroAttachmentRowView = {
   contentType: 'application/pdf',
 }
 const SESSION = 'parse-session'
-const READY = {
-  kind: 'ready' as const,
-  images: [],
-  sourceId: 'a'.repeat(64),
-  targetLabel: 'Selected PDF',
-  mode: 'free' as const,
-  artifactId: 'b'.repeat(64),
-  fingerprint: 'c'.repeat(64),
-  characterCount: 32,
-}
 
-function readerOf(pages: (offset: number) => RemoteResult<ZoteroDocumentArtifactResultView>) {
-  return vi.fn(
-    async (
-      request: ZoteroDocumentArtifactRequestView,
-    ): Promise<RemoteResult<ZoteroDocumentArtifactResultView>> => {
-      if (request.op === 'probe') {
-        // One batched answer folded from the same per-target state the
-        // single-target arm gives.
-        const state = pages(-1)
-        return {
-          ok: true,
-          value: {
-            kind: 'probed',
-            results: request.refs.map((ref) => ({
-              ref,
-              state:
-                state.ok && state.value.kind === 'ready'
-                  ? ('ready' as const)
-                  : ('missing' as const),
-            })),
-          },
-        }
-      }
-      return pages(request.op === 'page' ? request.offset : -1)
-    },
-  )
-}
-
-/** The attachment ref a request targets; every probe here names an attachment. */
-function targetedRef(request: ZoteroDocumentArtifactRequestView): string | undefined {
-  return 'target' in request && request.target.kind === 'attachment'
-    ? request.target.ref
-    : undefined
-}
-
-/** One attachment arrives at the panel's opener. */
 type ParseCommand = (attachment: ZoteroAttachmentRowView) => void
 
 function mount(
-  read: ReturnType<typeof readerOf> | undefined,
-  handlers: { onParse?: Mock<ParseCommand>; onOpenParsed?: Mock<ParseCommand> } = {},
+  read: ParsedArtifactRead | undefined,
   attachments: readonly ZoteroAttachmentRowView[] = [PDF],
 ) {
-  const onParse = handlers.onParse ?? vi.fn<ParseCommand>()
-  const onOpenParsed = handlers.onOpenParsed ?? vi.fn<ParseCommand>()
+  const onParse = vi.fn<ParseCommand>()
+  const onOpenParsed = vi.fn<ParseCommand>()
   render(
     <ParsePdfAction
       t={mockT}
@@ -104,9 +47,7 @@ function mount(
 
 describe('the item parse action', () => {
   it('submits a parse while no artifact exists', async () => {
-    const { onParse, onOpenParsed } = mount(
-      readerOf(() => ({ ok: true, value: { kind: 'missing' } })),
-    )
+    const { onParse, onOpenParsed } = mount(probeFace().read)
     await act(async () => {})
     const button = screen.getByRole('button', {
       name: mockT('libraryParsePdfNamed', { title: 'Selected PDF' }),
@@ -118,7 +59,7 @@ describe('the item parse action', () => {
   })
 
   it('becomes a read action once an artifact exists and opens its tab', async () => {
-    const read = readerOf(() => ({ ok: true, value: READY }))
+    const { read } = probeFace({ ready: new Set([PDF.ref]) })
     const { onParse, onOpenParsed } = mount(read)
     await act(async () => {})
     const button = screen.getByRole('button', {
@@ -128,8 +69,7 @@ describe('the item parse action', () => {
     fireEvent.click(button)
     expect(onOpenParsed).toHaveBeenCalledWith(PDF)
     expect(onParse).not.toHaveBeenCalled()
-    // The probe is metadata only: no page is read to learn that it exists.
-    expect(read.mock.calls[0]![0]).not.toHaveProperty('read')
+    expect(read.mock.calls.map(([request]) => request.op)).toEqual(['probe'])
   })
 
   it('falls back to the submit action without read access', async () => {
@@ -144,12 +84,12 @@ describe('the item parse action', () => {
   })
 
   it('treats an unreadable probe as absence, not as an error banner', async () => {
-    const read = readerOf(() => ({
+    const read = vi.fn<ParsedArtifactRead>().mockResolvedValue({
       ok: false,
       error: new RemoteError('zotero/enrichment', 'Probe failed', {
         code: 'ZOTERO_ENRICHMENT_TASK_FAILED',
       }),
-    }))
+    })
     mount(read)
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()
@@ -164,7 +104,7 @@ describe('the item parse action', () => {
     const read = vi.fn(async () => {
       throw new Error('Probe unreachable')
     })
-    const { onParse } = mount(read as unknown as ReturnType<typeof readerOf>)
+    const { onParse } = mount(read)
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(
@@ -176,7 +116,7 @@ describe('the item parse action', () => {
   })
 
   it('re-probes every PDF when the revision changes', async () => {
-    const read = readerOf(() => ({ ok: true, value: { kind: 'missing' } }))
+    const { read } = probeFace()
     const view = (revision?: number) => (
       <ParsePdfAction
         t={mockT}
@@ -189,60 +129,37 @@ describe('the item parse action', () => {
     )
     const { rerender } = render(view())
     await act(async () => {})
+    rerender(view())
     expect(read).toHaveBeenCalledTimes(1)
     rerender(view(1))
     await act(async () => {})
     expect(read).toHaveBeenCalledTimes(2)
   })
 
-  it('re-probes when the parsed-document provider reports a commit or discard', async () => {
+  it('switches the inspector action back to parse when the provider reports a discard', async () => {
     const ready = new Set([PDF.ref])
-    const read = vi.fn(async (request: ZoteroDocumentArtifactRequestView) =>
-      request.op === 'probe'
-        ? {
-            ok: true as const,
-            value: {
-              kind: 'probed' as const,
-              results: request.refs.map((ref) => ({
-                ref,
-                state: ready.has(ref) ? ('ready' as const) : ('missing' as const),
-              })),
-            },
-          }
-        : { ok: true as const, value: READY },
-    )
-    const documents = new ParsedDocuments(
-      read as never,
-      () => ({ getSnapshot: () => true, subscribe: () => () => {} }),
-      vi.fn(),
-    )
-    const view = () => (
-      <ParsePdfAction
+    const { read, documents } = probeFace({ ready })
+    const onParse = vi.fn()
+    render(
+      <PdfActions
         t={mockT}
-        sessionId={SESSION}
-        attachments={[PDF, OTHER]}
-        read={read as never}
-        documents={documents}
-        onParse={vi.fn()}
-      />
+        attachments={[PDF]}
+        parse={{ sessionId: SESSION, read, documents, onParse, onOpenParsed: vi.fn() }}
+      />,
     )
-    const { rerender } = render(view())
     await act(async () => {})
-    expect(read).toHaveBeenCalledTimes(1)
-    ready.delete(PDF.ref)
-    act(() => documents.discarded(SESSION, 'b'.repeat(64)))
-    await act(async () => {})
+    expect(screen.getByText(mockT('libraryParsedView'))).toBeDefined()
+    ready.clear()
+    await act(async () => documents.discarded(SESSION, 'b'.repeat(64)))
     expect(read).toHaveBeenCalledTimes(2)
-    rerender(view())
-    await act(async () => {})
-    expect(read).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText(mockT('libraryParsePdf')))
+    expect(onParse).toHaveBeenCalledWith(PDF)
   })
 
   it('asks which PDF to parse when the item carries several', async () => {
-    const read = readerOf(() => ({ ok: true, value: { kind: 'missing' } }))
-    const { onParse } = mount(read, {}, [PDF, OTHER])
+    const { read } = probeFace()
+    const { onParse } = mount(read, [PDF, OTHER])
     await act(async () => {})
-    // One batched probe answers for every attachment.
     expect(read).toHaveBeenCalledTimes(1)
     expect(read.mock.calls[0]![0]).toMatchObject({ op: 'probe', refs: [PDF.ref, OTHER.ref] })
     fireEvent.click(screen.getByRole('button', { name: mockT('libraryParsePdfAny') }))
@@ -255,28 +172,8 @@ describe('the item parse action', () => {
   })
 
   it('marks the parsed PDF in the chooser and opens its tab', async () => {
-    const read = vi.fn(
-      async (
-        request: ZoteroDocumentArtifactRequestView,
-      ): Promise<RemoteResult<ZoteroDocumentArtifactResultView>> => {
-        if (request.op === 'probe') {
-          return {
-            ok: true,
-            value: {
-              kind: 'probed',
-              results: request.refs.map((ref) => ({
-                ref,
-                state: ref === OTHER.ref ? ('ready' as const) : ('missing' as const),
-              })),
-            },
-          }
-        }
-        return targetedRef(request) === OTHER.ref
-          ? { ok: true, value: READY }
-          : { ok: true, value: { kind: 'missing' } }
-      },
-    )
-    const { onParse, onOpenParsed } = mount(read, {}, [PDF, OTHER])
+    const { read } = probeFace({ ready: new Set([OTHER.ref]) })
+    const { onParse, onOpenParsed } = mount(read, [PDF, OTHER])
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: mockT('libraryParsedView') }))
     await act(async () => {})
@@ -305,7 +202,7 @@ describe('the item parse action', () => {
   })
 
   it('submits the chosen PDF when no tab viewer is available', async () => {
-    const read = readerOf(() => ({ ok: true, value: READY }))
+    const { read } = probeFace({ ready: new Set([PDF.ref, OTHER.ref]) })
     const onParse = vi.fn()
     render(
       <ParsePdfAction

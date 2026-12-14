@@ -17,7 +17,7 @@ import {
   parseJobs,
   parseReceipt,
   parseRemote,
-} from './support/parse-ports.ts'
+} from '../helpers/parse-ports.ts'
 
 const sources: ReturnType<typeof observable<ReturnType<typeof parseCapabilities>>>[] = []
 afterEach(() => {

@@ -1,8 +1,9 @@
 /** Complete document preparation owned by the host resource model, outside React. */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
-import { RemoteError, remoteErrorOf, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type {
   ZoteroArtifactMetadataView,
@@ -11,6 +12,7 @@ import type {
   ZoteroDocumentArtifactResultView,
   ZoteroParseTargetView,
   ZoteroParseReceiptView,
+  ZoteroRemoteContract,
 } from '../contract.ts'
 import { artifactIdOf, ZOTERO_ARTIFACT_PAGE_CHARS } from '../contract.ts'
 import { parseParsedTabAddress, type ParsedTabTarget } from './parsed-tab.ts'
@@ -19,10 +21,23 @@ import { en, type ZoteroLocaleKey } from './locales.ts'
 import { refFieldsOf } from '../ref-grammar.ts'
 import { objectIdentity } from './components/library/navigation-identity.ts'
 
-export type ParsedArtifactRead = (
-  request: ZoteroDocumentArtifactRequestView,
-  signal?: AbortSignal,
-) => Promise<RemoteResult<ZoteroDocumentArtifactResultView>>
+export type ParsedArtifactRead = ZoteroRemoteContract['documentArtifact']
+
+export interface ParsedArtifactProbe {
+  readonly sessionId: string
+  readonly read?: ParsedArtifactRead
+  /** Parse dialog completions invalidate probes independently of provider events. */
+  readonly revision?: number
+  readonly documents?: ParsedDocuments
+}
+
+const noProbe = { subscribe: () => () => {}, getSnapshot: () => 0 }
+
+export function useProbeRevision(documents?: ParsedDocuments): number {
+  const source = documents?.probeRevision ?? noProbe
+  return useSyncExternalStore(source.subscribe, source.getSnapshot)
+}
+
 export interface PreparedParsedDocument {
   readonly metadata: ZoteroArtifactMetadataView
   readonly text: string

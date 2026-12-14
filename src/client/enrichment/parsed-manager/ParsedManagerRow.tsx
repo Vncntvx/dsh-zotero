@@ -54,7 +54,6 @@ export function ParsedManagerRow(props: ParsedManagerRowProps) {
   return (
     <li className={clsx(css.row, { [css.rowSelected]: isSelected })}>
       <div className={css.rowHead}>
-        {/* Tooltip shows the full title when the checkbox label is clipped. */}
         <Tooltip label={title} side="bottom" delayMs={500} portal onlyWhenClipped>
           <span className={tipCss.seat}>
             <Checkbox

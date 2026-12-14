@@ -9,7 +9,7 @@ import {
   en,
   PARSE_SESSION,
   parseIntegrationWorld,
-} from './support/parse-integration.tsx'
+} from '../helpers/parse-integration.tsx'
 
 const worlds: ReturnType<typeof parseIntegrationWorld>[] = []
 beforeEach(() => localStorage.clear())

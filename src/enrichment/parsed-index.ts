@@ -3,7 +3,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { LRUCache } from 'lru-cache'
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
 import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
@@ -29,11 +39,12 @@ import {
   type SourceIndexRecord,
   type StoredArtifactMeta,
 } from './artifact-store.js'
-import type {
-  IndexRequest,
-  IndexWorkerReply,
-  IndexedDocument,
-  IndexedPassage,
+import {
+  PARSED_INDEX_SCHEMA_ERROR,
+  type IndexRequest,
+  type IndexWorkerReply,
+  type IndexedDocument,
+  type IndexedPassage,
 } from './parsed-index-worker.js'
 import { resolveSafeDirectory } from './safe-directory.js'
 import { sourceKeyOf } from './source-stamp.js'
@@ -538,10 +549,31 @@ export class ParsedIndex {
     }
   }
 
+  /**
+   * Move an unreadable index off the live path during an explicit rebuild.
+   * The original bytes stay beside the index; the rebuild starts fresh.
+   */
+  private async quarantineIndex(path: string): Promise<void> {
+    for (const [key, entry] of [...this.databases]) {
+      if (entry.path !== path) continue
+      this.databases.delete(key)
+      await entry.connection.close()
+    }
+    const quarantine = join(dirname(path), `index-invalid-${randomUUID()}`)
+    await mkdir(quarantine, { mode: 0o700 })
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      try {
+        await rename(path + suffix, join(quarantine, `index.db${suffix}`))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+    }
+  }
+
   async rebuild(
     store: ParsedArtifactStore,
     externalSignal: AbortSignal,
-    authorize: () => void = () => {},
+    authorize: () => void,
     report?: (done: number, total: number) => void,
   ): Promise<void> {
     const signal = AbortSignal.any([externalSignal, this.shutdown.signal])
@@ -553,7 +585,7 @@ export class ParsedIndex {
       )
     this.rebuilding = true
     const inventory = inventoryOf(store, signal)
-    const progress = {
+    let progress = {
       root: store.root,
       done: 0,
       total: 0,
@@ -561,7 +593,29 @@ export class ParsedIndex {
     }
     this.rebuildProgress = progress
     try {
-      await progress.coverage
+      try {
+        await progress.coverage
+      } catch (error) {
+        signal.throwIfAborted()
+        const path = await this.existingPath(store.root)
+        if (
+          path === undefined ||
+          !(error instanceof Error) ||
+          !error.message.includes(PARSED_INDEX_SCHEMA_ERROR)
+        )
+          throw error
+        await this.quarantineIndex(path)
+        progress = {
+          root: store.root,
+          done: 0,
+          total: 0,
+          coverage: inventory.then(
+            async (entries) => await this.coverage(store.root, entries, signal),
+          ),
+        }
+        this.rebuildProgress = progress
+        await progress.coverage
+      }
       const { candidates } = await inventory
       progress.total = candidates.length
       report?.(0, progress.total)
@@ -760,7 +814,9 @@ export class ParsedIndex {
         taskSignal.throwIfAborted()
         if (error instanceof ZoteroError) throw error
         throw new ZoteroError(
-          'The parsed document index could not complete the search.',
+          error instanceof Error && error.message.includes(PARSED_INDEX_SCHEMA_ERROR)
+            ? error.message
+            : 'The parsed document index could not complete the search.',
           ZOTERO_FILE_UNREADABLE,
           { cause: error },
         )

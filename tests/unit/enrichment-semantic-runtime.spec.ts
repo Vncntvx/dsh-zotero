@@ -4,7 +4,6 @@
  * missing files instead of surfacing a bare resolution failure. The vendoring
  * script and this loader agree on the file list and the pinned version; the
  * release gate proves those files reach the tarball.
- * @module tests/unit/enrichment-semantic-runtime
  */
 
 import { writeFile } from 'node:fs/promises'
@@ -43,23 +42,32 @@ describe('loadSemanticRuntime', () => {
     })
   })
 
-  it('points the wasm loader at the supplied assets with a trailing separator', async () => {
+  it('points the wasm loader at the supplied assets through a file URL base', async () => {
     await withTempDir(async (dir) => {
       await runtimeFiles(dir)
       const runtime = await loadSemanticRuntime(dir, async () => fakeRuntime())
-      expect(runtime.env.wasm.wasmPaths).toBe(`${dir}${sep}`)
+      const base = runtime.env.wasm.wasmPaths
+      if (typeof base !== 'string') throw new Error('wasmPaths must be a string base')
+      expect(new URL('ort-wasm-simd-threaded.mjs', base).href).toBe(
+        pathToFileURL(join(dir, 'ort-wasm-simd-threaded.mjs')).href,
+      )
+      expect(new URL('ort-wasm-simd-threaded.wasm', base).href).toBe(
+        pathToFileURL(join(dir, 'ort-wasm-simd-threaded.wasm')).href,
+      )
+      expect(base.startsWith('file:')).toBe(true)
+      expect(base.endsWith('/')).toBe(true)
       expect(runtime.env.wasm.numThreads).toBe(1)
       expect(runtime.env.wasm.simd).toBe(true)
       expect(runtime.env.logLevel).toBe('error')
     })
   })
 
-  it('keeps one separator when the directory already ends with one', async () => {
+  it('produces one base whether or not the directory ends with a separator', async () => {
     await withTempDir(async (dir) => {
       await runtimeFiles(dir)
-      const withSeparator = `${dir}${sep}`
-      const runtime = await loadSemanticRuntime(withSeparator, async () => fakeRuntime())
-      expect(runtime.env.wasm.wasmPaths).toBe(withSeparator)
+      const plain = await loadSemanticRuntime(dir, async () => fakeRuntime())
+      const trailing = await loadSemanticRuntime(`${dir}${sep}`, async () => fakeRuntime())
+      expect(trailing.env.wasm.wasmPaths).toBe(plain.env.wasm.wasmPaths)
     })
   })
 

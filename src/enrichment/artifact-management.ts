@@ -7,7 +7,6 @@
  * unions both views by artifact id instead of trusting either one alone. No
  * per-target `inspect` probe is used: those are session-bound, target-only and
  * may issue a network HEAD.
- * @module dsh-zotero/enrichment/artifact-management
  */
 
 import {
@@ -24,6 +23,7 @@ import {
   type ZoteroParsedDocumentRowView,
 } from '../contract.js'
 import type { ArtifactGroup, InventoryEntry, ParsedArtifactStore } from './artifact-store.js'
+import { InvalidArtifactMetadata } from './artifact-store.js'
 import type { ParseJobPersistence, EnrichmentParseJobs } from './parse-jobs.js'
 import type { EnrichmentPreferences } from '../enrichment-preferences.js'
 import { refFieldsOf } from '../ref-grammar.js'
@@ -152,8 +152,9 @@ function rowOf(entry: InventoryEntry, group?: ArtifactGroup): ParsedDocumentRow 
 }
 
 /**
- * Remove one artifact completely: readers, job receipts, directory, task and
- * every source-index alias. A broken row is still cleanable.
+ * Remove one artifact completely: readers, job receipts, directory, task, and
+ * every source-index alias. A corrupt metadata row is discarded when its
+ * source-index record names the generation.
  */
 export async function discardParsedDocument(
   deps: ArtifactManagementDeps,
@@ -168,16 +169,34 @@ export async function discardParsedDocument(
   signal?.throwIfAborted()
   const group = (await store.groupByArtifact()).get(artifactId)
   const aliases = group?.aliases ?? []
-  const stored = await store.metaFor(artifactId).catch(() => undefined)
+  const stored = await store.metaFor(artifactId).catch((error: unknown) => {
+    // The directory and source index identify an artifact with corrupt metadata.
+    if (error instanceof InvalidArtifactMetadata) return undefined
+    if (signal?.aborted) throw signal.reason
+    throw new ZoteroError(
+      `Could not read the parsed artifact metadata: ${safeParseText(
+        error instanceof Error ? error.message : String(error),
+        BROKEN_DETAIL_LIMIT,
+      )}`,
+      ZOTERO_ENRICHMENT_ARTIFACT_DELETE_FAILED,
+      { cause: error },
+    )
+  })
   const present =
     stored !== undefined || aliases.length > 0 || (await store.hasArtifactDirectory(artifactId))
   if (!present) return { kind: 'missing' }
   const generation = stored?.meta.generation ?? group?.record?.generation
+  if (generation === undefined) {
+    // Without a parse generation, the artifact's receipts have no address.
+    throw new ZoteroError(
+      'Could not remove the parsed artifact: its parse generation is unknown.',
+      ZOTERO_ENRICHMENT_ARTIFACT_DELETE_FAILED,
+    )
+  }
   deps.jobs.retireArtifact(artifactId)
   try {
     const remove = async (): Promise<DiscardResult> => {
-      const removedReceipts =
-        generation === undefined ? 0 : await deps.persistence.deleteByGeneration(config, generation)
+      const removedReceipts = await deps.persistence.deleteByGeneration(config, generation)
       signal?.throwIfAborted()
       const removedAliases = await store.discardArtifact(artifactId, signal, async () => {
         try {
@@ -198,9 +217,7 @@ export async function discardParsedDocument(
       })
       return { kind: 'discarded', removedAliases, removedReceipts }
     }
-    return generation === undefined
-      ? await remove()
-      : await deps.jobs.discardGeneration(generation, remove)
+    return await deps.jobs.discardGeneration(generation, remove)
   } catch (error) {
     if (signal?.aborted) throw signal.reason
     if (error instanceof ZoteroError && error.code === ZOTERO_ENRICHMENT_OPERATION_CONFLICT)

@@ -2,7 +2,6 @@
  * Private active parsing domain. Only an explicitly started enrichment job
  * calls this entry; the core reader can only look up committed artifacts.
  * Configuration and generation belong to the job's immutable snapshot.
- * @module dsh-zotero/enrichment/parse-document
  */
 
 import { ENRICHMENT_CREDENTIAL_REFERENCE_NAMES } from '../credential-names.js'
@@ -197,8 +196,15 @@ export async function parseDocument(
     deps.onProgress?.('acquiring')
     signal?.throwIfAborted()
     const source = await wait(obtainSourceBytes(input, maxBytes, byteDeps, signal))
+    let sourceBytes = source.bytes
+    if (sourceBytes === undefined)
+      throw new Error('The acquired document bytes were released early')
+    const releaseSourceBytes = () => {
+      source.release()
+      sourceBytes = undefined
+    }
     const fingerprint =
-      source.stamp.kind === 'bytes' ? source.stamp.fingerprint : contentFingerprintOf(source.bytes)
+      source.stamp.kind === 'bytes' ? source.stamp.fingerprint : contentFingerprintOf(sourceBytes)
     const parsed = await wait(
       (deps.parse ?? parseOnce)(
         {
@@ -206,7 +212,8 @@ export async function parseDocument(
           generation: deps.generation,
           mode: config.mode,
           ocrLanguage: config.ocrLanguage,
-          bytes: source.bytes,
+          bytes: sourceBytes,
+          releaseSourceBytes,
           fingerprint,
           ...(token !== undefined ? { token } : {}),
           ...(signal !== undefined ? { signal } : {}),

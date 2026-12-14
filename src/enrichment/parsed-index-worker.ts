@@ -72,6 +72,9 @@ export type IndexWorkerReply = { id: number } & (
 )
 
 const APP_ID = 0x44535a50
+const SCHEMA_VERSION = 3
+/** Stable prefix of the error a caller reports when the index must be rebuilt. */
+export const PARSED_INDEX_SCHEMA_ERROR = 'The parsed index has an unsupported schema version'
 const PARTITION_CATALOG = 'CREATE TABLE parsed_partitions (name TEXT PRIMARY KEY) STRICT'
 const SCOPE_CATALOG =
   'CREATE TABLE parsed_scopes (name TEXT PRIMARY KEY, scopeKey TEXT UNIQUE NOT NULL, rowCount INTEGER NOT NULL, lastUsed INTEGER NOT NULL) STRICT'
@@ -132,19 +135,18 @@ function openIndex(path: string): DatabaseSync {
       const version = db.prepare('PRAGMA user_version').get()?.user_version
       const objects = db.prepare('SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL').all()
       if (id === 0 && version === 0 && objects.length === 0) {
-        db.exec(`${CATALOG}; PRAGMA application_id=${APP_ID}; PRAGMA user_version=3`)
+        db.exec(
+          `${CATALOG}; PRAGMA application_id=${APP_ID}; PRAGMA user_version=${SCHEMA_VERSION}`,
+        )
         return
       }
       const definitions = new Map(objects.map(({ name, sql }) => [name, sql]))
-      if (id !== APP_ID || (version !== 1 && version !== 3))
-        throw new Error('The parsed index has an unknown owner or schema version.')
+      // Foreign and retired-schema indexes require an explicit rebuild.
+      if (id !== APP_ID || version !== SCHEMA_VERSION)
+        throw new Error(`${PARSED_INDEX_SCHEMA_ERROR}; rebuild the parsed index to replace it.`)
       if (definitions.get('parsed_partitions') !== PARTITION_CATALOG)
         throw new Error('The parsed index has an unexpected partition catalog.')
       definitions.delete('parsed_partitions')
-      if (version === 1) {
-        db.exec(`${SCOPE_CATALOG}; PRAGMA user_version=3`)
-        definitions.set('parsed_scopes', SCOPE_CATALOG)
-      }
       if (definitions.get('parsed_scopes') !== SCOPE_CATALOG)
         throw new Error('The parsed index has an unexpected scope catalog.')
       definitions.delete('parsed_scopes')

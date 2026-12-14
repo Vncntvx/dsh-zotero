@@ -61,6 +61,12 @@ describe('canonical artifact figure names', () => {
     ).toBe(false)
   })
 
+  it('rejects a destination it cannot decode', () => {
+    // A truncated percent escape is not a usable path: decoding it throws, and
+    // the name must not be admitted on the strength of the text before it.
+    expect(artifactImageName('images/%E0%A4%A.png')).toBeUndefined()
+  })
+
   it('resolves reference-style images and ignores inline and fenced code', () => {
     expect(
       markdownImageReferences(

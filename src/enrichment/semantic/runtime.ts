@@ -15,11 +15,10 @@
  * A package missing those files is broken. The loader reports that with the
  * fail-closed semantic error rather than a bare resolution failure, and
  * `npm run verify:pack` refuses to publish such a tarball.
- * @module dsh-zotero/enrichment/semantic/runtime
  */
 
 import { existsSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE, ZoteroError } from '../../errors.js'
 
@@ -77,8 +76,9 @@ export async function loadSemanticRuntime(
   runtime.env.wasm.numThreads = 1
   runtime.env.wasm.simd = true
   runtime.env.logLevel = 'error'
-  // The entry concatenates the wasm glue name onto this base, so it must end
-  // with a separator; both files sit beside the entry.
-  runtime.env.wasm.wasmPaths = dir.endsWith(sep) ? dir : `${dir}${sep}`
+  // The entry resolves the wasm glue name against this base as a URL and then
+  // imports it, so the base must be a `file:` URL ending with a separator; a
+  // drive-letter path is rejected by Node's ESM loader before any module loads.
+  runtime.env.wasm.wasmPaths = new URL('.', pathToFileURL(join(dir, 'ort.node.min.mjs'))).href
   return runtime
 }

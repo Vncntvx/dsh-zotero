@@ -1,6 +1,5 @@
 /**
  * Canonical tool arguments for testing every registered Zotero Chat tool card.
- * @module tests/client/helpers/toolview-fixtures
  */
 
 export const CANONICAL_ITEM_REF = 'zotero://user/0/item/V5WYL8WM?server=Cq1f76x70ESV'
@@ -33,7 +32,7 @@ export function canonicalToolArgs(
     zotero_update_collection: { collection: 'Reading', name: 'Reading 2' },
     zotero_delete_collection: { collection: 'Reading' },
     zotero_create_item: { itemType: 'book', title: 'A study' },
-    zotero_update_item: { ref: CANONICAL_ITEM_REF, set: { title: 'A study' } },
+    zotero_update_item: { ref: CANONICAL_ITEM_REF, expectedVersion: 10, set: { title: 'A study' } },
     zotero_restore_items: { refs: [CANONICAL_ITEM_REF] },
     zotero_create_saved_search: { name: 'Recent', conditions: [] },
     zotero_update_saved_search: { search: 'zotero://user/0/search/SEARCH01', name: 'Recent 2' },

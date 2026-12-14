@@ -1,5 +1,5 @@
 /** The worker's SQLite operations against real files, including rejected state transitions. */
-import { chmod, symlink, writeFile } from 'node:fs/promises'
+import { chmod, readFile, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -221,7 +221,8 @@ it.runIf(process.platform !== 'win32')(
 )
 
 it.each([
-  ['PRAGMA user_version=4', 'unknown owner or schema version'],
+  ['PRAGMA user_version=4', 'unsupported schema version'],
+  ['PRAGMA user_version=2', 'unsupported schema version'],
   ["INSERT INTO parsed_partitions VALUES ('bad')", 'invalid partition'],
   [`DROP INDEX parsed_${partition}_artifact`, 'unexpected partition schema'],
 ])('rejects mismatched persisted catalog state: %s', async (mutation, message) => {
@@ -236,6 +237,28 @@ it.each([
       sqlite.exec(mutation)
     }
     expect(() => openParsedIndex(path)).toThrow(message)
+  })
+})
+
+it('rejects a retired v1 index without migrating or writing to the file', async () => {
+  await withTempDir(async (root) => {
+    const path = join(root, 'index.db')
+    {
+      using db = openParsedIndex(path)
+      db.execute(lookup)
+    }
+    {
+      using sqlite = new DatabaseSync(path)
+      sqlite.exec('DROP TABLE parsed_scopes; PRAGMA user_version=1')
+    }
+    const before = await readFile(path)
+    expect(() => openParsedIndex(path)).toThrow('rebuild the parsed index to replace it')
+    expect(await readFile(path)).toEqual(before)
+    using sqlite = new DatabaseSync(path, { readOnly: true })
+    expect(sqlite.prepare('PRAGMA user_version').get()?.user_version).toBe(1)
+    expect(
+      sqlite.prepare("SELECT name FROM sqlite_schema WHERE name = 'parsed_scopes'").get(),
+    ).toBeUndefined()
   })
 })
 

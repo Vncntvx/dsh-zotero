@@ -265,6 +265,12 @@ export class ParsedArtifactStore {
   #activeWrites = 0
   private inventoryCache:
     { readonly generation: number; readonly entries: readonly InventoryEntry[] } | undefined
+  private sourceSnapshotCache:
+    { readonly revision: string; readonly snapshot: z.infer<typeof sourceIndexSchema> } | undefined
+  private readonly sourceSnapshotFlights = new Map<
+    string,
+    Promise<z.infer<typeof sourceIndexSchema>>
+  >()
 
   constructor(
     public readonly root: string,
@@ -285,9 +291,9 @@ export class ParsedArtifactStore {
    * succeeds: a failed atomic write may still have mutated the target, so
    * every write method opens with this. A new store write path must do the
    * same or the inventory cache goes stale (see the artifact inventory
-   * write-generation rule in docs/architecture.md). The source index
-   * itself is deliberately read per call — its I/O failures must surface,
-   * never hide behind a cache.
+   * write-generation rule in docs/architecture.md). Source snapshots use
+   * the durable journal revision as their cache key and are revalidated
+   * after cold reads.
    */
   get stableGeneration(): number | undefined {
     return this.#activeWrites === 0 ? this.#writes : undefined
@@ -719,7 +725,9 @@ export class ParsedArtifactStore {
     await this.replaySourceTransaction()
   }
 
-  private async sourceSnapshot(): Promise<z.infer<typeof sourceIndexSchema>> {
+  private async sourceSnapshot(
+    transaction: z.infer<typeof sourceTransactionSchema> | undefined,
+  ): Promise<z.infer<typeof sourceIndexSchema>> {
     const directory = this.sourceRecordsDirectory()
     let names: readonly string[]
     try {
@@ -730,29 +738,72 @@ export class ParsedArtifactStore {
       else throw error
     }
     const sources: Record<string, SourceIndexRecord> = {}
+    const files: Array<{ readonly key: string }> = []
     for (const name of names) {
       if (!name.endsWith('.json')) continue
       const key = SHA256.safeParse(name.slice(0, -5))
       if (!key.success) continue
-      if (this.deps.readdir === undefined) {
-        const path = join(directory, name)
-        const info = await lstat(path)
-        if (info.isSymbolicLink() || !info.isFile()) continue
-      }
-      const record = await this.sourceRecordLocked(key.data)
-      if (record !== undefined) sources[key.data] = record
+      files.push({ key: key.data })
     }
-    const transaction = await this.sourceTransaction()
+    let nextFile = 0
+    let stopped = false
+    const readWorker = async () => {
+      while (!stopped && nextFile < files.length) {
+        const { key } = files[nextFile++]!
+        if (transaction !== undefined && Object.hasOwn(transaction.records, key)) continue
+        try {
+          if (this.deps.readdir === undefined) {
+            const info = await lstat(this.sourceRecordPath(key))
+            if (info.isSymbolicLink() || !info.isFile()) continue
+          }
+          const record = await this.sourceRecordLocked(key)
+          if (record !== undefined) sources[key] = record
+        } catch (error) {
+          stopped = true
+          throw error
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, files.length) }, readWorker))
     for (const [key, record] of Object.entries(transaction?.records ?? {})) {
       if (record === null) delete sources[key]
       else sources[key] = record
     }
-    return sourceIndexSchema.parse({ version: 2, sources })
+    const parsed = sourceIndexSchema.parse({ version: 2, sources })
+    for (const record of Object.values(parsed.sources)) {
+      Object.freeze(record.stamp)
+      Object.freeze(record)
+    }
+    Object.freeze(parsed.sources)
+    return Object.freeze(parsed)
   }
 
   /** The whole validated index; management lists from this rather than per-target probes. */
   async snapshot(): Promise<z.infer<typeof sourceIndexSchema>> {
-    return await this.sourceSnapshot()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await this.sourceRevisionState()
+      const { revision } = before
+      if (revision !== undefined && this.sourceSnapshotCache?.revision === revision)
+        return this.sourceSnapshotCache.snapshot
+      let flight = revision === undefined ? undefined : this.sourceSnapshotFlights.get(revision)
+      if (flight === undefined) {
+        flight = this.sourceSnapshot(before.transaction)
+        if (revision !== undefined) this.sourceSnapshotFlights.set(revision, flight)
+      }
+      let snapshot: z.infer<typeof sourceIndexSchema>
+      try {
+        snapshot = await flight
+      } finally {
+        if (revision !== undefined && this.sourceSnapshotFlights.get(revision) === flight)
+          this.sourceSnapshotFlights.delete(revision)
+      }
+      const { revision: current } = await this.sourceRevisionState()
+      if (revision === current) {
+        this.sourceSnapshotCache = revision === undefined ? undefined : { revision, snapshot }
+        return snapshot
+      }
+    }
+    throw new Error('The parsed source index changed repeatedly while reading its snapshot')
   }
 
   /** Read a committed artifact's meta without an index record; undefined when absent. */
@@ -812,10 +863,25 @@ export class ParsedArtifactStore {
 
   /** Recheck source mappings cheaply after reading a captured source revision. */
   async sourceIndexRevision(): Promise<string | undefined> {
-    if (this.deps.readArtifactMeta === undefined) return undefined
+    return (await this.sourceRevisionState()).revision
+  }
+
+  private async sourceRevisionState(): Promise<{
+    readonly revision: string | undefined
+    readonly transaction: z.infer<typeof sourceTransactionSchema> | undefined
+  }> {
     const transaction = await this.sourceTransaction()
-    if (transaction !== undefined) return transaction.revision
-    return await this.fileRevision(this.sourceRevisionPath())
+    if (transaction !== undefined) return { revision: transaction.revision, transaction }
+    try {
+      const value = JSON.parse(
+        decoder.decode(await this.readSourceBytes(this.sourceRevisionPath())),
+      )
+      return { revision: z.object({ revision: z.uuid() }).parse(value).revision, transaction }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+        return { revision: undefined, transaction }
+      throw error
+    }
   }
 
   private async fileRevision(path: string): Promise<string | undefined> {

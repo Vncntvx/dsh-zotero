@@ -52,7 +52,7 @@ it('releases a blocked SQLite worker at the cancellation deadline and reopens it
         lock.exec('ROLLBACK')
       }
       expect(await index.search(deps, request, AbortSignal.any([]))).toEqual(initial)
-      await index.rebuild(store, AbortSignal.any([]))
+      await index.rebuild(store, AbortSignal.any([]), vi.fn())
       expect(await index.search(deps, request, AbortSignal.any([]))).toEqual(initial)
     } finally {
       await index.close()

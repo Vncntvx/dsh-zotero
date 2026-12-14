@@ -27,7 +27,7 @@ it('keeps active rebuilds bound to their output directory while switching the in
     try {
       await first.put(CACHE_KEY, { ...ARTIFACT, markdown: 'first document' })
       await second.put(CACHE_KEY, { ...ARTIFACT, markdown: 'second document' })
-      const rebuild = index.rebuild(staging, signal)
+      const rebuild = index.rebuild(staging, signal, vi.fn())
       await entered.promise
       try {
         await index.publish(second, CACHE_KEY)
@@ -210,7 +210,9 @@ it('reports live index coverage and replaces the FTS5 partition from committed M
       await index.publish(store, obsolete)
       await store.discardArtifact(obsolete)
       expect(await index.status(store, signal)).toMatchObject({ indexed: 0, obsolete: 1 })
-      await index.rebuild(store, signal)
+      const authorize = vi.fn()
+      await index.rebuild(store, signal, authorize)
+      expect(authorize).toHaveBeenCalledOnce()
       expect(await index.status(store, signal)).toEqual({
         total: 1,
         indexed: 1,
@@ -247,7 +249,7 @@ it('keeps the old FTS5 partition if rebuild is cancelled immediately before publ
       const query = db.prepare(`SELECT count(*) AS hits FROM ${name}_fts WHERE ${name}_fts MATCH ?`)
       expect(query.get('x' + Buffer.from('oxidation').toString('hex'))?.hits).toBe(1)
       expect(query.get('x' + Buffer.from('reduction').toString('hex'))?.hits).toBe(0)
-      await expect(index.rebuild(store, controller.signal)).rejects.toMatchObject({
+      await expect(index.rebuild(store, controller.signal, vi.fn())).rejects.toMatchObject({
         name: 'AbortError',
       })
       expect(await index.status(store, new AbortController().signal)).toMatchObject({
@@ -277,12 +279,12 @@ it('does not overwrite a newer artifact generation published during a rebuild', 
     }
     try {
       await store.put(CACHE_KEY, { ...ARTIFACT, markdown: 'old generation' })
-      const rebuild = index.rebuild(stagingStore, signal)
+      const rebuild = index.rebuild(stagingStore, signal, vi.fn())
       const rejected = expect(rebuild).rejects.toThrow('changed during the rebuild')
       await reading.promise
       try {
         expect(await index.status(store, signal)).toMatchObject({ progress: { done: 0, total: 1 } })
-        await expect(index.rebuild(store, signal)).rejects.toThrow('already running')
+        await expect(index.rebuild(store, signal, vi.fn())).rejects.toThrow('already running')
         await store.put(CACHE_KEY, { ...ARTIFACT, markdown: 'new generation' })
         await index.publish(store, CACHE_KEY)
       } finally {
@@ -307,11 +309,11 @@ it('cleans up a failed Markdown stage and permits a successful retry', async () 
       failingStore.readMarkdown = async () => {
         throw new Error('Markdown read failed after inventory')
       }
-      await expect(index.rebuild(failingStore, signal)).rejects.toThrow(
+      await expect(index.rebuild(failingStore, signal, vi.fn())).rejects.toThrow(
         'The parsed index could not be rebuilt',
       )
       expect(await index.status(store, signal)).toMatchObject({ indexed: 0, total: 1 })
-      await index.rebuild(store, signal)
+      await index.rebuild(store, signal, vi.fn())
       expect(await index.status(store, signal)).toMatchObject({ indexed: 1, total: 1 })
     } finally {
       await index.close()
@@ -336,7 +338,7 @@ it('accounts for an unreadable committed artifact without dropping other documen
         unreadable: 1,
         obsolete: 1,
       })
-      await index.rebuild(store, signal)
+      await index.rebuild(store, signal, vi.fn())
       expect(await index.status(store, signal)).toMatchObject({
         total: 1,
         indexed: 1,

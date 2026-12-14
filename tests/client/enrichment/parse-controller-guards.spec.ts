@@ -13,7 +13,7 @@ import {
   parseHarness,
   parseReceipt,
   parseRemote,
-} from './support/parse-ports.ts'
+} from '../helpers/parse-ports.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 
 const harnesses: ReturnType<typeof parseHarness>[] = []

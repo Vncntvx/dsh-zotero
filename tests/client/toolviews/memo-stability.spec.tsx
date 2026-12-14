@@ -10,7 +10,6 @@
  *
  * The card list comes from the plugin's own registration table rather than a
  * copy of it, so a new tool cannot register a card this spec never renders.
- * @module tests/client/toolviews/memo-stability
  */
 
 import { cleanup, render } from '@testing-library/react'
@@ -19,11 +18,9 @@ import { REGISTRATIONS } from '../../../src/client/toolviews/index.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { createToolViewProps } from '../helpers/mock-disclosure.ts'
 import { settled } from '../helpers/blocks.ts'
+import { canonicalToolArgs } from '../helpers/toolview-fixtures.ts'
 
-// `vi.mock` factories are hoisted above the spec's imports, so the counter has
-// to be created inside the factory and read back through a `var` binding the
-// factory assigns: the same shape `writeClipboardSpy` uses in reverse.
-var counterRef: { renders: () => number } | undefined
+const counter = vi.hoisted(() => ({ renders: 0 }))
 
 // The real primitives bundle, with `DisclosureRow` wrapped in a counter *inside*
 // its own memo boundary: the wrapper bails out exactly when the real component
@@ -33,20 +30,12 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) =
   const actual =
     await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>()
   const { memo, createElement } = await import('react')
-  let renders = 0
-  const Counted = memo(function Counted(props: Record<string, unknown>) {
-    renders += 1
-    return createElement(actual.DisclosureRow as never, props as never)
+  const Counted = memo(function Counted(props: React.ComponentProps<typeof actual.DisclosureRow>) {
+    counter.renders += 1
+    return createElement(actual.DisclosureRow, props)
   })
-  counterRef = { renders: () => renders }
   return { ...actual, DisclosureRow: Counted }
 })
-
-/** How many times the memo'd `DisclosureRow` body has actually run. */
-function disclosureRenders(): number {
-  if (counterRef === undefined) throw new Error('the DisclosureRow stub was never installed')
-  return counterRef.renders()
-}
 
 /**
  * A collapsed disclosure whose `toggle` identity never moves, the way the
@@ -65,24 +54,13 @@ const stableCollapsed = (() => {
   })
 })()
 
-import { canonicalToolArgs } from '../helpers/toolview-fixtures.ts'
-
-/** The arguments each tool needs for a settled, collapsed card. */
 const ARGS = canonicalToolArgs()
 
 describe('tool cards hand DisclosureRow stable props', () => {
   it("registers a card for every one of the plugin's tools, and each holds its memo", () => {
-    // Walking the registration table rather than a copy of it is what makes it
-    // impossible to add a tool without covering its card here.
     expect(Object.keys(ARGS).sort()).toEqual(REGISTRATIONS.map(([name]) => name).sort())
 
-    // The table is heterogeneous by design (each card has its own props type)
-    // so the loop widens it once, through `any`, rather than pretending they
-    // share a shape. Nothing here inspects a prop; the assertion is the render
-    // count, which the props' types cannot affect.
-    const cards = REGISTRATIONS.map(([toolName, View]) => [toolName, View] as [string, any])
-
-    for (const [toolName, View] of cards) {
+    for (const [toolName, View] of REGISTRATIONS) {
       const block = settled({
         call: { name: toolName, argsRaw: JSON.stringify(ARGS[toolName] ?? {}) },
         content: [{ type: 'text', text: 'result text' }],
@@ -95,14 +73,14 @@ describe('tool cards hand DisclosureRow stable props', () => {
         useDisclosure: stableCollapsed,
         t: mockT,
       })
-      const before = disclosureRenders()
+      const before = counter.renders
       const { rerender, unmount } = render(<View {...props} />)
-      expect(disclosureRenders() - before, toolName).toBe(1)
+      expect(counter.renders - before, toolName).toBe(1)
 
       // A parent re-render with the identical call is the streaming case: the
       // card's own facts have not moved, so the memo must hold.
       rerender(<View {...props} />)
-      expect(disclosureRenders() - before, toolName).toBe(1)
+      expect(counter.renders - before, toolName).toBe(1)
       unmount()
     }
   })

@@ -158,6 +158,7 @@ it('counts only evidence with a displayable target in a replayed result', () => 
             end: 10,
             inputTruncated: false,
             isTruncated: false,
+            spillAvailable: false,
           },
         },
       }),
@@ -199,6 +200,7 @@ it('uses fulltext targets and ignores an unreadable or empty result', () => {
     end: 100,
     inputTruncated: false,
     isTruncated: false,
+    spillAvailable: false,
   }
   const rows = [
     result('parent', {

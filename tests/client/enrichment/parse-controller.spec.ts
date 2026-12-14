@@ -13,7 +13,7 @@ import {
   parseJob,
   parseReceipt,
   parseRemote,
-} from './support/parse-ports.ts'
+} from '../helpers/parse-ports.ts'
 import type { ZoteroStartDocumentParseResultView } from '../../../src/contract.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 

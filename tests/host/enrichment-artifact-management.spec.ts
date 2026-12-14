@@ -337,7 +337,7 @@ describe('parsed artifact inventory', () => {
     expect(metaReads()).toBeGreaterThan(afterFirst)
   })
 
-  it('reads one source transaction snapshot when combining inventory and alias groups', async () => {
+  it('fences the source transaction before and after combining inventory and alias groups', async () => {
     const world = management(memoryFiles())
     await world.store.put(CACHE_KEY, ARTIFACT)
     await world.store.putSources(['c'.repeat(64)], SOURCE_RECORD)
@@ -347,7 +347,7 @@ describe('parsed artifact inventory', () => {
     expect(result.rows).toHaveLength(1)
     expect(
       read.mock.calls.filter(([path]) => path.endsWith('/sources/transaction.json')),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
   })
 
   it('answers directory presence without enumerating the store', async () => {

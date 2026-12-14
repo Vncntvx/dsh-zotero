@@ -32,7 +32,6 @@ import {
  * **Failures propagate.** Configuration, authorization, source, protocol,
  * task, archive, and storage failures are explicit errors. The output path
  * is resolved before any document bytes are obtained or uploaded.
- * @module dsh-zotero/enrichment/service
  */
 
 import { Context } from '@deepseek-ai/cordis'
@@ -147,6 +146,10 @@ import {
 } from './semantic/loader.js'
 import { semanticEvidenceRanker } from './semantic/ranker.js'
 import { createPersistentVectorStore } from './semantic/persistent-vector-store.js'
+import {
+  PersistentVectorStoreRegistry,
+  type PersistentVectorStoreLease,
+} from './semantic/vector-store-registry.js'
 import { admissionProfileOf } from './semantic/model-profiles.js'
 import type { SemanticModelEntry, SemanticModelKey } from '../enrichment-model-catalog.js'
 import {
@@ -571,15 +574,7 @@ export class EnrichmentService extends ZoteroRemoteService {
     // an unmount or a switch cannot release either while this request is still
     // ranking.
     const snapshots = new Map<symbol, RankingSnapshot>()
-    const persistentVectorStores = new Map<string, ReturnType<typeof createPersistentVectorStore>>()
-    const persistentVectorStoreOf = (root: string) => {
-      let store = persistentVectorStores.get(root)
-      if (store === undefined) {
-        store = createPersistentVectorStore(root)
-        persistentVectorStores.set(root, store)
-      }
-      return store
-    }
+    const persistentVectorStores = new PersistentVectorStoreRegistry(createPersistentVectorStore)
 
     const snapshotOf = (): RankingSnapshot | undefined => {
       const cfg = resolveEnrichmentConfig(this.config)
@@ -640,18 +635,19 @@ export class EnrichmentService extends ZoteroRemoteService {
         const admitted = request.scope === undefined ? undefined : snapshots.get(request.scope)
         const snapshot = admitted ?? snapshotOf()
         if (snapshot === undefined) return await bm25EvidenceRanker.rank(request)
+        let vectorStoreLease: PersistentVectorStoreLease | undefined
         try {
           const store = request.chunks.some(({ artifact }) => artifact !== undefined)
             ? await this.storeFactory(snapshot.config, false)
             : undefined
+          if (store !== undefined)
+            vectorStoreLease = await persistentVectorStores.acquire(store.root)
           return await semanticEvidenceRanker({
             embedder: (signal) => snapshot.loaderScope.embedder(signal),
             profile: () => admissionProfileOf(snapshot.tier),
             vectorCache: snapshot.generation.cache,
             sink: ctx.get('zotero')?.diagnostics?.sink,
-            ...(store === undefined
-              ? {}
-              : { persistentVectors: persistentVectorStoreOf(store.root) }),
+            ...(store === undefined ? {} : { persistentVectors: vectorStoreLease!.store }),
           }).rank(request)
         } catch (error) {
           // A cancelled request keeps its own reason; anything else that the
@@ -660,6 +656,7 @@ export class EnrichmentService extends ZoteroRemoteService {
           if (request.signal?.aborted === true) throw request.signal.reason ?? error
           throw semanticUnavailable(error)
         } finally {
+          vectorStoreLease?.release()
           // A direct rank() without an admitted scope borrowed both handles;
           // release them in the same order an admitted scope does.
           if (admitted === undefined) {
@@ -715,15 +712,9 @@ export class EnrichmentService extends ZoteroRemoteService {
       const loader = this.loader
       this.loader = undefined
       if (loader !== undefined) await loader.dispose()
-      const vectorStores = [...persistentVectorStores.values()]
-      persistentVectorStores.clear()
-      const closedVectorStores = await Promise.allSettled(
-        vectorStores.map((store) => store.close()),
-      )
-      for (const outcome of closedVectorStores) {
-        if (outcome.status === 'rejected')
-          ctx.logger?.warn?.(`semantic vector store teardown: ${errorMessageOf(outcome.reason)}`)
-      }
+      await persistentVectorStores.closeAll().catch((error: unknown) => {
+        ctx.logger?.warn?.(`semantic vector store teardown: ${errorMessageOf(error)}`)
+      })
     })
 
     ctx.inject(['zotero', 'tools'], (scoped) => {
@@ -871,21 +862,21 @@ export class EnrichmentService extends ZoteroRemoteService {
     request: ZoteroStartDocumentParseRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroStartDocumentParseResultView> {
-    return await (async () => await this.parsing.startDocumentParse(request, signal, this.ctx))()
+    return this.parsing.startDocumentParse(request, signal, this.ctx)
   }
 
   async documentArtifact(
     request: ZoteroDocumentArtifactRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroDocumentArtifactResultView> {
-    return await (async () => await this.parsing.documentArtifact(request, signal, this.ctx))()
+    return this.parsing.documentArtifact(request, signal, this.ctx)
   }
 
   async documentParseReceipt(
     request: ZoteroDocumentParseReceiptRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroDocumentParseReceiptResultView> {
-    return await (async () => await this.parsing.documentParseReceipt(request, signal, this.ctx))()
+    return this.parsing.documentParseReceipt(request, signal, this.ctx)
   }
 
   async listParsedDocuments(
@@ -1153,8 +1144,7 @@ export class EnrichmentService extends ZoteroRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView | null> {
     signal.throwIfAborted()
-    return await (async () =>
-      this.parsing.batchParseStatus(request.sessionId, request.offset, this.ctx))()
+    return this.parsing.batchParseStatus(request.sessionId, request.offset, this.ctx)
   }
 
   async cancelBatchParse(
@@ -1162,8 +1152,7 @@ export class EnrichmentService extends ZoteroRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView> {
     signal.throwIfAborted()
-    return await (async () =>
-      this.parsing.cancelBatchParse(request.sessionId, request.operationId, this.ctx))()
+    return this.parsing.cancelBatchParse(request.sessionId, request.operationId, this.ctx)
   }
 
   /** The model endpoints live here, on the component: unmounting the row

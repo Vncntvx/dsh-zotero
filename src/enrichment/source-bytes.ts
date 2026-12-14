@@ -15,7 +15,6 @@
  * token), and caller-supplied bytes are only hashed. `obtainSourceBytes`
  * returns the bytes, source stamp, and actual URL request/terminal identities
  * the service records in the source index.
- * @module dsh-zotero/enrichment/source-bytes
  */
 
 import { createHash } from 'node:crypto'
@@ -43,13 +42,30 @@ export interface SourceBytesDeps {
 
 /** Bytes plus the source stamp the cache records. */
 interface SourceBytesResult {
-  readonly bytes: Uint8Array
+  bytes: Uint8Array | undefined
   readonly stamp: FulltextSourceStamp
   /** Present only for an actual URL acquisition, including linked attachments. */
   readonly urlSource?: {
     readonly requestedUrl: string
     readonly finalUrl: string
   }
+  release(): void
+}
+
+function acquiredBytes(
+  bytes: Uint8Array,
+  stamp: FulltextSourceStamp,
+  urlSource?: SourceBytesResult['urlSource'],
+): SourceBytesResult {
+  const result: SourceBytesResult = {
+    bytes,
+    stamp,
+    ...(urlSource === undefined ? {} : { urlSource }),
+    release: () => {
+      result.bytes = undefined
+    },
+  }
+  return result
 }
 
 const PDF_MAGIC = /^\s*%PDF-\d\.\d/
@@ -156,11 +172,10 @@ async function downloadUrl(
       }),
     signal,
   )
-  return {
-    bytes: validatedPdfBytes(bytes, maxBytes),
-    stamp: urlStampOf(finalUrl, headers),
-    urlSource: { requestedUrl, finalUrl: canonicalSourceUrl(finalUrl) },
-  }
+  return acquiredBytes(validatedPdfBytes(bytes, maxBytes), urlStampOf(finalUrl, headers), {
+    requestedUrl,
+    finalUrl: canonicalSourceUrl(finalUrl),
+  })
 }
 
 /** Read a local attachment file from disk, refusing one over the cap. */
@@ -185,7 +200,7 @@ async function readLocalFile(
       await owned(() => deps.readFile(path, signal), signal),
       maxBytes,
     )
-    return { bytes, stamp: { kind: 'file', size: info.size, mtimeMs: info.mtimeMs } }
+    return acquiredBytes(bytes, { kind: 'file', size: info.size, mtimeMs: info.mtimeMs })
   } catch (error) {
     signal?.throwIfAborted()
     if (error instanceof ZoteroError) throw error
@@ -269,7 +284,7 @@ export async function obtainSourceBytes(
   if (input.bytes !== undefined) {
     const bytes = validatedPdfBytes(input.bytes, maxBytes)
     const stamp = { kind: 'bytes' as const, fingerprint: sha256(bytes) }
-    return { bytes, stamp }
+    return acquiredBytes(bytes, stamp)
   }
   if (input.source.kind === 'local') {
     return await localBytes(input.source, maxBytes, deps, signal)

@@ -22,7 +22,6 @@
  * in-flight result for the old target can never publish. The only fact that
  * means "the component is absent" is the exact `gateway/service-unavailable`
  * code; every other failure keeps its own code/details and stays recoverable.
- * @module dsh-zotero/client/enrichment-form-controller
  */
 
 import {
@@ -36,7 +35,7 @@ import { booleanFieldSpec } from './helpers/settings-fields.ts'
 import type { NamespaceStatus } from './helpers/namespace-status.ts'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   CREDENTIAL_REFERENCE as ENRICHMENT_CREDENTIAL_REFERENCE,
   credentialRefFieldSpec,

@@ -9,7 +9,7 @@ import {
   parseReceipt,
   parseRemote,
   PARSE_SELECTION,
-} from './support/parse-ports.ts'
+} from '../helpers/parse-ports.ts'
 
 const owned: Array<{ dispose(): void }> = []
 afterEach(() => {

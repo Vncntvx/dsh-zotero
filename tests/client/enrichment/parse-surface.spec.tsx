@@ -21,7 +21,7 @@ import {
 import { attachmentRef, itemRef, collectionRef } from '../../helpers/server/keys.ts'
 import { fakeScope, type FakeScope } from '../helpers/fake-scope.ts'
 import { mockT } from '../helpers/mock-translate.ts'
-import { observable, PARSE_SESSION, parseJobs, parseRemote } from './support/parse-ports.ts'
+import { observable, PARSE_SESSION, parseJobs, parseRemote } from '../helpers/parse-ports.ts'
 
 const worlds: Array<{ dispose(): void }> = []
 afterEach(() => {
