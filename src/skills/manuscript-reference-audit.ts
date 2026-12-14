@@ -1,4 +1,5 @@
 import {
+  batchMetadata,
   EXAMPLE_DOI,
   EXAMPLE_READ_OUTLINE_ARGS,
   EXAMPLE_REF,
@@ -9,7 +10,6 @@ import {
 
 export const manuscriptReferenceAudit: ResearchSop = {
   name: 'zotero-manuscript-reference-audit',
-  produces: ['AuditReport'],
   component: 'core',
   description:
     'Deliver a claim-to-citation audit for a supplied draft or reference list, including identity and passage-level support. Use for manuscript-linked citations; use zotero-publication-integrity for a standalone publication-status concern.',
@@ -38,6 +38,7 @@ export const manuscriptReferenceAudit: ResearchSop = {
     },
   ],
   recipes: [
+    batchMetadata,
     {
       tool: 'zotero_match_references',
       args: {

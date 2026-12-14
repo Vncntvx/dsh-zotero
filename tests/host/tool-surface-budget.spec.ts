@@ -1,4 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { CORE_SOPS } from '../../src/skills/core.js'
+import { SCHOLARLY_SOPS } from '../../src/skills/scholarly.js'
+import { skillRegistration } from '../../src/skills/definition.js'
+import {
+  RESEARCH_COORDINATOR_SKILL,
+  RESEARCH_WORKFLOWS,
+} from '../../src/skills/research-workflows.js'
 import { ZOTERO_TOOL_NAMES } from '../../src/constants.js'
 import { ZOTERO_READ_ROUTING_SENTENCE, WRITE_POLICY_SENTENCE } from '../../src/prompt.js'
 import { SCHOLARLY_ROUTE_SENTENCE, SCHOLARLY_TOOL_ROUTING } from '../../src/scholarly/prompt.js'
@@ -15,6 +22,13 @@ afterEach(async () => {
 })
 
 describe('tool surface and prompt budgets', () => {
+  it('bounds each on-demand body independently of the number of installed skills', () => {
+    const sops = [...CORE_SOPS, ...SCHOLARLY_SOPS].map(skillRegistration)
+    for (const { name, content } of [...sops, ...RESEARCH_WORKFLOWS, RESEARCH_COORDINATOR_SKILL]) {
+      expect(Buffer.byteLength(content), name).toBeLessThanOrEqual(6500)
+    }
+  })
+
   it('keeps local and combined tool definitions within their UTF-8 budgets', async () => {
     lane = await setupHostLane({ writeEnabled: true })
     const coreSchemas = schemasOf(lane.ctx.tools)

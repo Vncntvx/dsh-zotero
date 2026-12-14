@@ -15,7 +15,7 @@ import type { ResearchIndex } from '../sources/research-index.js'
 import { RESEARCH_DOMAIN_PROFILES, type ResearchSubmission } from '../sources/research-model.js'
 export { RESEARCH_DOMAIN_PROFILES } from '../sources/research-model.js'
 import { researchSopContractOf } from '../sources/research-validation.js'
-import { EXAMPLE_REF, type ResearchSop } from './definition.js'
+import { batchMetadata, EXAMPLE_REF, type ResearchSop } from './definition.js'
 
 type Kind = ResearchSubmission['kind']
 type DomainProfile = (typeof RESEARCH_DOMAIN_PROFILES)[number]
@@ -24,7 +24,7 @@ export type ResearchCapabilityContext = {
   writeEnabled?: boolean
 }
 
-const localRead = {
+const localRead: ResearchSop['recipes'][number] = {
   tool: 'zotero_retrieve',
   args: {
     ref: EXAMPLE_REF,
@@ -34,7 +34,7 @@ const localRead = {
   },
   purpose: 'Find bounded evidence for a specific question in an observed local item',
 }
-const localSearch = {
+const localSearch: ResearchSop['recipes'][number] = {
   tool: 'zotero_search',
   args: { query: 'primary outcome research method', limit: 8 },
   purpose: 'Run one bounded search using the question and its terminology',
@@ -43,64 +43,54 @@ const newSops = [
   [
     'targeted-search',
     'Find candidate papers that match a defined research question and explicit constraints. Return a query manifest and candidate set.',
-    'SearchManifest',
     'Freeze the question and limits. Translate each concept into a small set of controlled terms and synonyms. Use local search and Scholarly only if visible. Record actual queries, filters, source failures and why each candidate matches. Leave unresolved coverage visible.',
   ],
   [
     'literature-screening',
     'Apply explicit eligibility criteria to a supplied candidate set. Return one traceable decision per input.',
-    'LiteratureSet',
     'Freeze the rule revision. Separate duplicates from exclusions, inspect title and abstract first, escalate uncertain decisions once, and leave unreadable records pending. Count includes, excludes, pending and duplicates against the input total.',
   ],
   [
     'deep-reading',
     'Trace how one paper establishes its main claims. Return an argument and evidence map with limitations.',
-    'ClaimEvidenceMap',
     'Identify the central claims and the experiment or derivation for each. Locate methods and results independently. Mark whether the passage is an observation, an author explanation or your inference. Report inaccessible sections.',
   ],
   [
     'method-reconstruction',
     'Reconstruct the procedure or algorithm reported by one paper. Return ordered steps, parameters and gaps.',
-    'MethodProtocol',
     'Extract prerequisites, controls and documented steps in order. Cite the source of each critical setting. Separate published values from missing or inaccessible settings. Mark the protocol blocked when a required parameter is unknown.',
   ],
   [
     'data-extraction',
     'Extract reported measurements or experimental parameters into a structured table with locations, units and conditions.',
-    'ExtractionTable',
     'Freeze fields and data types before reading. Preserve raw value, unit, statistical definition, conditions and source. Mark not-reported, unavailable or not-applicable separately. Keep derived values and conversion rules apart from raw measurements.',
   ],
   [
     'scientific-qa',
     'Answer a bounded scientific question using supporting evidence, counterevidence and explicit scope.',
-    'ClaimEvidenceMap',
     'State a testable question, seek direct evidence and at least one plausible counterexample where available. Separate reported facts from inference. Answer only within observed conditions and report uncertainties that could change the answer.',
   ],
   [
     'contradictory-evidence',
     'Explain a specific disagreement between papers. Return comparable conditions, remaining conflicts and possible explanations.',
-    'ClaimEvidenceMap',
     'Match population, procedure, endpoints and units before comparing. Label apparent disagreement, remaining conflict or insufficient information. Separate evidence for each rival explanation from suggestions for verification.',
   ],
   [
     'research-gap-hypothesis',
     'Identify bounded research gaps and propose testable hypotheses, competing explanations and falsifying observations.',
-    'ResearchGapMap',
     'Track the searched scope and unresolved questions. Tie each gap to evidence and any counterexamples. State a prediction and a practical falsifying observation. A missing search hit alone cannot establish novelty.',
   ],
   [
     'critical-appraisal',
     'Assess the reliability of a study design. Return criterion-level judgments with reasons and observed evidence.',
-    'CriticalAppraisal',
     'Identify the design, compare its controls and measurement against the study question, assess possible bias and analysis, and judge the scope of the conclusion. Mark unclear reporting separately from observed flaws. Use reasoned judgments without a universal score.',
   ],
   [
     'review-synthesis',
     'Write an evidence-grounded review from a corpus and claim map. Return a draft with traceable support and gaps.',
-    'ManuscriptDraft',
     'Record or inspect the claim map before drafting. Group conclusions by strength, conditions and counterevidence. Link section claims to the map and leave unsupported assertions in a gap list. Audit citations against sources after drafting.',
   ],
-] as const satisfies readonly (readonly [string, string, Kind, string])[]
+] as const satisfies readonly (readonly [string, string, string])[]
 
 const strategy = {
   'targeted-search': {
@@ -133,7 +123,7 @@ const strategy = {
     stop: 'Stop when candidate counts reconcile. Leave inaccessible eligibility evidence pending.',
     output:
       'Return one include, exclude, duplicate or pending decision per input, with rule revision and reason. Reconcile counts to the frozen corpus and do not claim eligibility for unread records.',
-    recipes: [localRead],
+    recipes: [batchMetadata, localRead],
   },
   'deep-reading': {
     phases: ['Select claims and source', 'Trace claim evidence', 'Map limits and hand off'],
@@ -248,14 +238,13 @@ const strategy = {
 >
 
 export const NEW_RESEARCH_SOPS: readonly ResearchSop[] = newSops.map(
-  ([name, description, kind, instruction]) => {
+  ([name, description, instruction]) => {
     const { boundary, scope, verify, stop, recipes, phases } = strategy[name]
     return {
       name: `zotero-${name}`,
       component: 'core',
       description: `${description} ${boundary}`,
       whenToUse: `${description} ${boundary}`,
-      produces: [kind, ...(name === 'targeted-search' ? ['LiteratureSet' as const] : [])],
       phases: [
         { name: phases[0], instruction: scope },
         { name: phases[1], instruction },
@@ -266,7 +255,7 @@ export const NEW_RESEARCH_SOPS: readonly ResearchSop[] = newSops.map(
         stop,
         'Keep unresolved inputs pending and report observed coverage; use partial only when the available rows remain traceable.',
       ],
-      output: `${strategy[name].output} Record ${kind} with stable row IDs.`,
+      output: strategy[name].output,
     }
   },
 )

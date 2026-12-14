@@ -5,7 +5,12 @@ import { writePolicyTextOf, WRITE_POLICY_SENTENCE } from '../../../src/prompt.ts
 
 describe('writePolicyTextOf', () => {
   it('renders the canonical policy when every core write tool is admitted', () => {
-    expect(writePolicyTextOf(ZOTERO_WRITE_TOOL_NAMES)).toBe(WRITE_POLICY_SENTENCE)
+    expect(WRITE_POLICY_SENTENCE).toContain(`Writes (${ZOTERO_WRITE_TOOL_NAMES.join(', ')}):`)
+    expect(WRITE_POLICY_SENTENCE).toContain(
+      'All writes require session approval and an approved plan',
+    )
+    expect(WRITE_POLICY_SENTENCE).toContain('Never retry committed-unverified/commit-unknown')
+    expect(WRITE_POLICY_SENTENCE).toContain('never ask for or reuse a local-API authorization key')
   })
 
   it('returns nothing when no write tool is admitted', () => {
@@ -55,7 +60,8 @@ describe('writePolicyTextOf', () => {
     expect(text).not.toContain('Collection deletion')
   })
 
-  it('keeps the scalar-patch clause for update-item only', () => {
+  it('applies the scalar-patch clause to single and batch item edits', () => {
+    expect(writePolicyTextOf(['zotero_batch_items'])).toContain('nonblank set or explicit clear')
     expect(writePolicyTextOf(['zotero_update_item'])).toContain('Skip unchanged PATCHes.')
     expect(writePolicyTextOf(['zotero_update_collection'])).not.toContain('Skip unchanged PATCHes.')
   })

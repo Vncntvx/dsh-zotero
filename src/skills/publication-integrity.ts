@@ -2,7 +2,6 @@ import { EXAMPLE_GET_ARGS, EXAMPLE_VERIFY_ARGS, type ResearchSop } from './defin
 
 export const publicationIntegrity: ResearchSop = {
   name: 'zotero-publication-integrity',
-  produces: ['AuditReport'],
   component: 'scholarly',
   description:
     'Deliver registry-backed identity, metadata, and reported retraction findings for specified works. Use for a publication-level concern; use zotero-manuscript-reference-audit when claims in a supplied draft need checking.',

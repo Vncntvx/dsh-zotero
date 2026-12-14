@@ -2,7 +2,6 @@ import { EXAMPLE_DOI, EXAMPLE_GET_ARGS, type ResearchSop } from './definition.js
 
 export const citationLineage: ResearchSop = {
   name: 'zotero-citation-lineage',
-  produces: ['LiteratureSet'],
   component: 'scholarly',
   description:
     'Deliver a directed citation graph and bounded account of a specified seed paper’s lineage. Use for reference or citing-work paths; use zotero-research-landscape for open-topic coverage.',

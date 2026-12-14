@@ -11,7 +11,6 @@ import {
 
 export const literatureIntake: ResearchSop = {
   name: 'zotero-literature-intake',
-  produces: ['AuditReport'],
   component: 'scholarly',
   description:
     'Deliver verified, deduplicated Zotero records for works the user selected, with approved imports and receipts when enabled. Use for an explicit outside-work list; use zotero-library-governance for existing holdings.',

@@ -20,7 +20,14 @@ const fullCaps =
 
 describe('readRoutingTextOf', () => {
   it('renders the canonical route when every read tool is admitted', () => {
-    expect(readRoutingTextOf(new Set(ZOTERO_READ_TOOL_NAMES))).toBe(ZOTERO_READ_ROUTING_SENTENCE)
+    expect(ZOTERO_READ_ROUTING_SENTENCE.match(/zotero_\w+/g)).toEqual([
+      'zotero_search',
+      'zotero_match_references',
+      'zotero_get_batch',
+      'zotero_get',
+      'zotero_export',
+    ])
+    expect(ZOTERO_READ_ROUTING_SENTENCE).toContain('never invent refs or pair by raw export order')
   })
 
   it('names only zotero_search in a search-only step', () => {

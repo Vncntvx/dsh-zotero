@@ -2,7 +2,6 @@ import { EXAMPLE_REF, type ResearchSop } from './definition.js'
 
 export const paperDigest: ResearchSop = {
   name: 'zotero-paper-digest',
-  produces: ['EvidenceSet'],
   component: 'core',
   description:
     'Deliver a structured brief for one specified paper, with located findings, limitations, and a citation. Use for requests to digest or explain a named paper; a single metadata or citation lookup can use its tool directly.',

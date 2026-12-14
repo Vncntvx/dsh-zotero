@@ -2,7 +2,6 @@ import { EXAMPLE_GET_ARGS, type ResearchSop } from './definition.js'
 
 export const researchLandscape: ResearchSop = {
   name: 'zotero-research-landscape',
-  produces: ['LiteratureSet', 'SearchManifest'],
   component: 'scholarly',
   description:
     'Deliver a scoped field map with themes, representative papers, and open questions. Use for an open topic before a corpus is selected; use zotero-citation-lineage when a known seed anchors the requested network.',

@@ -6,7 +6,6 @@
  * Parameter-level detail lives in each tool's own description; this module
  * keeps the cross-tool decisions. It renders invariant rules, routing, caps,
  * and write policy from the live config and the step's admitted tools.
- * @module dsh-zotero/prompt
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -82,12 +81,9 @@ export const ZOTERO_UNTRUSTED_SENTENCE =
  */
 const WRITE_TOOL_LIST = ZOTERO_WRITE_TOOL_NAMES.join(', ')
 
-export const ZOTERO_READ_ROUTING_SENTENCE =
-  'Read route: zotero_search discovers stable refs; use zotero_match_references first for Bib/DOI audits. Use zotero_get_batch for known refs; use zotero_get only for ambiguous/conflicting matches or extra child content. For later reads, zotero_export.items[].ref is authoritative; never invent refs or pair by raw export order.'
-
 /** One read-route clause, grouped so punctuation in a subset stays readable. */
 interface ReadRouteClause {
-  readonly tool: string
+  readonly tool: (typeof ZOTERO_READ_TOOL_NAMES)[number]
   readonly text: string
 }
 
@@ -130,6 +126,8 @@ export function readRoutingTextOf(admitted: ReadonlySet<string>): string | undef
   if (groups.length === 0) return undefined
   return `Read route: ${groups.map((clauses) => clauses.join('; ')).join('. ')}.`
 }
+
+export const ZOTERO_READ_ROUTING_SENTENCE = readRoutingTextOf(new Set(ZOTERO_READ_TOOL_NAMES))!
 
 /** The config values the read-cap sentence states. */
 type ReadCapsConfig = Pick<
@@ -207,7 +205,7 @@ const WRITE_TOOL_FACETS: Readonly<Record<ZoteroWriteToolName, readonly WriteFace
   zotero_update_note: ['notes', 'refs'],
   zotero_update_item_tags: ['refs', 'membership'],
   zotero_update_item_collections: ['refs', 'membership'],
-  zotero_batch_items: ['refs', 'membership', 'closed-schema', 'item-trash'],
+  zotero_batch_items: ['refs', 'membership', 'closed-schema', 'item-trash', 'scalar-patch'],
   zotero_create_collection: ['closed-schema'],
   zotero_update_collection: ['refs'],
   zotero_delete_collection: ['refs', 'collection-delete'],
@@ -225,19 +223,19 @@ const WRITE_APPROVAL_CLAUSE =
   'All writes require session approval and an approved plan; no bypass; decline stops.'
 const WRITE_UNVERIFIED_CLAUSE =
   'Never retry committed-unverified/commit-unknown; reconcile by ref/key.'
-const WRITE_CONFLICT_CLAUSE = 'ZOTERO_WRITE_CONFLICT requires one fresh read and replan.'
+const WRITE_CONFLICT_CLAUSE = 'ZOTERO_WRITE_CONFLICT: read once, replan.'
 const WRITE_UNAUTHORIZED_CLAUSE =
-  'ZOTERO_WRITE_UNAUTHORIZED/ZOTERO_WRITE_APPROVAL_UNAVAILABLE means stop.'
+  'ZOTERO_WRITE_UNAUTHORIZED/ZOTERO_WRITE_APPROVAL_UNAVAILABLE: stop.'
 const WRITE_ROUTE_CLAUSE =
-  'Write only through these tools: no raw Zotero API, shell/scripts/interpreters, or database files; never ask for or reuse a local-API authorization key.'
-const WRITE_SUCCESS_CLAUSE =
-  'Success is authoritative: report only proven facts; do not re-read to verify.'
+  'Tools only: no raw API, shell/scripts/interpreters or DB files; never ask for or reuse a local-API authorization key.'
+const WRITE_SUCCESS_CLAUSE = 'Success is authoritative; report facts, no re-read.'
 const WRITE_ITEM_TRASH_CLAUSE =
-  'Item deletion verifies item and all children moved to recoverable Trash; report refs moved if partial.'
+  'Item deletion verifies item and all children in Trash; report moved refs if partial.'
 const WRITE_MEMBERSHIP_CLAUSE =
   'Tag/membership changes are atomic per object, version-guarded; batches are not transactional.'
 const WRITE_CLOSED_SCHEMA_CLAUSE = 'Create from closed schema; no BibTeX/CSL-JSON.'
-const WRITE_SCALAR_PATCH_CLAUSE = 'Skip unchanged PATCHes.'
+const WRITE_SCALAR_PATCH_CLAUSE =
+  'Metadata: expectedVersion from item, nonblank set or explicit clear; update-only batches. Skip unchanged PATCHes.'
 const WRITE_NOTES_CLAUSE = 'notes use Markdown (escape unknown syntax)'
 const WRITE_REFS_CLAUSE = 'sources are refs'
 const WRITE_CHILD_NOTES_CLAUSE = 'child notes cannot take collections'
@@ -321,11 +319,7 @@ export function writePolicyTextOf(admitted: readonly ZoteroWriteToolName[]): str
   return `Writes (${admitted.join(', ')}): ${parts.join(' ')}`
 }
 
-/**
- * The canonical full write policy: every core write tool admitted. Kept as a
- * literal for the byte-stable contract the lifecycle spec pins.
- */
-export const WRITE_POLICY_SENTENCE = `Writes (${WRITE_TOOL_LIST}): notes use Markdown (escape unknown syntax); sources are refs; child notes cannot take collections. Tag/membership changes are atomic per object, version-guarded; batches are not transactional. Create from closed schema; no BibTeX/CSL-JSON. All writes require session approval and an approved plan; no bypass; decline stops. Item deletion verifies item and all children moved to recoverable Trash; report refs moved if partial. Collection deletion is irreversible (items stay, child collections go); library-tag deletion removes all item tags; plans state counts. Never retry committed-unverified/commit-unknown; reconcile by ref/key. ZOTERO_WRITE_CONFLICT requires one fresh read and replan. ZOTERO_WRITE_UNAUTHORIZED/ZOTERO_WRITE_APPROVAL_UNAVAILABLE means stop. Write only through these tools: no raw Zotero API, shell/scripts/interpreters, or database files; never ask for or reuse a local-API authorization key. Skip unchanged PATCHes. Success is authoritative: report only proven facts; do not re-read to verify.`
+export const WRITE_POLICY_SENTENCE = writePolicyTextOf(ZOTERO_WRITE_TOOL_NAMES)
 
 /**
  * What the model is told while the write capability is off. Silence here was

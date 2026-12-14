@@ -1,18 +1,16 @@
-import { EXAMPLE_REF, type ResearchSop } from './definition.js'
+import { batchMetadata, EXAMPLE_REF, type ResearchSop } from './definition.js'
 
 export const libraryGovernance: ResearchSop = {
   name: 'zotero-library-governance',
-  produces: ['AuditReport'],
   component: 'core',
   description:
     'Deliver a scoped audit and, when requested and approved, reconciled changes to existing Zotero holdings. Use for library records, tags, or collections; use zotero-literature-intake for user-selected outside works.',
-  whenToUse:
-    'Use when the target records already belong to the local library. To save selected external publications use zotero-literature-intake.',
+  whenToUse: 'For existing records only. Route new publications to zotero-literature-intake.',
   phases: [
     {
       name: 'Bound the audit',
       instruction:
-        'Record requested library, scope and defect criteria. Browse relevant collections/tags first; use exact observed refs/names. Default audit budget: five search/browse pages and 100 top-level items; a larger explicit user scope may raise this once before execution. Never claim whole-library health from a subset.',
+        'Record library, scope and defect criteria. Browse collections/tags; use observed refs/names. Default: five pages and 100 top-level items; raise once before execution for an explicit larger scope. Never generalize from a subset.',
     },
     {
       name: 'Inspect and diff',
@@ -22,15 +20,16 @@ export const libraryGovernance: ResearchSop = {
     {
       name: 'Prepare changes',
       instruction:
-        'List per-item before/after values, scope and destructive blast radius. Distinguish duplicate candidates from proven identity: no merge API exists. Incomplete pagination, uncertain target or changed versions blocks execution. Group tag/membership updates using zotero_batch_items; its update arm cannot change scalar metadata.',
+        'Finish pagination before edits. For URL cleanup enumerate the scope or an observed saved search; keyword search cannot prove URL coverage. Read actual URLs with zotero_get_batch; match parsed hostname and path exactly, not substrings. Deduplicate by server/library/key. Record ref, item version and before/after values. Stop on incomplete coverage, ambiguous matches or version drift. Do not merge duplicates. Never clear title or the only URL without a replacement title. Review all Extra identifiers before clearing.',
     },
     {
       name: 'Approve and reconcile',
       instruction:
-        'Only root may execute explicitly requested fixes through normal approval. Use zotero_update_item for supported scalar fields; exact collection/tag operations for directory changes. Batch combined create/update/delete entries at min(50, configured writeListMaxItems); updates/deletes are not transactional. Stop on refusal or uncertain commit, read back returned refs once, and report per-item applied/unchanged/failed/unverified.',
+        'Only root may execute explicitly requested fixes through normal approval. Use zotero_update_item or update-only zotero_batch_items with observed item version as expectedVersion, nonblank set and/or distinct clear fields. Batch at min(50, configured writeListMaxItems). Stop on refusal, conflict, partial or uncertain commit. Never resend or re-read verified successes. Reconcile uncertain refs by reading, report applied/unchanged/failed/unverified and remaining scope.',
     },
   ],
   recipes: [
+    batchMetadata,
     {
       tool: 'zotero_browse',
       args: { kind: 'collections', library: { type: 'user', id: 0 }, limit: 20 },
@@ -53,17 +52,21 @@ export const libraryGovernance: ResearchSop = {
     },
     {
       tool: 'zotero_batch_items',
-      args: { update: [{ ref: EXAMPLE_REF, addTags: ['reviewed'], removeTags: ['to-review'] }] },
+      args: { update: [{ ref: EXAMPLE_REF, expectedVersion: 12, clear: ['url'] }] },
       requires:
         'Local core, writeEnabled=true, root agent, explicit user write request and both approvals',
-      purpose: 'One reviewed batch of tag/membership changes',
+      purpose: 'Remove only confirmed resolver URLs in a reviewed batch',
     },
     {
       tool: 'zotero_update_item',
-      args: { ref: EXAMPLE_REF, set: { title: 'User-confirmed corrected title' } },
+      args: {
+        ref: EXAMPLE_REF,
+        expectedVersion: 12,
+        set: { title: 'User-confirmed corrected title' },
+      },
       requires:
         'Local core, writeEnabled=true, root agent, verified field discrepancy and both approvals',
-      purpose: 'Scalar metadata correction outside batch update',
+      purpose: 'Correct one verified title',
     },
     {
       tool: 'zotero_create_collection',
@@ -87,5 +90,5 @@ export const libraryGovernance: ResearchSop = {
     'A write failure, partial batch or uncertain commit ends execution; reconcile, never automatically resend the remainder.',
   ],
   output:
-    'Audited scope and coverage; evidence-based before/after proposal; approval outcomes and per-item receipts if execution was requested; unresolved conflicts. No automatic duplicate removal.',
+    'Scope, coverage, before/after evidence, approvals, per-item receipts and conflicts. No automatic duplicate removal.',
 }

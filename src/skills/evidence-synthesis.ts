@@ -8,7 +8,6 @@ import {
 
 export const evidenceSynthesis: ResearchSop = {
   name: 'zotero-evidence-synthesis',
-  produces: ['ClaimEvidenceMap'],
   component: 'core',
   description:
     'Deliver a source-linked comparison matrix across a fixed set of papers. Use when the user supplies a corpus and shared questions; use targeted search when candidate discovery is still required.',

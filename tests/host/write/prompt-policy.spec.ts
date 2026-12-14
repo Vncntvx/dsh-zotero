@@ -149,15 +149,16 @@ describe('the write policy prompt section', () => {
     const assembly = await on.ctx.systemPrompt.assemble()
     const section = assembly.sections.find((entry) => entry.name === 'zotero:policy')
     const text = section?.text ?? ''
-    expect(text).toContain('Write only through these tools')
+    expect(text).toContain('Tools only: no raw API, shell/scripts/interpreters or DB files')
     expect(text).toContain('never ask for or reuse a local-API authorization key')
-    expect(text).toContain('report only proven facts; do not re-read to verify')
+    expect(text).toContain('Success is authoritative; report facts, no re-read')
     expect(text).toContain('All writes require session approval and an approved plan')
     expect(text).toContain('Never retry committed-unverified/commit-unknown')
-    expect(text).toContain('ZOTERO_WRITE_CONFLICT requires one fresh read and replan')
-    expect(text).toContain('ZOTERO_WRITE_APPROVAL_UNAVAILABLE means stop')
+    expect(text).toContain('ZOTERO_WRITE_CONFLICT: read once, replan')
+    expect(text).toContain('ZOTERO_WRITE_APPROVAL_UNAVAILABLE: stop')
+    expect(text).toContain('Item deletion verifies item and all children in Trash')
     expect(text).toContain(
-      'Item deletion verifies item and all children moved to recoverable Trash',
+      'expectedVersion from item, nonblank set or explicit clear; update-only batches',
     )
     // Every write tool the sanctioned path names, and nothing retired.
     for (const name of ZOTERO_WRITE_TOOL_NAMES) expect(text).toContain(name)

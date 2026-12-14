@@ -15,7 +15,6 @@ import {
   EXTERNAL_AUTHORIZATION_RULE,
   WRITE_AVAILABILITY_RULE,
   SOP_CONTRACT_RULES,
-  recipesOf,
   skillRegistration,
   type ResearchSop,
 } from '../../src/skills/definition.js'
@@ -124,7 +123,9 @@ describe('research SOP contracts', () => {
     expect(SOPS).toHaveLength(Object.keys(RESEARCH_SOP_CONTRACTS).length)
     for (const sop of SOPS) {
       const id = sop.name.replace(/^zotero-/, '') as keyof typeof RESEARCH_SOP_CONTRACTS
-      expect([...sop.produces].sort()).toEqual([...RESEARCH_SOP_CONTRACTS[id].outputs].sort())
+      const body = skillRegistration(sop).content
+      expect(body).toContain(RESEARCH_SOP_CONTRACTS[id].outputs.join(' or '))
+      expect(body.includes(WRITE_AVAILABILITY_RULE)).toBe('writes' in RESEARCH_SOP_CONTRACTS[id])
     }
   })
 
@@ -163,7 +164,7 @@ describe('research SOP contracts', () => {
     lane = await setupHostLane({ writeEnabled: false })
     const writeTools = new Set<string>([...ZOTERO_WRITE_TOOL_NAMES, 'scholarly_save_to_zotero'])
     for (const sop of SOPS) {
-      for (const recipe of recipesOf(sop)) {
+      for (const recipe of sop.recipes) {
         if (!writeTools.has(recipe.tool)) continue
         expect(skillRegistration(sop).content).toContain(WRITE_AVAILABILITY_RULE)
         expect(recipe.requires, `${sop.name}/${recipe.tool}`).toContain('writeEnabled')
@@ -177,7 +178,7 @@ describe('research SOP contracts', () => {
     const ctx = lane.ctx
     for (const sop of CORE_SOPS) {
       expect(skillRegistration(sop).content).toContain(EXTERNAL_AUTHORIZATION_RULE)
-      for (const recipe of recipesOf(sop)) {
+      for (const recipe of sop.recipes) {
         if (!recipe.tool.startsWith('scholarly_')) continue
         expect(
           recipe.requires,
@@ -206,13 +207,18 @@ describe('research SOP contracts', () => {
     const violations: string[] = []
     for (const sop of SOPS) {
       const text = modelFacingText(sop)
+      const examples = [...skillRegistration(sop).content.matchAll(/```json\n([\s\S]*?)\n```/g)]
+      expect(
+        examples.map(([, json]) => JSON.parse(json!)),
+        sop.name,
+      ).toEqual(sop.recipes.map(({ tool, args }) => ({ tool, arguments: args })))
       const references = new Set(text.match(/\b(?:zotero|scholarly)_[a-z_]+\b/g) ?? [])
       for (const name of references) {
         if (!registered.has(name)) violations.push(`${sop.name}: unknown tool ${name}`)
-        if (name !== 'zotero_research' && !recipesOf(sop).some(({ tool }) => tool === name))
+        if (name !== 'zotero_research' && !sop.recipes.some(({ tool }) => tool === name))
           violations.push(`${sop.name}: undocumented recipe ${name}`)
       }
-      for (const recipe of recipesOf(sop)) {
+      for (const recipe of sop.recipes) {
         const tool = ctx.tools.get(recipe.tool)
         if (!tool) throw new Error(`Missing tool ${recipe.tool}`)
         const schema = tool.parameters as unknown as ObjectJsonSchema
@@ -253,7 +259,7 @@ describe('research SOP contracts', () => {
       )
       const violations: string[] = []
       for (const sop of SOPS)
-        for (const recipe of recipesOf(sop)) {
+        for (const recipe of sop.recipes) {
           const documented = contracts.get(recipe.tool)
           if (!documented) violations.push(`${recipe.tool} missing`)
           for (const key of Object.keys(recipe.args))

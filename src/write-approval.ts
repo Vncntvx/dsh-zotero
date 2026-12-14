@@ -46,7 +46,6 @@
  *
  * Mid-body domain failures throw `ZoteroError`; the registry maps those to
  * `{ name, code }` only.
- * @module dsh-zotero/write-approval
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -73,17 +72,9 @@ export const APPROVE_LABEL = 'Apply'
 /** The question id every write plan carries, so UIs can route on it. */
 export const WRITE_PLAN_QUESTION_ID = 'zotero-write-plan'
 
-/**
- * Appended by every tool that can report a committed-unverified outcome, so
- * the do-not-retry contract is stated once and cannot drift between tools.
- */
-const WRITE_COMMITTED_UNVERIFIED_DESCRIPTION =
-  ' Treat committed-unverified and per-item unverified receipts as committed: do not retry; reconcile by key/ref.'
-
 /** Shared approval, declined and reconciliation contracts for every write tool. */
 export const WRITE_PLAN_OUTCOME_DESCRIPTION =
-  'Session then plan approval required; "never" rejects. "declined": nothing written; retry only if asked.' +
-  WRITE_COMMITTED_UNVERIFIED_DESCRIPTION
+  'Session then plan approval. Declined: no write. Treat committed-unverified or unverified as committed: do not retry; reconcile by key/ref.'
 
 /**
  * The plan line every write tool prints naming the library it writes to.
