@@ -489,10 +489,10 @@ function decodeCoverage(value: unknown): SourceCoverage | null {
 }
 
 /**
- * Decode one retrieve projection into its mode's view. The mode is explicit on
- * current metas; a meta without it predates the fulltext arm and was always
- * evidence, and a stray `fulltextRead` without a mode is still a window fact
- * written by an intermediate build, so the fact itself decides.
+ * Decode one retrieve projection into its mode's view. `mode` is the
+ * discriminator current producers write; a meta without it predates that
+ * field, and a `fulltextRead` it carries is still a coordinate-only window
+ * fact from an older read, so the fact itself decides.
  */
 export function retrieveMetaOf(meta: Record<string, unknown>): RetrieveMetaView {
   const mode = stringField(meta, 'mode')

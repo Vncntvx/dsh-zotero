@@ -1,6 +1,6 @@
 {
   "name": "dsh-zotero",
-  "version": "1.6.0-alpha.3",
+  "version": "1.6.0",
   "description": "DeepSeek Harness plugin for Zotero libraries. AI-native research workbench for finding and reading papers in chat, checking source passages in the Literature Trail, and browsing and citing papers in the Literature Panel.",
   "keywords": [
     "zotero",
@@ -285,6 +285,7 @@
     "@deepseek-ai/dsh-credentials": "0.3.0-rc.1",
     "@deepseek-ai/dsh-error": "0.3.0-rc.1",
     "@deepseek-ai/dsh-file-reference": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.1",
     "@deepseek-ai/dsh-fs-sandbox": "0.3.0-rc.1",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.1",
     "@deepseek-ai/dsh-http-proxy": "0.3.0-rc.1",
@@ -292,6 +293,7 @@
     "@deepseek-ai/dsh-jobs-local": "0.3.0-rc.1",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.1",
     "@deepseek-ai/dsh-native-command": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.1",
     "@deepseek-ai/dsh-sandbox-policy": "0.3.0-rc.1",
     "@deepseek-ai/dsh-session": "0.3.0-rc.1",
     "@deepseek-ai/dsh-session-log-export": "0.3.0-rc.1",
@@ -323,6 +325,8 @@
     "@deepseek-ai/dsh-util-crypto": "0.3.0-rc.1",
     "@deepseek-ai/dsh-util-values": "0.3.0-rc.1",
     "@deepseek-ai/dsh-util-workspace-path": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.3.0-rc.1",
     "@lexical/headless": "^0.49.0",
     "@lexical/history": "^0.49.0",
     "@lexical/plain-text": "^0.49.0",

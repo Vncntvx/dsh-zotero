@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs'
-import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -115,7 +114,11 @@ export async function writeBuildState(base = root) {
   if (Object.keys(state.outputs.files).length === 0) throw new Error('No build artifacts to stamp')
   // The marker is read back by every later freshness check, so it must never
   // be observable half-written: a truncated file would read as corrupt
-  // provenance and block the next build.
+  // provenance and block the next build. Loaded here, not at module scope: the
+  // release verify and publish jobs import this module through
+  // `release-artifact.mjs` without installing dependencies, and their
+  // freshness reads must not require the host package.
+  const { writeFileAtomic } = await import('@deepseek-ai/dsh-atomic-write')
   await writeFileAtomic(join(base, marker), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o644 })
   return state
 }

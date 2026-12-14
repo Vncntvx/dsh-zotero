@@ -197,18 +197,6 @@ type ParsedAttachmentLocation =
     }
 
 /**
- * Safely extract a local filesystem path from a file: URL.
- * Preserves completely decoded characters (`#`, `+`, `&`, spaces).
- */
-function safeFileURLToPath(target: URL): string {
-  try {
-    return fileURLToPath(target)
-  } catch {
-    return target.pathname.split('/').map(decodeURIComponent).join('/')
-  }
-}
-
-/**
  * Parse an attachment file URL safely across OS platforms.
  * Handles Windows drive letters, WSL UNC paths, network UNC hosts, and standard local paths.
  */
@@ -261,9 +249,21 @@ export function parseAttachmentFileUrl(
     }
   }
 
+  // Only a locally rooted file URL reaches the platform branches; a location
+  // Node cannot convert is an unreadable attachment, never a repaired guess.
+  let decodedPath: string
+  try {
+    decodedPath = fileURLToPath(target)
+  } catch (cause) {
+    throw new ZoteroError(
+      'Zotero returned an attachment file location this platform cannot resolve.',
+      ZOTERO_FILE_UNREADABLE,
+      { cause },
+    )
+  }
+
   // 2. Running on POSIX: check for Windows Drive Letter (`/C:/...`)
   if (platform !== 'win32') {
-    const decodedPath = safeFileURLToPath(target)
     const match = POSIX_WINDOWS_DRIVE_PATTERN.exec(decodedPath)
     if (match?.[1]) {
       const drive = match[1].toLowerCase()
@@ -279,7 +279,6 @@ export function parseAttachmentFileUrl(
   }
 
   // 3. Running on Windows: check if a POSIX or WSL mount path was reported
-  const decodedPath = safeFileURLToPath(target)
   const wslMountMatch = POSIX_WSL_MOUNT_PATTERN.exec(decodedPath)
   if (wslMountMatch?.[1]) {
     const drive = wslMountMatch[1].toLowerCase()

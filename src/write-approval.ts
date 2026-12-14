@@ -268,7 +268,7 @@ export async function askPlanApproval(
       throw abortError(exec.signal, error)
     }
     // The official plan card settles "Request changes / talk instead" as
-    // ASK_CANCELLED is a user decision, not a missing channel. Map it to the
+    // ASK_CANCELLED — a user decision, not a missing channel. Map it to the
     // same non-approve outcome as choosing Cancel on a generic question UI.
     if (isAskCode(error, 'ASK_CANCELLED')) {
       return { approved: false }
