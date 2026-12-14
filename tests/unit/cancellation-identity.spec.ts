@@ -3,7 +3,6 @@
  * client-safe racer and the host shared-operation path both expose the harness
  * `ABORTED` code under the `AbortError` name and preserve the caller's reason
  * as `cause`.
- * @module tests/unit/cancellation-identity
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -70,5 +69,27 @@ describe('caller cancellation identity', () => {
   it('reuses an error that already carries the cancellation code', () => {
     const original = new HarnessError('already cancelled', TOOL_ABORTED)
     expect(abortError(undefined, original)).toBe(original)
+  })
+
+  it('keeps an abort reason that already carries the cancellation code', async () => {
+    // The reason already identifies itself as a cancellation, so wrapping it
+    // would hide the caller's own error object behind a new one.
+    const controller = new AbortController()
+    const reason = new HarnessError('already cancelled', TOOL_ABORTED)
+    controller.abort(reason)
+    await expect(raceWithSignal(Promise.resolve('unused'), controller.signal)).rejects.toBe(reason)
+  })
+
+  it('reports the canonical text when the abort reason is not an error', async () => {
+    const controller = new AbortController()
+    controller.abort('plain reason')
+    await expect(
+      raceWithSignal(Promise.resolve('unused'), controller.signal),
+    ).rejects.toMatchObject({
+      name: 'AbortError',
+      code: TOOL_ABORTED,
+      message: 'tool call aborted',
+      cause: 'plain reason',
+    })
   })
 })

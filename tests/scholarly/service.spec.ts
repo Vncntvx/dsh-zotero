@@ -2,7 +2,6 @@
  * `ScholarlyService` lifecycle and the tool layer's degradation rules.
  *
  * Shared scripted scholarly hosts live in `tests/helpers/scholarly-runtime.ts`.
- * @module tests/scholarly/service
  */
 
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -10,7 +9,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ZoteroServiceLike } from '../../src/scholarly/zotero-link.js'
 import { createVolatile } from '@deepseek-ai/cosmokit'
 import { Context, Service } from '@deepseek-ai/cordis'
-import { bm25EvidenceRanker } from '../../src/local/evidence-ranker.js'
 import { ScholarlyService } from '../../src/scholarly/service.js'
 import {
   assertNoLegacyCredentialFields,
@@ -142,17 +140,6 @@ describe('scholarly tool host wiring', () => {
   })
 })
 
-describe('scholarly tool host fallbacks', () => {
-  it('falls back to the core ranker and the config-default chunk limits without a Zotero service', async () => {
-    const ctx = await bootScholarlyContext()
-    const service = new ScholarlyService(ctx, { email: createVolatile('edge@example.edu') })
-    // The host is private; the constructed context never composes `zotero`,
-    // so both reads go through their documented fallbacks.
-    expect(service.host.evidenceRanker()).toBe(bm25EvidenceRanker)
-    expect(service.host.evidenceChunkLimits()).toEqual({ chunkWords: 200, chunkChars: 6_000 })
-  })
-})
-
 describe('scholarly job diagnostics', () => {
   it('forwards job outcomes to the core recorder when it is mounted', () => {
     const ctx = new Context()
@@ -269,11 +256,11 @@ describe('scholarly tools degrade without inventing facts', () => {
 })
 
 describe('ScholarlyService construction', () => {
-  it('registers the seven scholarly tools and exposes a live store', async () => {
+  it('registers the seven scholarly tools', async () => {
     const ctx = await bootScholarlyContext()
 
-    const service = new ScholarlyService(ctx)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    new ScholarlyService(ctx)
+    await ctx.inject(['tools'], () => {})
     // The factory's order is the contract; the registry's order is a
     // resolution artifact.
     expect(
@@ -293,8 +280,6 @@ describe('ScholarlyService construction', () => {
     expect([...registered].sort()).toEqual(
       SCHOLARLY_TOOL_NAMES.filter((name) => name !== 'scholarly_save_to_zotero').sort(),
     )
-    expect(service.store).toBeDefined()
-    expect(service.http).toBeDefined()
   })
 
   it('registers the tools once and never churns them on a config edit', async () => {
@@ -304,7 +289,7 @@ describe('ScholarlyService construction', () => {
 
     const email = createVolatile<string>('a@example.com')
     new ScholarlyService(ctx, { email })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await ctx.inject(['tools'], () => {})
     const registered = schemasOf(ctx.tools).map((schema) => schema.name)
     expect(registered).toHaveLength(6)
 
@@ -391,7 +376,7 @@ describe('scholarly save registration', () => {
     let surface = false
     ctx.provide('zotero', { writeSurfaceEnabled: () => surface } as never)
     new ScholarlyService(ctx)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await ctx.inject(['tools'], () => {})
     const names = (): string[] => schemasOf(ctx.tools).map((schema) => schema.name)
 
     expect(names()).not.toContain('scholarly_save_to_zotero')

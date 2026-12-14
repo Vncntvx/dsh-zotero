@@ -452,8 +452,8 @@ export class ZoteroService extends Service {
     this.readTools = registerReadTools(ctx, this, this.resultDelivery)
     registerResultRoute(ctx, this.resultDelivery)
     ctx.effect(
-      () => () => {
-        this.jobRunner.killAll('zotero service disposed')
+      () => async () => {
+        await this.jobRunner.killAll('zotero service disposed')
       },
       'zotero: job teardown',
     )

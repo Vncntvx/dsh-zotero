@@ -3,7 +3,6 @@
  * `run_in_background` parameter, the background and promoted arms, progress
  * reporting, kill, the job result text, and the teardown that stops a
  * component's own jobs.
- * @module tests/scholarly/jobs
  */
 
 import { Context } from '@deepseek-ai/cordis'
@@ -269,7 +268,7 @@ describe('scholarly background jobs', () => {
       { query: 'attention', run_in_background: true },
       EXEC_CONTEXT as never,
     )) as { jobId: string }
-    runner.killAll('scholarly service disposed')
+    await runner.killAll('scholarly service disposed')
     expect((await jobs.settled(JobId(result.jobId))).status).toBe('killed')
   })
 

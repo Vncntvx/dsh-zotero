@@ -5,8 +5,6 @@ export { jobStartedMessage, jobPromotedMessage } from './job-messages.js'
  * connects heavy domain operations (export, changes) to `ctx.jobs`,
  * providing progress updates to the Web session header, non-intrusive logging,
  * user cancellation (kill), and promote-on-timeout foreground execution.
- *
- * @module dsh-zotero/job-runner
  */
 
 import type { ResultDelivery } from './result-delivery.js'
@@ -231,6 +229,7 @@ type JobRegistrySource = JobRegistry | (() => JobRegistry | undefined)
 interface ActiveJob {
   readonly registry: JobRegistry
   readonly owner: SessionId | undefined
+  readonly done: Promise<ZoteroJobOutcome>
 }
 
 interface PromotedJobResult {
@@ -350,17 +349,20 @@ export class ZoteroJobRunner {
   /**
    * Stop every job this runner started and has not observed settling. Used by
    * a component teardown so disabling a producer does not leave its jobs
-   * pointing at a disposed store or transport.
+   * pointing at a disposed store or transport. Resolves only after each
+   * producer has settled.
    * @param reason - registry-visible cancellation reason.
    */
-  killAll(reason: string): void {
-    for (const [id, { registry, owner }] of this.active) {
+  async killAll(reason: string): Promise<void> {
+    const jobs = [...this.active.entries()]
+    for (const [id, { registry, owner }] of jobs) {
       try {
         registry.kill(id, owner, reason)
       } catch {
         // A job that settled between the snapshot and kill is already gone.
       }
     }
+    await Promise.allSettled(jobs.map(([, job]) => job.done))
   }
 
   /**
@@ -496,11 +498,9 @@ export class ZoteroJobRunner {
     })
 
     this.delivery?.track(donePromise)
-    this.active.set(id, { registry, owner: task.exec.agent?.id })
-    void donePromise.then(
-      () => this.active.delete(id),
-      () => this.active.delete(id),
-    )
+    this.active.set(id, { registry, owner: task.exec.agent?.id, done: donePromise })
+    // `donePromise` resolves with every producer outcome, including failures.
+    void donePromise.then(() => this.active.delete(id))
     return { id, done: donePromise }
   }
 
@@ -596,11 +596,16 @@ export class ZoteroJobRunner {
           // The owner may have been disposed, or the registry may have
           // observed terminal settlement between wait rejection and here.
         }
-        // `kill` moves a live job to `stopping`; stay on its settlement for
-        // the bounded cancellation window so the completion is `awaited` and
-        // no follow-up notice announces a job id this call never returned.
-        // Cancellation still ends within the settle window even if the
-        // producer refuses to stop.
+        // The cancellation chain is: `registry.kill` asks the registry to
+        // stop the job, the registry calls the `cancel` hook this runner
+        // registered, that hook aborts the producer's signal, and the
+        // producer settles. This wait is the upstream `dsh-jobs` contract
+        // ("owner and service disposal cancel live work and await compliant
+        // producers"), so it has no timeout: the registry record is removed
+        // only after the producer has settled, never while work still runs.
+        // A producer that ignores its signal would block this wait, so every
+        // producer must honour the abort it is handed.
+        await done
         await this.removeAfterCancellation(registry, id, owner)
         throw toolAborted()
       }
@@ -640,7 +645,6 @@ export class ZoteroJobRunner {
       }
     }
 
-    // Settled within foreground wait
     try {
       registry.remove(id, owner)
     } catch (error) {

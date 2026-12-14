@@ -16,8 +16,6 @@ import type {} from '../job-kinds.js'
  *   registering from this constructor is disposal-safe.
  * - **The store outlives no fiber.** The text store owns a directory and an
  *   in-memory map, so its teardown is a declared effect.
- *
- * @module dsh-zotero/scholarly/service
  */
 
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -103,13 +101,11 @@ function registerSaveTool(ctx: Context, host: ScholarlyToolHost): void {
 }
 
 export class ScholarlyService extends Service {
-  /** The tool host, exposed read-only for specs and diagnostics probes. */
-  readonly host: ScholarlyReadHost
   static readonly Config = ScholarlyConfigSchema
   static readonly inject = ['tools', 'systemPrompt']
 
-  public readonly http: ScholarlyHttp
-  public readonly store: ScholarlyTextStore
+  private readonly http: ScholarlyHttp
+  private readonly store: ScholarlyTextStore
   private readonly jobRunner: ZoteroJobRunner
 
   private get currentConfig(): ResolvedScholarlyConfig {
@@ -137,12 +133,12 @@ export class ScholarlyService extends Service {
       ctx.get('zotero')?.researchResultDelivery?.(),
     )
     ctx.effect(
-      () => () => {
-        this.jobRunner.killAll('scholarly service disposed')
+      () => async () => {
+        await this.jobRunner.killAll('scholarly service disposed')
         this.store.dispose()
-        // Close the shared validating connection pool: the transport owns
-        // it, and this effect is its only release path.
-        return this.http.dispose()
+        // Close the shared validating connection pool only after every job that
+        // can use it has settled; this effect is its only release path.
+        await this.http.dispose()
       },
       'scholarly: text store and job teardown',
     )
@@ -205,7 +201,6 @@ export class ScholarlyService extends Service {
     // fiber does, because `ctx.tools.register()` is fiber-scoped. The save tool
     // is conditional: with writes disabled it could only ever answer
     // "write capability is disabled", which invites the model to retry it.
-    this.host = host
 
     // The four tools whose schema never carries `run_in_background`.
     for (const tool of [

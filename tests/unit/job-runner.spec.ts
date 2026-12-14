@@ -6,7 +6,6 @@
  * as if `wait` ignored its caller and `kill` returned a `JobView`; nothing
  * here would have noticed the runner drifting away from the contract it runs
  * against.
- * @module tests/unit/job-runner
  */
 
 import { describe, expect, it, vi } from 'vitest'
@@ -280,8 +279,6 @@ describe('ZoteroJobRunner', () => {
       const live = runner.start({
         label: 'live',
         exec: fakeExec(undefined, false),
-        // A producer that ignores its signal would leave the registry's
-        // teardown waiting forever; the real one always observes it.
         run: async (signal) =>
           await new Promise<never>((_, reject) => {
             signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
@@ -290,14 +287,43 @@ describe('ZoteroJobRunner', () => {
       await settled.done
       await Promise.resolve()
 
-      runner.killAll('component disposed')
+      await runner.killAll('component disposed')
       expect(kill).toHaveBeenCalledTimes(1)
       expect(kill).toHaveBeenCalledWith(live.id, undefined, 'component disposed')
     })
 
-    it('is a no-op without a registry', () => {
+    it('waits for each cancelled producer to settle before returning', async () => {
+      const jobs = await registryOf()
+      const runner = new ZoteroJobRunner(jobs.registry)
+      const release = deferred<void>()
+      let signal: AbortSignal | undefined
+      const { done } = runner.start({
+        label: 'slow cancellation',
+        exec: fakeExec(undefined, false),
+        run: async (producerSignal) => {
+          signal = producerSignal
+          await release.promise
+          return 'settled'
+        },
+      })
+
+      let stopped = false
+      const stopping = runner.killAll('component disposed').then(() => {
+        stopped = true
+      })
+      expect(signal?.aborted).toBe(true)
+      await Promise.resolve()
+      expect(stopped).toBe(false)
+
+      release.resolve()
+      await stopping
+      expect(stopped).toBe(true)
+      expect(await done).toMatchObject({ status: 'completed' })
+    })
+
+    it('is a no-op without a registry', async () => {
       const runner = new ZoteroJobRunner(undefined)
-      expect(() => runner.killAll('nothing to stop')).not.toThrow()
+      await expect(runner.killAll('nothing to stop')).resolves.toBeUndefined()
     })
   })
 

@@ -38,7 +38,7 @@ it('follows a jobs registry that becomes available after construction', async ()
         signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
       }),
   })
-  runner.killAll('late registry disposed')
+  await runner.killAll('late registry disposed')
   expect((await registry.wait(id, 5_000)).detail).toContain('late registry disposed')
 })
 
