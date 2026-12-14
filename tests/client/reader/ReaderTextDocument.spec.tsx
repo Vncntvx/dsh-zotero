@@ -177,6 +177,7 @@ it('restores attachment scroll and pane state, preserving one drawer on resize',
   vi.mocked(history.restore).mockReturnValue({
     attachmentRef: refString,
     fingerprint,
+    format: 'markdown',
     textPosition: 0.6,
     pageIndex: 0,
     pageOffset: 0,

@@ -2,7 +2,6 @@
 /**
  * The Reader's session identity comes from the slot prop. A TabRecord carries
  * no `sessionId`; resolution and byte reads use the slot's session.
- * @module tests/client/reader/ReaderTab.session
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -69,32 +68,6 @@ describe('ReaderTab session identity', () => {
     const printed = screen.getByText('p.190')
     expect(printed.closest('[role="toolbar"]')).toBeTruthy()
     expect(printed.getAttribute('title')).toContain(t('currentSection', { title: 'Introduction' }))
-  })
-
-  it('filters annotation rows by their normalized Zotero color', async () => {
-    const annotations = vi.fn<ReaderTabFace['annotations']>(async () => ({
-      total: 2,
-      returned: 2,
-      offset: 0,
-      limit: 50,
-      userWriteEnabled: false,
-      items: [
-        { ref: 'yellow', type: 'highlight', color: '#FFD400', text: 'yellow passage' },
-        { ref: 'red', type: 'highlight', color: '#ff0000', text: 'red passage' },
-      ],
-    })) as unknown as ReaderTabFace['annotations']
-    render(<ReaderTab {...propsOf({ annotations })} />)
-    await act(async () => {})
-    fireEvent.click(screen.getByRole('button', { name: readerZh.annotations }))
-
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: readerZh.filterColorValue.replace('{color}', '#ff0000'),
-      }),
-    )
-
-    expect(screen.getByText('red passage')).toBeTruthy()
-    expect(screen.queryByText('yellow passage')).toBeNull()
   })
 
   it('submits a Reader edit once with the displayed version and refreshes after a conflict', async () => {

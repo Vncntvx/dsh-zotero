@@ -1,6 +1,6 @@
 /** Reader settings for history, view, annotation, and translation defaults. */
 import { useEffect, type ReactNode } from 'react'
-import { Button, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import { BooleanField, ChoiceField } from './fields.tsx'
 import {
@@ -176,16 +176,6 @@ export function ReaderSettingsForm({
                   <p role="alert" className={css.groupError}>
                     {t('readerTranslationRoutePair')}
                   </p>
-                )}
-                {(state.translationModelsStatus === 'ready' ||
-                  state.translationModelsStatus === 'error') && (
-                  <Button size="sm" variant="ghost" onClick={refreshTranslationModels}>
-                    {t(
-                      state.translationModelsStatus === 'error'
-                        ? 'readerTranslationModelRetry'
-                        : 'readerTranslationModelRefresh',
-                    )}
-                  </Button>
                 )}
                 {state.translationModelsPartial && (
                   <p className={css.groupNote}>{t('readerTranslationModelPartial')}</p>

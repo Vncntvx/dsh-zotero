@@ -2,16 +2,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createReadingHistory,
+  readingHistoryNoticeKey,
+  readingHistoryPersistenceOf,
   READING_HISTORY_KEY,
   type HistoryEntry,
 } from '../../../src/client/reader/reading-history.ts'
-import type { ReadingState } from '../../../src/reader/reading-state.ts'
 
 const REF = 'zotero://user/0/attachment/ABCD1234?server=instance-a'
 const OTHER_REF = 'zotero://user/0/attachment/ABCD1234?server=instance-b'
 const entry = {
   fingerprint: 'document-a',
   attachmentRef: REF,
+  format: 'pdf',
   pageIndex: 4,
   pageOffset: 0.3,
   zoom: 1.5,
@@ -20,7 +22,7 @@ const entry = {
   panels: { outline: true, info: false },
   readingSeconds: 18,
   lastVisitedAt: 1234,
-} satisfies ReadingState & { fingerprint: string }
+} satisfies HistoryEntry
 
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.restoreAllMocks())
@@ -128,6 +130,8 @@ it('keeps a session position in memory when browser storage is unavailable', () 
   history.save(entry)
 
   expect(history.restore(REF, entry.fingerprint)).toEqual(entry)
+  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('memory')
+  expect(readingHistoryNoticeKey('memory')).toBe('historyMemoryNotice')
 })
 
 it('ignores invalid persisted reading positions', () => {
@@ -147,13 +151,50 @@ it('keeps a visit format only when it names a supported document format', () => 
   expect(history.visits.getSnapshot()).toEqual([{ ...entry, format: 'markdown' }])
 })
 
-it('skips parsing a reading-history record above the storage size bound', () => {
+it.each([
+  ['no format', undefined],
+  ['an unsupported format', 'docx'],
+])('reports a stored visit with %s as unsupported instead of guessing PDF', (_, format) => {
+  const stored = { ...entry, format } as unknown as HistoryEntry
+  localStorage.setItem(READING_HISTORY_KEY, JSON.stringify([stored]))
+  const history = createReadingHistory(() => ({ historyLimit: 2, persistReadingState: true }))
+
+  history.refresh()
+
+  expect(history.visits.getSnapshot()).toEqual([])
+  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.restore(REF, entry.fingerprint)).toBeUndefined()
+})
+
+it('keeps an unreadable stored record until the user resets it', () => {
+  const { format: _format, ...legacy } = entry
+  const raw = JSON.stringify([legacy])
+  localStorage.setItem(READING_HISTORY_KEY, raw)
+  const history = createReadingHistory(() => ({ historyLimit: 2, persistReadingState: true }))
+  history.refresh()
+
+  history.save({ ...entry, attachmentRef: OTHER_REF, format: 'markdown' })
+
+  expect(localStorage.getItem(READING_HISTORY_KEY)).toBe(raw)
+  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.visits.getSnapshot()).toMatchObject([{ attachmentRef: OTHER_REF }])
+
+  history.reset()
+
+  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('stored')
+  expect(JSON.parse(localStorage.getItem(READING_HISTORY_KEY)!)).toMatchObject([
+    { attachmentRef: OTHER_REF, format: 'markdown' },
+  ])
+})
+
+it('reports corrupt without parsing a reading-history record above the storage size bound', () => {
   localStorage.setItem(READING_HISTORY_KEY, ' '.repeat(1_000_001))
   const parse = vi.spyOn(JSON, 'parse')
   const history = createReadingHistory(() => ({ historyLimit: 2, persistReadingState: true }))
 
   history.refresh()
   expect(history.visits.getSnapshot()).toEqual([])
+  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   expect(history.restore(REF, entry.fingerprint)).toBeUndefined()
   expect(parse).not.toHaveBeenCalled()
 })
@@ -235,20 +276,4 @@ it('does not persist or restore reading positions without a Zotero instance iden
   )
   history.refresh()
   expect(history.visits.getSnapshot()).toEqual([])
-})
-
-it.each([
-  ['another instance', 'zotero://user/0/item/ABCD1234?server=instance-b'],
-  ['another library', 'zotero://group/42/item/ABCD1234?server=instance-a'],
-])('rejects a history entry whose parent ref belongs to %s', (_, foreignParent) => {
-  const persist = vi.spyOn(Storage.prototype, 'setItem')
-  localStorage.setItem(READING_HISTORY_KEY, JSON.stringify([{ ...entry, itemRef: foreignParent }]))
-  const history = createReadingHistory(() => ({ historyLimit: 2, persistReadingState: true }))
-
-  history.refresh()
-  expect(history.visits.getSnapshot()).toEqual([])
-  expect(history.restore(REF, entry.fingerprint)).toBeUndefined()
-  persist.mockClear()
-  history.save({ ...entry, itemRef: foreignParent })
-  expect(persist).not.toHaveBeenCalled()
 })

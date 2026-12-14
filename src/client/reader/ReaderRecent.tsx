@@ -1,16 +1,20 @@
 /** Right-rail list of recent visits with item title, file type, page, and age. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  Button,
   FileTypeIcon,
   relativeTime,
   type FileTypeKind,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { attachmentKindOf, fileTypeKindFor } from '../components/inspector/attachment-kind.ts'
+import { fileTypeKindFor } from '../components/inspector/attachment-kind.ts'
 import { ContentButton } from '../components/ContentButton.tsx'
+import noticeCss from '../components/notice.module.css'
 import type { ReaderTabFace } from './reader-face.ts'
 import {
   readingFormatOf,
+  readingHistoryNoticeKey,
+  readingHistoryPersistenceOf,
   sameReadingLibrary,
   type HistoryEntry,
   type ReadingVisits,
@@ -31,12 +35,9 @@ const TITLE_BACKFILL_LIMIT = 32
 /** Return a visit's host glyph kind and library kind label. */
 function attachmentTypeOf(entry: HistoryEntry): { kind: FileTypeKind; label: string } {
   const format = readingFormatOf(entry)
-  const contentType = format?.contentType ?? ''
-  const filename = entry.title ?? ''
-  const label = attachmentKindOf(contentType, filename)
   return {
-    kind: fileTypeKindFor(contentType, filename),
-    label: format?.badge ?? (label === '' ? 'TXT' : label),
+    kind: fileTypeKindFor(format.contentType, entry.title ?? ''),
+    label: format.badge,
   }
 }
 
@@ -47,7 +48,6 @@ interface ReaderRecentProps extends PropsLocale<'zoteroReader'>, AttachmentSwitc
   readonly readTitle?: ReaderTabFace['readTitle']
   readonly visits: ReadingVisits
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
-  /** Transient host notice for settled operations. */
   readonly notify?: (text: string, tone?: 'success') => void
 }
 
@@ -64,7 +64,11 @@ export function ReaderRecent({
   switchingDisabled,
   onSwitch,
 }: ReaderRecentProps) {
-  const recent = useSyncExternalStore(visits.subscribe, visits.getSnapshot).filter(
+  const snapshot = useSyncExternalStore(visits.subscribe, visits.getSnapshot)
+  const persistence = readingHistoryPersistenceOf(snapshot)
+  const persistenceNoticeKey = readingHistoryNoticeKey(persistence)
+  const resetRequired = persistence === 'corrupt'
+  const recent = snapshot.filter(
     (entry) =>
       entry.attachmentRef !== documentRef && sameReadingLibrary(entry.attachmentRef, documentRef),
   )
@@ -132,8 +136,22 @@ export function ReaderRecent({
 
   return (
     <aside aria-label={t('recentReading')}>
+      {persistenceNoticeKey !== undefined && (
+        <div className={noticeCss.noticeRow} role={resetRequired ? 'alert' : 'status'}>
+          <p className={`${noticeCss.notice} ${resetRequired ? noticeCss.noticeError : ''}`.trim()}>
+            {t(persistenceNoticeKey)}
+          </p>
+          {resetRequired && visits.reset !== undefined && (
+            <Button size="sm" variant="outline" onClick={visits.reset}>
+              {t('recentReset')}
+            </Button>
+          )}
+        </div>
+      )}
       {recent.length === 0 ? (
-        <p className={css.empty}>{t('recentEmpty')}</p>
+        (persistence === 'empty' || persistence === 'stored') && (
+          <p className={css.empty}>{t('recentEmpty')}</p>
+        )
       ) : (
         <ol className={css.recentList}>
           {recent.map((entry, index) => {

@@ -13,55 +13,41 @@ import {
   IconRefreshOutlineRegular,
   isBehindModal,
   Modal,
-  Pill,
   StateDot,
-  Tag,
   Tooltip,
-  writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import type {
-  ZoteroAnnotationRowView,
-  ZoteroLibraryWriteResultView,
-  ZoteroReaderCreateAnnotationsRequest,
-  ZoteroReaderCreateAnnotationsView,
-  ZoteroReaderUpdateAnnotationRequest,
-} from '../../contract.ts'
-import { ZOTERO_CHILD_PAGE_ROWS, ZOTERO_WRITE_OBJECT_BATCH } from '../../constants.ts'
+import type { ZoteroAnnotationRowView } from '../../contract.ts'
+import { ZOTERO_WRITE_OBJECT_BATCH } from '../../constants.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
-import { asRecord } from '../../json.ts'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { messageOf } from '../error-text.ts'
-import { composeQuote, insertReaderQuote } from './compose-quote.ts'
-import { mergeReaderPage } from './page-rows.ts'
 import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import { readerAttachmentAddress, readerTarget } from './address.ts'
 import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
-import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
-import { AnnotationEditor } from './AnnotationEditor.tsx'
 import { AnnotationColors } from './AnnotationColors.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import { ReaderRecent } from './ReaderRecent.tsx'
 import { ReaderCapture } from './ReaderCapture.tsx'
 import { ReaderQuote } from './ReaderQuote.tsx'
-import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
+import { ReaderAnnotationsPanel } from './ReaderAnnotationsPanel.tsx'
+import { useReaderAnnotations } from './useReaderAnnotations.ts'
+import { useReaderSelection } from './useReaderSelection.ts'
+import { useReaderPdfSession } from './useReaderPdfSession.ts'
 import { ReaderNote } from './ReaderNote.tsx'
 import { ReaderPanel } from './ReaderPanel.tsx'
 import { ReaderTextDocument } from './ReaderTextDocument.tsx'
 import type { ReaderIssue } from './ReaderIssues.tsx'
-import { ReaderTranslation, type ReaderTranslationResult } from './ReaderTranslation.tsx'
+import { ReaderTranslation } from './ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
 import { DEFAULT_READER_TRANSLATION_PREFERENCES } from '../../contract.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { usesPanelDrawers } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
-import noticeCss from '../components/notice.module.css'
-import { MAX_EXCERPT_PAGES, MAX_EXCERPT_RECTS } from './pdf-excerpt.ts'
 import { MAX_PDF_EVIDENCE_QUOTE_CHARS } from './pdf-evidence.ts'
 import type {
   mountPdf,
@@ -72,9 +58,7 @@ import type {
   PdfSelection,
   PdfView,
 } from './pdf-runtime.ts'
-import { READING_POSITION_SAVE_MS } from './reading-history.ts'
 import type { ReadingState } from '../../reader/reading-state.ts'
-import type { PdfPageRegion } from '../../reader/evidence.ts'
 import type {} from './locales.ts'
 import css from './reader.module.css'
 import type { ReaderTabFace } from './reader-face.ts'
@@ -94,25 +78,6 @@ const evidenceStatusKey = {
   incomplete: 'evidenceIncomplete',
   failed: 'evidenceFailed',
 } as const
-
-function annotationLabel(type: string) {
-  switch (type) {
-    case 'highlight':
-      return 'highlight'
-    case 'underline':
-      return 'underline'
-    case 'note':
-      return 'annotationNoteType'
-    case 'image':
-      return 'annotationImageType'
-    case 'text':
-      return 'annotationTextType'
-    case 'ink':
-      return 'annotationInkType'
-    default:
-      return 'annotationOtherType'
-  }
-}
 
 type ReaderTabProps = PropsRuntime<'sidebar.right.pane.tab'> &
   PropsLocale<'zoteroReader'> &
@@ -294,7 +259,6 @@ function ReaderDocument({
   }, [tab.navigation.params?.title, rememberedTitle])
   const host = useRef<HTMLDivElement>(null)
   const readerNode = useRef<HTMLElement>(null)
-  const selectedAnnotationRow = useRef<HTMLLIElement>(null)
   const controls = useRef<PdfControls | null>(null)
   const [view, setView] = useState<PdfView>()
   const [pageInput, setPageInput] = useState('')
@@ -307,8 +271,6 @@ function ReaderDocument({
   // Each menu action uses the selection captured when the menu opened.
   const selectionMenuOwner = useId()
   const selectionMenu = useRef<() => readonly MenuAction[]>(() => [])
-  const parsedSelectionRequest = useRef<AbortController | null>(null)
-  const [locatingSelection, setLocatingSelection] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
   const captureTrigger = useRef<HTMLButtonElement>(null)
   const [quoteTarget, setQuoteTarget] = useState<{
@@ -320,11 +282,6 @@ function ReaderDocument({
   const [drawers, setDrawers] = useState(false)
   const [translation, setTranslation] = useState<PdfSelection>()
   const translationCache = useRef(new Map<string, string>())
-  const [annotationDraft, setAnnotationDraft] = useState<{
-    type: ZoteroReaderCreateAnnotationsRequest['type']
-    selection: PdfSelection
-  }>()
-  const [creationResult, setCreationResult] = useState<ZoteroReaderCreateAnnotationsView>()
   const [evidenceLocation, setEvidenceLocation] = useState<
     PdfEvidenceLocation | { kind: 'locating'; cancel: () => void } | { kind: 'failed' }
   >()
@@ -344,25 +301,6 @@ function ReaderDocument({
   const outlineOpen = panelState.outline
   const rightPanel = panelState.info ? (panelState.infoTab ?? 'annotations') : undefined
   const annotationsOpen = rightPanel === 'annotations'
-  const [annotationRows, setAnnotationRows] = useState<readonly ZoteroAnnotationRowView[]>([])
-  const [annotationError, setAnnotationError] = useState(false)
-  const [annotationOffset, setAnnotationOffset] = useState<number>()
-  const [requestedOffset, setRequestedOffset] = useState(0)
-  const [annotationRevision, setAnnotationRevision] = useState(0)
-  const [annotationFilter, setAnnotationFilter] = useState('')
-  const [annotationColorFilter, setAnnotationColorFilter] = useState('')
-  const [selectedAnnotation, setSelectedAnnotation] = useState<string>()
-  const [annotationChoices, setAnnotationChoices] = useState<readonly string[]>([])
-  const [userWriteEnabled, setUserWriteEnabled] = useState(false)
-  const [annotationEdit, setAnnotationEdit] = useState<ZoteroAnnotationRowView>()
-  const [annotationDelete, setAnnotationDelete] = useState<ZoteroAnnotationRowView>()
-  const deleteCancel = useRef<HTMLButtonElement>(null)
-  const [annotationBusy, setAnnotationBusy] = useState(false)
-  const annotationWrite = useRef<AbortController | null>(null)
-  useEffect(() => {
-    if (!annotationDelete) return
-    deleteCancel.current?.focus()
-  }, [annotationDelete])
   const saveReadingState = useRef<() => void>(() => undefined)
   const updatePanels = useCallback((value: ReadingState['panels']) => {
     const next =
@@ -402,22 +340,6 @@ function ReaderDocument({
   const canReadAnnotations = useRemoteAccess('zotero/readerAnnotations')
   const canReadParsed = useAccess('zotero/documentArtifact')
   // PDF.js can report the same range on selectionchange, pointerup, and keyup.
-  const selectionRange = useMemo(
-    () =>
-      selection &&
-      JSON.stringify([
-        selection.text,
-        selection.pages.map(({ pageIndex, textOffset }) => [pageIndex, textOffset]),
-      ]),
-    [selection],
-  )
-  useEffect(() => {
-    setLocatingSelection(false)
-    return () => {
-      parsedSelectionRequest.current?.abort()
-      parsedSelectionRequest.current = null
-    }
-  }, [canReadParsed, openParsedPassage, selectionRange, tabSignal])
   const canReadDetails = useAccess('zotero/readerDetails')
   const canReadTitle = useAccess('zotero/readerTitle')
   const canReadNotes = useAccess('zotero/readerNote')
@@ -432,9 +354,6 @@ function ReaderDocument({
     (canUseSession ||
       translationPreferences.route !== undefined ||
       translationPreferences.invalidRoute === true)
-  const annotationMutationsAllowed = userWriteEnabled && Boolean(view?.fingerprint)
-  const canEditAnnotations = annotationMutationsAllowed
-  const canRemoveAnnotations = annotationMutationsAllowed
   const attachment = refFieldsOf(documentRef)
   const pdfSource =
     attachment && view?.fingerprint !== undefined
@@ -448,218 +367,124 @@ function ReaderDocument({
         }
       : undefined
   const canAnnotateSelection =
-    annotationMutationsAllowed &&
-    attachment?.libraryType === 'user' &&
-    Number(attachment.libraryId) === 0
-  useEffect(() => () => annotationWrite.current?.abort(), [])
-  useEffect(() => {
-    const node = host.current
-    if (!node || tabSignal.aborted) return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, tabSignal])
-    setView(undefined)
-    setFindStatus(undefined)
-    setQuoteTarget(undefined)
-    setLocation(undefined)
-    setError(undefined)
-    setPasswordRequest(undefined)
-    setOutline([])
-    setOutlineError(false)
-    setOutlineReady(false)
-    setSelection(undefined)
-    setCaptureOpen(false)
-    setTranslation(undefined)
-    translationCache.current.clear()
-    setAnnotationDraft(undefined)
-    setCreationResult(undefined)
-    setAnnotationChoices([])
-    let position:
-      | Omit<ReadingState, 'attachmentRef' | 'panels' | 'readingSeconds' | 'lastVisitedAt'>
-      | undefined
-    let saved: ReadingState | undefined
-    let fingerprint = ''
-    let attachmentRef = documentRef
-    let itemRef: string | undefined
-    let sectionTitle: string | undefined
-    let saveTimer: ReturnType<typeof setTimeout> | undefined
-    let startedAt: number | undefined
-    let elapsed = 0
-    let lastVisitedAt: number | undefined
-    const flush = () => {
-      clearTimeout(saveTimer)
-      saveTimer = undefined
-      if (!position) return
-      if (startedAt !== undefined) lastVisitedAt = Date.now()
-      if (lastVisitedAt === undefined) return
-      history.save({
-        ...position,
-        attachmentRef,
-        fingerprint,
-        format: 'pdf',
-        itemRef,
-        title: documentTitle.current?.slice(0, 500),
-        itemTitle: history.visits
-          .getSnapshot()
-          .find((entry) => entry.attachmentRef === attachmentRef)?.itemTitle,
-        sectionPath: sectionTitle === undefined ? undefined : [sectionTitle],
-        panels: panels.current,
-        readingSeconds:
-          (saved?.readingSeconds ?? 0) +
-          (elapsed + (startedAt === undefined ? 0 : performance.now() - startedAt)) / 1000,
-        lastVisitedAt,
-      })
-    }
-    const updateVisibility = () => {
-      if (readingVisible.current && position && startedAt === undefined) {
-        startedAt = performance.now()
-        flush()
-      } else if (!readingVisible.current && startedAt !== undefined) {
-        elapsed += performance.now() - startedAt
-        startedAt = undefined
-        lastVisitedAt = Date.now()
-        flush()
-      }
-    }
-    saveReadingState.current = flush
-    updateReadingVisibility.current = updateVisibility
-    void (async () => {
-      const file = await resolve(documentRef, signal, sessionId)
-      signal.throwIfAborted()
-      setPageFailures(new Map())
-      setLocation(file)
-      attachmentRef = file.ref
-      itemRef = file.parentRef
-      const runtime = await load()
-      signal.throwIfAborted()
-      if (!runtime) {
-        setError({ key: 'unavailable' })
-        return
-      }
-      const bytes = await read(sessionId, file.path, signal)
-      signal.throwIfAborted()
-      let pendingView: PdfView | undefined
-      const reportPage = (next: PdfView) => {
-        if (signal.aborted) return
-        sectionTitle = next.sectionTitle
-        if (!controls.current) {
-          pendingView = next
-          return
-        }
-        setView(next)
-        setPageInput(String(next.page))
-      }
-      const mounted = await runtime.mountPdf(
-        node,
-        bytes,
-        signal,
-        reportPage,
-        {
-          restore(currentFingerprint, userNavigated) {
-            fingerprint = currentFingerprint
-            saved = history.restore(attachmentRef, fingerprint)
-            if (!userNavigated)
-              updatePanels(
-                saved?.panels ??
-                  (readerDefaults?.().panel === 'outline'
-                    ? { outline: true, info: false }
-                    : readerDefaults?.().panel === 'annotations'
-                      ? { outline: false, info: true, infoTab: 'annotations' }
-                      : { outline: false, info: false }),
-              )
-            return saved
-          },
-          defaultFitMode: readerDefaults?.().fitMode,
-          onPosition(next) {
-            if (signal.aborted) return
-            position = next
-            updateVisibility()
-            setZoomFactor((current) => (current === next.zoom ? current : next.zoom))
-            setFitMode((current) => (current === next.fitMode ? current : next.fitMode))
-            if (startedAt !== undefined) saveTimer ??= setTimeout(flush, READING_POSITION_SAVE_MS)
-          },
-        },
-        {
-          onPassword(request) {
-            if (signal.aborted) return
-            setPasswordRequest({
-              ...request,
-              cancel() {
-                controller.abort()
-                setPasswordRequest(undefined)
-                setError({ key: 'passwordCanceled' })
-              },
-            })
-          },
-          onSelection(next) {
-            if (!signal.aborted) setSelection(next)
-          },
-          onAnnotationPick(refs) {
-            if (signal.aborted) return
-            updatePanels({ ...panels.current, info: true, infoTab: 'annotations' })
-            saveReadingState.current()
-            setAnnotationChoices(refs.length > 1 ? refs : [])
-            setSelectedAnnotation(refs.length === 1 ? refs[0] : undefined)
-          },
-          onFindStatus(status) {
-            if (!signal.aborted && queryRef.current.trim())
-              setFindStatus((current) => ({ ...current, ...status }))
-          },
-          onPageFailure(pageNumber, cause) {
-            if (!signal.aborted)
-              setPageFailures((current) => new Map(current).set(pageNumber, messageOf(cause)))
-          },
-          onFailure(cause) {
-            if (signal.aborted) return
-            controls.current = null
-            controller.abort()
-            setView(undefined)
-            setSelection(undefined)
-            setPasswordRequest(undefined)
-            setError({ message: messageOf(cause) })
-          },
-        },
-      )
-      if (signal.aborted) mounted.dispose()
-      else {
-        controls.current = mounted
-        if (pendingView) reportPage(pendingView)
-        void mounted
-          .getOutline()
-          .then((items) => {
-            if (!signal.aborted) {
-              setOutline(items)
-              setOutlineReady(items.length > 0)
-            }
-          })
-          .catch(() => {
-            if (!signal.aborted) setOutlineError(true)
-          })
-      }
-    })().catch((cause: unknown) => {
-      if (signal.aborted) return
-      setPasswordRequest(undefined)
-      setError({ message: messageOf(cause) })
-    })
-    window.addEventListener('pagehide', flush, { signal })
-    return () => {
-      flush()
-      saveReadingState.current = () => undefined
-      updateReadingVisibility.current = () => undefined
-      controller.abort()
-      controls.current = null
-    }
-  }, [
-    attempt,
+    attachment?.libraryType === 'user' && Number(attachment.libraryId) === 0
+  const annotationController = useReaderAnnotations({
+    annotations,
+    updateAnnotation,
+    createAnnotations,
+    deleteAnnotation,
+    sessionId,
     documentRef,
-    history,
-    load,
-    read,
-    readerDefaults,
-    resolve,
+    tabSignal,
+    view,
+    canReadAnnotations,
+    canAnnotateSelection,
+    location,
+    controls,
+    readerNode,
+    readingVisible,
+    t,
+    notify,
+    setSelection,
+    panelOpen: annotationsOpen,
+  })
+  const { setCreationResult } = annotationController
+  const {
+    rows: annotationRows,
+    busy: annotationBusy,
+    creationResult,
+    userWriteEnabled,
+  } = annotationController.state
+  const annotationMutationsAllowed = annotationController.state.canEdit
+  const { selectedRow: selectedAnnotationRow, deleteCancel } = annotationController.refs
+  const {
+    setDraft: setAnnotationDraft,
+    setChoices: setAnnotationChoices,
+    setFilter: setAnnotationFilter,
+    setColorFilter: setAnnotationColorFilter,
+    setSelected: setSelectedAnnotation,
+    setEditing: setAnnotationEdit,
+    setDeleting: setAnnotationDelete,
+    setRequestedOffset,
+  } = annotationController
+  const {
+    refresh: refreshAnnotations,
+    retry: retryAnnotations,
+    save: saveAnnotation,
+    remove: removeAnnotation,
+    saveSelection,
+    closeEdit: closeAnnotationEdit,
+    restoreFocus: restoreAnnotationFocus,
+  } = annotationController.actions
+  const annotationDraft = annotationController.draft
+  const selectionController = useReaderSelection({
+    selection,
+    documentRef,
     sessionId,
     tabSignal,
+    controls,
+    source: pdfSource,
+    openParsedPassage,
+    readParsedText,
+    enabled: canReadParsed,
+    inputActions,
+    title: tab.navigation.params?.title ?? t('title'),
+    t,
+    notify,
+  })
+  const {
+    locating: locatingSelection,
+    locateInParsed,
+    locateSelection: locateSelectionInParsed,
+    readCaptureText,
+    insertSelection,
+    copySelection,
+  } = selectionController
+  const clearTranslationCache = useCallback(() => translationCache.current.clear(), [])
+  const clearAnnotationCreationResult = useCallback(
+    () => setCreationResult(undefined),
+    [setCreationResult],
+  )
+  useReaderPdfSession({
+    runtime: { documentRef, sessionId, tabSignal, resolve, read, load, history, readerDefaults },
+    refs: {
+      host,
+      controls,
+      documentTitle,
+      panels,
+      readingVisible,
+      saveReadingState,
+      updateReadingVisibility,
+      query: queryRef,
+    },
+    state: {
+      setView,
+      setFindStatus,
+      setQuoteTarget,
+      setLocation,
+      setError,
+      setPasswordRequest,
+      setOutline,
+      setOutlineError,
+      setOutlineReady,
+      setSelection,
+      setCaptureOpen,
+      setTranslation,
+      clearTranslationCache,
+      setPageFailures,
+      setPageInput,
+      setZoomFactor,
+      setFitMode,
+    },
+    annotations: {
+      setDraft: setAnnotationDraft,
+      clearCreationResult: clearAnnotationCreationResult,
+      setChoices: setAnnotationChoices,
+      setSelected: setSelectedAnnotation,
+    },
     updatePanels,
-  ])
+    attempt,
+  })
 
   useEffect(() => {
     const update = () => {
@@ -839,339 +664,6 @@ function ReaderDocument({
     t,
   ])
 
-  const locateInParsed = async (
-    pages: readonly PdfPageRegion[],
-    quote?: string,
-    signal = tabSignal,
-  ) => {
-    if (!pdfSource || !openParsedPassage || signal.aborted) return false
-    const text = quote && quote.length <= MAX_PDF_EVIDENCE_QUOTE_CHARS ? quote : undefined
-    const region =
-      pages.length === 1 ? await controls.current?.artifactSelection(pages[0], signal) : undefined
-    if (signal.aborted || (!text && !region)) return false
-    return await openParsedPassage(sessionId, pdfSource, { quote: text, region }, signal)
-  }
-
-  const locateSelectionInParsed = async () => {
-    if (!selection || parsedSelectionRequest.current || tabSignal.aborted) return
-    const controller = new AbortController()
-    parsedSelectionRequest.current = controller
-    const signal = AbortSignal.any([tabSignal, controller.signal])
-    setLocatingSelection(true)
-    try {
-      const opened = await locateInParsed(selection.pages, selection.text, signal)
-      if (!signal.aborted && !opened) notify?.(t('parsedMissing'))
-    } catch {
-      if (!signal.aborted) notify?.(t('parsedOpenFailed'))
-    } finally {
-      if (parsedSelectionRequest.current === controller) parsedSelectionRequest.current = null
-      if (!signal.aborted) setLocatingSelection(false)
-    }
-  }
-
-  const readCaptureText = async (pages: readonly PdfPageRegion[], signal: AbortSignal) => {
-    const pdf = controls.current
-    if (!pdf || !pdfSource || !readParsedText) return undefined
-    const regions = []
-    for (const page of pages) {
-      const region = await pdf.artifactSelection(page, signal)
-      signal.throwIfAborted()
-      if (!region?.box) continue
-      const [left, top, right, bottom] = region.box
-      const box = [Math.ceil(left), Math.ceil(top), Math.floor(right), Math.floor(bottom)] as const
-      if (box[0] < box[2] && box[1] < box[3]) regions.push({ pageIndex: page.pageIndex, box })
-    }
-    if (!regions.length) return undefined
-    const result = await readParsedText(sessionId, pdfSource, regions, signal)
-    return result && { ...result, incomplete: result.incomplete || regions.length !== pages.length }
-  }
-
-  const documentReady = Boolean(view?.fingerprint)
-  useEffect(() => {
-    if (!documentReady || !canReadAnnotations || tabSignal.aborted) {
-      setAnnotationRows([])
-      setAnnotationOffset(undefined)
-      setUserWriteEnabled(false)
-      return
-    }
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, tabSignal])
-    setAnnotationError(false)
-    setAnnotationOffset(undefined)
-    void annotations(
-      { sessionId, ref: documentRef, offset: requestedOffset, limit: ZOTERO_CHILD_PAGE_ROWS },
-      signal,
-    ).then(
-      (page) => {
-        if (signal.aborted) return
-        setAnnotationRows((rows) =>
-          requestedOffset === 0 ? page.items : mergeReaderPage(rows, page.items, requestedOffset),
-        )
-        setAnnotationOffset(page.nextOffset)
-        setUserWriteEnabled(page.userWriteEnabled)
-      },
-      () => {
-        if (signal.aborted) return
-        setAnnotationError(true)
-        setUserWriteEnabled(false)
-      },
-    )
-    return () => controller.abort()
-  }, [
-    annotationRevision,
-    annotations,
-    canReadAnnotations,
-    documentReady,
-    documentRef,
-    requestedOffset,
-    sessionId,
-    tabSignal,
-  ])
-
-  const visibleAnnotations = useMemo(
-    () =>
-      annotationRows.filter(
-        (row) =>
-          (!annotationFilter || row.type === annotationFilter) &&
-          (!annotationColorFilter || annotationColorOf(row.color) === annotationColorFilter),
-      ),
-    [annotationRows, annotationFilter, annotationColorFilter],
-  )
-  const chosenAnnotations = visibleAnnotations.filter(({ ref }) => annotationChoices.includes(ref))
-  useEffect(() => {
-    if (documentReady)
-      controls.current?.setAnnotations(canReadAnnotations ? visibleAnnotations : [])
-  }, [visibleAnnotations, canReadAnnotations, documentReady])
-
-  useEffect(() => {
-    controls.current?.setSelectedAnnotation(selectedAnnotation)
-  }, [selectedAnnotation, view?.fingerprint])
-  useEffect(() => {
-    if (annotationsOpen) selectedAnnotationRow.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [annotationsOpen, selectedAnnotation])
-
-  const refreshAnnotations = () => {
-    setRequestedOffset(0)
-    setAnnotationRevision((revision) => revision + 1)
-  }
-
-  const runAnnotationWrite = async (
-    operation: (signal: AbortSignal) => Promise<void>,
-    onError: (cause: unknown) => void,
-  ) => {
-    if (tabSignal.aborted || annotationWrite.current) return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, tabSignal])
-    annotationWrite.current = controller
-    setAnnotationBusy(true)
-    try {
-      await operation(signal)
-    } catch (cause) {
-      if (!signal.aborted) onError(cause)
-    } finally {
-      annotationWrite.current = null
-      if (!signal.aborted) setAnnotationBusy(false)
-    }
-  }
-
-  const changeAnnotation = async (
-    submit: (signal: AbortSignal) => Promise<ZoteroLibraryWriteResultView>,
-    close: () => void,
-    failure: 'annotationSaveFailed' | 'annotationDeleteFailed',
-  ) => {
-    await runAnnotationWrite(
-      async (signal) => {
-        const result = await submit(signal)
-        if (signal.aborted) return
-        const conflict = result.code === 'ZOTERO_WRITE_CONFLICT'
-        notify?.(
-          conflict ? t('annotationConflict') : result.message,
-          !conflict && result.kind === 'applied' ? 'success' : undefined,
-        )
-        if (
-          result.kind === 'applied' ||
-          result.kind === 'committed-unverified' ||
-          conflict ||
-          result.code === 'ZOTERO_NOT_FOUND'
-        ) {
-          close()
-          refreshAnnotations()
-        }
-      },
-      (cause) => {
-        const approvalUnavailable =
-          asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
-        notify?.(
-          approvalUnavailable
-            ? t('writeApprovalUnavailable')
-            : t(failure, { message: messageOf(cause) }),
-        )
-        if (approvalUnavailable) return
-        close()
-        refreshAnnotations()
-      },
-    )
-  }
-
-  const saveAnnotation = async (
-    changes: Pick<ZoteroReaderUpdateAnnotationRequest, 'set' | 'tagChanges'>,
-  ) => {
-    const row = annotationEdit
-    const expectedVersion = row?.version
-    if (!canEditAnnotations || !row || expectedVersion === undefined) return
-    await changeAnnotation(
-      (signal) =>
-        updateAnnotation({ sessionId, ref: row.ref, expectedVersion, ...changes }, signal),
-      () => closeAnnotationEdit(row.ref),
-      'annotationSaveFailed',
-    )
-  }
-
-  const restoreAnnotationFocus = (action: 'editRef' | 'deleteRef', ref: string) => {
-    const selector = action === 'editRef' ? '[data-edit-ref]' : '[data-delete-ref]'
-    requestAnimationFrame(() => {
-      if (!readingVisible.current || tabSignal.aborted) return
-      const buttons = readerNode.current?.querySelectorAll<HTMLButtonElement>(selector)
-      if (!buttons) return
-      for (const button of buttons) {
-        if (button.dataset[action] !== ref) continue
-        button.focus()
-        break
-      }
-    })
-  }
-
-  const closeAnnotationEdit = (ref: string) => {
-    setAnnotationEdit(undefined)
-    restoreAnnotationFocus('editRef', ref)
-  }
-
-  const removeAnnotation = async () => {
-    const row = annotationDelete
-    const expectedVersion = row?.version
-    if (!canRemoveAnnotations || !row || expectedVersion === undefined) return
-    await changeAnnotation(
-      (signal) => deleteAnnotation({ sessionId, ref: row.ref, expectedVersion }, signal),
-      () => setAnnotationDelete(undefined),
-      'annotationDeleteFailed',
-    )
-  }
-
-  const saveSelection = async (form: FormData) => {
-    if (!canAnnotateSelection || !annotationDraft) return
-    await runAnnotationWrite(
-      async (signal) => {
-        setCreationResult(undefined)
-        const sourceIdentity = controls.current?.sourceIdentity
-        if (
-          !sourceIdentity ||
-          !location?.path ||
-          !view?.fingerprint ||
-          annotationDraft.selection.sourceIdentity?.absolutePath !== sourceIdentity.absolutePath ||
-          annotationDraft.selection.sourceIdentity?.version !== sourceIdentity.version ||
-          annotationDraft.selection.sourceIdentity?.length !== sourceIdentity.length
-        ) {
-          throw new Error(t('quoteAttachmentChanged'))
-        }
-        const result = await createAnnotations(
-          {
-            type: annotationDraft.type,
-            pages: annotationDraft.selection.pages,
-            sessionId,
-            ref: documentRef,
-            file: { ...sourceIdentity, path: location.path, fingerprint: view.fingerprint },
-            color: String(form.get('color') ?? DEFAULT_ANNOTATION_COLOR),
-            comment: String(form.get('comment') ?? ''),
-          },
-          signal,
-        )
-        if (signal.aborted) return
-        setAnnotationDraft(undefined)
-        setSelection(undefined)
-        setCreationResult(result)
-        if (result.kind === 'declined') {
-          notify?.(t('annotationsDeclined'))
-          return
-        }
-        for (const entry of result.pages) {
-          if (entry.status === 'applied')
-            notify?.(t('annotationCreated', { page: entry.pageIndex + 1 }), 'success')
-        }
-        refreshAnnotations()
-      },
-      (cause) => {
-        const approvalUnavailable =
-          asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
-        notify?.(
-          approvalUnavailable
-            ? t('writeApprovalUnavailable')
-            : t('annotationSaveFailed', { message: messageOf(cause) }),
-        )
-        if (approvalUnavailable) return
-        setAnnotationDraft(undefined)
-        setSelection(undefined)
-        refreshAnnotations()
-      },
-    )
-  }
-
-  const insertSelection = (
-    excerpt: PdfSelection,
-    action: 'quote' | 'ask' | 'translationQuote',
-    options?: { translation?: ReaderTranslationResult },
-  ) => {
-    if (!inputActions || tabSignal.aborted) return false
-    const pages = excerpt.pages.slice(0, MAX_EXCERPT_PAGES)
-    const pageListTruncated = pages.length < excerpt.pages.length
-    const pageList = `${pages.map(({ pageIndex }) => pageIndex + 1).join(', ')}${pageListTruncated ? ', …' : ''}`
-    const withGeometry =
-      excerpt.canAnnotate &&
-      pages.length > 0 &&
-      !pageListTruncated &&
-      pages.reduce((count, page) => count + page.rects.length, 0) <= MAX_EXCERPT_RECTS
-    const source = pageList
-      ? t('quoteSource', { ref: documentRef, pages: pageList })
-      : t('quoteDocumentSource', { ref: documentRef })
-    const translation = options?.translation
-    const provenance = pdfSource && {
-      ...pdfSource,
-      sourceType: 'selection',
-      precision: withGeometry ? 'region' : pages.length > 0 ? 'page' : 'document',
-      ...(pageListTruncated ? { pageListTruncated } : {}),
-      ...(excerpt.textTruncated ? { textTruncated: true } : {}),
-      ...(translation && {
-        translation: { target: translation.target, engine: translation.engine },
-      }),
-      pages: pages.map(({ pageIndex, pageLabel, rects }) => ({
-        pageIndex,
-        pageLabel,
-        ...(withGeometry ? { rects } : {}),
-      })),
-    }
-    const intent = action === 'ask' ? t('askPrompt') : undefined
-    const body =
-      translation === undefined
-        ? excerpt.text
-        : `${excerpt.text}\n\n${t('translationResult')}\n${translation.text}`
-    const draft = composeQuote(
-      [intent, source, body, excerpt.textTruncated && t('selectionTextTruncated')],
-      provenance,
-    )
-    if (
-      !insertReaderQuote(inputActions, draft, {
-        label: t(action),
-        title: pdfSource?.title ?? tab.navigation.params?.title ?? t('title'),
-        ...(pageList ? { detail: t('selectionPages', { pages: pageList }) } : {}),
-        body,
-      })
-    ) {
-      notify?.(t('quoteFailed'))
-      return false
-    }
-    notify?.(t('quoteBatchAdded'), 'success')
-    return true
-  }
-
   const outlineRequested = outlineOpen || Boolean(quoteTarget && !quoteTarget.annotationRef)
   const pdfReady = Boolean(view)
   useEffect(() => {
@@ -1235,18 +727,6 @@ function ReaderDocument({
     selection.text.length <= MAX_PDF_EVIDENCE_QUOTE_CHARS,
   )
   const showTranslate = Boolean(inputActions || canModelTranslate || browserTranslationProvider())
-  const copySelection = (excerpt: PdfSelection) => {
-    void writeClipboard(excerpt.text).then(
-      (copied) => {
-        if (tabSignal.aborted) return
-        if (copied) notify?.(t('copied'), 'success')
-        else notify?.(t('copyFailed'))
-      },
-      () => {
-        if (!tabSignal.aborted) notify?.(t('copyFailed'))
-      },
-    )
-  }
   // PDF selection actions live in the shared context menu, leaving the page
   // unobstructed while text is selected.
   selectionMenu.current = () => {
@@ -1256,7 +736,7 @@ function ReaderDocument({
     const annotationLocked = annotationBusy || annotationDraft !== undefined
     // Keep unavailable annotation actions visible as disabled menu entries.
     let annotations: MenuAction[] = []
-    if (canAnnotateSelection) {
+    if (canAnnotateSelection && annotationMutationsAllowed) {
       if (annotatable)
         annotations = [
           {
@@ -1367,6 +847,23 @@ function ReaderDocument({
   const quotedAnnotation = quoteTarget?.annotationRef
     ? annotationRows.find(({ ref }) => ref === quoteTarget.annotationRef)
     : undefined
+  const annotationPanelState = annotationController.state
+  const annotationPanelActions = {
+    retry: retryAnnotations,
+    filter: setAnnotationFilter,
+    colorFilter: setAnnotationColorFilter,
+    select: setSelectedAnnotation,
+    clearChoices: () => setAnnotationChoices([]),
+    quote: (row: ZoteroAnnotationRowView, anchor: HTMLButtonElement) =>
+      setQuoteTarget({ anchor, annotationRef: row.ref }),
+    edit: setAnnotationEdit,
+    delete: setAnnotationDelete,
+    save: saveAnnotation,
+    closeEdit: closeAnnotationEdit,
+    cancelDelete: (ref: string) => restoreAnnotationFocus('deleteRef', ref),
+    remove: removeAnnotation,
+    more: setRequestedOffset,
+  }
 
   return (
     <section
@@ -1922,328 +1419,19 @@ function ReaderDocument({
                 />
               )}
               {annotationsOpen && canReadAnnotations && (
-                <aside className={css.annotationPanel} aria-label={t('annotations')}>
-                  {annotationError && (
-                    <div className={css.annotationError}>
-                      <p
-                        role="alert"
-                        className={`${noticeCss.noticeLine} ${noticeCss.noticeError}`}
-                      >
-                        <StateDot state="error" />
-                        <span>{t('annotationFailed')}</span>
-                      </p>
-                      <Button
-                        size="sm"
-                        onClick={() => setAnnotationRevision((revision) => revision + 1)}
-                      >
-                        {t('retry')}
-                      </Button>
-                    </div>
-                  )}
-                  <div className={css.annotationFilterPanel}>
-                    <div className={css.annotationFilters} role="group" aria-label={t('filter')}>
-                      <span className={css.annotationFilterLabel}>{t('filterType')}</span>
-                      <div className={css.annotationFilterChoices}>
-                        <Pill
-                          active={!annotationFilter}
-                          aria-pressed={!annotationFilter}
-                          onClick={() => setAnnotationFilter('')}
-                        >
-                          {t('allTypes')}
-                        </Pill>
-                        {[...new Set(annotationRows.map((row) => row.type).filter(Boolean))].map(
-                          (type) => (
-                            <Pill
-                              key={type}
-                              active={annotationFilter === type}
-                              aria-pressed={annotationFilter === type}
-                              onClick={() => setAnnotationFilter(type)}
-                            >
-                              {t(annotationLabel(type))}
-                            </Pill>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                    <div
-                      className={css.annotationFilters}
-                      role="group"
-                      aria-label={t('filterColor')}
-                    >
-                      <span className={css.annotationFilterLabel}>{t('annotationColorLabel')}</span>
-                      <div className={css.annotationFilterChoices}>
-                        <Pill
-                          active={!annotationColorFilter}
-                          aria-pressed={!annotationColorFilter}
-                          onClick={() => setAnnotationColorFilter('')}
-                        >
-                          {t('allColors')}
-                        </Pill>
-                        {[
-                          ...new Set(annotationRows.map((row) => annotationColorOf(row.color))),
-                        ].map((color) => (
-                          <Pill
-                            key={color}
-                            active={annotationColorFilter === color}
-                            aria-pressed={annotationColorFilter === color}
-                            aria-label={t('filterColorValue', { color })}
-                            title={color}
-                            onClick={() => setAnnotationColorFilter(color)}
-                          >
-                            <span
-                              className={css.annotationColorSwatch}
-                              style={{ backgroundColor: color }}
-                              aria-hidden="true"
-                            />
-                          </Pill>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  {chosenAnnotations.length > 1 && (
-                    <div className={css.controls} role="group" aria-label={t('annotationOverlap')}>
-                      {chosenAnnotations.map((row) => (
-                        <Button
-                          key={row.ref}
-                          size="sm"
-                          onClick={() => {
-                            setSelectedAnnotation(row.ref)
-                            setAnnotationChoices([])
-                          }}
-                        >
-                          {row.text ? row.text.slice(0, 80) : t(annotationLabel(row.type))}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {annotationRows.length > 0 && (
-                    <div className={css.annotationToolbar}>
-                      <span className={css.annotationCount} role="status">
-                        {t('annotationCount', { count: visibleAnnotations.length })}
-                      </span>
-                      {inputActions && pdfSource && (
-                        <ReaderBatchQuote
-                          t={t}
-                          kind="annotation"
-                          entries={annotationRows}
-                          source={pdfSource}
-                          pageCount={view.count}
-                          tabSignal={tabSignal}
-                          inputActions={inputActions}
-                          notify={notify}
-                        />
-                      )}
-                    </div>
-                  )}
-                  {annotationRows.length === 0 && !annotationError && (
-                    <p className={css.empty}>{t('annotationEmpty')}</p>
-                  )}
-                  {annotationRows.length > 0 && visibleAnnotations.length === 0 && (
-                    <p className={css.empty}>{t('annotationNoMatches')}</p>
-                  )}
-                  <ul className={css.annotationList}>
-                    {visibleAnnotations.map((row) => {
-                      const ref = refFieldsOf(row.ref)
-                      const versionedTextAnnotation =
-                        row.version !== undefined &&
-                        (row.type === 'highlight' || row.type === 'underline') &&
-                        ref?.kind === 'annotation' &&
-                        ref.libraryType === 'user' &&
-                        Number(ref.libraryId) === 0
-                      const canQuoteAnnotation = Boolean(inputActions && (row.text || row.comment))
-                      const showEditAction =
-                        versionedTextAnnotation &&
-                        canEditAnnotations &&
-                        annotationEdit?.ref !== row.ref
-                      const showDeleteAction =
-                        versionedTextAnnotation &&
-                        canRemoveAnnotations &&
-                        annotationDelete?.ref !== row.ref
-                      const location = row.position
-                      const canLocate =
-                        location !== undefined &&
-                        location.pageIndex >= 0 &&
-                        location.pageIndex < view.count
-                      const reveal = () => {
-                        setAnnotationChoices([])
-                        setSelectedAnnotation(row.ref)
-                        void controls.current?.revealAnnotation(row.ref)
-                      }
-                      return (
-                        <li
-                          key={row.ref}
-                          className={css.annotationRow}
-                          data-selected={selectedAnnotation === row.ref || undefined}
-                          data-locatable={canLocate || undefined}
-                          ref={selectedAnnotation === row.ref ? selectedAnnotationRow : undefined}
-                          onClick={(event) => {
-                            const { currentTarget, target } = event
-                            if (
-                              !canLocate ||
-                              !(target instanceof Element) ||
-                              !currentTarget.contains(target) ||
-                              target.closest('button, a, input, select, textarea, label')
-                            )
-                              return
-                            const selection = currentTarget.ownerDocument.getSelection()
-                            if (
-                              selection?.toString() &&
-                              currentTarget.contains(selection.anchorNode)
-                            )
-                              return
-                            reveal()
-                          }}
-                        >
-                          <div className={css.annotationHeader}>
-                            {canLocate ? (
-                              <Button
-                                size="sm"
-                                aria-pressed={selectedAnnotation === row.ref}
-                                onClick={reveal}
-                              >
-                                {row.pageLabel
-                                  ? t('annotationPage', {
-                                      label: row.pageLabel,
-                                      page: location.pageIndex + 1,
-                                    })
-                                  : String(location.pageIndex + 1)}
-                              </Button>
-                            ) : (
-                              <span className={css.annotationUnlocated}>
-                                {t('annotationUnlocated')}
-                              </span>
-                            )}
-                            <span className={css.annotationMeta}>
-                              <span
-                                className={css.annotationColorSwatch}
-                                style={{ backgroundColor: annotationColorOf(row.color) }}
-                                aria-hidden="true"
-                              />
-                              {t(annotationLabel(row.type))}
-                            </span>
-                          </div>
-                          {row.text && (
-                            <blockquote className={css.annotationOriginal}>{row.text}</blockquote>
-                          )}
-                          {row.comment && (
-                            <div className={css.annotationComment}>
-                              <span className={css.annotationCommentLabel}>
-                                {t('annotationCommentLabel')}
-                              </span>
-                              <p>{row.comment}</p>
-                            </div>
-                          )}
-                          {row.tags?.length ? (
-                            <div className={css.annotationTagRow}>
-                              <span className={css.annotationTagLabel}>{t('detailsTags')}</span>
-                              {row.tags.map((tag) => (
-                                <Tag key={tag} tone="outline">
-                                  {tag}
-                                </Tag>
-                              ))}
-                            </div>
-                          ) : null}
-                          {versionedTextAnnotation &&
-                            canEditAnnotations &&
-                            annotationEdit?.ref === row.ref && (
-                              <AnnotationEditor
-                                row={annotationEdit}
-                                t={t}
-                                busy={annotationBusy}
-                                onSave={saveAnnotation}
-                                onClose={() => closeAnnotationEdit(annotationEdit.ref)}
-                              />
-                            )}
-                          {versionedTextAnnotation &&
-                            canRemoveAnnotations &&
-                            annotationDelete?.ref === row.ref && (
-                              // The inline prompt confirms the deletion; the owner
-                              // write itself needs no further approval.
-                              <div
-                                className={css.annotationDeletePrompt}
-                                role="group"
-                                aria-label={t('annotationDelete')}
-                              >
-                                <p>{t('annotationDeletePrompt')}</p>
-                                <div className={css.controls}>
-                                  <Button
-                                    ref={deleteCancel}
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={annotationBusy}
-                                    onClick={() => {
-                                      setAnnotationDelete(undefined)
-                                      restoreAnnotationFocus('deleteRef', annotationDelete.ref)
-                                    }}
-                                  >
-                                    {t('cancel')}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    disabled={annotationBusy}
-                                    onClick={() => void removeAnnotation()}
-                                  >
-                                    {annotationBusy
-                                      ? t('annotationDeleting')
-                                      : t('annotationDeleteConfirm')}
-                                  </Button>
-                                </div>
-                              </div>
-                            )}
-                          {(canQuoteAnnotation || showEditAction || showDeleteAction) && (
-                            <div className={css.annotationCardActions}>
-                              {canQuoteAnnotation && inputActions && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={(event) =>
-                                    setQuoteTarget({
-                                      anchor: event.currentTarget,
-                                      annotationRef: row.ref,
-                                    })
-                                  }
-                                >
-                                  {t('quoteAnnotation')}
-                                </Button>
-                              )}
-                              {showEditAction && (
-                                <Button
-                                  size="sm"
-                                  data-edit-ref={row.ref}
-                                  disabled={annotationBusy}
-                                  onClick={() => {
-                                    setAnnotationDelete(undefined)
-                                    setAnnotationEdit(row)
-                                  }}
-                                >
-                                  {t('annotationEdit')}
-                                </Button>
-                              )}
-                              {showDeleteAction && (
-                                <Button
-                                  size="sm"
-                                  data-delete-ref={row.ref}
-                                  disabled={annotationBusy}
-                                  onClick={() => {
-                                    setAnnotationEdit(undefined)
-                                    setAnnotationDelete(row)
-                                  }}
-                                >
-                                  {t('annotationDelete')}
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  {annotationOffset !== undefined && (
-                    <Button size="sm" onClick={() => setRequestedOffset(annotationOffset)}>
-                      {t('more')}
-                    </Button>
-                  )}
-                </aside>
+                <ReaderAnnotationsPanel
+                  t={t}
+                  view={view}
+                  source={pdfSource}
+                  inputActions={inputActions}
+                  tabSignal={tabSignal}
+                  selectedRow={selectedAnnotationRow}
+                  deleteCancel={deleteCancel}
+                  controls={controls}
+                  notify={notify}
+                  state={annotationPanelState}
+                  actions={annotationPanelActions}
+                />
               )}
             </ReaderPanel>
           )}

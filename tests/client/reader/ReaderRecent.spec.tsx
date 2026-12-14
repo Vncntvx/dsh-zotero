@@ -2,29 +2,41 @@
 /**
  * Reader recent-reading rail: library filtering, title resolution, and
  * reopening a stored visit.
- * @module tests/client/reader/ReaderRecent
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ReaderRecent } from '../../../src/client/reader/ReaderRecent.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
-import type { HistoryEntry } from '../../../src/client/reader/reading-history.ts'
+import {
+  createReadingHistory,
+  READING_HISTORY_KEY,
+  type HistoryEntry,
+} from '../../../src/client/reader/reading-history.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 import { deferred } from '../../helpers/sync.js'
 
 import { current, details, translated } from './support/reader-details.tsx'
 
-afterEach(cleanup)
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const t = makeTranslate(readerEn)
 const documentRef = `${current.ref}?server=instance-a`
 const ref = `${translated.ref}?server=instance-a`
+const historyVisits = (history: ReturnType<typeof createReadingHistory>) => ({
+  ...history.visits,
+  reset: () => history.reset(),
+})
 const visit = {
   attachmentRef: ref,
   title: '2016_Liu et al.pdf',
   itemTitle: 'Recent paper',
+  format: 'pdf',
   fingerprint: 'copy-1',
   pageIndex: 4,
   pageOffset: 0,
@@ -117,13 +129,19 @@ it('labels each recent visit with the format it was read in', () => {
   expect(rows[1]?.textContent).toContain('MD')
 })
 
-it('reads a visit stored before formats were kept as a PDF when it has no text position', () => {
-  const visits = createSnapshotStore<readonly HistoryEntry[]>([
-    { ...visit, itemTitle: 'Legacy paper' },
-  ])
-  mount({ visits })
+it('surfaces a stored visit with no format as unsupported and offers a reset', () => {
+  const { format: _format, ...legacy } = visit
+  localStorage.setItem(READING_HISTORY_KEY, JSON.stringify([legacy]))
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: historyVisits(history) })
 
-  expect(screen.getByRole('listitem').textContent).toContain('PDF')
+  expect(screen.queryByText('PDF')).toBeNull()
+  expect(screen.getByRole('alert').textContent).toContain(readerEn.historyCorruptNotice)
+  fireEvent.click(screen.getByRole('button', { name: readerEn.recentReset }))
+  expect(localStorage.getItem(READING_HISTORY_KEY)).toBe('[]')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText(readerEn.recentEmpty)).toBeTruthy()
 })
 
 it('resolves a recent filename to its parent item title', async () => {
@@ -170,6 +188,49 @@ it('never falls back to a PDF filename or attachment ref for an unresolved title
 it('shows the empty state when the library has no stored visits', () => {
   mount({ documentRef })
   expect(screen.getByText(readerEn.recentEmpty)).toBeTruthy()
+})
+
+it('shows the empty state, not a notice, for a genuinely empty stored history', () => {
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByText(readerEn.recentEmpty)).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('reports a corrupt stored history instead of an empty recent list', () => {
+  localStorage.setItem(READING_HISTORY_KEY, '{')
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('alert').textContent).toContain(readerEn.historyCorruptNotice)
+  expect(screen.queryByText(readerEn.recentEmpty)).toBeNull()
+})
+
+it('reports unavailable storage instead of an empty recent list', () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('Storage unavailable')
+  })
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.refresh()
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('status').textContent).toBe(readerEn.historyUnavailableNotice)
+  expect(screen.queryByText(readerEn.recentEmpty)).toBeNull()
+})
+
+it('reports memory-only history while still listing its visits', () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('Storage unavailable')
+  })
+  const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
+  history.save(visit)
+  mount({ visits: history.visits })
+
+  expect(screen.getByRole('status').textContent).toBe(readerEn.historyMemoryNotice)
+  expect(screen.getByRole('button', { name: /Recent paper/ })).toBeTruthy()
 })
 
 it('reports a recent PDF that cannot be opened and keeps the current document', async () => {

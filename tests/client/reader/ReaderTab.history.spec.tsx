@@ -95,6 +95,7 @@ it('restores, moves, and pins an attachment outline while preserving its chosen 
     ...position,
     attachmentRef: REF,
     fingerprint: 'fingerprint',
+    format: 'pdf',
     lastVisitedAt: 1,
     panels: { outline: true, info: false, outlineLayout: { pinned: false, width: 300 } },
     readingSeconds: 0,

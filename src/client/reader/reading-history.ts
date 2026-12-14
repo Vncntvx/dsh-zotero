@@ -8,12 +8,48 @@ export const READING_HISTORY_KEY = 'dsh-zotero:reader:history:v1'
 const MAX_READING_HISTORY_CHARS = 1_000_000
 export const READING_POSITION_SAVE_MS = 2_000
 
+/** How the published reading-history snapshot relates to browser storage. */
+export type ReadingHistoryPersistence = 'empty' | 'stored' | 'memory' | 'unavailable' | 'corrupt'
+
+/**
+ * The locale keys for the inline persisted-state notice. The reader and the
+ * library panel each render one in their own namespace, so the key travels and
+ * each surface translates it.
+ */
+export type ReadingHistoryNoticeKey =
+  'historyMemoryNotice' | 'historyUnavailableNotice' | 'historyCorruptNotice'
+
+const persistenceOfSnapshot = new WeakMap<readonly HistoryEntry[], ReadingHistoryPersistence>()
+
+/** The persistence state of a reading-history snapshot. */
+export function readingHistoryPersistenceOf(
+  snapshot: readonly HistoryEntry[],
+): ReadingHistoryPersistence {
+  return persistenceOfSnapshot.get(snapshot) ?? (snapshot.length === 0 ? 'empty' : 'stored')
+}
+
+/** The locale key of the inline persisted-state notice a reading surface shows, if any. */
+export function readingHistoryNoticeKey(
+  persistence: ReadingHistoryPersistence,
+): ReadingHistoryNoticeKey | undefined {
+  switch (persistence) {
+    case 'memory':
+      return 'historyMemoryNotice'
+    case 'unavailable':
+      return 'historyUnavailableNotice'
+    case 'corrupt':
+      return 'historyCorruptNotice'
+    default:
+      return undefined
+  }
+}
+
 export interface HistoryEntry extends ReadingState {
   readonly fingerprint: string
   /** Scroll progress for a continuous document. */
   readonly textPosition?: number
-  /** The format the visit was read in; absent on visits stored before it was kept. */
-  readonly format?: 'pdf' | 'html' | 'markdown' | 'text'
+  /** The format the visit was read in. */
+  readonly format: 'pdf' | 'html' | 'markdown' | 'text'
   readonly itemRef?: string
   readonly title?: string
   /** The parent item's title; `title` may be the attachment filename. */
@@ -26,12 +62,15 @@ export type ReadingVisits = Pick<
 > & {
   /** Backfill a parent item's title on its stored visit without reordering it. */
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
+  /** Forget a persisted history this client cannot read, after the user asks. */
+  readonly reset?: () => void
 }
 const noVisits: readonly HistoryEntry[] = []
 export const emptyVisits: ReadingVisits = {
   getSnapshot: () => noVisits,
   subscribe: () => () => {},
   rememberTitles: () => {},
+  reset: () => {},
 }
 
 const READING_FORMATS = {
@@ -41,14 +80,26 @@ const READING_FORMATS = {
   text: { contentType: 'text/plain', badge: 'TXT' },
 } as const
 
-/**
- * Format, content type, and badge for a recent-reading surface. Visits stored
- * before `format` existed infer PDF from an absent text position; a present
- * text position leaves the format unknown.
- */
+/** Whether a stored record names a format this client can render. */
+function hasReadingFormat(entry: unknown): boolean {
+  if (typeof entry !== 'object' || entry === null || !('format' in entry)) return false
+  const { format } = entry as { format?: unknown }
+  return typeof format === 'string' && Object.hasOwn(READING_FORMATS, format)
+}
+
+/** A record that claims to be a visit but cannot name how it was read. */
+function hasUnsupportedFormat(entry: unknown): boolean {
+  return (
+    typeof entry === 'object' &&
+    entry !== null &&
+    'attachmentRef' in entry &&
+    !hasReadingFormat(entry)
+  )
+}
+
+/** Format, content type, and badge for a recent-reading surface. */
 export function readingFormatOf(entry: HistoryEntry) {
-  const format = entry.format ?? (entry.textPosition === undefined ? 'pdf' : undefined)
-  return format === undefined ? undefined : READING_FORMATS[format]
+  return READING_FORMATS[entry.format]
 }
 
 export function sameReadingLibrary(left: string, right: string): boolean {
@@ -100,8 +151,7 @@ function isHistoryEntry(entry: unknown): entry is HistoryEntry {
       (typeof value.textPosition === 'number' &&
         value.textPosition >= 0 &&
         value.textPosition <= 1)) &&
-    (value.format === undefined ||
-      value.format === 'pdf' ||
+    (value.format === 'pdf' ||
       value.format === 'html' ||
       value.format === 'markdown' ||
       value.format === 'text') &&
@@ -142,7 +192,8 @@ export function createReadingHistory(
   config: () => Pick<ResolvedReaderConfig, 'historyLimit' | 'persistReadingState'>,
   visits = createSnapshotStore<readonly HistoryEntry[]>([]),
 ) {
-  let stored: readonly HistoryEntry[] | undefined
+  let stored:
+    { entries: readonly HistoryEntry[]; persistence: ReadingHistoryPersistence } | undefined
   let memory: readonly HistoryEntry[] | undefined
   function serialize(entries: readonly HistoryEntry[]) {
     const bounded: HistoryEntry[] = []
@@ -161,16 +212,29 @@ export function createReadingHistory(
     }
     return { entries: bounded, value: `[${records.join(',')}]` }
   }
-  function read() {
+  function read(): { entries: readonly HistoryEntry[]; persistence: ReadingHistoryPersistence } {
+    let raw: string | null
     try {
-      const raw = globalThis.localStorage.getItem(READING_HISTORY_KEY) ?? '[]'
-      if (raw.length > MAX_READING_HISTORY_CHARS) return []
-      const stored: unknown = JSON.parse(raw)
-      if (Array.isArray(stored)) return stored.filter(isHistoryEntry)
+      raw = globalThis.localStorage.getItem(READING_HISTORY_KEY)
     } catch {
-      // Private browsing and restricted profiles can keep state in this client session.
+      // Private browsing and restricted profiles keep state in this client session.
+      return { entries: [], persistence: 'unavailable' }
     }
-    return []
+    if (raw === null) return { entries: [], persistence: 'empty' }
+    if (raw.length > MAX_READING_HISTORY_CHARS) return { entries: [], persistence: 'corrupt' }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return { entries: [], persistence: 'corrupt' }
+    }
+    if (!Array.isArray(parsed)) return { entries: [], persistence: 'corrupt' }
+    // Records from before `format` was required cannot be rendered safely, so
+    // the stored history is reported as corrupt.
+    if (parsed.some(hasUnsupportedFormat)) return { entries: [], persistence: 'corrupt' }
+    const entries = parsed.filter(isHistoryEntry)
+    if (entries.length === 0 && parsed.length > 0) return { entries: [], persistence: 'corrupt' }
+    return { entries, persistence: entries.length === 0 ? 'empty' : 'stored' }
   }
   function storedSnapshot() {
     return (stored ??= read())
@@ -179,7 +243,7 @@ export function createReadingHistory(
     const { persistReadingState, historyLimit } = config()
     if (!persistReadingState) return []
     const entries = new Map<string, HistoryEntry>()
-    for (const point of [...(memory ?? []), ...storedSnapshot()]) {
+    for (const point of [...(memory ?? []), ...storedSnapshot().entries]) {
       const previous = entries.get(point.attachmentRef)
       if (!previous || point.lastVisitedAt > previous.lastVisitedAt)
         entries.set(point.attachmentRef, point)
@@ -188,22 +252,58 @@ export function createReadingHistory(
       .sort((left, right) => right.lastVisitedAt - left.lastVisitedAt)
       .slice(0, historyLimit)
   }
+  function persistence() {
+    if (!config().persistReadingState) return 'empty' as const
+    const readState = storedSnapshot().persistence
+    if (readState === 'unavailable' || readState === 'corrupt') return readState
+    return memory === undefined ? readState : ('memory' as const)
+  }
+  function publish(entries: readonly HistoryEntry[], persistence: ReadingHistoryPersistence) {
+    persistenceOfSnapshot.set(entries, persistence)
+    visits.set(entries)
+  }
   function persist(entries: readonly HistoryEntry[]) {
     const result = serialize(entries)
+    // An unreadable stored record survives until reset; new visits stay in memory.
+    if (storedSnapshot().persistence === 'corrupt') {
+      memory = result.entries
+      publish(result.entries, 'corrupt')
+      return
+    }
+    let persistence: ReadingHistoryPersistence
     try {
       globalThis.localStorage.setItem(READING_HISTORY_KEY, result.value)
-      stored = result.entries
+      stored = {
+        entries: result.entries,
+        persistence: result.entries.length === 0 ? 'empty' : 'stored',
+      }
       memory = undefined
+      persistence = stored.persistence
     } catch {
       memory = result.entries
+      persistence = 'memory'
     }
-    visits.set(result.entries)
+    publish(result.entries, persistence)
   }
   return {
     visits,
     refresh() {
       stored = undefined
-      visits.set(recent())
+      const entries = recent()
+      publish(entries, persistence())
+    },
+    reset() {
+      if (!config().persistReadingState) {
+        publish([], 'empty')
+        return
+      }
+      try {
+        globalThis.localStorage.removeItem(READING_HISTORY_KEY)
+      } catch {
+        // A denied removal leaves the unreadable record and the prompt intact.
+      }
+      stored = undefined
+      persist(recent())
     },
     rememberTitles(titles: ReadonlyMap<string, string>) {
       if (titles.size === 0) return

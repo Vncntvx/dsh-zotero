@@ -144,6 +144,8 @@ export const en = {
     'Local storage is full. The translation was not saved and will not survive a reload.',
   parsedTranslationStorageUnavailable:
     'Local storage is unavailable. The translation was not saved and will not survive a reload.',
+  parsedTranslationRestoreFailed:
+    'The saved translation could not be read. Showing the original document.',
   parsedTranslationBackground: 'Translating in the background',
   parsedTranslationCancel: 'Cancel translation',
   parsedTranslationDone: 'Document translation finished.',
@@ -267,8 +269,6 @@ export const en = {
   readerTranslationModelUnavailable: 'unavailable',
   readerTranslationModelLoading: 'Loading configured models…',
   readerTranslationModelLoadFailed: 'Could not load the configured models.',
-  readerTranslationModelRetry: 'Retry',
-  readerTranslationModelRefresh: 'Refresh models',
   readerTranslationConcurrency: 'Model translation concurrency',
   readerTranslationConcurrencyHint:
     'Parallel model chunk requests, 1–8. Higher is faster but can hit provider rate limits.',
@@ -1011,6 +1011,13 @@ export const en = {
   libraryOffline: 'Offline',
   libraryAllItems: 'All items',
   libraryRecentRead: 'Recently read',
+  libraryRecentReset: 'Reset reading history',
+  historyMemoryNotice:
+    'Reading history is kept in this browser tab only and will not survive a reload.',
+  historyUnavailableNotice:
+    'Stored reading history is unavailable; only visits from this browser tab are shown.',
+  historyCorruptNotice:
+    'Stored reading history could not be read; only visits from this browser tab are shown.',
   libraryRecentPage: 'Page {page}',
   libraryPublications: 'My Publications',
   libraryTrash: 'Trash',
@@ -1245,6 +1252,7 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   parsedTranslationTooLarge: '文档过长，译文未保存到本地，刷新后将不会保留',
   parsedTranslationStorageFull: '本地存储空间已满，译文未保存，刷新后将不会保留',
   parsedTranslationStorageUnavailable: '本地存储不可用，译文未保存，刷新后将不会保留',
+  parsedTranslationRestoreFailed: '已保存的译文无法读取，当前显示原文',
   parsedTranslationBackground: '后台翻译中',
   parsedTranslationCancel: '取消翻译',
   parsedTranslationDone: '全文翻译已完成',
@@ -1360,8 +1368,6 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   readerTranslationModelUnavailable: '不可用',
   readerTranslationModelLoading: '正在读取已配置的模型…',
   readerTranslationModelLoadFailed: '无法读取已配置的模型',
-  readerTranslationModelRetry: '重试',
-  readerTranslationModelRefresh: '刷新模型',
   readerTranslationConcurrency: '模型翻译并发数',
   readerTranslationConcurrencyHint: '同时请求的模型分块数，1–8；越高越快，但可能触发提供方限流',
   readerTranslationRoutePair: '请选择一组提供方和模型，或清除两项设置',
@@ -2054,6 +2060,10 @@ export const zh: Record<ZoteroLocaleKey, string> = {
   libraryNoCollections: '暂无集合',
   libraryItemList: '条目列表',
   libraryRecentRead: '最近阅读',
+  libraryRecentReset: '重置阅读历史',
+  historyMemoryNotice: '阅读历史仅保留在当前浏览器标签页，刷新后不会保留',
+  historyUnavailableNotice: '无法读取已保存的阅读历史，仅显示当前标签页的访问记录',
+  historyCorruptNotice: '已保存的阅读历史已损坏，仅显示当前标签页的访问记录',
   libraryRecentPage: '第 {page} 页',
   libraryItemCountBadge: '此集合共 {count} 篇文献',
   libraryLoading: '加载中…',

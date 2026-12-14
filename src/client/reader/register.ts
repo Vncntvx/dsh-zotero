@@ -2,7 +2,7 @@ import type { PdfReaderRegistry } from '../url-pdf-readers.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SidebarRightOpenResourceOptions } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import {
@@ -65,10 +65,12 @@ export function registerReader(
   let openNote: ReaderNoteOpener | undefined
   const visitStore = createSnapshotStore<readonly HistoryEntry[]>([])
   let rememberTitles: (titles: ReadonlyMap<string, string>) => void = () => {}
+  let resetHistory: () => void = () => {}
   const visits: ReadingVisits = {
     getSnapshot: visitStore.getSnapshot,
     subscribe: visitStore.subscribe,
     rememberTitles: (titles) => rememberTitles(titles),
+    reset: () => resetHistory(),
   }
   ctx.inject(['remote.workspaceFiles'], (scope) => {
     scope.effect(() =>
@@ -94,6 +96,7 @@ export function registerReader(
           visitStore,
         )
         rememberTitles = (titles) => history.rememberTitles?.(titles)
+        resetHistory = () => history.reset()
         const stopConfig = config.subscribe(() => {
           history.refresh()
           translationPreferences.set(translationPreferencesOf())
@@ -611,6 +614,7 @@ export function registerReader(
         return () => {
           active = false
           rememberTitles = () => {}
+          resetHistory = () => {}
           open = undefined
           openNote = undefined
           stopConfig()

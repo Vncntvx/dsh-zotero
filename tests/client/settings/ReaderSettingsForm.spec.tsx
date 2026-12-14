@@ -170,18 +170,20 @@ it('stages the preferred engine and one exact configured model route', async () 
   controller.dispose()
 })
 
-it('retries the model catalog after a failed read and reports partial providers', async () => {
+it('reports a failed model catalog read on entry', async () => {
   const scope = fakeScope({ value: { historyLimit: 50, persistReadingState: true } })
-  let attempts = 0
   const controller = new ReaderSettingsController(scope, async () => {
-    attempts += 1
-    if (attempts === 1) throw new Error('offline')
-    return { groups: [], failures: 1 }
+    throw new Error('offline')
   })
   render(<Form controller={controller} />)
   expect(await screen.findByText(zh.readerTranslationModelLoadFailed)).toBeDefined()
-  fireEvent.click(screen.getByRole('button', { name: zh.readerTranslationModelRetry }))
-  await waitFor(() => expect(attempts).toBe(2))
+  controller.dispose()
+})
+
+it('reports partial providers from the model catalog', async () => {
+  const scope = fakeScope({ value: { historyLimit: 50, persistReadingState: true } })
+  const controller = new ReaderSettingsController(scope, async () => ({ groups: [], failures: 1 }))
+  render(<Form controller={controller} />)
   expect(await screen.findByText(zh.readerTranslationModelPartial)).toBeDefined()
   controller.dispose()
 })
@@ -199,7 +201,7 @@ it('provides the same settings fields in English', () => {
   controller.dispose()
 })
 
-it('loads the catalog on entry and refreshes available models on request', async () => {
+it('loads the catalog on entry', async () => {
   let attempts = 0
   const controller = new ReaderSettingsController(fakeScope({ value: {} }), async () => {
     const id = `model-${++attempts}`
@@ -211,13 +213,9 @@ it('loads the catalog on entry and refreshes available models on request', async
   const view = render(<Form controller={controller} active={false} />)
   expect(attempts).toBe(0)
   view.rerender(<Form controller={controller} active />)
-  const refresh = await screen.findByRole('button', { name: zh.readerTranslationModelRefresh })
+  fireEvent.click(await screen.findByRole('button', { name: zh.readerTranslationModel }))
+  expect(await screen.findByRole('menuitem', { name: 'model-1 · Provider' })).toBeTruthy()
   expect(attempts).toBe(1)
-  fireEvent.click(refresh)
-  await waitFor(() => expect(attempts).toBe(2))
-  fireEvent.click(screen.getByRole('button', { name: zh.readerTranslationModel }))
-  expect(await screen.findByRole('menuitem', { name: 'model-2 · Provider' })).toBeTruthy()
-  expect(screen.queryByRole('menuitem', { name: 'model-1 · Provider' })).toBeNull()
   controller.dispose()
 })
 

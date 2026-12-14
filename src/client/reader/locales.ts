@@ -82,6 +82,7 @@ export const readerEn = {
   recentEmpty: 'No recently read documents in this library.',
   recentUntitled: 'Untitled item',
   recentPage: 'Page {page}',
+  recentReset: 'Reset reading history',
   agoNow: 'Just now',
   agoMinutes: '{count} min ago',
   agoHours: '{count} hr ago',
@@ -121,6 +122,13 @@ export const readerEn = {
   noteDraftKept: 'Draft saved in this browser tab. Submit it to save to Zotero.',
   noteDraftMemory: 'Draft kept until this browser tab reloads or closes.',
   noteDraftUnavailable: 'Draft is unsaved. Closing this editor may lose your changes.',
+  historyMemoryNotice:
+    'Reading history is kept in this browser tab only and will not survive a reload.',
+  historyUnavailableNotice:
+    'Stored reading history is unavailable; only visits from this browser tab are shown.',
+  historyCorruptNotice:
+    'Stored reading history could not be read; only visits from this browser tab are shown.',
+  historyReset: 'Reset reading history',
   noteDraftStale: 'Zotero has a different version. Copy your changes before discarding this draft.',
   noteDraftUnverified:
     'Check Zotero for the previous save. Copy any changes you still need before discarding this draft.',
@@ -436,6 +444,7 @@ export const readerZh: typeof readerEn = {
   recentEmpty: '这个库中还没有最近阅读的文献',
   recentUntitled: '未命名文献',
   recentPage: '第 {page} 页',
+  recentReset: '重置阅读历史',
   agoNow: '刚刚',
   agoMinutes: '{count} 分钟前',
   agoHours: '{count} 小时前',
@@ -464,6 +473,10 @@ export const readerZh: typeof readerEn = {
   noteDraftKept: '草稿已保存在当前浏览器标签页。提交后才会保存到 Zotero',
   noteDraftMemory: '草稿保留至当前浏览器标签页刷新或关闭',
   noteDraftUnavailable: '草稿尚未保存。关闭编辑器可能丢失更改',
+  historyMemoryNotice: '阅读历史仅保留在当前浏览器标签页，刷新后不会保留',
+  historyUnavailableNotice: '无法读取已保存的阅读历史，仅显示当前标签页的访问记录',
+  historyCorruptNotice: '已保存的阅读历史已损坏，仅显示当前标签页的访问记录',
+  historyReset: '重置阅读历史',
   noteDraftStale: 'Zotero 中的笔记版本已变化。丢弃草稿前，请复制需要保留的更改。',
   noteDraftUnverified: '请在 Zotero 中核对上次保存结果。丢弃草稿前，请复制仍需保留的更改。',
   noteDiscardDraft: '丢弃草稿',

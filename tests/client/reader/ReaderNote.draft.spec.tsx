@@ -5,13 +5,17 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { ZOTERO_WRITE_APPROVAL_UNAVAILABLE } from '../../../src/error-codes.ts'
 import { ReaderNoteMutation } from '../../../src/client/reader/ReaderNote.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
+import { noteDraftKey } from '../../../src/client/reader/note-draft.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
 const ref = 'zotero://user/0/item/NOTE0001?server=instance-a'
 
 beforeEach(() => sessionStorage.clear())
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 function props(overrides: Partial<Parameters<typeof ReaderNoteMutation>[0]> = {}) {
   return {
@@ -215,6 +219,70 @@ it('keeps an approval-unavailable draft editable without treating it as a submit
   expect(screen.queryByText(readerEn.noteDraftUnverified)).toBeNull()
   await act(async () => fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave })))
   expect(editor.onApplied).toHaveBeenCalledExactlyOnceWith('Saved')
+})
+
+it('keeps a corrupt stored draft untouched and clears it only when the user discards it', async () => {
+  const key = noteDraftKey('reader-session', ref, 'edit')
+  sessionStorage.setItem(key!, '{')
+  const editor = props()
+  render(<ReaderNoteMutation {...editor} />)
+
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit text' }).value).toBe(
+    'Zotero text',
+  )
+  expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftUnavailable)
+  await act(async () => {})
+  expect(sessionStorage.getItem(key!)).toBe('{')
+  expect(editor.write).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: readerEn.noteDiscardDraft }))
+  expect(sessionStorage.getItem(key!)).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('does not overwrite a corrupt create draft with the prefilled text', async () => {
+  const key = noteDraftKey('reader-session', ref, 'create')
+  sessionStorage.setItem(key!, 'not json')
+  const editor = props({
+    action: { operation: 'create', sessionId: 'reader-session', ref },
+    initialRuns: [],
+    initialMarkdown: 'Prefilled note',
+  })
+  render(<ReaderNoteMutation {...editor} />)
+
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    'Prefilled note',
+  )
+  expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftUnavailable)
+  await act(async () => {})
+  expect(sessionStorage.getItem(key!)).toBe('not json')
+
+  fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
+  await act(async () => {})
+  expect(editor.write).toHaveBeenCalledExactlyOnceWith(
+    { operation: 'create', sessionId: 'reader-session', ref, markdown: 'Prefilled note' },
+    expect.any(AbortSignal),
+  )
+})
+
+it('reports unavailable storage without writing a replacement draft', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('Storage denied', 'SecurityError')
+  })
+  const setItem = vi.spyOn(Storage.prototype, 'setItem')
+  const editor = props({
+    action: { operation: 'create', sessionId: 'reader-session', ref },
+    initialRuns: [],
+    initialMarkdown: 'Prefilled note',
+  })
+  render(<ReaderNoteMutation {...editor} />)
+
+  expect(screen.getByRole('status').textContent).toBe(readerEn.noteDraftUnavailable)
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    'Prefilled note',
+  )
+  await act(async () => {})
+  expect(setItem).not.toHaveBeenCalled()
 })
 
 it('cancels an unchanged edit and ignores an empty create', async () => {

@@ -6,7 +6,10 @@ import type { ReaderTab, ReaderTabFace } from '../../../../src/client/reader/Rea
 import { readerAddress } from '../../../../src/client/reader/address.ts'
 import { readerZh } from '../../../../src/client/reader/locales.ts'
 import { emptyVisits } from '../../../../src/client/reader/reading-history.ts'
-import type { mountPdf as mountPdfRuntime } from '../../../../src/client/reader/pdf-runtime.ts'
+import type {
+  mountPdf as mountPdfRuntime,
+  PdfSelection,
+} from '../../../../src/client/reader/pdf-runtime.ts'
 import {
   createFakeContextMenus,
   type FakeContextMenuSink,
@@ -15,6 +18,29 @@ import { makeTranslate } from '../../helpers/mock-translate.ts'
 
 export const SESSION = 'session-1'
 export const REF = 'zotero://user/0/attachment/ABCD1234'
+export const selection = {
+  text: 'The observed effect was reproducible.',
+  nearBottom: true,
+  canAnnotate: true,
+  pages: [
+    {
+      pageIndex: 0,
+      pageLabel: 'iv',
+      rects: [{ x: 12, y: 34, width: 56, height: 8 }],
+      text: 'The observed effect was reproducible.',
+      top: 34,
+      textOffset: 10,
+    },
+  ],
+} satisfies PdfSelection
+export const writableAnnotations = {
+  items: [],
+  total: 0,
+  returned: 0,
+  offset: 0,
+  limit: 50,
+  userWriteEnabled: true,
+}
 const SIGNAL = new AbortController().signal
 export const t = makeTranslate(readerZh)
 

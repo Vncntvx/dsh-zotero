@@ -156,6 +156,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
   const visit = {
     attachmentRef: REF,
     fingerprint: 'copy-1',
+    format: 'pdf',
     pageIndex: 0,
     pageOffset: 0,
     fitMode: 'width',

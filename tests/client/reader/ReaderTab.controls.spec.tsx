@@ -110,7 +110,7 @@ it('reports find results and closes compact search without reopening the toolbar
 
 it('labels every native annotation type and filters the list by type and color', async () => {
   const rows = [
-    { ref: 'a', type: 'highlight', color: '#ffd400', text: 'Highlight mark' },
+    { ref: 'a', type: 'highlight', color: '#FFD400', text: 'Highlight mark' },
     { ref: 'b', type: 'underline', color: '#a5d8ff', text: 'Underline mark' },
     { ref: 'c', type: 'note', color: '#a5d8ff', text: 'Note mark' },
     { ref: 'd', type: 'image', color: '#a5d8ff', text: 'Image mark' },
@@ -151,5 +151,7 @@ it('labels every native annotation type and filters the list by type and color',
   expect(panel.getByText('Underline mark')).toBeTruthy()
   expect(panel.queryByText('Highlight mark')).toBeNull()
   fireEvent.click(panel.getByRole('button', { name: readerZh.allColors }))
+  fireEvent.click(panel.getByRole('button', { name: t('filterColorValue', { color: '#ffd400' }) }))
   expect(panel.getByText('Highlight mark')).toBeTruthy()
+  expect(panel.queryByText('Underline mark')).toBeNull()
 })

@@ -144,7 +144,7 @@ export function ReaderTextDocument({
     index: ReturnType<typeof indexTextNodes>
     worker: ReturnType<typeof createTextSearch>
   }>(undefined)
-  const searchHighlightId = useRef(useId().replaceAll(':', '')).current
+  const searchHighlightId = useId().replaceAll(':', '')
   const imageLabel = t('noteImage')
   const html = attachment?.format === 'html'
   const [snapshotReady, setSnapshotReady] = useState(false)

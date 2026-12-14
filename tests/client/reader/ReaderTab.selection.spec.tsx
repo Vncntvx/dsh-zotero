@@ -14,39 +14,17 @@ import {
   propsOf,
   REF,
   runSelectionAction,
+  selection,
   selectionActions,
   SESSION,
   t,
+  writableAnnotations,
 } from './support/reader-tab.ts'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-
-const selection = {
-  text: 'The observed effect was reproducible.',
-  nearBottom: true,
-  canAnnotate: true,
-  pages: [
-    {
-      pageIndex: 0,
-      pageLabel: 'iv',
-      rects: [{ x: 12, y: 34, width: 56, height: 8 }],
-      text: 'The observed effect was reproducible.',
-      top: 34,
-      textOffset: 10,
-    },
-  ],
-} satisfies PdfSelection
-const writableAnnotations = {
-  items: [],
-  total: 0,
-  returned: 0,
-  offset: 0,
-  limit: 50,
-  userWriteEnabled: true,
-}
 
 async function openSelection(excerpt: PdfSelection = selection, face: Partial<ReaderTabFace> = {}) {
   const runtime = pdfRuntime(excerpt)
@@ -146,21 +124,6 @@ it('adds the original and translated passages to a draft and preserves the trunc
   })
   expect(inputActions.persistDraft).toHaveBeenCalledOnce()
   expect(inputActions.submit).not.toHaveBeenCalled()
-})
-
-it('says why a selection cannot carry an annotation', async () => {
-  const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
-  const { menu, runtime } = await openSelection(
-    { ...selection, canAnnotate: false },
-    { annotations },
-  )
-  await act(async () => {})
-  openSelectionMenu(runtime)
-  const actions = selectionActions(menu)
-  expect(actions.some(({ id }) => id === 'highlight')).toBe(false)
-  const unavailable = actions.find(({ id }) => id === 'annotationUnavailable')!
-  expect(unavailable.disabled).toBe(true)
-  expect(unavailable.label).toBe(readerZh.selectionAnnotationUnavailable)
 })
 
 it('keeps a pinned model route available when the session is not open', async () => {

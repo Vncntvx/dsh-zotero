@@ -1,12 +1,5 @@
-import {
-  ZOTERO_READER_NOTE_EDIT_RUNS,
-  ZOTERO_READER_NOTE_FORMATS,
-  ZOTERO_READER_NOTE_HTML_CHARS,
-  ZOTERO_READER_NOTE_TEXT_CHARS,
-} from '../../constants.ts'
-import type { ZoteroNoteTextEdit, ZoteroNoteTextFormatting } from '../../types.ts'
+import { ZOTERO_READER_NOTE_HTML_CHARS, ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
-import { isCharacterBoundary } from './text-boundary.ts'
 
 const MAX_MEMORY_DRAFTS = 16
 // This map is local to the browser tab. A cleared draft shadows inaccessible storage.
@@ -20,80 +13,19 @@ export interface NoteDraft {
 
 export type NoteDraftRetention = 'stored' | 'memory' | 'unavailable'
 
-export function noteDraftFormat(
-  value: string | undefined,
-  text: string,
-): Pick<ZoteroNoteTextEdit, 'format' | 'formatRange'> | undefined {
-  if (!value) return undefined
-  const [name, startText, endText, extra] = value.split(':')
-  const format = ZOTERO_READER_NOTE_FORMATS.find((option) => option === name)
-  if (!format) return undefined
-  if (startText === undefined) return { format }
-  const start = Number(startText)
-  const end = Number(endText)
-  if (
-    extra !== undefined ||
-    !startText ||
-    !endText ||
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    start < 0 ||
-    start >= end ||
-    end > text.length ||
-    !isCharacterBoundary(text, start) ||
-    !isCharacterBoundary(text, end)
-  )
-    return undefined
-  return { format, formatRange: { start, end } }
-}
-
-export function noteDraftFormats(
-  value: string | undefined,
-  text: string,
-): readonly ZoteroNoteTextFormatting[] {
-  if (!value) return []
-  if (!value.startsWith('[')) {
-    const legacy = noteDraftFormat(value, text)
-    return legacy?.format === undefined
-      ? []
-      : [{ format: legacy.format, ...(legacy.formatRange && { range: legacy.formatRange }) }]
-  }
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (
-      !Array.isArray(parsed) ||
-      parsed.length === 0 ||
-      parsed.length > ZOTERO_READER_NOTE_EDIT_RUNS
-    )
-      return []
-    return parsed.flatMap((entry): ZoteroNoteTextFormatting[] => {
-      if (typeof entry !== 'object' || entry === null) return []
-      const { format, range } = entry as { format?: unknown; range?: unknown }
-      if (!ZOTERO_READER_NOTE_FORMATS.some((candidate) => candidate === format)) return []
-      if (range === undefined) return [{ format } as ZoteroNoteTextFormatting]
-      if (typeof range !== 'object' || range === null) return []
-      const { start, end } = range as { start?: unknown; end?: unknown }
-      if (
-        !Number.isSafeInteger(start) ||
-        !Number.isSafeInteger(end) ||
-        (start as number) < 0 ||
-        (start as number) >= (end as number) ||
-        (end as number) > text.length ||
-        !isCharacterBoundary(text, start as number) ||
-        !isCharacterBoundary(text, end as number)
-      )
-        return []
-      return [
-        {
-          format,
-          range: { start: start as number, end: end as number },
-        } as ZoteroNoteTextFormatting,
-      ]
-    })
-  } catch {
-    return []
-  }
-}
+/**
+ * The outcome of looking up a stored draft. Only `missing` allows a caller to
+ * prefill; `corrupt` and `unavailable` keep the stored value for recovery.
+ */
+export type NoteDraftRead =
+  | { readonly kind: 'missing' }
+  | {
+      readonly kind: 'loaded'
+      readonly retention: 'stored' | 'memory'
+      readonly draft: NoteDraft
+    }
+  | { readonly kind: 'corrupt' }
+  | { readonly kind: 'unavailable' }
 
 export function noteDraftKey(
   sessionId: string,
@@ -105,37 +37,46 @@ export function noteDraftKey(
   return `dsh-zotero:reader:note-draft:v1:${JSON.stringify(origin === undefined ? [sessionId, ref, operation] : [sessionId, ref, operation, origin])}`
 }
 
-export function readNoteDraft(key: string | undefined) {
-  if (!key) return undefined
+export function readNoteDraft(key: string | undefined): NoteDraftRead {
+  if (!key) return { kind: 'missing' }
+  const memory = memoryDrafts.has(key)
+  let raw: string | null
   try {
-    const memory = memoryDrafts.has(key)
-    const raw = memory ? memoryDrafts.get(key) : sessionStorage.getItem(key)
-    if (!raw || raw.length > ZOTERO_READER_NOTE_HTML_CHARS) return undefined
-    const draft = JSON.parse(raw) as Partial<NoteDraft> | null
-    if (!draft?.fields || typeof draft.fields !== 'object' || Array.isArray(draft.fields))
-      return undefined
-    const entries = Object.entries(draft.fields)
-    if (
-      entries.every(
-        ([name, text]) =>
-          /^(?:markdown|(?:format-)?\d{1,6})$/.test(name) &&
-          typeof text === 'string' &&
-          text.length <= ZOTERO_READER_NOTE_TEXT_CHARS,
-      )
-    ) {
-      return {
-        retention: memory ? ('memory' as const) : ('stored' as const),
-        draft: {
-          version: draft.version,
-          submitted: draft.submitted === true,
-          fields: Object.fromEntries(entries),
-        } satisfies NoteDraft,
-      }
-    }
+    raw = memory ? (memoryDrafts.get(key) ?? null) : sessionStorage.getItem(key)
   } catch {
-    // The browser may deny session storage or contain malformed state.
+    // The browser may deny session storage.
+    return { kind: 'unavailable' }
   }
-  return undefined
+  if (raw === null) return { kind: 'missing' }
+  if (raw.length > ZOTERO_READER_NOTE_HTML_CHARS) return { kind: 'corrupt' }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { kind: 'corrupt' }
+  }
+  const draft = parsed as Partial<NoteDraft> | null
+  if (!draft?.fields || typeof draft.fields !== 'object' || Array.isArray(draft.fields))
+    return { kind: 'corrupt' }
+  const entries = Object.entries(draft.fields)
+  if (
+    !entries.every(
+      ([name, text]) =>
+        /^(?:markdown|(?:format-)?\d{1,6})$/.test(name) &&
+        typeof text === 'string' &&
+        text.length <= ZOTERO_READER_NOTE_TEXT_CHARS,
+    )
+  )
+    return { kind: 'corrupt' }
+  return {
+    kind: 'loaded',
+    retention: memory ? 'memory' : 'stored',
+    draft: {
+      version: draft.version,
+      submitted: draft.submitted === true,
+      fields: Object.fromEntries(entries),
+    },
+  }
 }
 
 export function writeNoteDraft(key: string | undefined, draft?: NoteDraft): NoteDraftRetention {

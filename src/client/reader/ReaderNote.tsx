@@ -22,6 +22,7 @@ import {
   readNoteDraft,
   writeNoteDraft,
   type NoteDraft,
+  type NoteDraftRead,
   type NoteDraftRetention,
 } from './note-draft.ts'
 import { inertDocumentHtml } from './inert-document-html.tsx'
@@ -434,6 +435,13 @@ function ReaderNoteImage({
   )
 }
 
+interface LocalDraftState {
+  readonly draft?: NoteDraft
+  readonly retention?: NoteDraftRetention
+  /** How the stored draft was read when this editor mounted. */
+  readonly readState: NoteDraftRead['kind']
+}
+
 type NoteAction =
   | Omit<Extract<ZoteroReaderWriteNoteRequest, { operation: 'create' }>, 'markdown'>
   | (Omit<
@@ -476,25 +484,29 @@ export function ReaderNoteMutation({
   const version = action.operation === 'create' ? undefined : action.expectedVersion
   const key = noteDraftKey(action.sessionId, action.ref, operation, origin)
   const checkpoint = useRef<{ timer: ReturnType<typeof setTimeout>; draft?: NoteDraft }>(null)
-  const [{ draft, retention }, setLocalDraft] = useState<{
-    draft?: NoteDraft
-    retention?: NoteDraftRetention
-  }>(
-    () =>
-      readNoteDraft(key) ?? {
-        draft:
-          operation === 'create' && initialMarkdown
-            ? { fields: { markdown: initialMarkdown } }
-            : undefined,
+  const [{ draft, retention, readState }, setLocalDraft] = useState<LocalDraftState>(() => {
+    const read = readNoteDraft(key)
+    if (read.kind === 'loaded')
+      return { draft: read.draft, retention: read.retention, readState: 'loaded' }
+    // Prefill only when no stored record exists.
+    if (read.kind === 'missing' && operation === 'create' && initialMarkdown)
+      return {
+        draft: { fields: { markdown: initialMarkdown } },
         retention: 'unavailable',
-      },
-  )
+        readState: 'missing',
+      }
+    return { readState: read.kind }
+  })
   // Save the prefilled create text as a draft so a closed tab can restore it.
   useEffect(() => {
-    if (operation !== 'create' || !initialMarkdown || readNoteDraft(key)) return
+    if (operation !== 'create' || !initialMarkdown || readState !== 'missing') return
     const retention = writeNoteDraft(key, { fields: { markdown: initialMarkdown } })
-    setLocalDraft((state) => ({ ...state, retention }))
-  }, [initialMarkdown, key, operation])
+    setLocalDraft({
+      draft: { fields: { markdown: initialMarkdown } },
+      retention,
+      readState: 'loaded',
+    })
+  }, [initialMarkdown, key, operation, readState])
   useEffect(() => {
     const flush = () => {
       const next = checkpoint.current
@@ -518,15 +530,15 @@ export function ReaderNoteMutation({
     if (checkpoint.current) clearTimeout(checkpoint.current.timer)
     if (next === undefined) {
       checkpoint.current = null
-      setLocalDraft({ draft: undefined, retention: writeNoteDraft(key) })
+      setLocalDraft({ draft: undefined, retention: writeNoteDraft(key), readState: 'loaded' })
       return
     }
-    setLocalDraft({ draft: next })
+    setLocalDraft({ draft: next, readState: 'loaded' })
     checkpoint.current = {
       draft: next,
       timer: setTimeout(() => {
         checkpoint.current = null
-        setLocalDraft({ draft: next, retention: writeNoteDraft(key, next) })
+        setLocalDraft({ draft: next, retention: writeNoteDraft(key, next), readState: 'loaded' })
       }, 300),
     }
   }
@@ -539,7 +551,7 @@ export function ReaderNoteMutation({
     if (active.current || locked || blocked || signal.aborted) return
     let request: ZoteroReaderWriteNoteRequest
     if (action.operation === 'create') {
-      const markdown = draft?.fields.markdown?.trim()
+      const markdown = (draft?.fields.markdown ?? initialMarkdown)?.trim()
       if (!markdown) return
       request = { ...action, markdown }
     } else if (action.operation === 'edit') {
@@ -568,12 +580,13 @@ export function ReaderNoteMutation({
     checkpoint.current = null
     if (draft) writeNoteDraft(key, { ...draft, submitted: true })
     const finishDraft = (next?: NoteDraft) => {
-      const latest = readNoteDraft(key)?.draft
-      if (!draft || !latest?.submitted || latest.version !== draft.version) return
+      const latest = readNoteDraft(key)
+      if (!draft || latest.kind !== 'loaded' || !latest.draft.submitted) return
+      if (latest.draft.version !== draft.version) return
       const fields = Object.entries(draft.fields)
       if (
-        fields.length === Object.keys(latest.fields).length &&
-        fields.every(([field, value]) => latest.fields[field] === value)
+        fields.length === Object.keys(latest.draft.fields).length &&
+        fields.every(([field, value]) => latest.draft.fields[field] === value)
       )
         writeNoteDraft(key, next)
     }
@@ -639,6 +652,9 @@ export function ReaderNoteMutation({
         void submit()
       }}
     >
+      {(readState === 'corrupt' || readState === 'unavailable') && (
+        <p role="status">{t('noteDraftUnavailable')}</p>
+      )}
       <fieldset disabled={pending} className={`${css.fieldset} ${css.annotationEditor}`}>
         {blocked && (
           <>
@@ -713,7 +729,7 @@ export function ReaderNoteMutation({
           <Button size="sm" type="button" onClick={onCancel}>
             {t('cancel')}
           </Button>
-          {draft && (
+          {(draft || readState === 'corrupt') && (
             <Button size="sm" type="button" onClick={() => updateDraft(undefined)}>
               {t('noteDiscardDraft')}
             </Button>
