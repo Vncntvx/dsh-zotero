@@ -8,10 +8,12 @@ import type { SidebarRightOpenResourceOptions } from '@deepseek-ai/dsh-client-ui
 import {
   DEFAULT_READER_TRANSLATION_PREFERENCES,
   readerTranslationPreferences,
+  type PdfEvidenceTarget,
   type ReaderTranslationPreferences,
+  type ResolvedReaderConfig,
+  type TextRange,
   type ZoteroAttachmentLocationView,
 } from '../../contract.ts'
-import type { PdfEvidenceTarget, TextRange } from '../../reader/evidence.ts'
 import { isPdfContentType } from '../../media-types.ts'
 import {
   ZOTERO_READER_ANNOTATION_COLOR_DEFAULT,
@@ -19,7 +21,6 @@ import {
   ZOTERO_READER_HISTORY_DEFAULT_LIMIT,
   ZOTERO_READER_HISTORY_PERSIST_DEFAULT,
 } from '../../constants.ts'
-import type { ResolvedReaderConfig } from '../../reader/config.ts'
 import { READER_SETTINGS_NAMESPACE } from '../../settings-namespace.ts'
 import {
   readerAddress,

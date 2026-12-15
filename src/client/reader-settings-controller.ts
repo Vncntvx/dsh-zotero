@@ -25,7 +25,7 @@ import type {
   ReaderTranslationEngine,
   ReaderTranslationTarget,
   ResolvedReaderConfig,
-} from '../reader/config.ts'
+} from '../contract.ts'
 
 const HISTORY_LIMIT = 'historyLimit'
 const TRANSLATION_CONCURRENCY = 'translationConcurrency'

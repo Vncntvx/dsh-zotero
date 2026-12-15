@@ -23,6 +23,9 @@ import {
   ZOTERO_WRITE_OBJECT_BATCH,
 } from './constants.js'
 import { CORE_RESEARCH_SKILL_IDS, SCHOLARLY_RESEARCH_SOP_IDS } from './skills/research-stages.js'
+import type { ResolvedConfig } from './contract.js'
+
+export type { ResolvedConfig } from './contract.js'
 
 export interface Config {
   maxInlineResultTokens?: Volatile<number>
@@ -213,51 +216,6 @@ export const Config = Schema.object({
   foregroundWaitMs: Schema.number().default(4000).step(1).min(1).volatile(),
   debug: Schema.boolean().default(false).volatile(),
 })
-
-export interface ResolvedConfig {
-  readonly maxInlineResultTokens: number
-  readonly maxInlineResultBytes: number
-  readonly baseUrl: string
-  readonly provider: string
-  readonly timeoutMs: number
-  readonly maxInFlightRequests: number
-  readonly maxSearchResults: number
-  readonly maxNoteScanRecords: number
-  readonly searchConcurrency: number
-  readonly maxEvidenceChars: number
-  readonly maxEvidencePassages: number
-  readonly maxNoteChars: number
-  readonly maxNoteRecords: number
-  readonly maxAnnotationRecords: number
-  readonly maxAttachmentRecords: number
-  readonly fulltextChunkWords: number
-  readonly maxFulltextChars: number
-  readonly fulltextWindowChars: number
-  readonly retrieveAttachmentCap: number
-  readonly graphConcurrency: number
-  readonly maxResponseBytes: number
-  readonly maxExportChars: number
-  readonly maxExportRefs: number
-  readonly maxBrowseResults: number
-  readonly maxChangesResults: number
-  readonly scopeListingTtlMs: number
-  readonly defaultStyle: string
-  readonly defaultLocale: string
-  readonly writeEnabled: boolean
-  readonly userWriteEnabled: boolean
-  readonly writePersistKey: boolean
-  readonly writeNoteMaxChars: number
-  readonly writeFieldMaxChars: number
-  readonly writeListMaxItems: number
-  readonly writeAuthorizeDeadlineMs: number
-  readonly webEnabled: boolean
-  readonly researchEnabled: boolean
-  readonly researchSkills: string[]
-  readonly enableRunInBackground: boolean
-  readonly promoteOnTimeout: boolean
-  readonly foregroundWaitMs: number
-  readonly debug: boolean
-}
 
 /**
  * Hostnames that are loopback by definition. `localhost` is pinned to the

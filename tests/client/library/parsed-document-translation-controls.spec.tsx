@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
-import type { ResolvedReaderConfig } from '../../../src/reader/config.ts'
+import type { ResolvedReaderConfig } from '../../../src/contract.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { composer, documentRead, parsedRuntime } from './support/parsed-document.tsx'
 

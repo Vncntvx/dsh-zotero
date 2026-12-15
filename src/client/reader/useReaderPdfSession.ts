@@ -9,7 +9,7 @@ import type {
   PdfSelection,
   PdfView,
 } from './pdf-runtime.ts'
-import type { ReadingState } from '../../reader/reading-state.ts'
+import type { ReadingState } from '../../contract.ts'
 import { READING_POSITION_SAVE_MS, type createReadingHistory } from './reading-history.ts'
 import { messageOf } from '../error-text.ts'
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { EvidencePassage, SourceItem } from '../../../sources/model.ts'
-import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
+import type { PdfEvidenceTarget } from '../../../contract.ts'
 import { passagePdfTarget } from './SourceEvidence.tsx'
 import {
   CLAIM_RELATIONS,

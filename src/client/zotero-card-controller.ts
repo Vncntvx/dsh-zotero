@@ -31,7 +31,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ResolvedConfig } from '../config.ts'
+import type { ResolvedConfig } from '../contract.ts'
 import { asFormScope } from './helpers/form-scope.ts'
 import { booleanFieldSpec } from './helpers/settings-fields.ts'
 import { stringArrayFieldSpec } from './helpers/settings-fields.ts'

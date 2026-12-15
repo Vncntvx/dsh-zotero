@@ -21,7 +21,7 @@ import type {
   ZoteroSourcePageResultView,
 } from '../../../contract.ts'
 import type { SourceItem, SourceWorkspace } from '../../../sources/model.js'
-import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
+import type { PdfEvidenceTarget } from '../../../contract.ts'
 import { mapTuple } from '../../segmented-tabs.ts'
 import { filterSources, type SourceFilter } from '../../sources/selectors.ts'
 import { WorkspaceToolbar } from './WorkspaceToolbar.tsx'

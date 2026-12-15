@@ -6,7 +6,7 @@
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CitationKeyConflict } from '../../citation-key.ts'
+import type { CitationKeyConflict } from '../../contract.ts'
 import css from '../toolviews/toolviews.module.css'
 
 interface CitationKeyConflictNoticeProps {

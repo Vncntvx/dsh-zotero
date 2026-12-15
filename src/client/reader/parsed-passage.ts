@@ -2,7 +2,7 @@ import { extractMarkdownPlainText } from '@deepseek-ai/dsh-client-ui-primitives/
 import { parsedDisplayMarkdown } from '../parsed-markdown.ts'
 import type { ZoteroArtifactLocationView, ZoteroArtifactMetadataView } from '../../contract.ts'
 import { renderedRange } from './rendered-range.ts'
-import type { PdfArtifactRegion, TextRange } from '../../reader/evidence.ts'
+import type { PdfArtifactRegion, TextRange } from '../../contract.ts'
 import type { ParsedPassage } from '../parsed-tab.ts'
 
 export function findParsedRegion(

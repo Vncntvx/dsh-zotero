@@ -14,7 +14,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ZoteroAttachmentLocationView, ZoteroUrlPdfView } from '../../contract.ts'
 import type { LibraryPreferences } from '../../library-preferences.ts'
-import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
+import type { PdfEvidenceTarget } from '../../contract.ts'
 import type { ReaderOpener } from '../reader/register.ts'
 
 /** The subset of a surface face the evidence opener needs. */

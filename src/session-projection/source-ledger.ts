@@ -17,8 +17,6 @@ import { createSourceWireView } from '../sources/window.js'
 import { z } from 'zod'
 import { chunkedListSchema } from '@deepseek-ai/dsh-chunked-list'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
-// Type-only: installs the `zoteroSources` entry in the shared projection map.
-import type {} from './types.js'
 import {
   blockCountOf,
   emptyLedgerState,

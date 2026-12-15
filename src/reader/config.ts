@@ -11,18 +11,12 @@ import {
   ZOTERO_READER_TRANSLATION_LANGUAGES,
 } from '../constants.js'
 import { currentVolatile, schemaChoices } from '../schema-helpers.js'
+import type { ResolvedReaderConfig } from '../contract.js'
 
 const TRANSLATION_TARGETS = ['auto', ...ZOTERO_READER_TRANSLATION_LANGUAGES] as const
-export type ReaderTranslationTarget = (typeof TRANSLATION_TARGETS)[number]
-
 const TRANSLATION_ENGINES = ['browser', 'model'] as const
-export type ReaderTranslationEngine = (typeof TRANSLATION_ENGINES)[number]
-
 const FIT_MODES = ['width', 'page'] as const
-export type ReaderDefaultFitMode = (typeof FIT_MODES)[number]
-
 const PANEL_MODES = ['none', 'outline', 'annotations'] as const
-export type ReaderDefaultPanel = (typeof PANEL_MODES)[number]
 
 /** The one colour shape the Reader paints; presets and custom values both match it. */
 const ANNOTATION_COLOR_PATTERN = /^#[\da-f]{6}$/i
@@ -94,26 +88,16 @@ export const ReaderConfigSchema = Schema.object({
     .volatile(),
 })
 
-export interface ResolvedReaderConfig {
-  readonly historyLimit: number
-  readonly persistReadingState: boolean
-  readonly defaultFitMode: ReaderDefaultFitMode
-  readonly defaultPanel: ReaderDefaultPanel
-  readonly annotationColor: string
-  readonly captureScale: number
-  readonly defaultTranslationTarget: ReaderTranslationTarget
-  readonly translationEngine: ReaderTranslationEngine
-  readonly translationProvider?: string
-  readonly translationModel?: string
-  readonly translationConcurrency: number
-  readonly captureWatermark: boolean
-}
-
 export {
   DEFAULT_READER_TRANSLATION_PREFERENCES,
   readerTranslationPreferences,
+  type ReaderDefaultFitMode,
+  type ReaderDefaultPanel,
+  type ReaderTranslationEngine,
   type ReaderTranslationPreferences,
   type ReaderTranslationRoute,
+  type ReaderTranslationTarget,
+  type ResolvedReaderConfig,
 } from '../contract.js'
 
 export function resolveReaderConfig(config: ReaderConfig): ResolvedReaderConfig {

@@ -13,16 +13,16 @@ import {
   PDFViewer,
   PDFFindController,
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
-import type { ReadingState } from '../../reader/reading-state.ts'
-import type { ZoteroAnnotationRowView } from '../../contract.ts'
-import type { PDFPageView } from 'pdfjs-dist/types/web/pdf_page_view.d.ts'
 import type {
   PdfAnnotationSelectionPage,
   PdfArtifactRegion,
   PdfEvidenceQuote,
   PdfPageRegion,
   PdfRect,
-} from '../../reader/evidence.ts'
+  ReadingState,
+  ZoteroAnnotationRowView,
+} from '../../contract.ts'
+import type { PDFPageView } from 'pdfjs-dist/types/web/pdf_page_view.d.ts'
 import { raceWithSignal } from '../../race-signal.ts'
 import { bytesToHex } from '../../sha256-hex.ts'
 import { binaryAssets, stylesheet, workerSource } from 'reader-pdf-assets'

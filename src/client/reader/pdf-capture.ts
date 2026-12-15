@@ -1,5 +1,5 @@
 import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist'
-import type { PdfPageRegion, PdfRect } from '../../reader/evidence.ts'
+import type { PdfPageRegion, PdfRect } from '../../contract.ts'
 import { clipUtf16Prefix } from '../../utf16.ts'
 import { canvasPng } from './canvas-png.ts'
 import { MAX_EXCERPT_TEXT } from './pdf-excerpt.ts'

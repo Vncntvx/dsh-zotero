@@ -8,7 +8,7 @@ import {
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
 import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
-import type { ResolvedReaderConfig } from '../../../src/reader/config.ts'
+import type { ResolvedReaderConfig } from '../../../src/contract.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import {

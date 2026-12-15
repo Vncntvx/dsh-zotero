@@ -1,6 +1,5 @@
-import type { ResolvedReaderConfig } from '../../reader/config.ts'
+import type { ReaderPanelLayout, ReadingState, ResolvedReaderConfig } from '../../contract.ts'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ReaderPanelLayout, ReadingState } from '../../reader/reading-state.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { READER_PANEL_MAX_WIDTH, READER_PANEL_MIN_WIDTH } from './layout.ts'
 

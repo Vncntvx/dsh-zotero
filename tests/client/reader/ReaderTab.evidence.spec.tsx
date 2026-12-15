@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderTab } from '../../../src/client/reader/ReaderTab.tsx'
 import type { PdfEvidenceLocation } from '../../../src/client/reader/pdf-runtime.ts'
-import type { PdfEvidenceQuote } from '../../../src/reader/evidence.ts'
+import type { PdfEvidenceQuote } from '../../../src/contract.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { openReaderIssues, pdfRuntime, propsOf, t } from './support/reader-tab.ts'
 

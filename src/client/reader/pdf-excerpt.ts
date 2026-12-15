@@ -1,6 +1,6 @@
 import type { PDFPageProxy, TextContent } from 'pdfjs-dist/types/src/display/api.d.ts'
 import { raceWithSignal } from '../../race-signal.ts'
-import type { TextRange } from '../../reader/evidence.ts'
+import type { TextRange } from '../../contract.ts'
 import { clipUtf16Prefix } from '../../utf16.ts'
 
 export const MAX_EXCERPT_PAGES = 32

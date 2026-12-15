@@ -4,7 +4,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ReaderQuote, type ReaderReviews } from '../../../src/client/reader/ReaderQuote.tsx'
-import type { PdfQuoteSource } from '../../../src/reader/evidence.ts'
+import type { PdfQuoteSource } from '../../../src/contract.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 

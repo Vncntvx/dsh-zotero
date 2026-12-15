@@ -37,7 +37,9 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import {
   DEFAULT_READER_TRANSLATION_PREFERENCES,
   readerTranslationPreferences,
+  type PdfEvidenceTarget,
   type ReaderTranslationPreferences,
+  type ResolvedReaderConfig,
   type ZoteroItemDetailView,
   type ZoteroLibraryItemRequestView,
 } from '../../../contract.ts'
@@ -57,7 +59,6 @@ import {
   findParsedRegion,
   parsedMarkdownRange,
 } from '../../reader/parsed-passage.ts'
-import type { PdfEvidenceTarget } from '../../../reader/evidence.ts'
 import { refFieldsOf } from '../../../ref-grammar.ts'
 import {
   ZOTERO_READER_TRANSLATION_LANGUAGES,
@@ -74,7 +75,6 @@ import {
   type MarkdownTranslationContext,
 } from '../../parsed-translation.ts'
 import { canUseSessionActions } from '../../session-actions.ts'
-import type { ResolvedReaderConfig } from '../../../reader/config.ts'
 import { ReaderTranslationPreferencesContext } from '../../reader/translation-preferences.ts'
 import {
   browserTranslationProvider,

@@ -17,7 +17,7 @@ import type {
   ZoteroReaderWriteNoteRequest,
   ZoteroReaderUpdateAnnotationRequest,
 } from '../../contract.ts'
-import type { PdfQuoteSource } from '../../reader/evidence.ts'
+import type { PdfQuoteSource } from '../../contract.ts'
 import type { ParsedPassage } from '../parsed-tab.ts'
 import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import type { ReaderReviews } from './ReaderQuote.tsx'

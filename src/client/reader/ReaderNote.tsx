@@ -13,7 +13,7 @@ import type { ZoteroReaderNoteView, ZoteroReaderWriteNoteRequest } from '../../c
 import { ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
-import type { TextRange } from '../../reader/evidence.ts'
+import type { TextRange } from '../../contract.ts'
 import { messageOf } from '../error-text.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'

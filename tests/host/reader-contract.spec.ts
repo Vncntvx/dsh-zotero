@@ -9,11 +9,8 @@ import {
   sameDocument,
   type ReaderDocumentRef,
 } from '../../src/reader/identity.js'
-import {
-  normalizeReadingState,
-  readingStateStorageKeyOf,
-  type ReadingState,
-} from '../../src/reader/reading-state.js'
+import { normalizeReadingState, readingStateStorageKeyOf } from '../../src/reader/reading-state.js'
+import type { ReadingState } from '../../src/contract.js'
 
 const documentRef: ReaderDocumentRef = {
   instanceId: 'instance-a',

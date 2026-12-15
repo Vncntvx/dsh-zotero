@@ -1,11 +1,8 @@
 /** Structured citation-key facts shared by search, detail, and export views. */
 
-export type CitationKeySource = 'native' | 'extra'
+import type { CitationKeyConflict, CitationKeySource } from './contract.js'
 
-export interface CitationKeyConflict {
-  readonly native: string
-  readonly extra: string
-}
+export type { CitationKeyConflict, CitationKeySource } from './contract.js'
 
 interface CitationKeyInfo {
   readonly citationKey?: string

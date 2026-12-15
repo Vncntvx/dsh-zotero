@@ -11,7 +11,7 @@ import {
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroAnnotationRowView, ZoteroNoteRowView } from '../../contract.ts'
-import type { PdfQuoteSource } from '../../reader/evidence.ts'
+import type { PdfQuoteSource } from '../../contract.ts'
 import { excerptPrefix, MAX_EXCERPT_TEXT } from './pdf-excerpt.ts'
 import css from './reader.module.css'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'

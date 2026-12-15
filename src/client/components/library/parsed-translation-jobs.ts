@@ -1,7 +1,7 @@
 import { saveParsedTranslation } from './parsed-translation-storage.ts'
 import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
 import type { MarkdownTranslationSegment } from '../../parsed-translation.ts'
-import type { ReaderTranslationEngine } from '../../../reader/config.ts'
+import type { ReaderTranslationEngine } from '../../../contract.ts'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../../../constants.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 

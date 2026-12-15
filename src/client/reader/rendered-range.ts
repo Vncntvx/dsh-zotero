@@ -1,4 +1,4 @@
-import type { TextRange } from '../../reader/evidence.ts'
+import type { TextRange } from '../../contract.ts'
 
 export function renderedOffset(root: HTMLElement, node: Node, offset: number): number | undefined {
   if (!root.contains(node)) return

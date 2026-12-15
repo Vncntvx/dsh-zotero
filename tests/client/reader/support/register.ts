@@ -8,7 +8,7 @@ import { loadReaderPdf, loadReaderTab } from '../../../../src/client/reader/load
 import { registerReader } from '../../../../src/client/reader/register.ts'
 import { readerEn, readerZh } from '../../../../src/client/reader/locales.ts'
 import type { ReaderTabFace } from '../../../../src/client/reader/ReaderTab.tsx'
-import type { ResolvedReaderConfig } from '../../../../src/reader/config.ts'
+import type { ResolvedReaderConfig } from '../../../../src/contract.ts'
 
 vi.mock('../../../../src/client/reader/load-chunks.ts', () => ({
   loadReaderPdf: vi.fn(),

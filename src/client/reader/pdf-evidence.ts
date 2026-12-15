@@ -1,5 +1,5 @@
 import type { PDFPageView } from 'pdfjs-dist/types/web/pdf_page_view.d.ts'
-import type { PdfRect } from '../../reader/evidence.ts'
+import type { PdfRect } from '../../contract.ts'
 import { readPdfExcerpt } from './pdf-excerpt.ts'
 
 const MAX_SEARCH_PAGES = 256

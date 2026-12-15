@@ -12,7 +12,7 @@ import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/clien
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { refFieldsOf } from '../../ref-grammar.ts'
-import type { ReaderPanelLayout } from '../../reader/reading-state.ts'
+import type { ReaderPanelLayout } from '../../contract.ts'
 import { READING_POSITION_SAVE_MS } from './reading-history.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import { MAX_PARSED_CITATION_PREFIX } from '../parsed-tab.ts'

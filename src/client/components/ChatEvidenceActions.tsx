@@ -12,7 +12,7 @@ import type {
   ZoteroLocatePassageRequestView,
   ZoteroLocatePassageResultView,
 } from '../../contract.js'
-import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
+import type { PdfEvidenceTarget } from '../../contract.ts'
 
 export const targetOf = (candidate: EvidenceCandidate): PdfEvidenceTarget | undefined =>
   candidate.position ??

@@ -12,10 +12,12 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ChangeSectionKey, ChangeTotalKey, DeletionSectionKey } from './changes-contract.js'
 import type { ArtifactId } from './contract.js'
 import type { EvidenceField, EvidenceMatchKind, EvidenceSource } from './evidence-item.js'
-import type { TextRange } from './reader/evidence.js'
+import type { TextRange } from './contract.js'
 
 export type { EvidenceField, EvidenceMatchKind, EvidenceSource } from './evidence-item.js'
 import type {
+  CitationKeyConflict,
+  CitationKeySource,
   PersonalLibrary,
   GroupLibrary,
   SupportedLocalLibrary,
@@ -35,7 +37,6 @@ import {
   ZOTERO_UPDATABLE_ITEM_FIELDS,
 } from './constants.js'
 import type { ZoteroErrorCode } from './error-codes.js'
-import type { CitationKeyConflict, CitationKeySource } from './citation-key.js'
 
 /** A progress event emitted by a domain operation (e.g. export, changes). */
 export interface ZoteroProgressEvent {
@@ -361,7 +362,7 @@ export interface ZoteroAnnotationRecord {
   /** Zotero's local annotation object version, when the local API reports one. */
   version?: number
   tags?: readonly string[]
-  position?: import('./reader/evidence.js').PdfPageRegion
+  position?: import('./contract.js').PdfPageRegion
   /** The annotation's parent attachment, when Zotero reports one; provenance-qualified like `ref`. */
   parentRef?: string
 }
@@ -1445,7 +1446,7 @@ export interface ZoteroCreateAnnotationsRequest {
   readonly type: 'highlight' | 'underline'
   readonly color: string
   readonly comment?: string
-  readonly pages: readonly import('./reader/evidence.js').PdfAnnotationSelectionPage[]
+  readonly pages: readonly import('./contract.js').PdfAnnotationSelectionPage[]
 }
 
 export interface ZoteroDeleteAnnotationRequest {

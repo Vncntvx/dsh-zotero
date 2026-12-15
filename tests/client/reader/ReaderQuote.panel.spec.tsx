@@ -8,7 +8,7 @@ import { ReaderQuote, type ReaderReviews } from '../../../src/client/reader/Read
 import type { PdfExcerpt } from '../../../src/client/reader/pdf-excerpt.ts'
 import type { PdfOutline } from '../../../src/client/reader/pdf-runtime.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
-import type { PdfQuoteSource } from '../../../src/reader/evidence.ts'
+import type { PdfQuoteSource } from '../../../src/contract.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
 const t = makeTranslate(readerEn)

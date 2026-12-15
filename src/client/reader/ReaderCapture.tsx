@@ -12,7 +12,7 @@ import {
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ZoteroArtifactRegionTextView } from '../../contract.ts'
-import type { PdfPageRegion, PdfQuoteSource, PdfRect } from '../../reader/evidence.ts'
+import type { PdfPageRegion, PdfQuoteSource, PdfRect } from '../../contract.ts'
 import { downloadBlob } from '../download.ts'
 import type { PdfCapture } from './pdf-capture.ts'
 import { IconButton } from '../components/IconButton.tsx'

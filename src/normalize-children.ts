@@ -7,7 +7,7 @@ import { ZOTERO_UNEXPECTED, ZoteroError } from './errors.js'
 import { asRecord, asString, isObjectKey } from './json.js'
 import { refStringFor } from './refs.js'
 import type { ZoteroAnnotationRecord, ZoteroNoteRecord, ZoteroAttachmentRecord } from './types.js'
-import type { PdfPageRegion } from './reader/evidence.js'
+import type { PdfPageRegion } from './contract.js'
 import {
   normalizeTags,
   parentKeyOf,

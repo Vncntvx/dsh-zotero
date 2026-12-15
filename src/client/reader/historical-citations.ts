@@ -5,7 +5,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { asRecord, isNonNegativeSafeInteger, numberField, stringField } from '../../json.ts'
 import { ZOTERO_READER_TRANSLATION_SOURCE_CHARS } from '../../constants.ts'
-import type { PdfArtifactRegion, PdfPageRegion, PdfRect, TextRange } from '../../reader/evidence.ts'
+import type { PdfArtifactRegion, PdfPageRegion, PdfRect, TextRange } from '../../contract.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import {
   MAX_PARSED_CITATION_PREFIX,

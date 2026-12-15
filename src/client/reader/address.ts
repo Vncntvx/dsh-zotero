@@ -5,7 +5,7 @@ import type {
   PdfEvidenceQuote,
   PdfPageRegion,
   TextRange,
-} from '../../reader/evidence.ts'
+} from '../../contract.ts'
 import type { HistoricalTextCitation } from './historical-citations.ts'
 
 export const READER_TAB_KIND = 'zotero-reader'

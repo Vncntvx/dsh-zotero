@@ -15,7 +15,7 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ReaderPanelLayout } from '../../reader/reading-state.ts'
+import type { ReaderPanelLayout } from '../../contract.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import css from './reader.module.css'
 import {

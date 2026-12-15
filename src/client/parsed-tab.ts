@@ -7,7 +7,7 @@
  * — refresh matching compares the parsed path, never the exact string — and
  * an explicit navigation parameter wins over the query after a restore.
  */
-import type { PdfArtifactRegion, TextRange } from '../reader/evidence.ts'
+import type { PdfArtifactRegion, TextRange } from '../contract.ts'
 
 /** The tab kind the parsed-document page registers under. */
 export const PARSED_TAB_KIND = 'zotero-parsed'

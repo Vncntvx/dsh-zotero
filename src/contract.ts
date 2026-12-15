@@ -2,9 +2,10 @@ import type { ArtifactReaderPreferences } from './artifact-reader-preferences.js
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
 /**
  * The zotero wire contract's shared structural surface: types, wire identity,
- * and the invocation factory both halves use. This module is dependency-free,
- * so the browser bundle inlines it without pulling host-only schema
- * materialization (zod) into the client graph.
+ * and the invocation factory both halves use. This module has no host-authority
+ * dependency, so the browser bundle inlines it (with the pure constants it
+ * reads) without pulling host-only schema materialization (zod) into the
+ * client graph.
  *
  * Boundary codecs are defined elsewhere. The strict wire schemas and the one
  * shared invocation list live once in `src/wire-schemas.ts` (client-safe: only
@@ -39,9 +40,181 @@ import type {
 } from './types.js'
 import type { SourceWorkspace } from './sources/model.js'
 import type { SourceFilter } from './sources/filters.js'
-import type { PdfAnnotationSelectionPage, PdfPageRegion } from './reader/evidence.js'
-import type { ResolvedReaderConfig } from './reader/config.js'
+import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
+import { ZOTERO_READER_TRANSLATION_LANGUAGES } from './constants.js'
 import { ZOTERO_SETTINGS_NAMESPACE, ZOTERO_ENRICHMENT_SERVICE_KEY } from './settings-namespace.js'
+
+declare module '@deepseek-ai/dsh-session-projection/types' {
+  interface SessionProjectionMap {
+    /** The session's literature trail; excluded from Session list summaries. */
+    zoteroSources: SessionProjectionSummaryExcluded<SourceWorkspace>
+  }
+}
+
+/** Evidence anchors used to move between Reader, Agent output, and source data. */
+export type EvidenceSourceType =
+  | 'document'
+  | 'selection'
+  | 'annotation'
+  | 'page'
+  | 'search'
+  | 'bm25'
+  | 'semantic'
+  | 'hybrid'
+  | 'mineru'
+  | 'screenshot'
+  | 'note'
+export type EvidencePrecision = 'region' | 'text' | 'page' | 'document'
+
+export interface PdfRect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface PdfPageRegion {
+  readonly pageIndex: number
+  readonly rects: readonly PdfRect[]
+}
+
+/** A verified attachment may carry geometry or a passage to locate after opening it. */
+export type PdfEvidenceQuote = {
+  readonly sourceType: EvidenceSourceType
+  readonly contentFingerprint?: string
+  readonly quote: string
+}
+export type PdfArtifactRegion = Pick<ZoteroArtifactLocationView, 'pageIndex' | 'box'>
+export interface PdfArtifactEvidence {
+  readonly artifactRegion: PdfArtifactRegion
+  readonly contentFingerprint: string
+}
+export type PdfEvidenceTarget = PdfPageRegion | PdfEvidenceQuote | PdfArtifactEvidence
+
+/** Identity carried by PDF quotes in the Composer, without any document bytes. */
+export interface PdfQuoteSource {
+  readonly attachmentRef: string
+  readonly itemRef?: string
+  readonly instanceId?: string
+  readonly libraryRef: string
+  readonly fingerprint: string
+  readonly title: string
+}
+
+/** One page of a text selection with the coordinates and ordering data Zotero needs. */
+export interface PdfAnnotationSelectionPage extends PdfPageRegion {
+  readonly text: string
+  readonly pageLabel: string
+  readonly textOffset: number
+  readonly top: number
+}
+
+export interface TextRange {
+  readonly start: number
+  readonly end: number
+}
+
+export type ReaderFitMode = 'free' | 'width' | 'page'
+
+export interface ReaderPanelLayout {
+  readonly pinned?: boolean
+  readonly width?: number
+  readonly x?: number
+  readonly y?: number
+}
+
+export interface ReaderPanelState {
+  readonly outline: boolean
+  readonly info: boolean
+  readonly infoTab?: 'annotations' | 'details' | 'recent'
+  readonly outlineLayout?: ReaderPanelLayout
+  readonly infoLayout?: ReaderPanelLayout
+}
+
+export interface ReadingState {
+  readonly pageIndex: number
+  readonly pageOffset: number
+  readonly zoom: number
+  readonly fitMode: ReaderFitMode
+  readonly rotation: 0 | 90 | 180 | 270
+  readonly attachmentRef: string
+  readonly sectionPath?: readonly string[]
+  readonly panels: ReaderPanelState
+  readonly readingSeconds: number
+  readonly lastVisitedAt: number
+}
+
+export type ReaderTranslationTarget = 'auto' | (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
+export type ReaderTranslationEngine = 'browser' | 'model'
+export type ReaderDefaultFitMode = 'width' | 'page'
+export type ReaderDefaultPanel = 'none' | 'outline' | 'annotations'
+
+export interface ResolvedReaderConfig {
+  readonly historyLimit: number
+  readonly persistReadingState: boolean
+  readonly defaultFitMode: ReaderDefaultFitMode
+  readonly defaultPanel: ReaderDefaultPanel
+  readonly annotationColor: string
+  readonly captureScale: number
+  readonly defaultTranslationTarget: ReaderTranslationTarget
+  readonly translationEngine: ReaderTranslationEngine
+  readonly translationProvider?: string
+  readonly translationModel?: string
+  readonly translationConcurrency: number
+  readonly captureWatermark: boolean
+}
+
+export type CitationKeySource = 'native' | 'extra'
+
+export interface CitationKeyConflict {
+  readonly native: string
+  readonly extra: string
+}
+
+export interface ResolvedConfig {
+  readonly maxInlineResultTokens: number
+  readonly maxInlineResultBytes: number
+  readonly baseUrl: string
+  readonly provider: string
+  readonly timeoutMs: number
+  readonly maxInFlightRequests: number
+  readonly maxSearchResults: number
+  readonly maxNoteScanRecords: number
+  readonly searchConcurrency: number
+  readonly maxEvidenceChars: number
+  readonly maxEvidencePassages: number
+  readonly maxNoteChars: number
+  readonly maxNoteRecords: number
+  readonly maxAnnotationRecords: number
+  readonly maxAttachmentRecords: number
+  readonly fulltextChunkWords: number
+  readonly maxFulltextChars: number
+  readonly fulltextWindowChars: number
+  readonly retrieveAttachmentCap: number
+  readonly graphConcurrency: number
+  readonly maxResponseBytes: number
+  readonly maxExportChars: number
+  readonly maxExportRefs: number
+  readonly maxBrowseResults: number
+  readonly maxChangesResults: number
+  readonly scopeListingTtlMs: number
+  readonly defaultStyle: string
+  readonly defaultLocale: string
+  readonly writeEnabled: boolean
+  readonly userWriteEnabled: boolean
+  readonly writePersistKey: boolean
+  readonly writeNoteMaxChars: number
+  readonly writeFieldMaxChars: number
+  readonly writeListMaxItems: number
+  readonly writeAuthorizeDeadlineMs: number
+  readonly webEnabled: boolean
+  readonly researchEnabled: boolean
+  readonly researchSkills: string[]
+  readonly enableRunInBackground: boolean
+  readonly promoteOnTimeout: boolean
+  readonly foregroundWaitMs: number
+  readonly debug: boolean
+}
 
 export interface ReaderTranslationRoute {
   readonly provider: string

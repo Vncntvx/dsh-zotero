@@ -24,19 +24,18 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
+  PdfEvidenceTarget,
   ZoteroAttachmentLocationView,
   ZoteroLibraryExportRequestView,
   ZoteroLibraryExportResultView,
   ZoteroUrlPdfView,
 } from '../../contract.ts'
 import type { LibraryPreferences } from '../../library-preferences.js'
-import type { PdfEvidenceTarget } from '../../reader/evidence.ts'
 import type { ZoteroStatusView } from '../remote.ts'
 import type { ReaderOpener } from '../reader/register.ts'
 import { formatTime } from '../../sources/presenters.js'
 import { withEvidenceMatch } from '../../sources/evidence-match.js'
 import { openEvidenceTarget } from '../actions/open-evidence.ts'
-import type {} from '../../session-projection/types.js'
 import { ZoteroSurfaceBoundary } from './ZoteroSurfaceBoundary.tsx'
 import { projectionGateOf, type ConnectionView } from './workspace/connection.ts'
 import { ZoteroWorkspaceView } from './workspace/ZoteroWorkspaceView.tsx'

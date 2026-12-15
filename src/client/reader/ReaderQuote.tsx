@@ -22,12 +22,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ZoteroAnnotationRowView } from '../../contract.ts'
 import type {
   EvidencePrecision,
   EvidenceSourceType,
   PdfQuoteSource,
-} from '../../reader/evidence.ts'
+  ZoteroAnnotationRowView,
+} from '../../contract.ts'
 import {
   excerptPrefix,
   MAX_EXCERPT_PAGES,

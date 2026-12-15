@@ -58,7 +58,7 @@ import type {
   PdfSelection,
   PdfView,
 } from './pdf-runtime.ts'
-import type { ReadingState } from '../../reader/reading-state.ts'
+import type { ReadingState } from '../../contract.ts'
 import type {} from './locales.ts'
 import css from './reader.module.css'
 import type { ReaderTabFace } from './reader-face.ts'
