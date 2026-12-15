@@ -3,7 +3,7 @@
  * one row per artifact/generation/model/digest, and retention bounded by
  * artifact count, text count, and total bytes.
  */
-import { mkdir, open, realpath, lstat, rm } from 'node:fs/promises'
+import { mkdir, open, realpath, lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -46,8 +46,6 @@ function check(cancelled: Int32Array): void {
 export function createPersistentVectorDatabase(root: string): PersistentVectorDatabase {
   const directory = resolve(root, '.semantic-vectors')
   const path = join(directory, 'vectors-v2.sqlite')
-  const legacyPath = join(directory, 'vectors.sqlite')
-  let legacyRemoved = false
 
   async function use<T>(
     operation: (db: DatabaseSync, cancelled: Int32Array) => T,
@@ -57,12 +55,6 @@ export function createPersistentVectorDatabase(root: string): PersistentVectorDa
     await mkdir(directory, { recursive: true, mode: 0o700 })
     if ((await realpath(directory)) !== directory)
       throw new Error('Unsafe semantic vector directory')
-    if (!legacyRemoved) {
-      legacyRemoved = true
-      // v1 used the same four-field key with an unused `position` column, so
-      // removing the old file only costs a cold cache.
-      await rm(legacyPath, { force: true })
-    }
     try {
       await (await open(path, 'wx', 0o600)).close()
     } catch (error) {

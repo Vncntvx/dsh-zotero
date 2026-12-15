@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
@@ -7,6 +6,7 @@ import type {
   ZoteroLibraryWriteResultView,
 } from '../../../contract.ts'
 import { loadLibraryWriteUi } from './load-library-write-ui.ts'
+import { useLazyModule } from '../useLazyModule.ts'
 
 export function LibraryRestoreActionLoader(props: {
   readonly t: TranslateNS<'zotero'>
@@ -17,26 +17,7 @@ export function LibraryRestoreActionLoader(props: {
   readonly refresh: () => void
   readonly report: (notice: { kind: 'status' | 'alert'; text: string }) => void
 }): ReactNode {
-  const [ui, setUi] = useState<Awaited<ReturnType<typeof loadLibraryWriteUi>>>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    void Promise.resolve()
-      .then(loadLibraryWriteUi)
-      .then(
-        (loaded) => {
-          if (!active) return
-          if (typeof loaded?.LibraryRestoreAction === 'function') setUi(loaded)
-          else setFailed(true)
-        },
-        () => {
-          if (active) setFailed(true)
-        },
-      )
-    return () => {
-      active = false
-    }
-  }, [])
+  const { module: ui, failed } = useLazyModule(loadLibraryWriteUi, 'LibraryRestoreAction')
   if (ui) return <ui.LibraryRestoreAction {...props} />
   return failed ? null : <span role="status" aria-busy="true" />
 }

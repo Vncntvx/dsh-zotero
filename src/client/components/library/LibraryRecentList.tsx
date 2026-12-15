@@ -114,7 +114,7 @@ export function LibraryRecentList({
   const unresolvedKey = unresolved.map(({ entry }) => entry.attachmentRef).join('\n')
   const unresolvedRef = useRef(unresolved)
   unresolvedRef.current = unresolved
-  // Resolve each legacy visit's parent once and keep it for this mount.
+  // Resolve each visit that has no parent title yet, once per mount.
   useEffect(() => {
     if (readTitle === undefined) return
     const pending = unresolvedRef.current.slice(0, TITLE_BACKFILL_LIMIT)

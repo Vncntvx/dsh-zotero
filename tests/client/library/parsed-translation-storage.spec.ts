@@ -58,26 +58,38 @@ function memoryStore(options: { failQuota?: () => boolean } = {}): ParsedTransla
 
 const legacyKey = 'dsh-zotero:parsed-translation:v1:paper:version:zh'
 
-it('clears the legacy localStorage records on first use', async () => {
+it('leaves legacy localStorage records untouched across load, save, and clear', async () => {
   const values = new Map([
     [legacyKey, '{"text":"old"}'],
     ['unrelated', 'keep'],
   ])
+  const removeItem = vi.fn((key: string) => {
+    values.delete(key)
+  })
   vi.stubGlobal('localStorage', {
     get length() {
       return values.size
     },
     key: (index: number) => [...values.keys()][index] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
-    removeItem: (key: string) => values.delete(key),
+    removeItem,
   })
+  const store = memoryStore()
   expect(
     await loadParsedTranslation(
       { artifactId: 'paper', fingerprint: 'version', target: 'zh' },
-      memoryStore(),
+      store,
     ),
   ).toEqual({ kind: 'missing' })
-  expect(values.has(legacyKey)).toBe(false)
+  expect(
+    await saveParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'zh', engine: 'model', text: '新' },
+      store,
+    ),
+  ).toBe('saved')
+  await clearParsedTranslation({ artifactId: 'paper', fingerprint: 'version' }, store)
+  expect(removeItem).not.toHaveBeenCalled()
+  expect(values.has(legacyKey)).toBe(true)
   expect(values.get('unrelated')).toBe('keep')
 })
 

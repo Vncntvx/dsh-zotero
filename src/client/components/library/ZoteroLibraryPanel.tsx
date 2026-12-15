@@ -531,7 +531,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     ],
   )
 
-  // Legacy visits carry an attachment but no parent title; read the parent.
+  // A visit to a standalone attachment carries no parent title; read it from the item seam.
   const readRecentTitle = useCallback(
     async (ref: string, signal: AbortSignal): Promise<string | undefined> => {
       const result = await item({ ref, include: [] }, signal)

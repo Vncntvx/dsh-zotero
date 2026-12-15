@@ -1,3 +1,5 @@
+import { access, mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createPersistentVectorStore } from '../../src/enrichment/semantic/persistent-vector-store.js'
@@ -20,6 +22,22 @@ const identity: VectorCacheIdentity = {
   documentPrefix: '',
   scoringVersion: 'v1',
 }
+
+it('leaves a legacy vectors.sqlite file in place', async () => {
+  await withTempDir(async (root) => {
+    const directory = join(root, '.semantic-vectors')
+    const legacyPath = join(directory, 'vectors.sqlite')
+    await mkdir(directory, { recursive: true })
+    await writeFile(legacyPath, 'legacy', { mode: 0o600 })
+    const store = createPersistentVectorStore(root)
+    try {
+      expect(await store.read([])).toEqual([])
+      await expect(access(legacyPath)).resolves.toBeUndefined()
+    } finally {
+      await store.close()
+    }
+  })
+})
 
 it('has a disk hit after cache recreation and recomputes a changed chunk or generation', async () => {
   await withTempDir(async (root) => {

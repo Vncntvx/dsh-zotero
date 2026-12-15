@@ -112,7 +112,7 @@ it('filters visits by library, instance, and query, then toggles selection by vi
   expect(selectItem).toHaveBeenNthCalledWith(2, undefined)
 })
 
-it('backfills a legacy visit title and remembers the resolved parent title', async () => {
+it('backfills a visit title and remembers the resolved parent title', async () => {
   const readTitle = vi.fn(async () => 'Resolved paper title')
   const { visits } = mount({
     entries: [{ ...entry, itemTitle: undefined, title: undefined }],

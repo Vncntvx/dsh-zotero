@@ -14,8 +14,6 @@ import {
   type ParsedTranslationSegment,
 } from './parsed-translation-indexeddb.ts'
 
-/** The legacy localStorage prefix, cleared once on first use. */
-const LEGACY_PREFIX = 'dsh-zotero:parsed-translation:v1:'
 const MAX_TEXT_CHARS = 3_000_000
 
 /** One source/translation pair persisted with the document result. */
@@ -40,7 +38,6 @@ export type ParsedTranslationLoadResult =
   | { readonly kind: 'unavailable' }
 
 let defaultPersistence: ParsedTranslationPersistence | undefined
-let legacyCleared = false
 
 function persistenceOf(explicit?: ParsedTranslationPersistence): ParsedTranslationPersistence {
   if (explicit !== undefined) return explicit
@@ -56,27 +53,6 @@ function storeAbsent(persistence: ParsedTranslationPersistence | undefined): boo
   } catch {
     return true
   }
-}
-
-/**
- * Clear legacy translation keys from localStorage on first use. The flag is
- * set after every key is removed, so a failed cleanup is retried and reported
- * through the caller's classified result. Removing the keys again is a no-op.
- */
-function clearLegacyTranslations(): void {
-  if (legacyCleared) return
-  const storage = globalThis.localStorage as Storage | undefined
-  if (storage === undefined) {
-    legacyCleared = true
-    return
-  }
-  const keys: string[] = []
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index)
-    if (key !== null && key.startsWith(LEGACY_PREFIX)) keys.push(key)
-  }
-  for (const key of keys) storage.removeItem(key)
-  legacyCleared = true
 }
 
 function storageKey(
@@ -160,7 +136,6 @@ export async function loadParsedTranslation(
 ): Promise<ParsedTranslationLoadResult> {
   const store = persistenceOf(persistence)
   try {
-    clearLegacyTranslations()
     if (storeAbsent(persistence)) return { kind: 'missing' }
     const entry = input.revision
       ? await store.load(
@@ -191,7 +166,6 @@ export async function loadLatestParsedTranslation(
 ): Promise<ParsedTranslationLoadResult> {
   const store = persistenceOf(persistence)
   try {
-    clearLegacyTranslations()
     if (storeAbsent(persistence)) return { kind: 'missing' }
     const entries = await store.list(input.artifactId, input.fingerprint ?? '')
     if (entries.length === 0) return { kind: 'missing' }
@@ -232,8 +206,6 @@ export async function saveParsedTranslation(
   const store = persistenceOf(persistence)
   const entry = entryOf(translation)
   try {
-    // A failed legacy sweep invalidates this save; report `unavailable` below.
-    clearLegacyTranslations()
     await store.save(entry)
     return 'saved'
   } catch (error) {
@@ -256,11 +228,10 @@ export async function clearParsedTranslation(
   },
   persistence?: ParsedTranslationPersistence,
 ): Promise<void> {
-  clearLegacyTranslations()
   const store = persistenceOf(persistence)
   try {
     await store.remove(input.artifactId, input.fingerprint ?? '')
   } catch {
-    // Clearing a cache is best effort once the legacy sweep has run.
+    // Clearing a cache is best effort.
   }
 }
