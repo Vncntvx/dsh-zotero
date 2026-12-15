@@ -21,7 +21,12 @@ import {
   isJournalMetricListRules,
   journalMetricDetailFieldsOf,
 } from '../journal-metrics.ts'
-import { CREDENTIAL_REFERENCE, type CredentialInfo } from './helpers/credential-reference.ts'
+import {
+  CREDENTIAL_REFERENCE,
+  credentialFailureOf,
+  type CredentialInfo,
+  type CredentialReadFailure,
+} from './helpers/credential-reference.ts'
 import type { ScholarlyCredentialPort } from './scholarly-form-controller.ts'
 import { asFormScope } from './helpers/form-scope.ts'
 import {
@@ -105,6 +110,7 @@ export class LibraryFormController {
   private readonly store: SnapshotStore<LibraryCardState>
   private readonly unsubscribe: () => void
   private credential?: CredentialInfo
+  private failure?: CredentialReadFailure
   private reference?: string
   private sequence = 0
 
@@ -138,6 +144,7 @@ export class LibraryFormController {
       if (ref === this.reference) return
       this.reference = ref
       this.credential = undefined
+      this.failure = undefined
       this.sequence += 1
       this.store.set(this.project())
       if (ref !== undefined) void this.refreshCredential(ref)
@@ -149,9 +156,22 @@ export class LibraryFormController {
   async refreshCredential(ref: string): Promise<void> {
     if (ref !== this.reference || !this.credentials) return
     const sequence = ++this.sequence
-    const response = await this.credentials.describe([ref]).catch(() => undefined)
+    let response: Awaited<ReturnType<ScholarlyCredentialPort['describe']>>
+    try {
+      response = await this.credentials.describe([ref])
+    } catch (error) {
+      if (sequence !== this.sequence) return
+      this.failure = credentialFailureOf(error)
+      this.store.set(this.project())
+      return
+    }
     if (sequence !== this.sequence) return
-    this.credential = response?.ok ? response.value[ref] : undefined
+    if (!response.ok) {
+      this.failure = credentialFailureOf(response.error)
+    } else {
+      this.credential = response.value[ref]
+      this.failure = undefined
+    }
     this.store.set(this.project())
   }
 
@@ -163,6 +183,7 @@ export class LibraryFormController {
         ...this.model.field('easyScholarSecret'),
         configured: this.credential?.configured === true,
         writable: this.credentials !== undefined && this.credential?.writable !== false,
+        failure: this.failure,
       },
       ...(Object.fromEntries(
         LIBRARY_PREFERENCE_KEYS.map((key) => [key, this.model.field(key)]),

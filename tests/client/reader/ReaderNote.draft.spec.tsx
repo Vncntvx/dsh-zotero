@@ -285,6 +285,35 @@ it('reports unavailable storage without writing a replacement draft', async () =
   expect(setItem).not.toHaveBeenCalled()
 })
 
+it('stores the prefilled create draft on mount and submits a later edit', async () => {
+  const key = noteDraftKey('reader-session', ref, 'create')!
+  const editor = props({
+    action: { operation: 'create', sessionId: 'reader-session', ref },
+    initialRuns: [],
+    initialMarkdown: 'Model response',
+  })
+  render(<ReaderNoteMutation {...editor} />)
+
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markdown' }).value).toBe(
+    'Model response',
+  )
+  expect(sessionStorage.getItem(key)).toContain('Model response')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Markdown' }), {
+    target: { value: 'Reviewed result' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
+  await act(async () => {})
+  expect(editor.write).toHaveBeenCalledExactlyOnceWith(
+    {
+      operation: 'create',
+      sessionId: 'reader-session',
+      ref,
+      markdown: 'Reviewed result',
+    },
+    expect.any(AbortSignal),
+  )
+})
+
 it('cancels an unchanged edit and ignores an empty create', async () => {
   const edit = props({ onCancel: vi.fn() })
   render(<ReaderNoteMutation {...edit} />)

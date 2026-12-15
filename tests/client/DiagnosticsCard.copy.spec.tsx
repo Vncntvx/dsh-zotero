@@ -49,7 +49,9 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
     await act(async () => write.resolve())
-    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy())
+    // The settle continuation runs inside this act flush; asserting here keeps
+    // the check inside the copied label's feedback window on a loaded runner.
+    expect(screen.getByText(zh.copied)).toBeTruthy()
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {

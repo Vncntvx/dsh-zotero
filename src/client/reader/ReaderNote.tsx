@@ -488,25 +488,15 @@ export function ReaderNoteMutation({
     const read = readNoteDraft(key)
     if (read.kind === 'loaded')
       return { draft: read.draft, retention: read.retention, readState: 'loaded' }
-    // Prefill only when no stored record exists.
-    if (read.kind === 'missing' && operation === 'create' && initialMarkdown)
-      return {
-        draft: { fields: { markdown: initialMarkdown } },
-        retention: 'unavailable',
-        readState: 'missing',
-      }
+    // Prefill only when no stored record exists. Persist it in the initializer
+    // so a mount effect can never overwrite an edit made before it flushes.
+    if (read.kind === 'missing' && operation === 'create' && initialMarkdown) {
+      const prefill = { fields: { markdown: initialMarkdown } }
+      const retention = writeNoteDraft(key, prefill)
+      return { draft: prefill, retention, readState: 'loaded' }
+    }
     return { readState: read.kind }
   })
-  // Save the prefilled create text as a draft so a closed tab can restore it.
-  useEffect(() => {
-    if (operation !== 'create' || !initialMarkdown || readState !== 'missing') return
-    const retention = writeNoteDraft(key, { fields: { markdown: initialMarkdown } })
-    setLocalDraft({
-      draft: { fields: { markdown: initialMarkdown } },
-      retention,
-      readState: 'loaded',
-    })
-  }, [initialMarkdown, key, operation, readState])
   useEffect(() => {
     const flush = () => {
       const next = checkpoint.current

@@ -140,6 +140,8 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
   const [refreshStatus, setRefreshStatus] = useState<
     ZoteroJournalMetricsRefreshView | 'pending' | 'failed'
   >()
+  const secret = state.easyScholarSecret
+  const credentialFailed = secret.failure !== undefined
   const refreshing = refreshStatus === 'pending'
   const refresh = async () => {
     if (!actions.refreshJournalMetrics) return
@@ -318,28 +320,42 @@ export function LibrarySettingsForm({ t, state, actions }: LibrarySettingsFormPr
             id="library-easyscholar-secret"
             label={t('journalMetricsSecret')}
             hint={t('journalMetricsSecretHint')}
-            text={state.easyScholarSecret.text}
-            configured={state.easyScholarSecret.configured}
+            text={secret.text}
+            configured={!credentialFailed && secret.configured}
             stateLabel={t(
-              state.easyScholarSecret.configured ? 'secretConfigured' : 'secretNotConfigured',
+              credentialFailed
+                ? 'secretStatusUnavailable'
+                : secret.configured
+                  ? 'secretConfigured'
+                  : 'secretNotConfigured',
             )}
-            disabled={disabled || !state.easyScholarSecret.writable}
+            disabled={disabled || !secret.writable}
             onEdit={(text) => actions.edit('easyScholarSecret', text)}
             help={
-              <p className={fieldCss.tokenHelp}>
-                <span className={fieldCss.tokenHelpIcon} aria-hidden="true">
-                  <IconInfoOutlineRegular size={12} />
-                </span>
-                <span>{t('journalMetricsSecretWhereToGet')}</span>
-                <a
-                  className={linkCss.link}
-                  href="https://www.easyscholar.cc/console/user/open"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('journalMetricsSecretOpenSite')}
-                </a>
-              </p>
+              <>
+                <p className={fieldCss.tokenHelp}>
+                  <span className={fieldCss.tokenHelpIcon} aria-hidden="true">
+                    <IconInfoOutlineRegular size={12} />
+                  </span>
+                  <span>{t('journalMetricsSecretWhereToGet')}</span>
+                  <a
+                    className={linkCss.link}
+                    href="https://www.easyscholar.cc/console/user/open"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('journalMetricsSecretOpenSite')}
+                  </a>
+                </p>
+                {secret.failure !== undefined && (
+                  <p
+                    role="alert"
+                    className={`${noticeCss.notice} ${noticeCss.noticeForm} ${noticeCss.noticeError}`}
+                  >
+                    {t('credentialReadFailed', { message: secret.failure.message })}
+                  </p>
+                )}
+              </>
             }
           />
           <div className={fieldCss.field} role="group" aria-label={t('journalMetricsListFields')}>

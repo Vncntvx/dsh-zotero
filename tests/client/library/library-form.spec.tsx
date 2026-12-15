@@ -278,7 +278,99 @@ it('discards late credential metadata after the host changes the active referenc
       ['CURRENT_KEY'],
       ['CURRENT_KEY'],
     ])
-    expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret.configured).toBe(false)
+    expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret).toMatchObject({
+      configured: false,
+      failure: { message: 'unavailable' },
+    })
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('keeps the last known credential status across a failed read and clears the failure on recovery', async () => {
+  const scope = fakeScope({ value: { easyScholarSecretKeyRef: 'EASYSCHOLAR_KEY' } })
+  const ref = 'EASYSCHOLAR_KEY'
+  const describe = vi.fn<ScholarlyCredentialPort['describe']>()
+  describe
+    .mockResolvedValueOnce({ ok: true, value: { [ref]: { configured: true, writable: true } } })
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValueOnce({ ok: true, value: { [ref]: { configured: false, writable: true } } })
+  const controller = new LibraryFormController(scope, {
+    describe,
+    set: vi.fn<ScholarlyCredentialPort['set']>(),
+  })
+  const face = controller.inject()
+  try {
+    await vi.waitFor(() =>
+      expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret.configured).toBe(true),
+    )
+    await controller.refreshCredential(ref)
+    expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret).toMatchObject({
+      configured: true,
+      writable: true,
+      failure: { message: 'unavailable' },
+    })
+    await controller.refreshCredential(ref)
+    const recovered = face.hooks.libraryCard.getSnapshot().easyScholarSecret
+    expect(recovered).toMatchObject({ configured: false, writable: true })
+    expect(recovered.failure).toBeUndefined()
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('projects an error result without replacing the last known credential status', async () => {
+  const scope = fakeScope({ value: { easyScholarSecretKeyRef: 'EASYSCHOLAR_KEY' } })
+  const ref = 'EASYSCHOLAR_KEY'
+  const describe = vi
+    .fn<ScholarlyCredentialPort['describe']>()
+    .mockResolvedValueOnce({ ok: true, value: { [ref]: { configured: true, writable: true } } })
+    .mockResolvedValueOnce({
+      ok: false,
+      error: new RemoteError('gateway/internal', 'denied', {}),
+    })
+  const controller = new LibraryFormController(scope, {
+    describe,
+    set: vi.fn<ScholarlyCredentialPort['set']>(),
+  })
+  const face = controller.inject()
+  try {
+    await vi.waitFor(() =>
+      expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret.configured).toBe(true),
+    )
+    await controller.refreshCredential(ref)
+    expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret).toMatchObject({
+      configured: true,
+      failure: { code: 'gateway/internal', message: 'denied' },
+    })
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('renders an unavailable credential status and its read error instead of not configured', async () => {
+  const scope = fakeScope({ value: { easyScholarSecretKeyRef: 'EASYSCHOLAR_KEY' } })
+  const ref = 'EASYSCHOLAR_KEY'
+  const describe = vi
+    .fn<ScholarlyCredentialPort['describe']>()
+    .mockResolvedValueOnce({ ok: true, value: { [ref]: { configured: true, writable: true } } })
+    .mockRejectedValueOnce(new Error('unavailable'))
+  const controller = new LibraryFormController(scope, {
+    describe,
+    set: vi.fn<ScholarlyCredentialPort['set']>(),
+  })
+  const face = controller.inject()
+  try {
+    await vi.waitFor(() =>
+      expect(face.hooks.libraryCard.getSnapshot().easyScholarSecret.configured).toBe(true),
+    )
+    await controller.refreshCredential(ref)
+    render(<LibraryHarness face={face} view="page" dictionary={zh} />)
+    expect(screen.getByText(zh.secretStatusUnavailable)).toBeDefined()
+    expect(screen.queryByText(zh.secretNotConfigured)).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe(
+      zh.credentialReadFailed.replace('{message}', 'unavailable'),
+    )
   } finally {
     controller.dispose()
   }
