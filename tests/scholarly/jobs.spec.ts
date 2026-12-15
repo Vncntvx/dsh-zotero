@@ -55,7 +55,7 @@ function hostWith(
   handler?: (url: string, init?: RequestInit) => Response | Promise<Response>,
 ) {
   const host = createMockHost(createMockHttp(handler ?? (() => new Response('{}'))))
-  const runner = new ZoteroJobRunner(registry)
+  const runner = new ZoteroJobRunner(() => registry)
   return {
     host: {
       ...host,

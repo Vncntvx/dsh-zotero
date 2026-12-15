@@ -12,7 +12,7 @@ import { fakeExec, OWNER, ownerOf, registryOf } from '../helpers/job-runner-fixt
 describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
   it('throws toolAborted if caller signal is already aborted before waiting', async () => {
     const jobs = await registryOf()
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
     const controller = new AbortController()
     controller.abort()
 
@@ -31,7 +31,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
   it('waits for the producer to settle before removing a cancelled foreground job', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
     const controller = new AbortController()
     const release = deferred<void>()
     const producerSignalReady = deferred<AbortSignal>()
@@ -75,7 +75,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
   it('aborts the producer signal when the registry kills the job', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
     const producerSignalReady = deferred<AbortSignal>()
 
     const { id } = runner.start({
@@ -105,7 +105,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
   it('settles as killed with default reason when cancel has no arguments', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const { id } = runner.start({
       label: 'default cancel',
@@ -126,7 +126,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
   it('settles as killed with the reason the contract carries', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const { id } = runner.start({
       label: 'error cancel',
@@ -152,7 +152,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
       const view = await original(id, timeoutMs, caller, signal)
       return { ...view, status: 'stopping' }
     })
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const outcome = await runner.waitOrPromote(
       {
@@ -174,7 +174,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
       const view = await original(id, timeoutMs, caller, signal)
       return { ...view, status: 'killed', detail: 'remote kill' }
     })
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(
@@ -199,7 +199,7 @@ describe('ZoteroJobRunner.waitOrPromote cancellation', () => {
       const view = await original(id, timeoutMs, caller, signal)
       return { ...view, status: 'killed', detail: undefined }
     })
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(
@@ -231,7 +231,7 @@ describe('ZoteroJobRunner.killAll settlement', () => {
         throw new Error('job already settled')
       },
     }
-    const runner = new ZoteroJobRunner(registry as never)
+    const runner = new ZoteroJobRunner(() => registry as never)
     runner.start({
       label: 'race',
       exec: fakeExec(),

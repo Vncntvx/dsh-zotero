@@ -16,7 +16,7 @@ it('returns the promoted job ID when publishing its settled result fails', async
   const prepare = vi.spyOn(delivery, 'prepare').mockRejectedValueOnce(failure)
   const warn = vi.fn()
   const runner = new ZoteroJobRunner(
-    jobs.registry,
+    () => jobs.registry,
     {
       debug: vi.fn(),
       info: vi.fn(),

@@ -31,7 +31,7 @@ describe('Scholarly background handoff', () => {
           session: await createUnpublishedSession(lane.ctx, { id: SessionId('test-session') }),
         })
         const runner = new ZoteroJobRunner(
-          registry,
+          () => registry,
           undefined,
           lane.ctx.zotero.researchResultDelivery(),
         )

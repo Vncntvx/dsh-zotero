@@ -52,7 +52,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
       warn: vi.fn(),
       error: vi.fn(),
     }
-    const runner = new ZoteroJobRunner(jobs.registry, logger)
+    const runner = new ZoteroJobRunner(() => jobs.registry, logger)
     const seen: string[] = []
     const outcome = await runner.waitOrPromote(
       {
@@ -81,7 +81,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
   it('settles within foreground wait and cleans up job from registry', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const outcome = await runner.waitOrPromote(
       {
@@ -99,7 +99,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
   it('promotes to background job when foreground wait expires', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
     const gate = deferred<void>()
     vi.useFakeTimers()
 
@@ -130,7 +130,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
   it('throws when the foreground job fails before timeout', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(
@@ -153,7 +153,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     // foreground arm prefers the object the producer actually threw.
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(
@@ -175,7 +175,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     // string detail is then the only fact left, and the arm must still fail.
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(
@@ -198,7 +198,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
     vi.spyOn(jobs.registry, 'wait').mockRejectedValue(new Error('owner fence'))
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
     const gate = deferred<void>()
 
     const outcome = await runner.waitOrPromote(
@@ -225,7 +225,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
   it('settles as failed when non-Error is thrown', async () => {
     const jobs = await registryOf()
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const { id } = runner.start({
       label: 'string failure',
@@ -242,7 +242,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
 
   it('handles execution without agent and a log line that already ends in a newline', async () => {
     const jobs = await registryOf()
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     const { id } = runner.start({
       label: 'export items',
@@ -269,7 +269,7 @@ describe('ZoteroJobRunner.waitOrPromote', () => {
       const view = await original(id, timeoutMs, caller, signal)
       return { ...view, status: 'failed', detail: undefined }
     })
-    const runner = new ZoteroJobRunner(jobs.registry)
+    const runner = new ZoteroJobRunner(() => jobs.registry)
 
     await expect(
       runner.waitOrPromote(

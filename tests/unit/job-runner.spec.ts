@@ -29,7 +29,7 @@ describe('ZoteroJobRunner', () => {
     const jobs = await registryOf()
     // The owner must resolve to a live agent for an owned job to be admitted.
     jobs.agentOf(OWNER)
-    const runner = new ZoteroJobRunner(jobs.registry, sink)
+    const runner = new ZoteroJobRunner(() => jobs.registry, sink)
 
     const completed = runner.start({
       label: 'sunny job',
@@ -71,7 +71,7 @@ describe('ZoteroJobRunner', () => {
   it('reports availability based on registry presence', async () => {
     const jobs = await registryOf()
     expect(new ZoteroJobRunner().isAvailable).toBe(false)
-    expect(new ZoteroJobRunner(jobs.registry).isAvailable).toBe(true)
+    expect(new ZoteroJobRunner(() => jobs.registry).isAvailable).toBe(true)
   })
 
   it('formats job started and promoted messages by exact identity', () => {
@@ -102,7 +102,7 @@ describe('ZoteroJobRunner', () => {
 
     it('throws toolAborted if caller signal is already aborted', async () => {
       const jobs = await registryOf()
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
       const controller = new AbortController()
       controller.abort()
 
@@ -118,7 +118,7 @@ describe('ZoteroJobRunner', () => {
     it('starts a background job, records progress and log channels, and completes with result', async () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
 
       const { id } = runner.start({
         label: 'export items',
@@ -156,7 +156,7 @@ describe('ZoteroJobRunner', () => {
     it('forwards the tool call identity, keeping a PTC sub-call paired with its root', async () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
 
       const { id } = runner.start({
         label: 'ptc export',
@@ -177,7 +177,7 @@ describe('ZoteroJobRunner', () => {
     it('settles as failed when run throws an error', async () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
 
       const { id } = runner.start({
         label: 'export failing',
@@ -195,7 +195,7 @@ describe('ZoteroJobRunner', () => {
     it('settles as killed when user cancels via cancel hook', async () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
 
       let signalObserved: AbortSignal | undefined
       const { id } = runner.start({
@@ -222,7 +222,7 @@ describe('ZoteroJobRunner', () => {
       // one session must not be readable or killable from another.
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
       const { id } = runner.start({
         label: 'owned',
         exec: fakeExec(),
@@ -242,7 +242,7 @@ describe('ZoteroJobRunner', () => {
     it('keeps an explicit background job running when the caller aborts after publish', async () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
       const controller = new AbortController()
       let taskSignal: AbortSignal | undefined
       const gate = deferred<string>()
@@ -273,7 +273,7 @@ describe('ZoteroJobRunner', () => {
       const jobs = await registryOf()
       jobs.agentOf(OWNER)
       const kill = vi.spyOn(jobs.registry, 'kill')
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
 
       const settled = runner.start({ label: 'settled', exec: fakeExec(), run: async () => 'done' })
       const live = runner.start({
@@ -294,7 +294,7 @@ describe('ZoteroJobRunner', () => {
 
     it('waits for each cancelled producer to settle before returning', async () => {
       const jobs = await registryOf()
-      const runner = new ZoteroJobRunner(jobs.registry)
+      const runner = new ZoteroJobRunner(() => jobs.registry)
       const release = deferred<void>()
       let signal: AbortSignal | undefined
       const { done } = runner.start({

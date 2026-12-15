@@ -224,7 +224,7 @@ interface ZoteroJobTask<T> {
   readonly deliveryFacts?: (value: T) => JsonValue
 }
 
-type JobRegistrySource = JobRegistry | (() => JobRegistry | undefined)
+type JobRegistrySource = () => JobRegistry | undefined
 
 interface ActiveJob {
   readonly registry: JobRegistry
@@ -339,7 +339,7 @@ export class ZoteroJobRunner {
   ) {}
 
   private registry(): JobRegistry | undefined {
-    return typeof this.registrySource === 'function' ? this.registrySource() : this.registrySource
+    return this.registrySource?.()
   }
 
   get isAvailable(): boolean {
