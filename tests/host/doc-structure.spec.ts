@@ -10,7 +10,10 @@ const stems = new Set(files.map((name) => name.replace(/(?:\.en)?\.md$/, '')))
 
 it('pairs unique workaround IDs and requires a review and removal plan for each', () => {
   const entries = (suffix: string, fields: string[]) => {
-    const sections = read(`development-notes${suffix}.md`).split(/^## /m).slice(2)
+    const sections = read(`development-notes${suffix}.md`)
+      .split(/^## /m)
+      .slice(1)
+      .filter((section) => /^DN-\d+(?=[:\uFF1A])/.test(section))
     const ids = sections.map((section) => {
       const id = /^DN-\d+(?=[:\uFF1A])/.exec(section)?.[0]
       expect(id, section.split('\n')[0]).toBeDefined()

@@ -19,8 +19,9 @@ export declare function collectProxyUndiciProblems(lock: unknown, manifest: unkn
 
 /**
  * Rewrite every harness face of a manifest to the pin (mutates `manifest`).
- * Dev/overrides take the exact pin; peers and engines become >=pin. The
- * manifest carries no other derived face: `dsh.harnessRange` was a
+ * Dev/overrides take the exact pin; peers become >=pin and engines take the
+ * bounded tested line `>=pin <bound>` (the next minor's `-0` prerelease bound).
+ * The manifest carries no other derived face: `dsh.harnessRange` was a
  * self-invented field the runtime never read, and `collectPinFaceProblems`
  * refuses it rather than rewriting it.
  * @param manifest - parsed package.json.

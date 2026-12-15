@@ -4,13 +4,27 @@
 
 <!-- harness-reviewed: 0.3.0-rc.1 -->
 
-当前宿主契约复核：2026-12-14，pin `0.3.0-rc.1`。本文只保留上游补丁；每条已对照当前实现与测试复核。
+当前宿主契约复核：2026-12-15，pin `0.3.0-rc.1`。每条已对照当前实现与测试复核。
+
+## 定位
+
+本页记录上游补丁：我们用到了 `deepseek-harness` 或外部工具的能力，而上游当前的缺陷、不完善或缺失迫使本仓库打补丁，并等待上游提供替换。已适配的上游破坏性变更不记录。内部架构约束由 `architecture.md` 拥有，测试与发布门禁由 `tests/README.md` 和 `development.md` 拥有。
+
+## 记录要求
+
+- **上游**：能力来自哪个宿主或外部工具，当前 pin 或版本。
+- **上游特性**：我们使用了什么能力。
+- **上游缺陷**：为什么不能按上游公开契约直接使用；写现象和影响。
+- **本地补丁**：本仓库怎么绕行，涉及哪些符号。
+- **为什么是妥协**：补丁依赖的假设、代价、不能做的事。
+- **上游期望**：上游提供什么能力后可以删除补丁；写成可判定的条件。
+- **复核触发**：何时重新检查，检查哪个上游文件、符号或命令。
+- **验证**：当前补丁如何被测试证明。
+- **后续处理**：上游满足期望后的删除或迁移步骤。
 
 ## 升级复核
 
-每次 harness pin 变更都逐条核对“上游期望”：已提供就同一次改动完成迁移并删除本条；没有提供就只更新 pin 与复核日期。已适配的破坏性变更不新增条目。
-
-`0.3.0-rc.1` 复核证据：本次 pin 变更窗口是 `dsh-v0.2.3-alpha.4` → `dsh-v0.3.0-rc.1`。窗口内 5 个破坏性提交均不涉及本插件：`3b13fbfb3b` 删除 `@deepseek-ai/dsh-client-ui-rewind`（不是本仓库依赖）、`c79555ed73` 改 subagent provider（插件不创建 subagent）、`e98d408df1` 删除 declarative agents 配置（插件不声明）、`838adce48d` 与 `c753c36ca1` 改 exec-host 命名与 bootstrap（插件不用 `ctx.host`、`execHost` 或 `sessionData`）。该窗口跨整个 0.3.0 线，`devDependencies` 中 85 个 `@deepseek-ai/dsh-*` 有 41 个存在改动，这些适配已由 0.3.0 迁移与 typecheck/测试覆盖；本条只复核上游补丁，因此沿用上一次复核基线 `dsh-v0.3.0-alpha.1`：同一组 85 个包中 82 个逐字节未变，变更的 3 个是 `@deepseek-ai/dsh-client-ui-plugin-manager`（仅测试）、`@deepseek-ai/dsh-client-ui-primitives`（`HoverCard.tsx` 与其测试）和 `@deepseek-ai/dsh-client-ui-session-panel`（新增 activity item actions 插槽与 ActivitySection 重构）；新增声明的 `dsh-fs`、`dsh-sandbox`、`dsh-working-directory`、`dsh-workspace` 在该基线窗口内也逐字节未变。只有 DN-60 涉及变更的包：`MarkdownText` 仍无 `remoteImages` 策略，`render.tsx` 的 `imageSource` 未改，`/client` 仍不导出 `parseGfmWithMath` 与 `texParses`，vendored grammar 的源文件哈希不变，补丁仍然必要。没有任何“上游期望”被提供，因此本轮不迁移也不删除条目。
+每次 harness pin 变更都逐条核对“上游期望”：已提供就同一次改动完成迁移并删除本条；没有提供就只更新 pin 与复核日期。
 
 ## DN-1：面板解析完成通知的抑制
 

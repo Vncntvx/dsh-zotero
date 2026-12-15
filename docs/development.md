@@ -35,6 +35,8 @@ npm install --package-lock-only --prefix tests/fixtures/dsh-cli-consumer
 npm run harness:check
 ```
 
+`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.3.0-rc.1 <0.4.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
+
 升级时还要复核本仓库镜像的上游语义。
 
 ```sh

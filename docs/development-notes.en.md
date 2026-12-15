@@ -4,13 +4,27 @@
 
 <!-- harness-reviewed: 0.3.0-rc.1 -->
 
-Current host contract review: 2026-12-14, pin `0.3.0-rc.1`. This page keeps upstream patches only; every entry has been checked against the current implementation and tests.
+Current host contract review: 2026-12-15, pin `0.3.0-rc.1`. Every entry has been checked against the current implementation and tests.
+
+## Position
+
+This page records upstream patches: we use a capability in `deepseek-harness` or an external tool, and an upstream defect, incompleteness, or missing capability forces a local patch until upstream offers a replacement. A breaking change we have already adapted to is not recorded. `architecture.md` owns internal architecture constraints; `tests/README.md` and `development.md` own the test and release gates.
+
+## Entry Requirements
+
+- **Upstream**: which host or external tool provides the capability, and the current pin or version.
+- **Upstream feature**: the capability we use.
+- **Upstream defect**: why the public upstream contract cannot be used directly; state the symptom and impact.
+- **Local patch**: how this repository works around it, including the symbols involved.
+- **Why this is a compromise**: the assumptions, costs, and things the patch cannot do.
+- **Upstream expectation**: the capability that would let us delete the patch; state a decidable condition.
+- **Review trigger**: when to re-check, and which upstream file, symbol, or command to inspect.
+- **Verification**: how tests prove the patch.
+- **Follow-up**: the removal or migration steps once upstream satisfies the expectation.
 
 ## Upgrade Review
 
-On every harness pin bump, check each entry's "upstream expectation": if it is now provided, migrate and delete the entry in the same change; if not, update only the pin and review date. Do not add an entry for a breaking change that is already adapted.
-
-`0.3.0-rc.1` review evidence: the pin moves from `dsh-v0.2.3-alpha.4` to `dsh-v0.3.0-rc.1`. None of the five breaking commits in that window touches this plugin: `3b13fbfb3b` removes `@deepseek-ai/dsh-client-ui-rewind` (not a dependency here), `c79555ed73` changes the subagent provider API (the plugin creates no subagents), `e98d408df1` removes the declarative agents config (the plugin declares none), and `838adce48d`/`c753c36ca1` change exec-host naming and bootstrap (the plugin uses neither `ctx.host`, `execHost`, nor `sessionData`). That window spans the whole 0.3.0 line: 41 of the 85 `@deepseek-ai/dsh-*` packages in `devDependencies` changed, and those adaptations are covered by the 0.3.0 migration, typecheck, and tests. This section reviews upstream patches only, so it keeps the previous review baseline `dsh-v0.3.0-alpha.1`: across the same 85 packages, 82 are byte-identical, and the three that changed are `@deepseek-ai/dsh-client-ui-plugin-manager` (tests only), `@deepseek-ai/dsh-client-ui-primitives` (`HoverCard.tsx` and its test), and `@deepseek-ai/dsh-client-ui-session-panel` (a new activity item actions slot and an ActivitySection refactor); the newly declared `dsh-fs`, `dsh-sandbox`, `dsh-working-directory`, and `dsh-workspace` are also byte-identical in that baseline window. Only DN-60 concerns a changed package: `MarkdownText` still has no `remoteImages` policy, `render.tsx`'s `imageSource` is unchanged, `/client` still exports neither `parseGfmWithMath` nor `texParses`, and the vendored grammar's source hashes are unchanged, so the patch is still required. No upstream expectation is provided, so this round migrates and deletes no entry.
+On every harness pin bump, check each entry's "upstream expectation": if it is now provided, migrate and delete the entry in the same change; if not, update only the pin and review date.
 
 ## DN-1: Suppressing panel parse completion notices
 

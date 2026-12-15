@@ -9,6 +9,12 @@ export const HARNESS_PIN_DOCS = [
   'docs/skills.en.md',
 ]
 const version = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?`
+const hostRange = new RegExp('dsh (?:≥ ' + version + '|`>=' + version + ' <' + version + '`)', 'g')
+/**
+ * @param {string} pin - the exact harness pin.
+ * @returns {string} the rendered host compatibility range.
+ */
+const hostRangeText = (pin) => 'dsh `>=' + pin + ' <' + harnessUpperBoundOf(pin) + '`'
 
 /**
  * @param {string} path - document path; picks the living marker pattern.
@@ -19,6 +25,7 @@ const version = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?`
 export function withHarnessDocPin(path, text, pin) {
   if (path.startsWith('README'))
     return text
+      .replace(hostRange, hostRangeText(pin))
       .replace(new RegExp(`dsh-v${version}`, 'g'), `dsh-v${pin}`)
       .replace(/badge\/dsh-[^/]+-blue/g, `badge/dsh-${pin.replaceAll('-', '--')}-blue`)
       .replace(new RegExp(`dsh ${version}`, 'g'), `dsh ${pin}`)
@@ -26,11 +33,7 @@ export function withHarnessDocPin(path, text, pin) {
         new RegExp(`deepseek-harness-${version}-(?=(?:mac-arm64|win-x64)\\.)`, 'g'),
         `deepseek-harness-${pin}-`,
       )
-  if (path.includes('getting-started'))
-    return text.replace(
-      new RegExp('dsh (?:≥ ' + version + '|`>=' + version + ' <' + version + '`)', 'g'),
-      'dsh `>=' + pin + ' <' + harnessUpperBoundOf(pin) + '`',
-    )
+  if (path.includes('getting-started')) return text.replace(hostRange, hostRangeText(pin))
   if (path.includes('skills'))
     return text.replace(new RegExp(`harness:pin -- ${version}`, 'g'), `harness:pin -- ${pin}`)
   throw new Error(`No living pin marker defined for ${path}`)

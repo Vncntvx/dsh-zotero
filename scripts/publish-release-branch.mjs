@@ -13,6 +13,8 @@ import {
 import { prepareReleaseArtifact, verifyReleaseArtifact } from './release-artifact.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+/** A full commit SHA: the only revision form the provenance record carries. */
+const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 /** @param {string[]} args @param {string} [cwd=root] @returns {string} trimmed stdout. */
 function git(args, cwd = root) {
   return execFileSync('git', args, {
@@ -22,8 +24,26 @@ function git(args, cwd = root) {
     timeout: 60_000,
   }).trim()
 }
+/** @param {unknown} error @returns {boolean} whether Git exited 1, its negative answer. */
+function isNegativeResult(error) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 1
+}
+/** @param {string} sha @returns {boolean} whether this clone carries the commit object. */
+function hasCommit(sha) {
+  if (!COMMIT_SHA.test(sha)) return false
+  try {
+    git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`])
+    return true
+  } catch (error) {
+    if (isNegativeResult(error)) return false
+    throw error
+  }
+}
 /** @param {string} ancestor @param {string} descendant @returns {boolean} whether ancestor is reachable from descendant. */
 function isAncestor(ancestor, descendant) {
+  // A commit rewritten out of main is absent from this clone; it cannot be an
+  // ancestor, and the rolling channel takes its reinitialize path.
+  if (!hasCommit(ancestor)) return false
   try {
     git(['merge-base', '--is-ancestor', ancestor, descendant])
     return true

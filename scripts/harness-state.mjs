@@ -14,8 +14,10 @@ export { harnessUpperBoundOf } from './shared/harness-version.mjs'
  * 1. **The pin.** `package.json` carries one harness line:
  *    every `@deepseek-ai/dsh-*` in `dependencies` / `devDependencies` /
  *    `overrides` pins the exact tested version. `engines.dsh` is declared as
- *    `>=` the pin and is the primary runtime compatibility gate (harness
- *    `evaluatePluginCompatibility` evaluates `engines.dsh` first).
+ *    `>=` the pin and below the next minor's first prerelease (`-0` suffix)
+ *    and is the primary runtime compatibility gate (harness
+ *    `evaluatePluginCompatibility` evaluates `engines.dsh` first, with
+ *    `includePrerelease: true`).
  *    `peerDependencies` is declared as `>=` the pin for package manager
  *    resolution and peer checking.
  *    No caret ranges, no dual arms. The exact `devDependencies` line is the
@@ -402,10 +404,13 @@ function isGtePinFace(value, pin) {
 
 /**
  * Whether `engines.dsh` states the tested line: >= the pin and below the next
- * minor, which is the only range this plugin's mirrored client dependencies
- * were read against. The unbounded `>=pin` form is refused: it accepts a host
- * whose client contract this bundle was never built against, and the bundle
- * resolves the host's own copies of those modules.
+ * minor's first prerelease (`<X.Y.0-0`), which is the only range this plugin's
+ * mirrored client dependencies were read against. The `-0` suffix is required
+ * because DSH evaluates the range with `includePrerelease: true`: `<0.4.0`
+ * admits `0.4.0-rc.1`, while `<0.4.0-0` rejects every prerelease of the next
+ * minor. The unbounded `>=pin` form is refused: it accepts a host whose client
+ * contract this bundle was never built against, and the bundle resolves the
+ * host's own copies of those modules.
  * @param {string | undefined} value - the declared string.
  * @param {string} pin - the exact pin.
  * @returns {boolean} true when the value is the bounded tested line.
@@ -1292,10 +1297,10 @@ function collectClientDepsMirrorProblems(pin, manifest) {
 
 /**
  * Rewrite every harness face of a manifest to the pin. Mutates
- * `manifest` in place. Dev and overrides take the exact pin; peers
- * and engines become >=pin. The manifest carries no other derived
- * face: `dsh.harnessRange` was a self-invented field the runtime never
- * read. Do not reintroduce it.
+ * `manifest` in place. Dev and overrides take the exact pin; peers take
+ * `>=pin` and `engines.dsh` takes the bounded tested line `>=pin <bound>`.
+ * The manifest carries no other derived face: `dsh.harnessRange` was a
+ * self-invented field the runtime never read. Do not reintroduce it.
  * @param {PackageManifest} manifest - parsed package.json (mutated in place).
  * @param {string} version - the exact new pin.
  * @param {string[]} [lockedPackageNames] - installed harness closure to include in exact overrides.
