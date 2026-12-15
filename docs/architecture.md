@@ -86,6 +86,8 @@
 
 文档传输、索引查询、模型安装和 URL 阅读的信任范围各自独立。某一用途允许访问的站点不自动获得其他用途的授权。参见[路由策略](../scripts/fake-ip-guard.mjs)、[MinerU 凭据隔离](../tests/host/enrichment-transport.spec.ts)和[安全政策](../SECURITY.md)。
 
+模型步骤的提示词工具面必须与该步骤真正可见的工具一致。原生根读取 `ToolStep.declarations`；声明 `run_code` 的 PTC 根合并该步骤固定的程序绑定。受限代理和子代理由宿主作用域过滤，因此 `tools:sdk`、`zotero:policy` 与 `scholarly:policy` 使用同一来源。私有兼容访问和复核触发见[开发留意](development-notes.md) DN-62；`tests/unit/step-tools.spec.ts`、`tests/host/write/prompt-ptc.spec.ts` 与 `tests/scholarly/prompt-ptc.spec.ts` 覆盖该回归。
+
 ## 端侧契约与界面表面
 
 方法清单由 [wire 注册表](../src/wire-schemas.ts)维护，[阅读器契约测试](../tests/host/reader-wire.spec.ts)直接比对实现。只有 `gateway/service-unavailable` 表示组件缺席。

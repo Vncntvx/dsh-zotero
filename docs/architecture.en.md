@@ -86,6 +86,8 @@ The job cancellation chain is `registry.kill`, the registry calling that job's `
 
 Keep document transfer distinct from index lookup, model installation and URL viewing. A site trusted for one purpose is not automatically trusted for another. See [route policy](../scripts/fake-ip-guard.mjs), [MinerU credential isolation](../tests/host/enrichment-transport.spec.ts) and [security policy](../SECURITY.md).
 
+Model-step prompt tool surfaces must match the tools the step can actually call. A native root reads `ToolStep.declarations`; a PTC root declaring `run_code` merges that step's fixed program bindings. Restricted agents and subagents are filtered through the host scope, so `tools:sdk`, `zotero:policy`, and `scholarly:policy` share one source. See [development notes](development-notes.en.md) DN-62 for the private compatibility access and review trigger; `tests/unit/step-tools.spec.ts`, `tests/host/write/prompt-ptc.spec.ts`, and `tests/scholarly/prompt-ptc.spec.ts` cover the regression.
+
 ## Client-Host Contracts and Surfaces
 
 The [wire registry](../src/wire-schemas.ts) owns the method inventory. [Reader parity](../tests/host/reader-wire.spec.ts) compares the implementation directly. Only `gateway/service-unavailable` establishes component absence.

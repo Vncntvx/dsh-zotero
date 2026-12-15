@@ -287,3 +287,15 @@
 - **复核触发**：每次升级 `@deepseek-ai/dsh-user-questions` 后检查 `packages/interaction/user-questions/src/types.ts` 的 `plan-review` 是否出现 `display`；出现后再单独做适配与测试。
 - **验证**：`src/write-approval.ts` 的 wire label 不变；本缺口不产生运行时分支或兼容层。
 - **后续处理**：上游发布 `display` 后，插件传中英文案并补测试，然后删除本条记录。
+
+## DN-62：PTC 根下提示词工具面缺少程序绑定
+
+- **上游**：`@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-tool-registry-ptc`（pin `0.3.0-rc.1`）。
+- **上游特性**：PTC 根经 `ctx.tools.setRoot()` 成为所选根；`ToolStep.declarations` 只列出可直接调用的根入口 `run_code`，程序绑定由 `PtcToolRegistry.bindings(agent, step)` 渲染进 `tools:sdk`，并在首次查询时按模型步骤固定。
+- **上游缺陷**：`ToolsService` 没有按 `ToolStep` 查询所选根或程序绑定的公开入口；`PtcToolRegistry.declaredBy()` 与 `bindings()` 虽然公开，实例只保存在 `ToolsService` 的私有 `roots` 中。插件提示词只读 `step.declarations`，在 PTC 根下把可见的 Zotero、parsed-search 与 scholarly 工具误判为空。
+- **本地补丁**：`src/step-tools.ts` 在步骤声明 `run_code` 时通过结构化适配读取 `ToolsService.selectBaseRoot(step.agent)`，确认所选根提供 `declaredBy`/`bindings` 且 `declaredBy(step)` 为真，再把 `bindings(step.agent, step)` 返回的名称并入步骤工具名集合；契约缺失或声明不匹配时明确抛错，不回退到只读 `declarations`。
+- **为什么是妥协**：依赖 TypeScript 私有方法 `selectBaseRoot` 与 PTC 根的内部方法形状；上游改动会在真实包测试和升级复核时明确失败，而不是静默生成错误的“无工具”或全量提示。
+- **上游期望**：`ToolsService` 提供公开的按步骤查询所选根、可见工具或程序绑定的 API，或由 `ToolStep` 携带该步骤固定的绑定名称。
+- **复核触发**：每次 `npm run harness:pin` 后检查 `node_modules/@deepseek-ai/dsh-tools/src/index.ts` 的 `ToolsService.selectBaseRoot`，以及 `node_modules/@deepseek-ai/dsh-tool-registry-ptc/src/index.ts` 的 `PtcToolRegistry.bindings`、`declaredBy` 与步骤固定语义；`npm run harness:check` 核实锁定版本。
+- **验证**：`tests/unit/step-tools.spec.ts` 覆盖适配结构、守卫、缓存与缺失/不匹配错误；`tests/host/write/prompt-ptc.spec.ts` 与 `tests/scholarly/prompt-ptc.spec.ts` 使用真实锁定的 PTC 根验证提示词与 `tools:sdk` 的工具面一致，覆盖完整读写、只读、受限代理与子代理、步骤固定、parsed-search、零工具和跨组件写面。
+- **后续处理**：上游公开步骤可见工具或程序绑定 API 后改用公开契约，删除 `selectBaseRoot` 结构化适配和 DN-62，保留 PTC 回归用例。

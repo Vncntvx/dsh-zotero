@@ -207,7 +207,7 @@ export function registerScholarlyPromptSection(
     name: SCHOLARLY_PROMPT_SECTION_NAME,
     order: bandSectionOrder(ctx, SCHOLARLY_PROMPT_ORDER_OFFSET),
     text: (context: AssembleContext) => {
-      const names = stepToolNamesOf(context)
+      const names = stepToolNamesOf(context, ctx.tools)
       const dynamic =
         names === undefined
           ? scholarlyPromptTextOf(config())
