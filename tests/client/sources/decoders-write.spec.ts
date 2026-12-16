@@ -92,6 +92,14 @@ describe('writeMetaOf', () => {
     })
   })
 
+  it('retains recognized decline stages and ignores unknown ones', () => {
+    expect(writeMetaOf({ kind: 'declined', stage: 'session-approval' }).stage).toBe(
+      'session-approval',
+    )
+    expect(writeMetaOf({ kind: 'declined', stage: 'plan-review' }).stage).toBe('plan-review')
+    expect(writeMetaOf({ kind: 'declined', stage: 'future-stage' }).stage).toBeUndefined()
+  })
+
   it('reads an absent or malformed kind as applied with nothing applied proven', () => {
     // An unrecognized kind must never read as a success claim: the applied
     // fields stay null, so the card falls back to the tool's own text.

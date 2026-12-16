@@ -2,7 +2,7 @@
 
 # Tool Reference
 
-dsh-zotero registers 24 local tools (9 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default, require `writeEnabled`, and operate on the personal library (`zotero://user/0/`). The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
+dsh-zotero registers 24 local tools (9 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default; enabling `writeEnabled` registers them, and they operate only on the personal library (`zotero://user/0/`). The current session's approval policy determines whether each call proceeds. The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
 
 Read tools return their declared domain result and describe page completeness. When Native output exceeds the inline budget, it returns a bounded receipt and a Harness FileBlock; retrieve a completed background result with `job_output`.
 
@@ -12,7 +12,7 @@ Constraints the parameter schema cannot express and tool bodies hand-check (empt
 
 All registered tools have closed root parameters: any undeclared name fails with `INVALID_ARGS` before execution, network access or approval.
 
-Every write tool’s `{kind:"declined"}` can carry `feedback`: the complete custom plan-review response reaches the model and renders as separate user feedback. Free text always declines the current plan; the model must revise the plan and request approval again.
+Every write tool’s `{kind:"declined"}` result can include `stage` and `feedback`. `session-approval` means the plan-review card was not shown; `plan-review` means it was shown but not approved. Older results without `stage` use neutral decline wording. The complete custom plan-review response is returned to the model and shown as separate user feedback. Free-text feedback always declines the current plan, so the model must revise it and request approval again.
 
 Oversized and managed background results require host storage that supports files. Save, indexing, cancellation, and integrity failures are reported; a backend without file support returns `ZOTERO_OUTPUT_TOO_LARGE`, so configure file-capable storage before repeating the read. Saved background results remain available after a session restart; running jobs are not resumed. Attachments follow the host lifecycle and may remain on disk after a session ends.
 
@@ -414,7 +414,7 @@ zotero_changes(since={serverId: "server1", library: {type: "user", id: 0}, versi
 
 ## zotero_create_note
 
-Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentItem`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `sourceRefs`, `tags`, `version`.
+Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentItem`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `sourceRefs`, `tags`, `version`.
 Create a standalone research note or a child note under a given item.
 
 ### Supported Markdown syntax
@@ -457,7 +457,7 @@ zotero_create_note(parentItem="zotero://user/0/item/ABCD1234", tags=["review"], 
 
 ## zotero_update_item_tags
 
-Output fields by result arm: `added`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `removed`, `retryable`, `serverId`, `tags`, `unchanged`, `version`.
+Output fields by result arm: `added`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `removed`, `retryable`, `serverId`, `stage`, `tags`, `unchanged`, `version`.
 Add and remove an item's tags in one call. Read, merge, write: `add` and `remove` both take effect, existing tags keep their type (colored or automatic), and `remove` wins for an existing tag named in both lists.
 
 ### Parameters
@@ -488,7 +488,7 @@ zotero_update_item_tags(ref="zotero://user/0/item/ABCD1234", add=["deep-learning
 
 ## zotero_update_item_collections
 
-Output fields by result arm: `added`, `collections`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `removed`, `retryable`, `serverId`, `unchanged`, `version`.
+Output fields by result arm: `added`, `collections`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `removed`, `retryable`, `serverId`, `stage`, `unchanged`, `version`.
 Join and leave collections for an item in one call. Collection arguments may be `zotero://user/0/collection/<KEY>` refs or exact names (`zotero_browse` lists them); a name that fails to resolve fails before any write.
 
 Before approval, reads the target and refuses child items, which inherit their parent’s collections. Execution reads again after approval and writes under the current version.
@@ -521,7 +521,7 @@ zotero_update_item_collections(ref="zotero://user/0/item/ABCD1234", add=["Method
 
 ## zotero_create_collection
 
-Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Create a collection, either top-level or under a parent collection.
 
 Before approval, reads the parent and complete sibling listing and refuses an existing name. Execution checks again after approval to catch a sibling created during review.
@@ -549,7 +549,7 @@ zotero_create_collection(name="Field notes", parent="Methodology")
 
 ## zotero_delete_collection
 
-Output fields by result arm: `committed`, `completedRefs`, `deleted`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `deleted`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Delete a collection. **Irreversible**: the collection's organization is removed, the items stay in the library, and child collections are deleted along with the parent. The plan card first lists the collection's direct item count and its descendant collection total across every level (a failed read at any level stops preflight before deletion approval), and the delete carries the library version read before it.
 
 ### Parameters
@@ -575,7 +575,7 @@ zotero_delete_collection(collection="Field notes")
 
 ## zotero_create_item
 
-Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `itemType`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `tags`, `title`, `version`.
+Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `itemType`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `tags`, `title`, `version`.
 Create a paper item from a closed field set. Zotero's `POST /items` only accepts Zotero item JSON, so there is no BibTeX/CSL-JSON intake: fields are assembled one by one.
 
 ### Parameters
@@ -609,7 +609,7 @@ zotero_create_item(itemType="journalArticle", title="Attention Is All You Need",
 
 ## zotero_update_note
 
-Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Replace an existing Zotero note body with Markdown. The domain reads the note version before writing and converts the Markdown to Zotero-safe HTML in the PATCH; the target must have `itemType="note"`.
 
 Standalone notes and child notes are both supported, and reading a version does not require the child object to carry collection fields. Both create and update check the original Markdown against `writeNoteMaxChars` before approval, counted by JavaScript string length including whitespace and markup, without automatic truncation.
@@ -637,7 +637,7 @@ zotero_update_note(ref="zotero://user/0/item/NOTE1234", markdown="## Summary\n- 
 
 ## zotero_update_collection
 
-Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Update a collection's name or parent collection. The write is refused when neither `name` nor `parent` is given, when the name is blank, when the target does not exist, when the parent does not belong to the personal library, or when the version precondition fails; omitting `parent` keeps the current parent, and a native caller may pass `null` to move it to the top level.
 
 ### Parameters and output
@@ -662,7 +662,7 @@ zotero_update_collection(collection="zotero://user/0/collection/COLL0001", name=
 
 ## zotero_restore_items
 
-Output fields by result arm: `failed`, `feedback`, `kind`, `restored`, `serverId`, `unverified`.
+Output fields by result arm: `failed`, `feedback`, `kind`, `restored`, `serverId`, `stage`, `unverified`.
 Restore selected items from the personal library Trash. Each object's version is read and written to `deleted: 0` in dependency-ordered native batches (PATCH for a single object), success or failure is settled item by item, and one call takes at most 50 items.
 
 ### Parameters and output
@@ -687,7 +687,7 @@ zotero_restore_items(refs=["zotero://user/0/item/ABCD1234", "zotero://user/0/ite
 
 ## zotero_create_saved_search
 
-Output fields by result arm: `committed`, `completedRefs`, `conditions`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `conditions`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Create a Zotero saved search with explicit conditions in the personal library. Creation requires at least one condition; when the create response is lost or its saved state cannot be verified, the result is `committed-unverified` (`retryable: false`), which must be reconciled by search ref/key before any retry.
 
 ### Parameters
@@ -715,7 +715,7 @@ zotero_create_saved_search(name="Recent ML Papers", conditions=[{"condition": "i
 
 ## zotero_update_saved_search
 
-Output fields by result arm: `committed`, `completedRefs`, `conditions`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `conditions`, `feedback`, `key`, `kind`, `libraryVersion`, `name`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Update the name or search conditions of an existing saved search in the personal library. Updates use an object-version precondition. A supplied `conditions` array must contain at least one condition.
 
 ### Parameters
@@ -746,7 +746,7 @@ zotero_update_saved_search(search="zotero://user/0/search/SRCH1234", name="Updat
 
 ## zotero_delete_saved_search
 
-Output fields by result arm: `committed`, `completedRefs`, `deleted`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `committed`, `completedRefs`, `deleted`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Delete a saved search from the personal library. **Irreversible**: removes the saved-search definition only; library items are not affected. Deletion uses a library-version precondition.
 
 ### Parameters
@@ -771,7 +771,7 @@ zotero_delete_saved_search(search="zotero://user/0/search/SRCH1234")
 
 ## scholarly_save_to_zotero
 
-Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `itemType`, `key`, `kind`, `libraryVersion`, `papers`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `tags`, `title`, `version`.
+Output fields by result arm: `collections`, `committed`, `completedRefs`, `feedback`, `itemType`, `key`, `kind`, `libraryVersion`, `papers`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `tags`, `title`, `version`.
 
 ### Parameters
 
@@ -804,7 +804,7 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 
 ## zotero_update_item
 
-Output fields by result arm: `changed`, `cleared`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `unchanged`, `version`.
+Output fields by result arm: `changed`, `cleared`, `committed`, `completedRefs`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `unchanged`, `version`.
 Correct a live regular item in the personal library. Read with `zotero_get` or `zotero_get_batch` first. Use `version` or `items[].item.version` as `expectedVersion`; stop if missing. The write carries the item's version precondition (`If-Unmodified-Since-Version`).
 
 `set` accepts nonblank text for `title`, `date`, `url`, `doi`, `abstractNote`, `publicationTitle`, and `extra`. `clear` removes any of those except `title`. Supply at least one operation; neither may be empty when supplied. Fields must apply to the item type. Set a title in the same edit when removing an untitled item's existing URL. Annotations do not accept `clear`. Clearing `extra` removes its entire contents, including embedded citation keys and external identifiers. Resolve potential migrations from Extra into absent native fields before writing.
@@ -848,7 +848,7 @@ zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, clea
 
 ## zotero_delete_library_tags
 
-Output fields by result arm: `absentTags`, `committed`, `completedRefs`, `deletedTags`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `version`.
+Output fields by result arm: `absentTags`, `committed`, `completedRefs`, `deletedTags`, `feedback`, `key`, `kind`, `libraryVersion`, `parentRef`, `reason`, `ref`, `retryable`, `serverId`, `stage`, `version`.
 Delete tags by name across the whole library. **Irreversible**: the tags come off every item in the library. The plan card queries each name through the tag prefix listing, including child items, with at most two pages per name. It shows counts for exact matches. An uncounted tag or a query with unread pages remains unknown; only an exhausted filtered listing can prove a name absent. Before deletion, the domain scans the tags again under one library version and refuses a changing snapshot. Only confirmed present names are submitted. Unverified outcomes require reconciliation and must not be retried.
 
 ### Parameters
@@ -874,7 +874,7 @@ zotero_delete_library_tags(tags=["stale", "obsolete"])
 
 ## zotero_batch_items
 
-Output fields by result arm: `created`, `deleted`, `failed`, `feedback`, `kind`, `libraryVersion`, `serverId`, `total`, `unverified`, `updated`.
+Output fields by result arm: `created`, `deleted`, `failed`, `feedback`, `kind`, `libraryVersion`, `serverId`, `stage`, `total`, `unverified`, `updated`.
 Create items, update tags and collection membership, or move items with their child notes, attachments, and annotations to the trash in one call. Item deletion writes each dependency layer with per-object versions in native batches (PATCH for a single object), then reads the graph back to verify it; when part of the graph fails, `failed.completedRefs` lists acknowledged objects. Trashed items can be restored from the Zotero trash. Operations merge into one plan review card listing all requested fields and collection memberships. Each operation runs independently, so a batch may complete only partly. Reconcile the result item by item from the receipts.
 
 The total number of operations in one call (create, update, and delete combined) is bounded by `writeListMaxItems` (default 50). Each created item's receipt lists its saved ref, key, version, and available title/URL by input index. When an item's commit or saved state cannot be verified, it appears in `unverified` with `retryable: false` and should be reconciled by ref/key. Malformed or out-of-bounds batch indexes report as unverified results. A single-item version conflict (HTTP 412) is recorded in `failed` without affecting other items.
@@ -929,11 +929,11 @@ zotero_batch_items(
 
 ## Write boundaries and safety
 
-Write tools are not registered by default, need `writeEnabled` turned on explicitly in configuration, and operate only on the personal library (`zotero://user/0/`).
+Write tools are off by default. Enable `writeEnabled` to register them; they operate only on the personal library (`zotero://user/0/`). The current session's approval policy determines whether each call proceeds.
 
 1. Two-tier confirmation:
-   - Session approval policy (`ctx.approval.request`): follows the session policy; a policy of `never` rejects automatically. The prompt wording distinguishes the blast radius: an ordinary add or change, a recoverable move to the trash, or an irreversible deletion;
-   - Plan review card: shows every supplied field and the complete note body. Authored values are rendered as literal text or fenced payloads, keeping their Markdown separate from plan instructions. Execution starts after confirmation; an unapproved request returns `{kind: "declined"}`. The plan body uses only the Markdown subset the host renderer supports.
+   - Session approval policy (`ctx.approval.request`): follows the current session policy; `never` rejects before plan review. `{kind: "declined", stage: "session-approval"}` means session approval did not pass, so no plan card appeared. DSH returns `rejected` for both policy and interactive refusals; `stage` identifies the approval gate. The prompt distinguishes the operation's impact: an ordinary add or change, a recoverable move to the trash, or an irreversible deletion;
+   - Plan review card: shows every submitted field and the complete note body. Authored values appear as literal text or fenced payloads, keeping their Markdown separate from plan instructions. Execution starts after confirmation; an unapproved request returns `{kind: "declined", stage: "plan-review"}`. Plan-review content uses only the Markdown subset supported by the host renderer.
 2. Local API authentication:
    - A write must carry an API key issued by local Zotero;
    - Without a reusable grant, each request needs confirmation in Zotero's local authorization dialog (Allow once, Always Allow, or Decline). Multiple independent item updates share native batches of at most 50; Trash and restore batches follow child-to-parent dependencies. A single-use grant belongs exclusively to one request. Prompts share a rolling budget of five per minute and wait cancellably for capacity;

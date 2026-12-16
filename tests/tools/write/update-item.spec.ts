@@ -133,7 +133,7 @@ describe('zotero_update_item presentation', () => {
     expect(unserved.text).not.toContain('served by')
     expect(tool().output.render(ARGS, { kind: 'declined' })[0]).toEqual({
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text: 'Declined: the write was not approved. Nothing was written.',
     })
   })
 

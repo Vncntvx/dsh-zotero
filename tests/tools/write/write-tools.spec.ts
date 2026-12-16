@@ -128,7 +128,7 @@ describe('zotero_create_note', () => {
       await lane.runTool('zotero_create_note', { markdown: 'x' }),
       'zotero_create_note',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
   })
 
@@ -157,7 +157,7 @@ describe('zotero_create_note', () => {
       await lane.runTool('zotero_create_note', { markdown: 'x' }),
       'zotero_create_note',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
   })
 

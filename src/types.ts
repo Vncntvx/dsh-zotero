@@ -1654,15 +1654,20 @@ export interface ZoteroRestoreItemsResult {
  */
 export type ZoteroWriteRisk = 'mutation' | 'recoverable-delete' | 'irreversible-delete'
 
+/** The approval stage where an Agent write stopped without committing. */
+export type ZoteroWriteDeclinedStage = 'session-approval' | 'plan-review'
+
 /**
- * The outcome when the user answers the plan-review card without approving.
- * Nothing was written, nothing was contacted beyond the approval channel,
- * and the tool returns this instead of an error. Declining is a normal
- * outcome, not a failure.
+ * The outcome when an Agent write is not approved at either confirmation
+ * stage. Nothing was written, and the tool returns this instead of an error.
+ * Declining is a normal outcome, not a failure. `stage` is optional so older
+ * stored results without provenance remain valid.
  */
 export interface ZoteroWriteDeclined {
   kind: 'declined'
-  /** User-requested changes from the plan review; no write was approved. */
+  /** Approval stage that stopped the write, when the result records it. */
+  stage?: ZoteroWriteDeclinedStage
+  /** User-requested changes from plan review; no write was approved. */
   feedback?: string
 }
 

@@ -2,7 +2,7 @@
 
 # 工具参考
 
-dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭，需启用 `writeEnabled`，只操作个人库（`zotero://user/0/`）。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
+dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭；配置启用 `writeEnabled` 后才会注册，且仅操作个人库（`zotero://user/0/`）。当前会话的审批策略决定每次调用能否继续。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
 
 读工具返回声明的领域结果，并说明分页完整性。Native 输出超过内联预算时，返回有界回执和 Harness FileBlock；后台操作完成后，可通过 `job_output` 获取结果附件。
 
@@ -12,7 +12,7 @@ dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。�
 
 全部注册工具的参数根对象均关闭：任何未声明参数都会在执行、网络请求和审批之前以 `INVALID_ARGS` 拒绝。
 
-所有写工具的 `{kind:"declined"}` 均可携带 `feedback`：用户在计划卡输入的修改意见会完整返回模型，并显示为独立的用户反馈正文。自由文本始终拒绝当前计划；模型需要根据意见重新制定计划并再次请求批准。
+写工具返回 `{kind:"declined"}` 时可附带 `stage` 和 `feedback`。`session-approval` 表示计划审查卡未显示；`plan-review` 表示卡片已显示但计划未获批准。旧结果缺少 `stage` 时使用中性拒绝文案。用户在计划卡中提交的修改意见会完整返回模型，并作为独立的用户反馈显示。自由文本意见始终拒绝当前计划，模型需据此修改计划并重新请求批准。
 
 超预算结果和受管理后台结果需要支持文件的宿主存储。保存、索引、取消或完整性校验失败会明确报错；存储后端不支持文件时返回 `ZOTERO_OUTPUT_TOO_LARGE`，配置支持文件的后端后重新读取。会话重启后仍可读取已保存的后台结果，运行中的任务不会恢复。附件遵循宿主生命周期，可能在会话结束后继续占用磁盘。
 
@@ -414,7 +414,7 @@ zotero_changes(since={serverId: "server1", library: {type: "user", id: 0}, versi
 
 ## zotero_create_note
 
-输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentItem`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`sourceRefs`、`tags`、`version`。
+输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentItem`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`sourceRefs`、`tags`、`version`。
 创建独立研究笔记或挂载在指定条目下的子笔记。
 
 ### Markdown 语法支持
@@ -457,7 +457,7 @@ zotero_create_note(parentItem="zotero://user/0/item/ABCD1234", tags=["综述"], 
 
 ## zotero_update_item_tags
 
-输出字段（按结果臂）： `added`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`removed`、`retryable`、`serverId`、`tags`、`unchanged`、`version`。
+输出字段（按结果臂）： `added`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`removed`、`retryable`、`serverId`、`stage`、`tags`、`unchanged`、`version`。
 在一次调用中完成条目标签的增删。读-合并-写语义：`add` 与 `remove` 同时生效，已存在的标签及其类型（彩色/自动）保留，`remove` 对同时出现在两个列表中的已存标签优先生效。
 
 ### 参数
@@ -488,7 +488,7 @@ zotero_update_item_tags(ref="zotero://user/0/item/ABCD1234", add=["深度学习"
 
 ## zotero_update_item_collections
 
-输出字段（按结果臂）： `added`、`collections`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`removed`、`retryable`、`serverId`、`unchanged`、`version`。
+输出字段（按结果臂）： `added`、`collections`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`removed`、`retryable`、`serverId`、`stage`、`unchanged`、`version`。
 在一次调用中完成条目在合集之间的加入与退出。合集参数可以是 `zotero://user/0/collection/<KEY>` ref 或精确名称（`zotero_browse` 可列出）；名称解析失败先于任何写入。
 
 审批前读取目标，子条目继承父条目的合集归属，须改为修改父条目；批准后再次读取并使用当前版本写入。
@@ -521,7 +521,7 @@ zotero_update_item_collections(ref="zotero://user/0/item/ABCD1234", add=["方法
 
 ## zotero_create_collection
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 创建合集（顶层或挂在某个父合集之下）。
 
 审批前读取父合集及完整同级列表，已存在同名合集时直接拒绝；批准后再次检查，防止审批期间新增同名合集。
@@ -549,7 +549,7 @@ zotero_create_collection(name="田野笔记", parent="方法论")
 
 ## zotero_delete_collection
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`deleted`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`deleted`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 删除合集。**不可逆**：合集的组织结构被移除，条目仍保留在文献库中，子合集随父合集一起删除。计划卡会先列出该合集的直属条目数与全部层级的后代合集总数（任一层级读取失败会终止预检，不能进入删除审批），删除携带前置读到的库版本。
 
 ### 参数
@@ -575,7 +575,7 @@ zotero_delete_collection(collection="田野笔记")
 
 ## zotero_create_item
 
-输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`itemType`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`tags`、`title`、`version`。
+输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`itemType`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`tags`、`title`、`version`。
 从闭合字段集创建文献条目。Zotero 的 `POST /items` 只接受 Zotero 条目 JSON，因此没有 BibTeX/CSL-JSON 入口，字段逐个装配。
 
 ### 参数
@@ -609,7 +609,7 @@ zotero_create_item(itemType="journalArticle", title="Attention Is All You Need",
 
 ## zotero_update_note
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 使用 Markdown 替换现有 Zotero 笔记正文。写入前读取笔记版本，并在 PATCH 中转换为 Zotero 安全 HTML；目标必须是 `itemType="note"`。
 
 支持独立笔记和子笔记，读取版本不要求子对象具有合集字段。创建和更新均在审批前校验原始 Markdown 的 `writeNoteMaxChars` 上限，按 JavaScript 字符串长度计数，包含空白和标记，不自动截断。
@@ -637,7 +637,7 @@ zotero_update_note(ref="zotero://user/0/item/NOTE1234", markdown="## 方法总�
 
 ## zotero_update_collection
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 更新合集名称或父合集。`name` 与 `parent` 均未提供、名称为空、目标不存在、父合集不属于个人库或版本前置条件失效时拒绝写入；`parent` 省略表示保留现有父级，原生调用可传 `null` 将其移到顶层。
 
 ### 参数与输出
@@ -662,7 +662,7 @@ zotero_update_collection(collection="zotero://user/0/collection/COLL0001", name=
 
 ## zotero_restore_items
 
-输出字段（按结果臂）： `failed`、`feedback`、`kind`、`restored`、`serverId`、`unverified`。
+输出字段（按结果臂）： `failed`、`feedback`、`kind`、`restored`、`serverId`、`stage`、`unverified`。
 将个人库 Trash 中指定的条目恢复为活动状态。按对象图读取版本，再按依赖层用原生批次（单个对象用 PATCH）写入 `deleted: 0`，逐项返回成功或失败，最多 50 个根条目。
 
 ### 参数与输出
@@ -687,7 +687,7 @@ zotero_restore_items(refs=["zotero://user/0/item/ABCD1234", "zotero://user/0/ite
 
 ## zotero_create_saved_search
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`conditions`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`conditions`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 使用明确的条件在个人库中创建 Zotero 保存的搜索（Saved Search）。创建至少需要一个条件；创建响应丢失或回显无法核验时返回 `committed-unverified`（`retryable: false`），必须先按 search ref/key 核对，禁止重复创建。
 
 ### 参数
@@ -715,7 +715,7 @@ zotero_create_saved_search(name="Recent ML Papers", conditions=[{"condition": "i
 
 ## zotero_update_saved_search
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`conditions`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`conditions`、`feedback`、`key`、`kind`、`libraryVersion`、`name`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 更新个人库中已有保存搜索的名称或匹配条件。更新使用对象版本前置条件；提供 `conditions` 时必须至少包含一条条件。
 
 ### 参数
@@ -746,7 +746,7 @@ zotero_update_saved_search(search="zotero://user/0/search/SRCH1234", name="Updat
 
 ## zotero_delete_saved_search
 
-输出字段（按结果臂）： `committed`、`completedRefs`、`deleted`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `committed`、`completedRefs`、`deleted`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 删除个人库中的指定保存搜索。**不可逆**：删除操作仅移除保存搜索定义本身，文献库中的条目不受影响。删除使用库版本前置条件。
 
 ### 参数
@@ -771,7 +771,7 @@ zotero_delete_saved_search(search="zotero://user/0/search/SRCH1234")
 
 ## scholarly_save_to_zotero
 
-输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`itemType`、`key`、`kind`、`libraryVersion`、`papers`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`tags`、`title`、`version`。
+输出字段（按结果臂）： `collections`、`committed`、`completedRefs`、`feedback`、`itemType`、`key`、`kind`、`libraryVersion`、`papers`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`tags`、`title`、`version`。
 
 ### 参数
 
@@ -804,7 +804,7 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 
 ## zotero_update_item
 
-输出字段（按结果臂）： `changed`、`cleared`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`unchanged`、`version`。
+输出字段（按结果臂）： `changed`、`cleared`、`committed`、`completedRefs`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`unchanged`、`version`。
 订正个人库中未删除的普通条目。先用 `zotero_get` 或 `zotero_get_batch` 读取目标，用 `version` 或 `items[].item.version` 填写 `expectedVersion`，缺失时停止。写入携带条目版本前置条件（`If-Unmodified-Since-Version`）。
 
 `set` 可设置 `title`、`date`、`url`、`doi`、`abstractNote`、`publicationTitle`、`extra`，值必须是非空白文本。`clear` 可清除上述字段中除 `title` 外的六项。两者至少提供一个，提供的对象或数组不得为空；字段必须适用于该条目类型。无标题条目清除现有 URL 时必须同时设置标题。`clear` 不适用于标注。清除 `extra` 会删除整段内容，包括其中的引用键和外部标识符。若 Zotero 可能把 Extra 中的字段迁移到未填写的原生字段，需先核对并解决冲突。
@@ -848,7 +848,7 @@ zotero_update_item(ref="zotero://user/0/item/ABCD1234", expectedVersion=12, clea
 
 ## zotero_delete_library_tags
 
-输出字段（按结果臂）： `absentTags`、`committed`、`completedRefs`、`deletedTags`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`version`。
+输出字段（按结果臂）： `absentTags`、`committed`、`completedRefs`、`deletedTags`、`feedback`、`key`、`kind`、`libraryVersion`、`parentRef`、`reason`、`ref`、`retryable`、`serverId`、`stage`、`version`。
 按名称在全库范围删除标签。**不可逆**：标签会从文献库中的每个条目上移除。计划卡按名称查询包含子条目的标签前缀列表，每个名称最多读取两页；列出精确匹配标签的条目数。标签未给计数或两页后仍有未读结果时显示 `unknown items`；只有完整读完该名称的筛选列表且仍无精确匹配，才列为「确证无效（proven no-ops）」。读取失败时各项显示 `unknown items`，删除前重新扫描标签并核对所有页的库版本；版本变化拒绝执行，只把确证存在的名称提交给 Zotero。未核验回执必须先核对，禁止重试。
 
 ### 参数
@@ -874,7 +874,7 @@ zotero_delete_library_tags(tags=["旧标签", "废弃"])
 
 ## zotero_batch_items
 
-输出字段（按结果臂）： `created`、`deleted`、`failed`、`feedback`、`kind`、`libraryVersion`、`serverId`、`total`、`unverified`、`updated`。
+输出字段（按结果臂）： `created`、`deleted`、`failed`、`feedback`、`kind`、`libraryVersion`、`serverId`、`stage`、`total`、`unverified`、`updated`。
 在单次调用中批量创建文献、更新标签与合集归属，或将条目及其子笔记、附件和批注移至回收站。条目删除按依赖层用逐对象版本前置的原生批次（单个对象用 PATCH）将整个对象图标记为已删除，完成后重新读取并核验；部分失败时 `failed.completedRefs` 列出已确认移入回收站的对象。此操作可从 Zotero 回收站恢复。所有操作合并为一张计划卡确认，卡片完整列出每个创建请求的全部字段与合集归属。各项操作独立执行，整批可能只完成一部分；请按回执逐项核对结果。
 
 单次操作总数（创建、更新与删除之和）受 `writeListMaxItems` 限制（默认 50 项）。每项创建的回执按输入索引列出 Zotero 保存后的 ref、key、版本及可用的标题/URL。若某项创建的提交或已保存状态无法核实，它会出现在 `unverified` 中并标记 `retryable: false`，应按 ref/key 核对。异常的批次索引作为未核实结果报告。单个条目的版本冲突（HTTP 412）记录到 `failed` 数组中，不影响其余条目执行。
@@ -929,11 +929,11 @@ zotero_batch_items(
 
 ## 写入边界与安全机制
 
-写入工具默认不注册，需在配置中显式开启 `writeEnabled`，且仅操作个人库（`zotero://user/0/`）。
+写入工具默认关闭；配置启用 `writeEnabled` 后才会注册，且仅操作个人库（`zotero://user/0/`）。当前会话的审批策略决定每次调用能否继续。
 
 1. 双层确认机制：
-   - 会话审批策略（`ctx.approval.request`）：遵循会话策略；若策略为 `never` 则自动拒绝。提示文案按影响面区分：普通新增/修改、可恢复的移入回收站、不可撤销的删除；
-   - 计划审查卡：完整展示提交字段和笔记正文，可控文本经转义或置于完整围栏中，无法引入新的计划指令；经用户确认后执行；未获批准返回 `{kind: "declined"}`。计划正文只使用宿主渲染器支持的 Markdown 子集。
+   - 会话审批策略（`ctx.approval.request`）：遵循当前会话策略；若策略为 `never`，会在计划审查前拒绝。`{kind: "declined", stage: "session-approval"}` 表示会话审批未放行，因此未显示计划卡。DSH 对策略拒绝和交互拒绝均返回 `rejected`；`stage` 标明未通过的审批环节。审批提示按操作影响面区分：普通新增/修改、可恢复的移入回收站、不可撤销的删除；
+   - 计划审查卡：展示全部提交字段和完整笔记正文；提交值以纯文本或完整围栏呈现，与计划指令分开。用户确认后才执行；未获批准返回 `{kind: "declined", stage: "plan-review"}`。计划正文使用宿主渲染器支持的 Markdown 子集。
 2. 本地 API 鉴权：
    - 写操作必须提供 Zotero 本地签发的 API key；
    - 没有可复用授权时，每个请求均须在 Zotero 本地授权弹窗中确认（允许一次、始终允许或拒绝）。多个独立条目更新共用不超过 50 个对象的原生批次；回收站和恢复批次按子对象先于父对象的依赖顺序执行。一次性授权由一个请求独占；全部弹窗共用每分钟五次的滚动预算，超出时可取消地等待；

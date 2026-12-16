@@ -3,11 +3,12 @@
     "content": [
       {
         "type": "text",
-        "text": "Declined: the user answered the plan without approving. Nothing was written."
+        "text": "Declined: the plan review was not approved. Nothing was written."
       }
     ],
     "meta": {
-      "kind": "declined"
+      "kind": "declined",
+      "stage": "plan-review"
     }
   },
   "commit-unknown": {

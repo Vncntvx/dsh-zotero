@@ -295,7 +295,7 @@ describe('zotero_delete_collection presentation', () => {
     const render = tool().output.render
     expect(render(ARGS, { kind: 'declined' })[0]).toEqual({
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text: 'Declined: the write was not approved. Nothing was written.',
     })
     const served = render(ARGS, {
       kind: 'deleted',

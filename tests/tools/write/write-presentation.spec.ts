@@ -420,7 +420,7 @@ describe('approval-gate failure arms', () => {
       },
       plan: '- plan line',
     })
-    expect(approved).toEqual({ approved: false })
+    expect(approved).toEqual({ approved: false, stage: 'plan-review' })
     await lane.teardown()
   })
 
@@ -561,7 +561,7 @@ describe('approval-gate failure arms', () => {
     }
     await expect(
       askPlanApproval(cancelled as unknown as Context, { exec, plan: '- plan' }),
-    ).resolves.toEqual({ approved: false })
+    ).resolves.toEqual({ approved: false, stage: 'plan-review' })
     // The ask() exit path restores the real UserQuestionError instance.
     const restored = {
       get: () => ({
@@ -572,7 +572,7 @@ describe('approval-gate failure arms', () => {
     }
     await expect(
       askPlanApproval(restored as unknown as Context, { exec, plan: '- plan' }),
-    ).resolves.toEqual({ approved: false })
+    ).resolves.toEqual({ approved: false, stage: 'plan-review' })
     // A plain error carrying the code is not an ask settlement: fail closed.
     const rogue = {
       get: () => ({
@@ -586,7 +586,7 @@ describe('approval-gate failure arms', () => {
     ).rejects.toMatchObject({ code: ZOTERO_WRITE_APPROVAL_UNAVAILABLE })
     const empty = { get: () => ({ ask: async () => ({ answers: [] }) }) }
     const approved = await askPlanApproval(empty as unknown as Context, { exec, plan: '- plan' })
-    expect(approved).toEqual({ approved: false })
+    expect(approved).toEqual({ approved: false, stage: 'plan-review' })
   })
 
   it('reports the declined outcome per tool from the meta record', async () => {

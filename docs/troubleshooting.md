@@ -209,3 +209,30 @@
 
 - **自查**：`node -e 'require("node:dns").lookup("api.openalex.org",{all:true},(e,a)=>console.log(e||a))'`；返回 `104.20.x.x` 这类真实公网地址即生效。
 - **边界**：不要为了让它通过而放宽插件的地址判断；`redir-host` 模式也能通过，但会失去 fake-IP 的分流与防泄漏优势。
+
+## 29. Full access 会话中的 Zotero 写入在计划审查前被拒绝
+
+- **现象**：已开启 `writeEnabled`，写工具也已注册，但调用直接返回拒绝结果，没有显示计划审查卡。
+- **原因**：`writeEnabled` 注册 Agent 写入工具，会话审批策略则决定调用能否进入计划审查。Full access 预设使用 `sandbox: danger-full-access` 和 `approval: never`，因此会在计划卡出现前拒绝写入。`stage: "session-approval"` 表示会话审批环节未放行，可能由策略或用户拒绝导致。`stage: "plan-review"` 表示计划未获批准。DSH 对两种拒绝都返回 `rejected`，可根据 `stage` 判断未通过的审批环节。
+- **排查**：在当前 profile 的 `cordis.patch.yml` 中更新 `permission` 行。该 patch 会替换该行的整个 `config`，请保留现有预设，并将 `zotero-full-access` 加入 `presets`：
+
+  ```yaml
+  - id: permission
+    name: '@deepseek-ai/dsh-permission-presets'
+    config:
+      presets:
+        read-only:
+          sandbox: read-only
+          approval: ask
+        workspace-write:
+          sandbox: workspace-write
+          approval: ask
+        danger-full-access:
+          sandbox: danger-full-access
+          approval: never
+        zotero-full-access:
+          sandbox: danger-full-access
+          approval: ask
+  ```
+
+  保存后，在当前会话的 Permissions 选项中选择 `zotero-full-access`，或在支持权限命令的入口运行 `/permission zotero-full-access`，然后重试写入。要将其设为新会话默认值，请在 General 设置的 Default session permission 行选择该预设。`approval: ask` 保留 Full access 文件权限，并启用会话审批与 Zotero 计划审查。

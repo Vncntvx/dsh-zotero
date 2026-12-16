@@ -1,6 +1,6 @@
 /**
  * Dedicated toolview cards for Zotero write operations. Renders write
- * receipts, tags, and plan-review decline notices.
+ * receipts, tags, and approval-stage decline notices.
  * Each tool is one descriptor (icon, title key, summary builder) in the
  * table below; the receipt body is shared, so adding a write tool means
  * adding one descriptor, not another branch in the body.
@@ -515,14 +515,14 @@ export function WriteToolView(props: WriteToolViewProps) {
       summary={summary}
       errorSummary={errorSummary}
     >
-      {({ isRunning, isDeclined, isUnverified, state }) => {
+      {({ isRunning, declineLabel, isUnverified, state }) => {
         if (isRunning) {
           return <RunningNotice text={t('toolRunning')} />
         }
-        if (isDeclined) {
+        if (declineLabel !== null) {
           return (
             <div className={css.receiptCard} data-state="declined">
-              <Tag tone="warning">{t('toolDeclined')}</Tag>
+              <Tag tone="warning">{declineLabel}</Tag>
               <div className={css.itemMeta}>{rawText}</div>
             </div>
           )

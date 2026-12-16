@@ -199,7 +199,7 @@ describe('saved-search execution through the approval seam', () => {
       }),
       'zotero_create_saved_search',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(
       lane.mock.requests.some(
         (request) => request.method === 'POST' && request.pathname === '/api/users/0/searches',

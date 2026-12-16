@@ -356,7 +356,7 @@ describe('zotero_restore_items', () => {
       await lane.runTool('zotero_restore_items', { refs: [REF_1] }),
       'zotero_restore_items',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks).toHaveLength(1)
     expect(lane.mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
   })

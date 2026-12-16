@@ -156,7 +156,7 @@ describe('zotero_create_collection', () => {
       await lane.runTool('zotero_create_collection', { name: 'Field notes' }),
       'zotero_create_collection',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests.some((request) => request.method === 'POST')).toBe(false)
   })
 })

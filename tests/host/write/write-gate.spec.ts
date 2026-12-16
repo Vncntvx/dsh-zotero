@@ -161,7 +161,7 @@ describe('the write gate at the service seam', () => {
 
     const result = await lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- plan'))
 
-    expect(result).toEqual({ kind: 'declined' })
+    expect(result).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests).toHaveLength(0)
   })
 
@@ -295,7 +295,7 @@ describe('the write gate at the service seam', () => {
       await lane.ctx.zotero.createNote({ markdown: 'x' }, callOf(plans[7]!, 'zotero_create_note')),
     ]
 
-    expect(results).toEqual(plans.map(() => ({ kind: 'declined' })))
+    expect(results).toEqual(plans.map(() => ({ kind: 'declined', stage: 'plan-review' })))
     const details = asks.map((ask) => ask.questions[0]?.detail)
     expect(details.slice(0, 3)).toEqual(plans.slice(0, 3))
     expect(details[3]).toContain(
@@ -319,7 +319,7 @@ describe('the session approval policy gate', () => {
 
     const result = await lane.ctx.zotero.createNote({ markdown: 'x' }, callOf('- plan'))
 
-    expect(result).toEqual({ kind: 'declined' })
+    expect(result).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks).toHaveLength(1)
     expect(approvalAsks[0]?.toolName).toBe('zotero_create_note')
     expect(approvalAsks[0]?.reason).toBe('Zotero library write: zotero_create_note')
@@ -337,7 +337,7 @@ describe('the session approval policy gate', () => {
       callOf('- plan', 'zotero_update_item_tags'),
     )
 
-    expect(result).toEqual({ kind: 'declined' })
+    expect(result).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks[0]?.toolName).toBe('zotero_update_item_tags')
     expect(asks).toHaveLength(0)
     expect(lane.mock.requests).toHaveLength(0)

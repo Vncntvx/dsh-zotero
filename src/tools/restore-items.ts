@@ -17,6 +17,7 @@ import {
   COMMITTED_UNVERIFIED_VARIANT,
   DECLINED_OUTPUT_SCHEMA,
   WRITE_FAILURE_ITEM,
+  declinedWriteTitle,
   libraryVersionLine,
 } from '../write-present.js'
 import { parseWritableRef, assertWriteList, WRITE_REF_ARG_HINT } from './validate.js'
@@ -145,7 +146,7 @@ function presentRestoreItemsResult(_args: Args, result: ToolResult): ToolResultV
   const record = metaRecordOf(result)
   if (record === undefined) return undefined
   if (record.kind === 'declined') {
-    return { card: 'generic', title: 'Zotero restore: declined, nothing written' }
+    return { card: 'generic', title: declinedWriteTitle('restore', record.stage) }
   }
   if (
     typeof record.restoredCount !== 'number' ||

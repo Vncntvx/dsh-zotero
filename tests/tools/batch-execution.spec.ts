@@ -121,7 +121,7 @@ describe('batch execution through the approval seam', () => {
       }),
       'zotero_batch_items',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(lane.mock.requests).toEqual([])
   })
 
@@ -140,7 +140,7 @@ describe('batch execution through the approval seam', () => {
       await lane.runTool('zotero_batch_items', { delete: [`zotero://user/0/item/${key}`] }),
       'zotero_batch_items',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks).toHaveLength(1)
     expect(approvalAsks[0]?.displayReason?.zh).toContain('回收站')
     expect(approvalAsks[0]?.displayReason?.en).toContain('Trash')

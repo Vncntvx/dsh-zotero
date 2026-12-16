@@ -110,7 +110,7 @@ describe('zotero_update_item_collections presentation', () => {
     const render = tool().output.render
     expect(render({ ref: ITEM_REF }, { kind: 'declined' })[0]).toEqual({
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text: 'Declined: the write was not approved. Nothing was written.',
     })
     expect(
       (

@@ -35,15 +35,15 @@ describe('plan review feedback', () => {
       })
       const result = await lane.runTool('zotero_create_note', { markdown: 'Requested note' })
       expect(result.isError).toBe(false)
-      expect(result.value).toEqual({ kind: 'declined', feedback })
-      expect(result.meta).toEqual({ kind: 'declined', feedback })
+      expect(result.value).toEqual({ kind: 'declined', stage: 'plan-review', feedback })
+      expect(result.meta).toEqual({ kind: 'declined', stage: 'plan-review', feedback })
       expect(result.content).toContainEqual({ type: 'text', text: `User feedback:\n${feedback}` })
       expect(lane.mock.requests).toEqual([])
     },
   )
 
   it('retains feedback in every registered local write output, model render and projection', () => {
-    const value = { kind: 'declined', feedback }
+    const value = { kind: 'declined', stage: 'plan-review', feedback }
     for (const name of ZOTERO_WRITE_TOOL_NAMES) {
       const tool = lane.tool(name)!
       expect(validateJsonSchemaValue(tool.output.schema, value, ''), name).toEqual([])

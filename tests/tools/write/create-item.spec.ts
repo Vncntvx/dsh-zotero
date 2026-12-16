@@ -260,7 +260,7 @@ describe('zotero_create_item presentation', () => {
     const args = { itemType: 'book' }
     expect(tool().output.render(args, { kind: 'declined' })[0]).toEqual({
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text: 'Declined: the write was not approved. Nothing was written.',
     })
     const commitUnknown = tool().output.render(args, {
       kind: 'committed-unverified',

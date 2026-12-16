@@ -1542,6 +1542,7 @@ export class ZoteroService extends Service {
     if (!approval.approved)
       return {
         kind: 'declined',
+        stage: approval.stage,
         ...(approval.feedback === undefined ? {} : { feedback: approval.feedback }),
       }
     const invoke = method as (
@@ -1856,7 +1857,7 @@ export class ZoteroService extends Service {
     this.diagnostics.sink.info('write.gate', `write policy decision: ${policy}`, {
       tool: call.exec.name,
     })
-    if (policy === 'declined') return { approved: false }
+    if (policy === 'declined') return { approved: false, stage: 'session-approval' }
     if (policy === 'unavailable') {
       this.diagnostics.sink.error('write.gate', 'approval channel unavailable; write refused', {
         tool: call.exec.name,

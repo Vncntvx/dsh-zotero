@@ -1,11 +1,13 @@
 import { boolField, numberField } from '../../json.ts'
+import type { ZoteroWriteDeclinedStage } from '../../types.ts'
 
 /**
  * The write projection view, decoded once for every reader. `kind` is the
  * only field the shared row needs, so the arms below carry the counts a tool
  * reported beside it:
  *
- * - `declined`: the plan card was answered without approval; nothing written.
+ * - `declined`: session approval or plan review stopped the write; nothing was
+ *   written.
  * - `committed-unverified`: the write landed but its saved state was never
  *   proven, and the tool's own answer says not to retry.
  * - `applied`: the write reported its applied fact, and counts are null on
@@ -34,6 +36,7 @@ type WriteKind = (typeof WRITE_KINDS)[number]
 export interface WriteMetaView {
   readonly unchanged?: boolean
   readonly kind: WriteKind
+  readonly stage?: ZoteroWriteDeclinedStage
   readonly restoredCount: number | null
   readonly failedCount: number | null
   readonly createdCount: number | null
@@ -59,8 +62,10 @@ function writeKindOf(value: unknown): WriteKind {
  * the tool's own rendered text carries the full statement either way.
  */
 export function writeMetaOf(meta: Record<string, unknown>): WriteMetaView {
+  const stage = meta['stage']
   return {
     kind: writeKindOf(meta['kind']),
+    ...(stage === 'session-approval' || stage === 'plan-review' ? { stage } : {}),
     ...(boolField(meta, 'unchanged') === true ? { unchanged: true } : {}),
     restoredCount: numberField(meta, 'restoredCount') ?? null,
     failedCount: numberField(meta, 'failedCount') ?? null,

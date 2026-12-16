@@ -10,7 +10,7 @@ export const SCHOLARLY_SAVE_STATES = [
 export function scholarlySaveOutcome(
   state: (typeof SCHOLARLY_SAVE_STATES)[number],
 ): ZoteroCreateItemOutcome {
-  if (state === 'declined') return { kind: 'declined' }
+  if (state === 'declined') return { kind: 'declined', stage: 'plan-review' }
   const identity = {
     ref: 'zotero://user/0/item/NOTE0001?server=srv-save',
     key: 'NOTE0001',

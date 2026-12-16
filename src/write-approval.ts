@@ -20,7 +20,7 @@
  *
  * Approval-settlement map ({@link requestWriteApproval}):
  * - `allowed-once` → proceed to plan-review.
- * - `rejected` → `declined` (no plan card, no network).
+ * - `rejected` → a session-approval decline (no plan card, no network).
  * - `cancelled` → the harness abort (`TOOL_ABORTED`), never a decline: the
  *   official `user-approval` vocabulary produces it only by aborting the
  *   request's signal, so a withdrawal must not read as a user decision.
@@ -36,10 +36,10 @@
  *
  * Plan-settlement map ({@link askPlanApproval}):
  * - `ASK_ABORTED` → harness `TOOL_ABORTED` (caller cancelled).
- * - `ASK_CANCELLED` → `{approved:false}` (the user dismissed the plan review to talk;
+ * - `ASK_CANCELLED` → a plan-review decline (the user dismissed the plan review to talk;
  *   the official plan card settles the non-approve path this way, never as a
- *   `Cancel` option label). Callers return `kind: 'declined'`.
- * - any other answer without `Apply` → `{approved:false}` (`declined`);
+ *   `Cancel` option label). Callers return `kind: 'declined'` with its stage.
+ * - any other answer without `Apply` → a plan-review decline;
  *   a custom answer retains its complete feedback and always declines.
  * - no channel / ask infrastructure failure → `ZOTERO_WRITE_APPROVAL_UNAVAILABLE`
  *   (fail closed; not a user decision, not Zotero write auth).
@@ -63,7 +63,7 @@ import {
   ZoteroError,
 } from './errors.js'
 import { PERSONAL_LIBRARY } from './refs.js'
-import type { ZoteroWriteRisk } from './types.js'
+import type { ZoteroWriteDeclinedStage, ZoteroWriteRisk } from './types.js'
 import type { ZoteroWriteCall } from './write-call.js'
 
 /** The label the plan-review question is answered with to apply the write. */
@@ -214,7 +214,12 @@ export async function requestWriteApproval(
  * @throws {HarnessError} the harness's own abort when the caller cancelled.
  */
 export type WritePlanDecision =
-  { readonly approved: true } | { readonly approved: false; readonly feedback?: string }
+  | { readonly approved: true }
+  | {
+      readonly approved: false
+      readonly stage: ZoteroWriteDeclinedStage
+      readonly feedback?: string
+    }
 
 export async function askPlanApproval(
   ctx: Context,
@@ -260,9 +265,12 @@ export async function askPlanApproval(
     // Exactly one answer carries the plan question. More than one is a client
     // protocol violation; deny rather than guess which answer to honor.
     const item = items.length === 1 ? items[0] : undefined
-    if (item === undefined) return { approved: false }
-    if (item.custom !== undefined) return { approved: false, feedback: item.custom }
-    return { approved: item.selected.length === 1 && item.selected[0] === APPROVE_LABEL }
+    if (item === undefined) return { approved: false, stage: 'plan-review' }
+    if (item.custom !== undefined)
+      return { approved: false, stage: 'plan-review', feedback: item.custom }
+    return item.selected.length === 1 && item.selected[0] === APPROVE_LABEL
+      ? { approved: true }
+      : { approved: false, stage: 'plan-review' }
   } catch (error) {
     if (isAskCode(error, 'ASK_ABORTED') || exec.signal.aborted) {
       throw abortError(exec.signal, error)
@@ -271,7 +279,7 @@ export async function askPlanApproval(
     // ASK_CANCELLED — a user decision, not a missing channel. Map it to the
     // same non-approve outcome as choosing Cancel on a generic question UI.
     if (isAskCode(error, 'ASK_CANCELLED')) {
-      return { approved: false }
+      return { approved: false, stage: 'plan-review' }
     }
     // NO_PROVIDER, CALLER_NOT_LIVE, DELEGATED_CALLER, BAD_INTENT, and any
     // other infrastructure failure: no channel can answer, so the write

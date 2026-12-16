@@ -209,3 +209,30 @@ Note: diagnostic records stay in the current process memory and are cleared when
 
 - Self-check: `node -e 'require("node:dns").lookup("api.openalex.org",{all:true},(e,a)=>console.log(e||a))'`; a real public address such as `104.20.x.x` means it took effect.
 - Boundary: do not relax the plugin's address judgment to make this pass; `redir-host` also works but loses fake-IP's routing and leak-protection benefits.
+
+## 29. Zotero writes are rejected before plan review in a Full access session
+
+- Symptom: `writeEnabled` is on and the write tools are registered, but a call is declined without showing a plan-review card.
+- Cause: `writeEnabled` registers Agent write tools, but the session approval policy controls whether a call reaches plan review. The Full access preset uses `sandbox: danger-full-access` and `approval: never`, so it rejects writes before showing a plan card. A `session-approval` stage means the session gate stopped the write, either because of policy or a user refusal. A `plan-review` stage means the plan was not approved. DSH returns `rejected` for both, so use `stage` to identify the gate.
+- Fix: update the `permission` row in the current profile's `cordis.patch.yml`. The patch replaces that row's entire `config`, so preserve its existing presets and add `zotero-full-access` to `presets`:
+
+  ```yaml
+  - id: permission
+    name: '@deepseek-ai/dsh-permission-presets'
+    config:
+      presets:
+        read-only:
+          sandbox: read-only
+          approval: ask
+        workspace-write:
+          sandbox: workspace-write
+          approval: ask
+        danger-full-access:
+          sandbox: danger-full-access
+          approval: never
+        zotero-full-access:
+          sandbox: danger-full-access
+          approval: ask
+  ```
+
+  After saving, select `zotero-full-access` in the current session's Permissions options, or run `/permission zotero-full-access` from an entry point that supports permission commands, then retry the write. To make it the default for new sessions, select it in the Default session permission row under General settings. `approval: ask` retains Full access file permissions and enables session approval followed by Zotero plan review.

@@ -226,7 +226,7 @@ describe('zotero_batch_items presentation', () => {
     const render = tool().output.render
     expect(render({}, { kind: 'declined' })[0]).toEqual({
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text: 'Declined: the write was not approved. Nothing was written.',
     })
 
     const appliedText = (

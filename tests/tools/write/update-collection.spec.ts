@@ -171,7 +171,7 @@ describe('zotero_update_collection', () => {
     expect(tool.output.render!(args, { kind: 'declined' })).toEqual([
       {
         type: 'text',
-        text: 'Declined: the user answered the plan without approving. Nothing was written.',
+        text: 'Declined: the write was not approved. Nothing was written.',
       },
     ])
     expect(

@@ -54,7 +54,11 @@ describe('write plan approval', () => {
       await lane.runTool('zotero_create_note', { markdown: 'x' }),
       'zotero_create_note',
     )
-    expect(result.value).toEqual({ kind: 'declined', feedback: 'Please change the note content' })
+    expect(result.value).toEqual({
+      kind: 'declined',
+      stage: 'plan-review',
+      feedback: 'Please change the note content',
+    })
     expect(result.content).toContainEqual({
       type: 'text',
       text: 'User feedback:\nPlease change the note content',

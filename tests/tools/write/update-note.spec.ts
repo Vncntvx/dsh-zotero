@@ -79,7 +79,7 @@ describe('zotero_update_note', () => {
         await lane.runTool(name, { ...target, markdown: '1234567890' }),
         name,
       )
-      expect(result.value).toEqual({ kind: 'declined' })
+      expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
       const blank = await lane.runTool(name, { ...target, markdown: ' \n ' })
       expect(blank.isError).toBe(true)
     }
@@ -89,7 +89,7 @@ describe('zotero_update_note', () => {
         await lane.runTool('zotero_update_note', { ref: NOTE_REF, markdown: '12345678901' }),
         'zotero_update_note',
       ).value,
-    ).toEqual({ kind: 'declined' })
+    ).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks).toHaveLength(3)
     expect(lane.mock.requests.every((request) => request.method === 'GET')).toBe(true)
   })
@@ -165,7 +165,7 @@ describe('zotero_update_note', () => {
       await lane.runTool('zotero_update_note', { ref: NOTE_REF, markdown: '# Updated' }),
       'zotero_update_note',
     )
-    expect(result.value).toEqual({ kind: 'declined' })
+    expect(result.value).toEqual({ kind: 'declined', stage: 'session-approval' })
     expect(approvalAsks).toHaveLength(1)
     expect(lane.mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
   })

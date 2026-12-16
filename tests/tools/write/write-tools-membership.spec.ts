@@ -106,7 +106,7 @@ describe('zotero_update_item_tags and zotero_update_item_collections', () => {
       }),
       'zotero_update_item_tags',
     )
-    expect(tagsResult.value).toEqual({ kind: 'declined' })
+    expect(tagsResult.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     const collectionResult = expectValue(
       await lane.runTool('zotero_update_item_collections', {
         ref: `zotero://user/0/item/${ITEM_KEY}`,
@@ -114,7 +114,7 @@ describe('zotero_update_item_tags and zotero_update_item_collections', () => {
       }),
       'zotero_update_item_collections',
     )
-    expect(collectionResult.value).toEqual({ kind: 'declined' })
+    expect(collectionResult.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
   })
 
@@ -133,7 +133,7 @@ describe('zotero_update_item_tags and zotero_update_item_collections', () => {
       }),
       'zotero_update_item_tags',
     )
-    expect(tagsResult.value).toEqual({ kind: 'declined' })
+    expect(tagsResult.value).toEqual({ kind: 'declined', stage: 'plan-review' })
 
     ScriptedQuestions.rejection = new UserQuestionError(
       'the user cancelled ask_user_question',
@@ -146,7 +146,7 @@ describe('zotero_update_item_tags and zotero_update_item_collections', () => {
       }),
       'zotero_update_item_collections',
     )
-    expect(collectionResult.value).toEqual({ kind: 'declined' })
+    expect(collectionResult.value).toEqual({ kind: 'declined', stage: 'plan-review' })
     expect(lane.mock.requests.some((request) => request.method === 'PATCH')).toBe(false)
   })
 })

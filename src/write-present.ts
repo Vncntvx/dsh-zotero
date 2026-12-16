@@ -6,7 +6,7 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ToolResult, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { asRecord } from './json.js'
-import type { ZoteroWriteCommittedUnverified } from './types.js'
+import type { ZoteroWriteCommittedUnverified, ZoteroWriteDeclined } from './types.js'
 
 /**
  * The completed-result metadata as a record: undefined for failed calls
@@ -23,16 +23,22 @@ export function metaRecordOf(result: ToolResult): Record<string, unknown> | unde
 }
 
 /**
- * The declined-write content: the user answered the plan without approving,
- * so nothing was written. Shared by the write tools so the wording
- * cannot drift between them.
+ * The declined-write content names the approval stage when recorded. Older
+ * outcomes without a stage use neutral wording rather than guessing what the
+ * user saw.
  * @returns the single declined text block.
  */
-export function renderDeclined(value: { readonly feedback?: string } = {}): ContentBlock[] {
+export function renderDeclined(value: Partial<ZoteroWriteDeclined> = {}): ContentBlock[] {
+  const text =
+    value.stage === 'session-approval'
+      ? 'Declined: session approval was not granted, so the plan review was not shown. Nothing was written.'
+      : value.stage === 'plan-review'
+        ? 'Declined: the plan review was not approved. Nothing was written.'
+        : 'Declined: the write was not approved. Nothing was written.'
   const blocks: ContentBlock[] = [
     {
       type: 'text',
-      text: 'Declined: the user answered the plan without approving. Nothing was written.',
+      text,
     },
   ]
   if (value.feedback !== undefined)
@@ -127,7 +133,7 @@ export function presentCreateResultView(
   const record = metaRecordOf(result)
   if (record === undefined) return undefined
   if (record.kind === 'declined') {
-    return { card: 'generic', title: declinedTitle(noun) }
+    return { card: 'generic', title: declinedWriteTitle(noun, record.stage) }
   }
   if (record.kind === 'committed-unverified') {
     return {
@@ -147,7 +153,7 @@ export function createWritePresentationMeta(
   value:
     | { kind: 'applied'; ref: string; key: string; version: number }
     | CommittedUnverifiedLike
-    | { kind: 'declined'; readonly feedback?: string },
+    | ZoteroWriteDeclined,
 ): JsonValue {
   if (value.kind === 'applied') {
     return { kind: 'applied', ref: value.ref, key: value.key, version: value.version }
@@ -169,7 +175,11 @@ export function createWritePresentationMeta(
       ...(value.serverId === undefined ? {} : { serverId: value.serverId }),
     }
   }
-  return { kind: 'declined', ...(value.feedback === undefined ? {} : { feedback: value.feedback }) }
+  return {
+    kind: 'declined',
+    ...(value.stage === undefined ? {} : { stage: value.stage }),
+    ...(value.feedback === undefined ? {} : { feedback: value.feedback }),
+  }
 }
 
 /**
@@ -187,18 +197,16 @@ export function listUpdatePresentationMeta(
         removed: readonly unknown[]
       }
     | CommittedUnverifiedLike
-    | { kind: 'declined'; readonly feedback?: string },
+    | ZoteroWriteDeclined,
 ): JsonValue {
-  if (value.kind === 'committed-unverified') return createWritePresentationMeta(value)
-  return value.kind === 'applied'
-    ? {
-        kind: 'applied',
-        ref: value.ref,
-        version: value.version,
-        addedCount: value.added.length,
-        removedCount: value.removed.length,
-      }
-    : { kind: 'declined', ...(value.feedback === undefined ? {} : { feedback: value.feedback }) }
+  if (value.kind !== 'applied') return createWritePresentationMeta(value)
+  return {
+    kind: 'applied',
+    ref: value.ref,
+    version: value.version,
+    addedCount: value.added.length,
+    removedCount: value.removed.length,
+  }
 }
 
 /** The closing line of every write receipt: the library version and its serving instance. */
@@ -211,6 +219,7 @@ export const DECLINED_OUTPUT_SCHEMA = {
   additionalProperties: false,
   properties: {
     kind: { type: 'string', enum: ['declined'], required: true },
+    stage: { type: 'string', enum: ['session-approval', 'plan-review'] },
     feedback: { type: 'string' },
   },
 } as const
@@ -303,7 +312,7 @@ interface UpdateListRenderOptions {
 /** Render the receipt blocks for a tags or collections update tool. */
 export function renderUpdateList(
   value:
-    | { kind: 'declined'; readonly feedback?: string }
+    | ZoteroWriteDeclined
     | CommittedUnverifiedLike
     | {
         kind: 'applied'
@@ -355,7 +364,9 @@ export function unverifiedPresentationMeta(value: ZoteroWriteCommittedUnverified
 }
 
 /** The declined-arm title every write result card shares. */
-function declinedTitle(noun: string): string {
+export function declinedWriteTitle(noun: string, stage?: unknown): string {
+  if (stage === 'session-approval') return `Zotero ${noun}: session approval not granted`
+  if (stage === 'plan-review') return `Zotero ${noun}: plan review not approved`
   return `Zotero ${noun}: declined, nothing written`
 }
 
@@ -372,7 +383,7 @@ export function presentUpdateResultView(
   const record = metaRecordOf(result)
   if (record === undefined) return undefined
   if (record.kind === 'declined') {
-    return { card: 'generic', title: declinedTitle(noun) }
+    return { card: 'generic', title: declinedWriteTitle(noun, record.stage) }
   }
   if (record.kind === 'committed-unverified') {
     return { card: 'generic', title: unverifiedTitle(noun) }
@@ -404,7 +415,7 @@ export function presentDeleteResultView(
   const record = metaRecordOf(result)
   if (record === undefined) return undefined
   if (record.kind === 'declined') {
-    return { card: 'generic', title: declinedTitle(declinedNoun) }
+    return { card: 'generic', title: declinedWriteTitle(declinedNoun, record.stage) }
   }
   if (record.kind === 'committed-unverified') {
     return { card: 'generic', title: unverifiedTitle(deletedNoun) }
@@ -531,7 +542,10 @@ export function presentBatchItemsResultView(result: ToolResult): ToolResultView 
   const record = metaRecordOf(result)
   if (record === undefined) return undefined
   if (record.kind === 'declined') {
-    return { card: 'generic', title: 'Zotero batch items: declined, nothing written' }
+    return {
+      card: 'generic',
+      title: declinedWriteTitle('batch items', record.stage),
+    }
   }
   const kind = record.kind === 'partial' || record.kind === 'failed' ? record.kind : 'applied'
   const created = typeof record.createdCount === 'number' ? record.createdCount : 0

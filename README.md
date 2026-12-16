@@ -102,11 +102,11 @@ Agent 根据任务动态加载研究 SOP，完成单篇速读、证据比较、�
   - **状态恢复**：按 Zotero 实例记住选中条目、当前分段、展开的合集分支、滚动位置与子条目分页。
   - **解析阅读**：启用文档解析组件后，动作行可打开以论文标题命名的解析标签页（全文、插图、选段解释）；「解析文档管理」列出全部产物，支持筛选、逐行打开或重新解析、批量删除。
 - **可选能力（默认关闭）**
-  - **文献写入**：开启 `writeEnabled` 后注册 15 个 Agent 写入工具，仅写个人库，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作；每个 Agent 写入工具调用经过能力检查、会话审批与计划审查卡，未核验的提交显示「已提交未确认」。
+  - **文献写入**：开启 `writeEnabled` 后注册 15 个 Agent 写入工具，仅写个人库，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作。
   - **学术检索**（`dsh-zotero/scholarly`）：完整工具面包含 7 个工具，覆盖 arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC 与 DBLP；其中 `scholarly_save_to_zotero` 还需要启用 `writeEnabled`，结果融合去重并标出「已在本地库」，可读开放获取全文、追踪引文网络、获取权威引用、核验参考文献与撤稿状态，在你明确要求时保存入库。
   - **文档解析**（`dsh-zotero/enrichment`）：启用即表示接受向 MinerU 外发你主动提交的文档；解析需显式指定一个 Zotero PDF 附件或公开 PDF URL，成功后普通检索与学术全文精读复用 Markdown 产物并保留插图。
   - **语义排序**（`dsh-zotero/enrichment`）：本地语义排序在 CPU 上运行六档嵌入模型，结果与 BM25 经 RRF 融合，片段标注词法、语义或混合命中；模型可在设置中下载、校验与删除。
-  - **文档阅读器**（`dsh-zotero/reader`）：在右侧标签页打开本地 PDF、网页快照、Markdown、纯文本和 Zotero 笔记，显示并编辑原生标注与笔记，支持选区翻译、区域截图、引用与证据定位；启用 `userWriteEnabled` 后，Reader 中个人库附件的用户标注和笔记由 owner Remote 直接写入，不要求活动中的对话轮次或 Agent 会话审批；Agent 发起的写入仍需会话审批和计划审查。
+  - **文档阅读器**（`dsh-zotero/reader`）：在右侧标签页打开本地 PDF、网页快照、Markdown、纯文本和 Zotero 笔记，显示并编辑原生标注与笔记，支持选区翻译、区域截图、引用与证据定位；启用 `userWriteEnabled` 后，可从 Reader 将个人库附件的用户标注和笔记直接写入 Zotero。
 
 交互方式、界面分工与运行边界详见[产品模型](docs/product-model.md)。
 

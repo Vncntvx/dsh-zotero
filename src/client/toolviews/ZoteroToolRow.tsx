@@ -25,7 +25,7 @@ import css from './toolviews.module.css'
 
 interface ToolRowRenderContext {
   readonly isRunning: boolean
-  readonly isDeclined: boolean
+  readonly declineLabel: string | null
   readonly isUnverified: boolean
   readonly state: 'preparing' | 'running' | 'ok' | 'error' | 'stopped'
 }
@@ -95,18 +95,25 @@ export function ZoteroToolRow({
   // outcome added to the write projection cannot be classified here but not
   // there. Reading `meta.kind` directly instead would put a value-import
   // cycle between `presenters` and `decoders` to save one line.
-  const writeKind = writeMetaOf(metaOf(block) ?? {}).kind
-  const isDeclined = writeKind === 'declined'
+  const write = writeMetaOf(metaOf(block) ?? {})
+  const isDeclined = write.kind === 'declined'
+  const declineLabel = isDeclined
+    ? write.stage === 'session-approval'
+      ? t('toolDeclinedSessionApproval')
+      : write.stage === 'plan-review'
+        ? t('toolDeclinedPlanReview')
+        : t('toolDeclined')
+    : null
   // A write that committed but could not be verified is neither a success nor
   // a failure: the outcome is unproven, and the row has to say so before any
   // body can pick the right receipt.
-  const isUnverified = !isDeclined && state === 'ok' && writeKind === 'committed-unverified'
+  const isUnverified = !isDeclined && state === 'ok' && write.kind === 'committed-unverified'
 
   const failureLine = state === 'error' && !isDeclined ? (errorSummary ?? t('toolFailed')) : null
   const stoppedLine = state === 'stopped' ? t('toolStopped') : null
   const cautionLine = isUnverified ? t('toolUnverified') : null
-  const displaySummary = isDeclined
-    ? t('toolDeclined')
+  const displaySummary = declineLabel
+    ? declineLabel
     : (failureLine ?? stoppedLine ?? cautionLine ?? summary)
 
   const collapsedContent = useMemo(() => {
@@ -132,8 +139,8 @@ export function ZoteroToolRow({
   const open = expanded && expandable
 
   const renderContext = useMemo<ToolRowRenderContext>(
-    () => ({ isRunning, isDeclined, isUnverified, state }),
-    [isRunning, isDeclined, isUnverified, state],
+    () => ({ isRunning, declineLabel, isUnverified, state }),
+    [isRunning, declineLabel, isUnverified, state],
   )
 
   // No memo here: every parent render passes a fresh children closure, so a
