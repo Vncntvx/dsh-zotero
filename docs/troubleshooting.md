@@ -213,25 +213,17 @@
 ## 29. Full access 会话中的 Zotero 写入在计划审查前被拒绝
 
 - **现象**：已开启 `writeEnabled`，写工具也已注册，但调用直接返回拒绝结果，没有显示计划审查卡。
-- **原因**：`writeEnabled` 注册 Agent 写入工具，会话审批策略则决定调用能否进入计划审查。Full access 预设使用 `sandbox: danger-full-access` 和 `approval: never`，因此会在计划卡出现前拒绝写入。`stage: "session-approval"` 表示会话审批环节未放行，可能由策略或用户拒绝导致。`stage: "plan-review"` 表示计划未获批准。DSH 对两种拒绝都返回 `rejected`，可根据 `stage` 判断未通过的审批环节。
-- **排查**：在当前 profile 的 `cordis.patch.yml` 中更新 `permission` 行。该 patch 会替换该行的整个 `config`，请保留现有预设，并将 `zotero-full-access` 加入 `presets`：
+- **原因**：`writeEnabled` 注册 Agent 写入工具，会话审批策略则决定调用能否进入计划审查。Full access 预设使用不受限的沙箱，并把审批策略设为 `never`，因此会在计划卡出现前拒绝写入。`stage: "session-approval"` 表示会话审批环节未放行，可能由策略或用户拒绝导致。`stage: "plan-review"` 表示计划未获批准。DSH 对两种拒绝都返回 `rejected`，可根据 `stage` 判断未通过的审批环节。
+- **排查**：在当前 profile 的 `cordis.patch.yml` 中更新 `permission` 行。该 patch 会替换该行的整个 `config`，请保留现有预设，并新增一个 `zotero-full-access` 预设：`sandbox` 取与 Full access 预设相同的值，`approval` 设为 `ask`。例如（把占位值替换为 Full access 预设的 `sandbox` 值，并保留其余预设）：
 
   ```yaml
   - id: permission
     name: '@deepseek-ai/dsh-permission-presets'
     config:
       presets:
-        read-only:
-          sandbox: read-only
-          approval: ask
-        workspace-write:
-          sandbox: workspace-write
-          approval: ask
-        danger-full-access:
-          sandbox: danger-full-access
-          approval: never
+        # 保留现有预设，包括 Full access 预设
         zotero-full-access:
-          sandbox: danger-full-access
+          sandbox: '<Full access 预设的 sandbox 值>'
           approval: ask
   ```
 

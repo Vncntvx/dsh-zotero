@@ -77,7 +77,7 @@ export async function setupCompositionLane(
     ['@deepseek-ai/dsh-session-projection', { default: SessionProjectionRegistry }],
     ['@deepseek-ai/dsh-system-prompt', { default: SystemPrompt }],
     ['@deepseek-ai/dsh-tools', { default: ToolRuntime }],
-    ['dsh-zotero/cordis', await import('../../../src/cordis.js')],
+    ['dsh-zotero', await import('../../../src/index.js')],
     ['dsh-zotero/scholarly', { default: ScholarlyService }],
     ['dsh-zotero/library', { default: ZoteroLibraryService }],
     ['dsh-zotero/enrichment', { default: EnrichmentService }],

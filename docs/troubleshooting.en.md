@@ -213,25 +213,17 @@ Note: diagnostic records stay in the current process memory and are cleared when
 ## 29. Zotero writes are rejected before plan review in a Full access session
 
 - Symptom: `writeEnabled` is on and the write tools are registered, but a call is declined without showing a plan-review card.
-- Cause: `writeEnabled` registers Agent write tools, but the session approval policy controls whether a call reaches plan review. The Full access preset uses `sandbox: danger-full-access` and `approval: never`, so it rejects writes before showing a plan card. A `session-approval` stage means the session gate stopped the write, either because of policy or a user refusal. A `plan-review` stage means the plan was not approved. DSH returns `rejected` for both, so use `stage` to identify the gate.
-- Fix: update the `permission` row in the current profile's `cordis.patch.yml`. The patch replaces that row's entire `config`, so preserve its existing presets and add `zotero-full-access` to `presets`:
+- Cause: `writeEnabled` registers Agent write tools, but the session approval policy controls whether a call reaches plan review. The Full access preset uses an unrestricted sandbox and sets `never` as its approval policy, so it rejects writes before showing a plan card. A `session-approval` stage means the session gate stopped the write, either because of policy or a user refusal. A `plan-review` stage means the plan was not approved. DSH returns `rejected` for both, so use `stage` to identify the gate.
+- Fix: update the `permission` row in the current profile's `cordis.patch.yml`. The patch replaces that row's entire `config`, so preserve its existing presets and add a `zotero-full-access` preset whose `sandbox` matches the existing Full access preset and whose `approval` is `ask`. For example (replace the placeholder with the Full access preset's sandbox value and keep the other presets):
 
   ```yaml
   - id: permission
     name: '@deepseek-ai/dsh-permission-presets'
     config:
       presets:
-        read-only:
-          sandbox: read-only
-          approval: ask
-        workspace-write:
-          sandbox: workspace-write
-          approval: ask
-        danger-full-access:
-          sandbox: danger-full-access
-          approval: never
+        # keep the existing presets, including the Full access preset
         zotero-full-access:
-          sandbox: danger-full-access
+          sandbox: '<Full access preset sandbox value>'
           approval: ask
   ```
 
