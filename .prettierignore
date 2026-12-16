@@ -10,6 +10,11 @@ package-lock.json
 .workbuddy/
 .zcode/
 .codebuddy/
+# planning-with-files workflow state: the same category, kept out of the
+# release gate's surface while the plan is in flight.
+task_plan.md
+findings.md
+progress.md
 
 # Model bundles are byte-pinned by SHA-256 in the catalog; `manifest.json` is
 # compared verbatim by the loader, so prettier must never touch it.

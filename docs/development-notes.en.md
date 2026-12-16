@@ -2,9 +2,9 @@
 
 # Development Notes
 
-<!-- harness-reviewed: 0.3.0-rc.1 -->
+<!-- harness-reviewed: 0.3.0-rc.3 -->
 
-Current host contract review: 2026-12-15, pin `0.3.0-rc.1`. Every entry has been checked against the current implementation and tests.
+Current host contract review: 2026-12-16, pin `0.3.0-rc.3`. Every entry has been checked against the current implementation and tests.
 
 ## Position
 

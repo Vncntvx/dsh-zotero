@@ -45,9 +45,12 @@ git -C ../deepseek-harness grep -n -E 'ClientBundleRegistration|ClientModuleMeta
 git -C ../deepseek-harness grep -n 'stylesheets' "dsh-v$pin" -- packages/client/ui-renderer/src/client/styles
 git -C ../deepseek-harness show "dsh-v$pin:packages/client/ui-chat/src/client/contract/chat-nodes.ts" | rg -n 'export function isSettledTool' -A 3
 git -C ../deepseek-harness show "dsh-v$pin:packages/client/ui-tool/src/client/tool/models/tool-call-model.ts" | rg -n 'export function resultText' -A 13
+git -C ../deepseek-harness show "dsh-v$pin:packages/core/agent/src/index.ts" | rg -n '  register\(agent' -A 3
 ```
 
 The client bundle hands its stylesheets over with the upstream `meta.stylesheets` shape; `build-client` fails when the stylesheets are missing or the shape changes. `isSettledTool` is publicly exported from `@deepseek-ai/dsh-client-ui-chat/client`; `resultText` has no public entry. Both mirrors are reused by the host half, so neither can become a value import. If an upstream implementation changes (especially the empty-content-with-error fallback and the `preparing` decision), update the degradation matrix in `tests/client/presenters.spec.ts` with it.
+
+This repository's test support calls `ctx.agents.register(agent)` (`tests/host/support/enrichment-parse-endpoints.ts`, `tests/host/support/enrichment-parse-jobs.ts`). Upstream is moving it to a testing subpath: `AgentRegistry.register` of `@deepseek-ai/dsh-agent` is superseded by `registerTestAgent(ctx, agent)` of `@deepseek-ai/dsh-agent-loop-testkit`. The `0.3.0-rc.3` tag carries both, so nothing changes now; when the target tag no longer exports `register(agent` while the testkit exports `registerTestAgent`, change those two call sites to `registerTestAgent(ctx, agent)` and keep no compatibility branch.
 
 On each pin bump, review the client registration and renderer's `meta.stylesheets` contract: the build verifies the bundle metadata, and the browser smoke checks that the host renderer applies the settings stylesheet. The mounted credentials service resolves the credentials and must hold a value for each configured reference.
 

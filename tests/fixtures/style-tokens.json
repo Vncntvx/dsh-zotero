@@ -1,5 +1,5 @@
 {
-  "harness": "0.3.0-rc.1",
+  "harness": "0.3.0-rc.3",
   "dsw": [
     "--dsw-alias-appearance-selected-border",
     "--dsw-alias-appearance-selected-fill",

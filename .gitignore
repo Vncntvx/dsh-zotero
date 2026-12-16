@@ -26,6 +26,15 @@ yarn-error.log*
 .workbuddy/
 .codebuddy/
 
+# planning-with-files workflow state: local agent state, never published
+task_plan.md
+findings.md
+progress.md
+.mode
+.nonce
+.plan-attestation
+.stop_blocks
+
 # Local dev overlays carry absolute checkout paths; ship the templates instead
 dev.cordis.yml
 dev-lib.cordis.yml

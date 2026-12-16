@@ -1,5 +1,5 @@
 {
-  "pin": "dsh-v0.3.0-rc.1",
+  "pin": "dsh-v0.3.0-rc.3",
   "source": "packages/client/tsdown.client.ts",
   "note": "Verbatim regular-expression patterns and flags from the immutable harness pin tag; re-extract after a pin bump.",
   "inlineSafe": {

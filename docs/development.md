@@ -45,9 +45,12 @@ git -C ../deepseek-harness grep -n -E 'ClientBundleRegistration|ClientModuleMeta
 git -C ../deepseek-harness grep -n 'stylesheets' "dsh-v$pin" -- packages/client/ui-renderer/src/client/styles
 git -C ../deepseek-harness show "dsh-v$pin:packages/client/ui-chat/src/client/contract/chat-nodes.ts" | rg -n 'export function isSettledTool' -A 3
 git -C ../deepseek-harness show "dsh-v$pin:packages/client/ui-tool/src/client/tool/models/tool-call-model.ts" | rg -n 'export function resultText' -A 13
+git -C ../deepseek-harness show "dsh-v$pin:packages/core/agent/src/index.ts" | rg -n '  register\(agent' -A 3
 ```
 
 客户端 bundle 按上游 `meta.stylesheets` 交接样式，`build-client` 在样式表缺失或改形状时报错。`isSettledTool` 由上游 `@deepseek-ai/dsh-client-ui-chat/client` 公开导出，`resultText` 没有公开入口，两个镜像都在 host 半被复用，因此不能改成值导入。上游实现若有变化（尤其是"空内容 + 错误"的回退、"preparing" 的判定），同步 `tests/client/presenters.spec.ts` 的退化矩阵。
+
+本仓库的测试支撑层调用 `ctx.agents.register(agent)`（`tests/host/support/enrichment-parse-endpoints.ts`、`tests/host/support/enrichment-parse-jobs.ts`）。上游正在把它移到测试子路径：`@deepseek-ai/dsh-agent` 的 `AgentRegistry.register` 由 `registerTestAgent(ctx, agent)`（`@deepseek-ai/dsh-agent-loop-testkit`）取代。`0.3.0-rc.3` 的标签里两者都在，因此当前不改；当目标标签不再导出 `register(agent` 而 testkit 导出 `registerTestAgent` 时，把这两处改成 `registerTestAgent(ctx, agent)`，不要保留兼容分支。
 
 升级时复核客户端注册与渲染器的 `meta.stylesheets` 契约：构建检查 bundle 元数据，浏览器冒烟检查宿主渲染器是否应用设置页样式。凭据由已挂载的 credentials 服务解析，该服务要为已配置的引用提供值。
 
