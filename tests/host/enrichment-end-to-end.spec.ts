@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -46,7 +46,12 @@ afterEach(async () => {
 })
 
 async function boot(serverId: string | null = null) {
-  tempDir = mkdtempSync(join(tmpdir(), 'dsh-zotero-enrichment-e2e-'))
+  // The store's root is one canonical output directory
+  // (`docs/architecture.en.md`), so the fixture names the real path rather
+  // than the runner's alias for it: on macOS the temporary directory is a
+  // symlink, and a store built on the alias would name a directory the
+  // production resolver never returns.
+  tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-zotero-enrichment-e2e-')))
   const store = new ParsedArtifactStore(tempDir)
   const parse = vi.fn<typeof parseOnce>(async () => {
     throw new Error('ordinary reading cannot start a parse without an explicit user operation')

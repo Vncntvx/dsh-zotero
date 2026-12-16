@@ -178,7 +178,7 @@ const READ_DELIVERY_SENTENCE =
 const READ_FULLTEXT_SENTENCE =
   'zotero_retrieve mode="fulltext" reads one document (bounded by maxFulltextChars) in source order. complete=true reads the whole bounded document in one call: when the result names a spillRef, read that handle for the complete text; otherwise the result contains the complete text inline. Without complete, start at start=0 and repeat with start=nextStart plus the previous window\'s continuation token until isTruncated is false, concatenating each window text in order. Source or generation changes between windows are refused. Windows use inline or file delivery per budget; inputTruncated marks where the bound cut the source. A spillRef on the first window names a stored copy of the whole bounded document; read that handle when the complete text is wanted in one place. textFormat "markdown" is parsed Markdown; "text" is Zotero index text. When dsh-zotero/enrichment is composed, a source artifactId addresses a stored parsed artifact, including URL-sourced documents; a source ref addresses a Zotero attachment. Parsing requires explicit user submission of a target PDF.'
 
-const READ_EVIDENCE_SENTENCE =
+export const READ_EVIDENCE_SENTENCE =
   "truncated, coverage, attachments, matchedFields, sourcesSkipped, and an empty evidence array are honest signals. Absence is not evidence: an unindexed or unread attachment is a named gap in coverage rather than a file with nothing to say, and a hit whose matchedFields is comment is the annotator's own view, not the paper's words. Only annotations carry Zotero's own page labels; never invent page numbers from full text. Refs are checked for database instance match against the running Zotero instance and fail closed on mismatch."
 
 /** Every write name the plugin can put on a step's surface. */
@@ -348,6 +348,15 @@ export const WRITE_UNAVAILABLE_SENTENCE =
 export const ZOTERO_UNAVAILABLE_SENTENCE =
   'No Zotero tool is available in this step. Do not use another route to read or change the library; explain that Zotero access is unavailable in this step.'
 
+/**
+ * The research sentence: how a multi-step request reaches the library. It
+ * tells the model to call a tool, so it rides on the steps that admit one —
+ * a step with no Zotero tool is told that the library is unavailable instead,
+ * and must not also be told to call one.
+ */
+export const RESEARCH_SKILL_SENTENCE =
+  'Use an available Zotero research skill when the user requests a multi-step research workflow. For a single lookup, read, or export, call the relevant tool directly. When a required source or corpus is unspecified, ask for it before beginning the workflow.'
+
 /** Which Zotero entry points one step admits. */
 interface ZoteroSurface {
   readonly reads: ReadonlySet<string>
@@ -422,6 +431,7 @@ function readParagraphsOf(config: ReadCapsConfig, surface?: ZoteroSurface): read
         ]
       : []),
     READ_DELIVERY_SENTENCE,
+    READ_EVIDENCE_SENTENCE,
     ...fulltext,
   ]
 }
@@ -442,7 +452,7 @@ function runtimeGuidanceOf(
   if (surface !== undefined && surface.reads.size === 0 && surface.writes.length === 0)
     return writeGuidance
 
-  return [...readParagraphsOf(config, surface), writeGuidance].join('\n')
+  return [RESEARCH_SKILL_SENTENCE, ...readParagraphsOf(config, surface), writeGuidance].join('\n')
 }
 
 /** Register policy using the tool admission captured for each assembly. */
@@ -452,12 +462,13 @@ export function registerPromptSection(ctx: Context, config: () => ResolvedConfig
     order: bandSectionOrder(ctx, ZOTERO_PROMPT_ORDER_OFFSET),
     text: (context: AssembleContext) => {
       const names = stepToolNamesOf(context, ctx.tools)
+      // The policy sentences stay: they say when the library may be touched,
+      // that its content is data, and how a failed call is reported. Each one
+      // describes conduct, not a call this step can make.
       const fixed = [
         ZOTERO_CONSENT_SENTENCE,
         ZOTERO_UNTRUSTED_SENTENCE,
         CONNECTIVITY_POLICY_SENTENCE,
-        READ_EVIDENCE_SENTENCE,
-        'Use an available Zotero research skill when the user requests a multi-step research workflow. For a single lookup, read, or export, call the relevant tool directly. When a required source or corpus is unspecified, ask for it before beginning the workflow.',
       ]
       const surface = names === undefined ? undefined : zoteroSurfaceOf(names)
       return [...fixed, runtimeGuidanceOf(config(), surface)].join('\n')

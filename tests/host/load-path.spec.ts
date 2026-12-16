@@ -53,4 +53,25 @@ describe('the Loader export path every host entry goes through', () => {
     expect(library.inject).toEqual(['zotero'])
     expect(scholarly.inject).toEqual(['tools', 'systemPrompt'])
   })
+
+  it('exposes the named Cordis function entry without unwrapping away its metadata', async () => {
+    const loader = await bootLoader()
+    const namespace = await import('../../src/cordis.js')
+    const plugin = loader.unwrapExports(namespace)
+
+    expect(plugin).toBe(namespace)
+    expect(plugin.name).toBe('ZoteroService')
+    expect(plugin.inject).toEqual(['tools', 'systemPrompt', 'sessionProjections'])
+    expect(plugin.Config).toBeDefined()
+    expect(typeof plugin.apply).toBe('function')
+  })
+
+  it('resolves the published Cordis subpath to the function entry', async () => {
+    const namespace = await import('dsh-zotero/cordis')
+
+    expect(namespace.name).toBe('ZoteroService')
+    expect(namespace.inject).toEqual(['tools', 'systemPrompt', 'sessionProjections'])
+    expect(namespace.Config).toBeDefined()
+    expect(typeof namespace.apply).toBe('function')
+  })
 })

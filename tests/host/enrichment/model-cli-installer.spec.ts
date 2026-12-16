@@ -76,6 +76,21 @@ describe('semantic model CLI installation', () => {
     expect(await runCli(root, ['--verify-only'])).toMatchObject({ code: 0 })
   })
 
+  it('verifies through a model root that names the directory by an alias', async () => {
+    // The installer resolves its root before it writes, and the read path
+    // requires the canonical spelling of the same directory. An alias for one
+    // directory must reach both as that one directory, not as two spellings.
+    const { root } = await world()
+    const physical = join(root, 'models')
+    await mkdir(physical, { recursive: true })
+    const alias = join(root, 'models-alias')
+    await symlink(physical, alias)
+    await writeTinyBundle(physical)
+
+    const result = await runCli(alias, ['--verify-only'])
+    expect(result.code, result.stderr || result.stdout).toBe(0)
+  })
+
   it.each([
     ['schema', { schema: 1 }],
     ['pooling', { pooling: 'cls' }],

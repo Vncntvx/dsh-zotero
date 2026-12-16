@@ -27,3 +27,11 @@ export interface SemanticFetchOptions {
 }
 
 export declare function optionsOf(argv: readonly string[]): SemanticFetchOptions
+
+/**
+ * The model root, canonicalized.
+ *
+ * @param root - the requested model root.
+ * @returns the canonical root.
+ */
+export declare function canonicalModelRoot(root: string): Promise<string>

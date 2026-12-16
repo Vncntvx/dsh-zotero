@@ -34,7 +34,7 @@ import {
   MODEL_SOURCES,
   DEFAULT_SOURCE_ORDER,
 } from '../lib/enrichment/model-download-client.js'
-import { dshHomePath, expandHomePath } from '@deepseek-ai/dsh-home-paths'
+import { canonicalizeWatchPath, dshHomePath, expandHomePath } from '@deepseek-ai/dsh-home-paths'
 import {
   DEFAULT_SEMANTIC_MODEL,
   SEMANTIC_DOWNLOAD_SOURCES,
@@ -64,6 +64,21 @@ async function activeDirOf(physicalDir) {
 
 export const SOURCES = MODEL_SOURCES
 const DEFAULT_ORDER = DEFAULT_SOURCE_ORDER
+
+/**
+ * The model root, canonicalized.
+ *
+ * The installer resolves its root before it writes and the read path requires
+ * the canonical spelling of the same directory, so an alias for one directory
+ * must not reach the two of them separately. The harness's own
+ * `canonicalizeWatchPath` is the rule the host's directory resolver applies,
+ * so the command and the runtime name one directory the same way.
+ * @param {string} root - the requested model root.
+ * @returns {Promise<string>} the canonical root.
+ */
+export async function canonicalModelRoot(root) {
+  return await canonicalizeWatchPath(root)
+}
 
 /**
  * Parse and validate the command line.
@@ -214,11 +229,13 @@ async function main() {
     )
     return
   }
-  const options = optionsOf(argv)
-  if (options.list) {
+  const parsed = optionsOf(argv)
+  if (parsed.list) {
     listModels()
     return
   }
+  // One canonical root for the installer and the read path.
+  const options = { ...parsed, dir: await canonicalModelRoot(parsed.dir) }
   if (options.verifyOnly) {
     const result = await verifyInstalled(options)
     process.stdout.write(

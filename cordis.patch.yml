@@ -2,7 +2,7 @@
 # The `name` refers to the package name, so Node module resolution can find it.
 - insert:
     - id: zotero
-      name: dsh-zotero
+      name: dsh-zotero/cordis
       config: {}
     # The library component provides the library panel (collections tree,
     # multi-dimensional filters, item inspector, and approved personal-library writes).

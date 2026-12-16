@@ -20,6 +20,10 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./cordis": {
+      "types": "./lib/cordis.d.ts",
+      "default": "./lib/cordis.js"
+    },
     "./scholarly": {
       "types": "./lib/scholarly/index.d.ts",
       "default": "./lib/scholarly/index.js"

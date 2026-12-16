@@ -21,7 +21,6 @@ import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
-import ZoteroService from '../../../src/index.js'
 import ScholarlyService from '../../../src/scholarly/index.js'
 import ZoteroLibraryService from '../../../src/library/index.js'
 import EnrichmentService from '../../../src/enrichment/index.js'
@@ -73,12 +72,12 @@ export async function setupCompositionLane(
   // a namespace and normalizes it through `unwrapExports`. Returning the class
   // itself would skip that step, so every composition spec would pass even if
   // the shipped entry shape stopped surviving it.
-  const modules = new Map<string, { default: unknown }>([
+  const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-agent-loop-testkit', { default: MemorySessionDataService }],
     ['@deepseek-ai/dsh-session-projection', { default: SessionProjectionRegistry }],
     ['@deepseek-ai/dsh-system-prompt', { default: SystemPrompt }],
     ['@deepseek-ai/dsh-tools', { default: ToolRuntime }],
-    ['dsh-zotero', { default: ZoteroService }],
+    ['dsh-zotero/cordis', await import('../../../src/cordis.js')],
     ['dsh-zotero/scholarly', { default: ScholarlyService }],
     ['dsh-zotero/library', { default: ZoteroLibraryService }],
     ['dsh-zotero/enrichment', { default: EnrichmentService }],

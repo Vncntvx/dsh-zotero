@@ -121,7 +121,7 @@ describe('the shipped bundle patch through a real Loader composition', () => {
     const parsed = load(bundlePatch) as PatchOptions[]
     const rows = parsed.flatMap((patch) => patch.insert ?? [])
     expect(rows.map(({ name, id, disabled }) => [name, id, disabled ?? false]).sort()).toEqual([
-      ['dsh-zotero', ZOTERO_SETTINGS_NAMESPACE, false],
+      ['dsh-zotero/cordis', ZOTERO_SETTINGS_NAMESPACE, false],
       ['dsh-zotero/enrichment', ENRICHMENT_SETTINGS_NAMESPACE, true],
       ['dsh-zotero/library', ZOTERO_LIBRARY_SETTINGS_NAMESPACE, false],
       ['dsh-zotero/reader', READER_SETTINGS_NAMESPACE, true],
