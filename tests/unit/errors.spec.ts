@@ -21,9 +21,25 @@ describe('errorMessageOf', () => {
     expect(errorMessageOf(new Error('boom'))).toBe('boom')
   })
 
-  it('stringifies non-Error values', () => {
+  it('stringifies non-Error values and reads message-bearing objects', () => {
     expect(errorMessageOf('plain string')).toBe('plain string')
     expect(errorMessageOf(42)).toBe('42')
+    expect(errorMessageOf({ message: 'object boom' })).toBe('object boom')
+    expect(() =>
+      errorMessageOf(
+        new Proxy(
+          {},
+          {
+            get: () => {
+              throw new Error('trap')
+            },
+            getPrototypeOf: () => {
+              throw new Error('trap')
+            },
+          },
+        ),
+      ),
+    ).not.toThrow()
   })
 })
 

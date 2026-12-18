@@ -6,6 +6,7 @@ import {
   type ZoteroArtifactRegionTextView,
   type ZoteroArtifactTextRegion,
 } from '../contract.js'
+import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import { clipUtf16Prefix } from '../utf16.js'
 
 export const ARTIFACT_LOCATION_FILE_BYTES = 256 * 1024
@@ -68,7 +69,7 @@ export function artifactRegionTextOf(
     .join('\n\n')
   if (!joined) return undefined
   const limit = ZOTERO_ARTIFACT_REGION_TEXT_CHARS
-  const text = joined.slice(0, (joined.codePointAt(limit - 1) ?? 0) > 0xffff ? limit - 1 : limit)
+  const text = truncateWithoutSplittingSurrogatePair(joined, limit)
   return { text, incomplete: incomplete || passages.size < pages.size || joined.length > limit }
 }
 

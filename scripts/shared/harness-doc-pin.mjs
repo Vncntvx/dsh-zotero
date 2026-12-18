@@ -61,6 +61,30 @@ export function harnessDocPinProblems(path, text, pin) {
 
 /** Review records are checked on upgrades and require a new evidence review before editing. */
 export const HARNESS_REVIEW_DOCS = ['docs/development-notes.md', 'docs/development-notes.en.md']
+
+/**
+ * Every entry pin literal in a development-notes file must match the
+ * `harness-reviewed` marker at the top. A historical entry that must retain an
+ * older pin uses a different field label, so it is never captured here.
+ * @param {string} path - document path, for problem messages.
+ * @param {string} text - document text carrying the review record and entries.
+ * @returns {string[]} human-readable problems; empty when all entry pins match.
+ */
+export function developmentNotesPinProblems(path, text) {
+  const reviewed = text.match(/^<!-- harness-reviewed: ([^ ]+) -->$/m)?.[1]
+  if (reviewed === undefined) return [`${path} has no harness-reviewed marker`]
+  /** @type {string[]} */
+  const problems = []
+  text.split('\n').forEach((line, index) => {
+    for (const match of line.matchAll(/[（(]pin `([^`]+)`[）)]/g)) {
+      if (match[1] !== reviewed)
+        problems.push(
+          `${path}:${index + 1} entry pin ${match[1]} differs from harness-reviewed ${reviewed}`,
+        )
+    }
+  })
+  return problems
+}
 /**
  * @param {string} path - document path, for problem messages.
  * @param {string} text - document text carrying the review record.

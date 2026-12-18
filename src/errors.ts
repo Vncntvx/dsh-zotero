@@ -18,7 +18,7 @@ import {
 } from './error-codes.js'
 /** Stable error classes and codes for the Zotero domain. */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
+import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorCode } from '@deepseek-ai/dsh-typert-protocol'
@@ -426,10 +426,8 @@ const UNREACHABLE_CODES = new Set([
   'ECONNABORTED',
 ])
 
-/** Render any thrown value's message; non-Error values fall back to String(). */
-export function errorMessageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+/** Readable text for any thrown value, total even for hostile values. */
+export const errorMessageOf = errorMessage
 
 /**
  * The wire reason each domain code crosses the gateway as. Every code has one

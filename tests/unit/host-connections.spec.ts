@@ -52,7 +52,7 @@ describe('dnsAddressResolver', () => {
       { address: '2001:db8::1', family: 6 },
       { address: '192.0.2.10', family: 4 },
     ])
-    expect(lookupMock).toHaveBeenCalledWith('example.test', { all: true, verbatim: true })
+    expect(lookupMock).toHaveBeenCalledWith('example.test', { all: true, order: 'verbatim' })
   })
 
   it('folds answer families other than 6 down to IPv4', async () => {

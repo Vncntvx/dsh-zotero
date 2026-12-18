@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it } from 'vitest'
+import { developmentNotesPinProblems } from '../../scripts/shared/harness-doc-pin.mjs'
 
 function entriesOf(text: string, retiredTitle: string) {
   const entries = new Map<number, 'active' | 'retired'>()
@@ -102,6 +103,19 @@ it('detects missing, renumbered or retired entries even when section counts stil
   expect(entriesOf('## Retired\n### DN-8: One\n### DN-6: Two', 'Retired')).not.toEqual(original)
   expect(() => entriesOf('## DN-8: One\n## DN-8: Two', 'Retired')).toThrow('Duplicate DN-8')
   expect(() => entriesOf('### DN-8: One', 'Retired')).toThrow('Wrong heading level')
+})
+
+it('pins every development-note entry to the harness-reviewed marker', () => {
+  for (const path of ['docs/development-notes.md', 'docs/development-notes.en.md']) {
+    const text = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+    expect(developmentNotesPinProblems(path, text), path).toEqual([])
+  }
+  const note = (pin: string) =>
+    `<!-- harness-reviewed: 0.3.0-rc.3 -->\n- **上游**：host（pin \`${pin}\`）。`
+  expect(developmentNotesPinProblems('synthetic.md', note('0.3.0-rc.3'))).toEqual([])
+  expect(developmentNotesPinProblems('synthetic.md', note('0.3.0-rc.1'))).toEqual([
+    'synthetic.md:2 entry pin 0.3.0-rc.1 differs from harness-reviewed 0.3.0-rc.3',
+  ])
 })
 
 it('requires every upstream patch to state its cause, exit condition, and evidence', () => {

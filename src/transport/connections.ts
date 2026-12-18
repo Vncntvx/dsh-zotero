@@ -41,7 +41,7 @@ export const publicFetch = undiciFetch as unknown as PublicFetch
 
 /** The production resolver: every answer, IPv4 and IPv6, in answer order. */
 export const dnsAddressResolver = async (hostname: string): Promise<readonly ResolvedAddress[]> => {
-  const answers = await lookup(hostname, { all: true, verbatim: true })
+  const answers = await lookup(hostname, { all: true, order: 'verbatim' })
   return answers.map((answer) => ({
     address: answer.address,
     family: answer.family === 6 ? 6 : 4,

@@ -8,7 +8,7 @@
  * session event log. The incremental workspace index owns aggregation.
  */
 
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'

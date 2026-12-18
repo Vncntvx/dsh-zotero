@@ -22,6 +22,8 @@
  * strict remote codec can consume a snapshot as-is.
  */
 
+import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
+
 /** Severity of a diagnostic entry, ordered from most to least verbose. */
 export type DiagnosticLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -134,7 +136,7 @@ export function loggerNameMatches(name: string): boolean {
  * text before the ring's own clamps see it.
  */
 export function clampText(value: string, max: number): string {
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`
+  return value.length <= max ? value : `${truncateWithoutSplittingSurrogatePair(value, max - 1)}…`
 }
 
 /** JSON.stringify that never throws (cyclic or hostile structures degrade to `String(value)`). */

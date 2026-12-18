@@ -14,9 +14,9 @@
  * The `deliverables` turn-data key is declared locally in
  * `deliverables-turn-data.d.ts`: the upstream package's public `/client`
  * entry does not re-export its `ConversationTurnDataMap` augmentation, and
- * the source file that declares it is absent from the published tarball. No
- * import in this program may reach into an upstream package's private source
- * subtree; `npm run lint:test` enforces that boundary.
+ * the source file that declares it lives in the forbidden private source
+ * subtree. No import in this program may reach into an upstream package's
+ * private source subtree; `npm run lint:test` enforces that boundary.
  */
 
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'

@@ -4,6 +4,7 @@
  * every translated chunk carries the document title, outline and section so a
  * long paper keeps one vocabulary from start to finish.
  */
+import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import {
   ZOTERO_READER_TRANSLATION_CONTEXT_CHARS,
   ZOTERO_READER_TRANSLATION_RESULT_CHARS,
@@ -174,10 +175,11 @@ function splitProse(text: string, limit: number): string[] {
       head.lastIndexOf(' '),
     ]
     const boundary = Math.max(...boundaries)
-    const cut = boundary > limit / 2 ? boundary + 1 : limit
-    const piece = rest.slice(0, cut).trim()
+    const limitCut = boundary > limit / 2 ? boundary + 1 : limit
+    const prefix = truncateWithoutSplittingSurrogatePair(rest, limitCut)
+    const piece = prefix.trim()
     if (piece !== '') pieces.push(piece)
-    rest = rest.slice(cut).trimStart()
+    rest = rest.slice(prefix.length).trimStart()
   }
   if (rest.trim() !== '') pieces.push(rest.trim())
   return pieces

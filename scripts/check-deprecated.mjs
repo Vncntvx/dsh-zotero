@@ -3,7 +3,7 @@
  * Uses the compiler's own suggestion diagnostics so JSDoc `@deprecated`
  * contracts are enforced without a second parser.
  */
-import { API } from 'typescript/unstable/sync'
+import { API } from 'typescript/sync'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -13,7 +13,7 @@ const api = new API({ cwd: root })
 const findings = []
 try {
   for (const project of projects) {
-    const snapshot = api.updateSnapshot({ openProjects: [project] })
+    const snapshot = api.createSnapshot({ openProjects: [project] })
     try {
       for (const loaded of snapshot.getProjects()) {
         for (const diagnostic of loaded.program.getSuggestionDiagnostics()) {

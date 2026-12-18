@@ -80,4 +80,4 @@ For resolver cleanup, page through the entire authorized scope or verified saved
 
 ## Registration and maintenance
 
-The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.3.0-rc.3`, and npm updates the lockfile.
+The Harness base composition supplies the `dsh-skill` registry and `dsh-tool-skill` consumer. Custom compositions need both. Versions are generated with `npm run harness:pin -- 0.3.0-rc.4`, and npm updates the lockfile.

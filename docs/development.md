@@ -6,7 +6,7 @@
 
 运行 `npm install` 安装并构建。用 `npm run` 查看当前[命令](../package.json)。迭代时运行相关测试和 `npm run typecheck`；浏览器改动另跑 `npm run build:client`。参见[测试设计](../tests/README.md)。
 
-说明：本仓库通常与 `deepseek-harness` 作为 sibling 目录并列开发。类型定义通过符号链接读取上游构建产物。若上游代码发生更新，需先在上游执行构建以同步声明文件。
+说明：默认从 registry 安装 pin 版本的 `@deepseek-ai/*` 包，类型检查读取 registry 包自带的声明；运行 `npm run link:local-harness` 后，类型检查与测试改为读取 sibling 检出 `deepseek-harness` 的构建产物（检出对齐要求见 pin 升级复核清单）。
 
 发布版的 `@deepseek-ai/dsh-client-*` 把第三方运行时依赖声明在自身的 `devDependencies`（由 shell 打包时提供），并在 `lib/` 中直接引用 `.module.css`。因此本仓库在 `devDependencies` 中补齐这些第三方依赖，`vitest.config.ts` 把 `@deepseek-ai/dsh-client-*` 列为内联依赖，使只有 registry 安装、没有 sibling 的环境（CI）也能运行客户端测试车道。
 
@@ -35,7 +35,9 @@ npm install --package-lock-only --prefix tests/fixtures/dsh-cli-consumer
 npm run harness:check
 ```
 
-`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.3.0-rc.1 <0.4.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
+本地验证时，将 sibling 检出到 `dsh-v<pin>` 后再运行 `npm run link:local-harness`；链接后运行 `node scripts/harness-state.mjs --strict`，确认没有过期产物并查看 sibling HEAD 的对齐提示。
+
+`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.3.0-rc.4 <0.4.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
 
 升级时还要复核本仓库镜像的上游语义。
 
@@ -50,7 +52,7 @@ git -C ../deepseek-harness show "dsh-v$pin:packages/core/agent/src/index.ts" | r
 
 客户端 bundle 按上游 `meta.stylesheets` 交接样式，`build-client` 在样式表缺失或改形状时报错。`isSettledTool` 由上游 `@deepseek-ai/dsh-client-ui-chat/client` 公开导出，`resultText` 没有公开入口，两个镜像都在 host 半被复用，因此不能改成值导入。上游实现若有变化（尤其是"空内容 + 错误"的回退、"preparing" 的判定），同步 `tests/client/presenters.spec.ts` 的退化矩阵。
 
-本仓库的测试支撑层调用 `ctx.agents.register(agent)`（`tests/host/support/enrichment-parse-endpoints.ts`、`tests/host/support/enrichment-parse-jobs.ts`）。上游正在把它移到测试子路径：`@deepseek-ai/dsh-agent` 的 `AgentRegistry.register` 由 `registerTestAgent(ctx, agent)`（`@deepseek-ai/dsh-agent-loop-testkit`）取代。`0.3.0-rc.3` 的标签里两者都在，因此当前不改；当目标标签不再导出 `register(agent` 而 testkit 导出 `registerTestAgent` 时，把这两处改成 `registerTestAgent(ctx, agent)`，不要保留兼容分支。
+本仓库的测试支撑层调用 `ctx.agents.register(agent)`（`tests/host/support/enrichment-parse-endpoints.ts`、`tests/host/support/enrichment-parse-jobs.ts`）。`0.3.0-rc.4` 的标签只有 `AgentRegistry.register(agent)`；`registerTestAgent(ctx, agent)`（`@deepseek-ai/dsh-agent-loop-testkit`）出现在 tag 之后的主干 testkit。当前不改；当目标标签不再导出 `register(agent` 而 testkit 导出 `registerTestAgent` 时，把这两处改成 `registerTestAgent(ctx, agent)`，不要保留兼容分支。
 
 升级时复核客户端注册与渲染器的 `meta.stylesheets` 契约：构建检查 bundle 元数据，浏览器冒烟检查宿主渲染器是否应用设置页样式。凭据由已挂载的 credentials 服务解析，该服务要为已配置的引用提供值。
 

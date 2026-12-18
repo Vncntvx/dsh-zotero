@@ -1,4 +1,20 @@
 /** Runs the synchronous vector database behind an owned process IPC boundary. */
+import { registerHooks } from 'node:module'
+
+if (import.meta.url.endsWith('.ts')) {
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (
+        context.parentURL?.endsWith('.ts') &&
+        specifier.startsWith('.') &&
+        specifier.endsWith('.js')
+      )
+        return nextResolve(`${specifier.slice(0, -3)}.ts`, context)
+      return nextResolve(specifier, context)
+    },
+  })
+}
+
 interface StoreRequest {
   readonly op: 'read' | 'write'
   readonly id: number
