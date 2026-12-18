@@ -10,6 +10,8 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import { registerReader, type ReaderNoteOpener, type ReaderOpener } from './reader/register.ts'
 import { ZoteroPdfRecoveryMenu } from './components/library/ZoteroPdfRecoveryMenu.tsx'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createPdfReaderRegistry, type PdfReaderRegistry } from './url-pdf-readers.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createLibraryPreferenceSource } from './library-preferences.tsx'
@@ -34,7 +36,7 @@ import type { LibraryPreferences } from '../library-preferences.js'
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { createElement } from 'react'
+import { createElement, type ComponentType } from 'react'
 import type {} from '@deepseek-ai/dsh-api-job-controller/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import {
@@ -168,6 +170,33 @@ import { en, zh } from './locales.ts'
 /** Dictionary namespace owned by this plugin. */
 const NS = 'zotero'
 
+type MenuIcon = ComponentType<{ size?: number }>
+
+/** Wrap one slot icon as a named component so React keeps its identity across renders. */
+function menuIconOf(Icon: MenuIcon) {
+  return function ContextMenuIcon() {
+    return createElement(Icon, { size: 14 })
+  }
+}
+
+const SelectionCopyMenuIcon = menuIconOf(IconCopyOutlineRegular)
+const SelectionExplainMenuIcon = menuIconOf(IconSparkleRegular)
+const SelectionAskMenuIcon = menuIconOf(IconSparkleRegular)
+const SelectionLocateMenuIcon = menuIconOf(IconRightUpOutlineRegular)
+const SelectionCaptureMenuIcon = menuIconOf(IconFullscreenOutlineRegular)
+const SelectionTranslateMenuIcon = menuIconOf(IconGlobeOutlineRegular)
+const SelectionHighlightMenuIcon = menuIconOf(IconListPenOutlineRegular)
+const SelectionUnderlineMenuIcon = menuIconOf(IconEditOutlineRegular)
+const AddToChatMenuIcon = menuIconOf(IconPlusOutlineRegular)
+const LibraryContextMenuIcon = menuIconOf(ZoteroLibraryIcon)
+
+/** Stable tab-title component for the library pane header. */
+function tabLibraryTitleOf(translate: (key: 'tabLibrary') => string) {
+  return function ZoteroTabLibraryTitle() {
+    return translate('tabLibrary')
+  }
+}
+
 /**
  * Required services (cordis fiber inject): the shared configuration form plus
  * slots/locale/remote, the conversation event registry, and sidebarRight to
@@ -191,6 +220,7 @@ export const inject = [
   'remote.credentials',
   'remoteAccess',
   'configForms',
+  'sessions',
   'sidebarRight',
   'sidebarRightTabs',
   'resources',
@@ -819,11 +849,10 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               trackPdf: surfaces.pdfReaders.track,
               forgetPdf: surfaces.pdfReaders.forget,
               libraryPreferences: surfaces.libraryPreferences,
-              // The tab owns the Session identity and the workspace root it
-              // resolves against (`useSessions`), so it builds the whole
-              // address and hands the entry a ready URL. This fiber cannot do
-              // it: on the browser side the `ctx.sessions` Context key carries
-              // the host `SessionStore`, not the client `ISessions` catalog.
+              // The tab owns the Session identity and selects its directory
+              // (`useSessions` + `selectSessionDirectory`), so it builds the
+              // whole address and hands the entry a ready URL. The face only
+              // opens it.
               openResource: (url: string) => ctx.sidebarRight.openResource(url),
               openReader: surfaces.openReader,
             }),
@@ -972,10 +1001,11 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
       onOpenLibrary: () => ctx.sidebarRight.openTab(LIBRARY_TAB_KIND),
     })
 
+    const TabLibraryTitle = tabLibraryTitleOf(panelT)
     const disposeTabDef = ctx.sidebarRightTabs.register({
       id: TAB_ID,
       kind: LIBRARY_TAB_KIND,
-      title: () => panelT('tabLibrary'),
+      title: TabLibraryTitle,
       guide: [
         {
           id: 'zotero-library-guide',
@@ -1008,7 +1038,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           locale: NS,
           registrant: REGISTRANT,
         },
-        () => panelT('tabLibrary'),
+        TabLibraryTitle,
       ),
     )
 
@@ -1208,6 +1238,11 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                     if (!present()) throw new Error('PDF tab closed.')
                     const result = await ctx.remote.zotero.readUrlPdf({ ref }, controller.signal)
                     if (!result.ok) throw new Error(result.error.message)
+                    const next = fileAddressFor(
+                      sessionId,
+                      sessionDirectory(ctx.get('sessions') as ISessions, sessionId as SessionId),
+                      result.value.path,
+                    )
                     try {
                       controller.signal.throwIfAborted()
                       const occurrence = ctx.sidebarRight.openTabs
@@ -1219,13 +1254,12 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                             tab.contentId === address,
                         )
                       if (!occurrence) throw new Error('PDF tab closed.')
-                      const next = fileAddressFor(sessionId, undefined, result.value.path)
                       pdfReaders.track(next, result.value.lease, ref)
                       ctx.sidebarRight.openResourceIn(occurrence.sessionId, next, {
                         replaceTab: occurrence.tabId,
                       })
                     } catch (error) {
-                      pdfReaders.forget(fileAddressFor(sessionId, undefined, result.value.path))
+                      pdfReaders.forget(next)
                       const released = await ctx.remote.zotero.releaseUrlPdf({
                         lease: result.value.lease,
                       })
@@ -1308,39 +1342,39 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
       const disposers = [
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.copy', registrant: REGISTRANT },
-          () => createElement(IconCopyOutlineRegular, { size: 14 }),
+          SelectionCopyMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.explain', registrant: REGISTRANT },
-          () => createElement(IconSparkleRegular, { size: 14 }),
+          SelectionExplainMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.ask', registrant: REGISTRANT },
-          () => createElement(IconSparkleRegular, { size: 14 }),
+          SelectionAskMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.locate', registrant: REGISTRANT },
-          () => createElement(IconRightUpOutlineRegular, { size: 14 }),
+          SelectionLocateMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.capture', registrant: REGISTRANT },
-          () => createElement(IconFullscreenOutlineRegular, { size: 14 }),
+          SelectionCaptureMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.translate', registrant: REGISTRANT },
-          () => createElement(IconGlobeOutlineRegular, { size: 14 }),
+          SelectionTranslateMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.highlight', registrant: REGISTRANT },
-          () => createElement(IconListPenOutlineRegular, { size: 14 }),
+          SelectionHighlightMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: 'zotero.selection.underline', registrant: REGISTRANT },
-          () => createElement(IconEditOutlineRegular, { size: 14 }),
+          SelectionUnderlineMenuIcon,
         ),
         ctx.slots.register(
           { name: 'contextMenu.icon', key: addToChatIcon, registrant: REGISTRANT },
-          () => createElement(IconPlusOutlineRegular, { size: 14 }),
+          AddToChatMenuIcon,
         ),
       ]
       return () => disposers.forEach((dispose) => dispose())
@@ -1352,7 +1386,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           key: LIBRARY_ICON_KEY,
           registrant: REGISTRANT,
         },
-        () => createElement(ZoteroLibraryIcon, { size: 14 }),
+        LibraryContextMenuIcon,
       ),
     )
 
@@ -1880,6 +1914,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
       'locale',
       'slots',
       'configForms',
+      'sessions',
       'sidebarRight',
       'sidebarRightTabs',
     ],

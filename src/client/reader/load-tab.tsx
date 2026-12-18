@@ -18,7 +18,7 @@ export function ReaderTabLoader({
   return ui ? (
     <ui.ReaderTab {...props} />
   ) : (
-    <p role="status">{shellText(failed ? 'unavailable' : 'loading')}</p>
+    <p role={failed ? 'alert' : 'status'}>{shellText(failed ? 'unavailable' : 'loading')}</p>
   )
 }
 

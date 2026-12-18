@@ -430,7 +430,7 @@ function ReaderNoteImage({
       >
         {alt ? `${t('noteLoadImage')} · ${alt}` : t('noteLoadImage')}
       </Button>
-      {status === 'failed' && <span role="status">{t('noteImage')}</span>}
+      {status === 'failed' && <span role="alert">{t('noteImage')}</span>}
     </span>
   )
 }

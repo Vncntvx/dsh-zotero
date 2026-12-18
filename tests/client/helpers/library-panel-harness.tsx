@@ -6,7 +6,13 @@
 import { render } from '@testing-library/react'
 import { vi, type Mock } from 'vitest'
 import { inputActionsStub } from './zotero-client.ts'
-import { panelStubProps, type PanelStubs, type SessionStub } from './library-panel-stubs.ts'
+import {
+  defaultSessionStub,
+  panelStubProps,
+  type PanelStubs,
+  type ScriptedFace,
+  type SessionStub,
+} from './library-panel-stubs.ts'
 export type { SessionStub } from './library-panel-stubs.ts'
 import type { ZoteroLibraryBrowseRequestView } from '../../../src/client/remote.ts'
 import {
@@ -36,23 +42,6 @@ import {
   type ZoteroLibraryPanelProps,
 } from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'
 
-/** The wire face the specs script; loose, so a scripted spy stays assignable. */
-export interface ScriptedFace {
-  collectionPath: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  status: () => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  browse: (
-    request: ZoteroLibraryBrowseRequestView,
-  ) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  search: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  item: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  childPage: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  export: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  invalidate: () => void
-  setInstance?: (serverId: string | undefined) => void
-  resolveAttachment: (ref: string) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
-  openResource: (url: string) => void
-}
-
 export interface MountedPanel {
   view: ReturnType<typeof render>
   face: Record<keyof ScriptedFace, Mock>
@@ -71,7 +60,7 @@ export interface MountedPanel {
  */
 export function mountPanel(
   overrides: Partial<Record<keyof ScriptedFace, Mock>> = {},
-  sessions: SessionStub = { ids: ['s1'], byId: { s1: { cwd: '/tmp/ws', running: true } } },
+  sessions: SessionStub = defaultSessionStub(),
   surface: Partial<ZoteroLibraryPanelProps> = {},
 ): MountedPanel {
   const browse =

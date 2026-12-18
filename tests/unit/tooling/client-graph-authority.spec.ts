@@ -16,6 +16,7 @@ import {
   clientPlatformProblems,
   clientMirrorProblems,
   clientGraphViolations,
+  isAllowedHarnessClientSpecifier,
   GENERATED_REMOTE,
   INLINE_SAFE,
   isInlineSafeHarness,
@@ -282,6 +283,45 @@ describe('client graph authority', () => {
     expect(violations).toEqual([])
     const keys = Object.keys(result.metafile.inputs).map((key) => key.replaceAll('\\', '/'))
     expect(keys.some((key) => /src\/client\/remote\.(ts|js)$/.test(key))).toBe(true)
+  })
+
+  it('allows an inline-safe harness subpath through a real build', async () => {
+    const result = await authorityBuild(
+      `import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'\nexport default { apply() {}, inject: [], selectSessionDirectory }\n`,
+    )
+    const keys = Object.keys(result.metafile.inputs).map((key) => key.replaceAll('\\', '/'))
+    expect(keys.some((key) => /dsh-api-session-controller\/.*\/directories\.js$/.test(key))).toBe(
+      true,
+    )
+    expect(
+      clientGraphViolations(
+        result.metafile.inputs,
+        new Set(['@deepseek-ai/dsh-api-session-controller']),
+      ),
+    ).toEqual([])
+  })
+
+  it('classifies harness specifiers by external or inline-safe arms, not by package', () => {
+    expect(isAllowedHarnessClientSpecifier('@deepseek-ai/cordis')).toBe(true)
+    expect(isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-client-ui-primitives/client')).toBe(
+      true,
+    )
+    expect(
+      isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-api-session-controller/client/directories'),
+    ).toBe(true)
+    expect(isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-api-session-controller/client')).toBe(
+      false,
+    )
+  })
+
+  it('rejects a non-inline-safe harness subpath even beside an allowed subpath of the same package', async () => {
+    await expect(
+      authorityBuild(
+        `import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'\n` +
+          `import '@deepseek-ai/dsh-api-session-controller/client'\n` +
+          `export default { apply() {}, inject: [], selectSessionDirectory }\n`,
+      ),
+    ).rejects.toThrow(/client graph.*@deepseek-ai\/dsh-api-session-controller\/client/i)
   })
 })
 

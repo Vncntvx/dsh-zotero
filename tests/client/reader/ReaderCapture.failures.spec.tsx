@@ -193,3 +193,27 @@ it('validates a coordinate selection and previews it without a pointer drag', ()
     undefined,
   )
 })
+
+it('leaves sibling inert state to the reader surface that owns it', () => {
+  const view = render(
+    <div>
+      <button>behind</button>
+      <div inert data-testid="already-inert">
+        <button>locked</button>
+      </div>
+      <ReaderCapture
+        t={t}
+        source={source}
+        capture={vi.fn()}
+        onClose={vi.fn()}
+        tabSignal={new AbortController().signal}
+      />
+    </div>,
+  )
+  const behind = screen.getByRole('button', { name: 'behind' })
+  const already = screen.getByTestId('already-inert')
+  expect(behind.inert).toBeFalsy()
+  expect(already.hasAttribute('inert')).toBe(true)
+  view.unmount()
+  expect(already.hasAttribute('inert')).toBe(true)
+})

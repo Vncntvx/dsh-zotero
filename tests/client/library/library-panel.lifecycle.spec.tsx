@@ -76,6 +76,8 @@ describe('session view lifecycle', () => {
       {
         ids: ['s1'],
         byId: { s1: { cwd: '/tmp/ws', running: false, removed: true } },
+        phase: 'ready',
+        projectionsBySession: {},
         paneId: 's1',
       },
       { viewStore },

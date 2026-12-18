@@ -101,6 +101,8 @@ export function parseIntegrationWorld(overrides: Partial<DocumentParseRemote> = 
       'unrelated-session': { running: true },
       [PARSE_SESSION]: { running: false },
     },
+    phase: 'ready' as const,
+    projectionsBySession: {},
   }
   const preferenceSource = { getSnapshot: () => preferences, subscribe: () => () => {} }
   const preferences = {

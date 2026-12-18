@@ -200,7 +200,7 @@ export function ReaderTurnCitations({
             )
           })}
         </ul>
-        {failed && <p role="status">{t('unavailable')}</p>}
+        {failed && <p role="alert">{t('unavailable')}</p>}
         {note && canReadDetails && canWriteNote && (
           <section aria-label={note.editor.title}>
             <p>{note.editor.title}</p>

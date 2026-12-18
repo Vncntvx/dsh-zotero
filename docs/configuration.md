@@ -119,7 +119,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 - 修改结果写入当前 profile 的 `cordis.patch.yml` 中对应条目的 `config` 覆盖层；
 - 保存即时生效：传输层配置与写入开关变更时在服务实例内重建对应组件，纯限额字段由 provider 实时读取；
 - 无效配置在写入前会被拦截，配置页保留有效配置草稿；
-- 被覆盖层显式设置的字段显示标记，支持一键重置；
+- 被覆盖层显式设置的字段显示标记，支持重置；
 - 表单写入受 revision 栅栏保护（过期草稿会被拒绝）；home patch 与命令行 overlay 会覆盖的写入同样不会落盘。
 
 同一份表单状态还有两处入口，三者关系如下：
@@ -217,9 +217,9 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 确认记录按浏览器保存：组件保持启用时，刷新页面或重启宿主沿用已确认状态；客户端观察到组件关闭即撤销确认，之后再次启用会重新披露。客户端不在线期间发生的关闭再启用不会被观察到。只有明确点击「已知悉」才记录确认，Escape、遮罩点击均不确认；存储读写失败时由会话状态承载接受与撤销，刷新后重新披露。
 
-在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表候选与详情字段分别配置，保存后生效；调整展示字段时优先复用已有查询结果。`journalMetricListOrder` 只接受本文记录的对象形态；旧版字段数组会被配置校验拒绝，不再自动映射。`jcr` 候选先取 `sci`，缺失时取 `ssci`。
+在「文献面板」设置中启用期刊指标，填写并保存 EasyScholar 密钥。登录后可在 [开放接口](https://www.easyscholar.cc/console/user/open) 开通或复制密钥。密钥存入宿主凭据服务，配置中只保留引用名。成功结果保存在 `$DSH_HOME/cache/zotero-journal-metrics/`，重启后可复用。关闭功能会隐藏指标并取消请求。列表候选与详情字段分别配置，保存后生效；调整展示字段时优先复用已有查询结果。`journalMetricListOrder` 只接受本文记录的对象形态；旧版字段数组会被配置校验拒绝，请改写为对象形态。`jcr` 候选先取 `sci`，缺失时取 `ssci`。
 
-设置页在启用期刊指标前要求确认外发。直接设置 `library.journalMetricsEnabled: true` 可启用查询并跳过该确认。
+设置页在启用期刊指标前展示外发确认。服务端仅在 `library.journalMetricsEnabled` 为 true 且 `library.easyScholarSecretKeyRef` 可解析时启用查询；设置页确认是客户端披露。
 
 ## 文档解析组件配置 (`dsh-zotero/enrichment`)
 

@@ -13,7 +13,12 @@ describe('the library panel access gate', () => {
   it('keeps the list readable when the export grant is missing', async () => {
     const { view } = mountPanel(
       {},
-      { ids: ['s1'], byId: { s1: { cwd: '/tmp/ws', running: true } } },
+      {
+        ids: ['s1'],
+        byId: { s1: { cwd: '/tmp/ws', running: true } },
+        phase: 'ready',
+        projectionsBySession: {},
+      },
       { useRemoteAccess: ((action: string) => action !== 'zotero/export') as never },
     )
     expect(await screen.findByText('FlashAttention-2')).toBeTruthy()

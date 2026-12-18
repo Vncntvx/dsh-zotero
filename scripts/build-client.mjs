@@ -30,7 +30,7 @@ import { transform as transformCss } from 'lightningcss'
 import { buildReaderPdf } from './build-reader-pdf.mjs'
 import {
   createClientAuthorityPlugin,
-  isInlineSafeHarness,
+  isAllowedHarnessClientSpecifier,
   coversClientSpecifier,
   CLIENT_EXTERNALS as EXTERNALS,
 } from './client-graph-authority.mjs'
@@ -182,7 +182,7 @@ const harnessPurityPlugin = {
     build.onEnd((result) => {
       if (result.errors.length > 0) return
       const offenders = [...harnessSpecifiers].filter(
-        (specifier) => !coversClientSpecifier(specifier) && !isInlineSafeHarness(specifier),
+        (specifier) => !isAllowedHarnessClientSpecifier(specifier),
       )
       if (offenders.length > 0) {
         return {
@@ -271,7 +271,7 @@ function verifyBundleSource(source, bundlePath, chunk) {
     },
   }
   try {
-    vm.runInNewContext(source, { window, document: window.document })
+    vm.runInNewContext(source, { window, document: window.document, TextEncoder, TextDecoder })
     if (handoff === undefined || handoff.id !== PLUGIN_ID || handoff.chunk !== chunk) {
       throw new Error(`client bundle did not register the ${PLUGIN_ID} factory`)
     }

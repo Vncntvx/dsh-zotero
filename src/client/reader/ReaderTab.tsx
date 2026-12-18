@@ -22,6 +22,7 @@ import type { ZoteroAnnotationRowView } from '../../contract.ts'
 import { ZOTERO_WRITE_OBJECT_BATCH } from '../../constants.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { messageOf } from '../error-text.ts'
 import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
@@ -235,11 +236,13 @@ function ReaderDocument({
   useRemoteAccess,
   useAccess,
   useSession,
+  useSessions,
   inputActions,
   sessionId,
   contextMenus,
 }: ReaderTabProps & { readonly documentRef: string }) {
   const { tab } = useTabInfo()
+  const cwd = useSessions((sessions) => selectSessionDirectory(sessions, sessionId))
   const { signal: tabSignal } = tab
   const targetPosition = tab.navigation.params?.position
   const targetQuote = tab.navigation.params?.evidenceQuote
@@ -1121,7 +1124,7 @@ function ReaderDocument({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  tab.actions.openResource(fileAddressFor(sessionId, undefined, location.path), {
+                  tab.actions.openResource(fileAddressFor(sessionId, cwd, location.path), {
                     replaceTab: true,
                   })
                 }
@@ -1266,6 +1269,7 @@ function ReaderDocument({
             <form
               className={css.actionBar}
               data-side={actionsSide}
+              inert={captureOpen}
               aria-label={t(annotationDraft.type === 'highlight' ? 'addHighlight' : 'addUnderline')}
               onSubmit={(event) => {
                 event.preventDefault()

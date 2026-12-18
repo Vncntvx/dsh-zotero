@@ -85,7 +85,7 @@ export const MAX_SPEC_LINES = 722
 export const STANDARD_SPEC_LINES = 400
 
 export const SPEC_SIZE_BASELINE = Object.freeze({
-  'tests/client/apply.spec.ts': 649,
+  'tests/client/apply.spec.ts': 646,
   'tests/client/enrichment/enrichment-model-controller.spec.ts': 450,
   'tests/client/enrichment/enrichment-model-form.spec.tsx': 485,
   'tests/client/enrichment/parse-dialog.spec.tsx': 403,
@@ -179,8 +179,8 @@ export const MAX_HELPER_LINES = 300
  */
 export const HELPER_SIZE_BASELINE = Object.freeze({
   'tests/client/helpers/source-fixtures.ts': 127,
-  'tests/client/helpers/apply-world.ts': 349,
-  'tests/client/helpers/library-panel-harness.tsx': 145,
+  'tests/client/helpers/apply-world.ts': 348,
+  'tests/client/helpers/library-panel-harness.tsx': 134,
   'tests/host/support/enrichment-parse-endpoints.ts': 332,
   'tests/host/support/enrichment-parse-jobs.ts': 323,
 })

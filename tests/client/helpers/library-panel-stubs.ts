@@ -8,16 +8,54 @@
 
 import type { ZoteroLibraryPanelProps } from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'
 import type { LibraryViewStore } from '../../../src/client/components/library/library-view-store.ts'
+import type { ZoteroLibraryBrowseRequestView } from '../../../src/client/remote.ts'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { mockT } from './mock-translate.ts'
 import { zoteroClientStub } from './zotero-client.ts'
 
 /** One session snapshot row for the `useSessions` stub. */
+export interface SessionStubRow {
+  cwd?: string
+  running?: boolean
+  removed?: boolean
+  projectionValues?: Readonly<Record<string, unknown>>
+}
+
+/** The session catalog row set the panel reads its directory from. */
 export interface SessionStub {
   ids: string[]
-  byId: Record<string, { cwd?: string; running?: boolean; removed?: boolean }>
+  byId: Record<string, SessionStubRow>
+  phase: 'ready'
+  projectionsBySession: Record<string, { values: Readonly<Record<string, unknown>> }>
   /** The conversation this pane belongs to; defaults to the first id. */
   paneId?: string
+}
+
+/** The default one-session catalog used when a panel spec passes no sessions. */
+export function defaultSessionStub(): SessionStub {
+  return {
+    ids: ['s1'],
+    byId: { s1: { cwd: '/tmp/ws', running: true } },
+    phase: 'ready',
+    projectionsBySession: {},
+  }
+}
+
+/** The wire face the specs script; loose, so a scripted spy stays assignable. */
+export interface ScriptedFace {
+  collectionPath: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  status: () => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  browse: (
+    request: ZoteroLibraryBrowseRequestView,
+  ) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  search: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  item: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  childPage: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  export: (request: unknown) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  invalidate: () => void
+  setInstance?: (serverId: string | undefined) => void
+  resolveAttachment: (ref: string) => Promise<{ ok: boolean; value?: unknown; error?: unknown }>
+  openResource: (url: string) => void
 }
 
 /** What the stub props need from one mount. */

@@ -393,7 +393,7 @@ export function ReaderDetails({
                 {item.date && <MetaRow label={t('detailsDate')} value={item.date} />}
                 {item.doi && (
                   <CopyableMetaRow
-                    label="DOI"
+                    label={t('detailsDoi')}
                     value={item.doi}
                     openUrl={
                       item.doi.startsWith('http://') || item.doi.startsWith('https://')

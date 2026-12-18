@@ -10,7 +10,10 @@ import { zh } from '../../../src/client/locales.ts'
 import { CopyButton } from '../../../src/client/components/CopyButton.tsx'
 import { PdfReadButton } from '../../../src/client/components/open/PdfReadButton.tsx'
 import { ZoteroLocateActions } from '../../../src/client/components/open/ZoteroLocateActions.tsx'
-import { badgesOf } from '../../../src/client/components/workspace/SourceListItem.tsx'
+import {
+  SourceListItem,
+  badgesOf,
+} from '../../../src/client/components/workspace/SourceListItem.tsx'
 import { artifactOf, passageOf, sourceOf } from '../helpers/source-fixtures.ts'
 
 // The real primitives bundle pulls heavy dependencies (katex, shiki, the
@@ -28,6 +31,25 @@ afterEach(() => {
 })
 
 describe('badgesOf', () => {
+  it('exposes the full metadata summary as the title of the truncated row meta', () => {
+    const item = sourceOf({
+      title: 'Paper',
+      creators: 'Lovelace, Ada',
+      year: 1843,
+      venue: 'Scientific Memoirs',
+    })
+    render(
+      <SourceListItem
+        item={item}
+        index={0}
+        selected={false}
+        focused={false}
+        onSelect={() => {}}
+        t={t}
+      />,
+    )
+    expect(screen.getByTitle('Lovelace, Ada · 1843 · Scientific Memoirs')).toBeTruthy()
+  })
   it('returns nothing for a bare source', () => {
     expect(badgesOf(sourceOf({}), t)).toEqual([])
   })

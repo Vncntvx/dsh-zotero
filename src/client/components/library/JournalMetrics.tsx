@@ -127,7 +127,7 @@ export function journalMetricIssueRow({ t, result, retry, retrying, Row }: Metri
   return (
     <Row
       label={t('journalMetrics')}
-      value={<span role="status">{t(journalMetricFailureLabels[issue])}</span>}
+      value={<span role="alert">{t(journalMetricFailureLabels[issue])}</span>}
       actions={
         canRetry ? (
           <Tooltip label={t('journalMetricsRetry')} side="bottom" delayMs={500} portal>

@@ -5,6 +5,21 @@ import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/Reader
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import { pdfRuntime, propsOf, t } from './support/reader-tab.ts'
 
+// jsdom drops the reflected `inert` property; restore browser semantics so
+// imperative writes and React attributes are observable the same way.
+if (!('inert' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'inert', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.hasAttribute('inert')
+    },
+    set(this: HTMLElement, value: boolean) {
+      if (value) this.setAttribute('inert', '')
+      else this.removeAttribute('inert')
+    },
+  })
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -63,10 +78,10 @@ it('closes an open drawer with Escape and keeps the page focusable', async () =>
   expect(details.getAttribute('aria-expanded')).toBe('false')
 })
 
-it('closes an open drawer before opening region capture, then restores its trigger on close', async () => {
+it('closes an open drawer before opening region capture, marks the background inert while open, and restores it on close', async () => {
   narrowReader()
   const runtime = pdfRuntime()
-  render(<ReaderTab {...propsOf({ load: async () => runtime })} />)
+  const view = render(<ReaderTab {...propsOf({ load: async () => runtime })} />)
 
   const outline = await screen.findByRole('button', { name: readerZh.outline })
   fireEvent.click(outline)
@@ -75,8 +90,33 @@ it('closes an open drawer before opening region capture, then restores its trigg
   expect(outline.getAttribute('aria-expanded')).toBe('false')
 
   const dialog = screen.getByRole('dialog', { name: readerZh.capture })
+  const pageArea = dialog.parentElement!
+  const [surface, floatbar] = Array.from(pageArea.children)
+  // jsdom lacks the reflected `inert` property, so imperative writes and React
+  // attributes both count as the surface being inert.
+  const isInert = (element: Element | null | undefined) =>
+    Boolean(element?.hasAttribute('inert') || (element as HTMLElement | null)?.inert)
+  expect(isInert(surface)).toBe(true)
+  expect(isInert(floatbar)).toBe(true)
+  expect(outline.closest('[inert]')).toBeTruthy()
+
   fireEvent.click(within(dialog).getByRole('button', { name: readerZh.closeCapture }))
   await waitFor(() => expect(document.activeElement).toBe(capture))
+  expect(screen.queryByRole('dialog', { name: readerZh.capture })).toBeNull()
+  expect(isInert(surface)).toBe(false)
+  expect(isInert(floatbar)).toBe(false)
+  expect(outline.closest('[inert]')).toBeNull()
+
+  // A reopened capture starts from the restored background, not stale inert state.
+  fireEvent.click(capture)
+  const reopened = screen.getByRole('dialog', { name: readerZh.capture })
+  expect(isInert(surface)).toBe(true)
+  fireEvent.keyDown(reopened, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: readerZh.capture })).toBeNull())
+  expect(isInert(surface)).toBe(false)
+  expect(isInert(floatbar)).toBe(false)
+  expect(outline.closest('[inert]')).toBeNull()
+  view.unmount()
 })
 
 it('reports find results and closes compact search without reopening the toolbar', async () => {

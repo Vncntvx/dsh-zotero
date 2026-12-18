@@ -285,6 +285,24 @@ it('preserves native selection while opening and canceling a highlight draft', a
   expect(createAnnotations).not.toHaveBeenCalled()
 })
 
+it('marks an open annotation draft form inert while region capture is open', async () => {
+  const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
+  const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>()
+  const { menu, runtime } = await openSelection(selection, { annotations, createAnnotations })
+  await act(async () => {})
+  await act(async () => runSelectionAction(menu, runtime, 'highlight'))
+  const form = screen.getByRole('form', { name: readerZh.addHighlight })
+  expect(form.hasAttribute('inert')).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: readerZh.capture }))
+  const dialog = screen.getByRole('dialog', { name: readerZh.capture })
+  expect(form.hasAttribute('inert')).toBe(true)
+  fireEvent.click(within(dialog).getByRole('button', { name: readerZh.closeCapture }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: readerZh.capture })).toBeNull())
+  expect(form.hasAttribute('inert')).toBe(false)
+  expect(screen.getByRole('form', { name: readerZh.addHighlight })).toBe(form)
+})
+
 it('reports a declined highlight without trying to verify or resubmit the write', async () => {
   const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue(writableAnnotations)
   const createAnnotations = vi.fn<ReaderTabFace['createAnnotations']>().mockResolvedValue({

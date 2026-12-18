@@ -93,7 +93,9 @@ function SourceListItemComponent({
       }}
     >
       <span className={css.listItemTitle}>{item.title ?? item.ref}</span>
-      <span className={css.listItemMeta}>{joinNonEmpty(item.creators, item.year, item.venue)}</span>
+      <span className={css.listItemMeta} title={joinNonEmpty(item.creators, item.year, item.venue)}>
+        {joinNonEmpty(item.creators, item.year, item.venue)}
+      </span>
       {(badges.length > 0 || topicTags.length > 0) && (
         <span className={css.badges}>
           {badges.map((badge) => (

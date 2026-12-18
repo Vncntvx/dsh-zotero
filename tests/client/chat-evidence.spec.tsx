@@ -57,7 +57,12 @@ function props(
     useRemoteAccess: (name: string) =>
       (options.global ?? ['zotero/resolveAttachment']).includes(name),
     useSessions: (select: (snapshot: never) => unknown) =>
-      select({ byId: { [sessionId]: { cwd: '/workspace' } } } as never),
+      select({
+        ids: [sessionId],
+        byId: { [sessionId]: { cwd: '/workspace' } },
+        phase: 'ready',
+        projectionsBySession: {},
+      } as never),
     locatePassage,
     openEvidence,
     notify,

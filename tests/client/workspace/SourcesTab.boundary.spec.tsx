@@ -246,6 +246,33 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     view.unmount()
   })
 
+  it('prefers the projected working directory over the header cwd for file reads', async () => {
+    const openResource = vi.fn<(url: string) => void>()
+    const projection = projectionOfChat(chatOf([toolRow(attachmentResult('storage/paper.pdf'))]))
+    const props = {
+      t: mockT,
+      useProjection: () => projection,
+      useRemoteAccess: () => true,
+      useAccess: () => true,
+      useZoteroClient: zoteroClient,
+      status: connectedProbe(),
+      openResource,
+      useSession: (sel: (snap: { sessionId: string }) => unknown) => sel({ sessionId: 'sess-1' }),
+      useSessions: (sel: (snapshot: SessionsStub) => unknown) =>
+        sel(sessionsOf('sess-1', '/ws/header', '/ws/projected')),
+      useChat: (sel: (snap: ChatSnapshot) => unknown) =>
+        sel(chatOf([toolRow(attachmentResult('storage/paper.pdf'))])),
+    } as unknown as SourcesTabProps
+
+    const view = render(<SourcesTab {...props} />)
+    const readButton = await screen.findByRole('button', { name: mockT('readPdf') })
+    fireEvent.click(readButton)
+    expect(openResource).toHaveBeenCalledWith(
+      'dsh-resource://file/session/sess-1//ws/projected/storage/paper.pdf',
+    )
+    view.unmount()
+  })
+
   it('keeps a resolved address session-scoped for a Session without a root', async () => {
     // A Session that reports no workspace root still gets a session-scoped
     // address: `fileAddressFor` falls back to the absolute path, so the call

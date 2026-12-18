@@ -46,6 +46,43 @@ describe('reading an attachment', () => {
     expect(address).toContain(encodeURIComponent('/storage/paper.pdf').replace(/%2F/g, '/'))
   })
 
+  it('resolves file reads against the projected working directory', async () => {
+    const sessions: SessionStub = {
+      ids: ['s1'],
+      byId: { s1: { cwd: '/tmp/header', running: true } },
+      phase: 'ready',
+      projectionsBySession: { s1: { values: { workingDirectory: '/tmp/projected' } } },
+      paneId: 's1',
+    }
+    const { face } = mountPanel(
+      {
+        resolveAttachment: vi.fn(async () => ({
+          ok: true,
+          value: {
+            ref: 'zotero://user/0/item/ATTAC001',
+            kind: 'file',
+            title: 'paper.pdf',
+            contentType: 'application/pdf',
+            path: 'storage/paper.pdf',
+          },
+        })),
+      },
+      sessions,
+    )
+    const row = await screen.findByText('FlashAttention-2')
+    act(() => {
+      row.click()
+    })
+    const read = await screen.findByRole('button', { name: zh.readPdf })
+    await act(async () => {
+      read.click()
+    })
+    await waitFor(() => expect(face.openResource).toHaveBeenCalledTimes(1))
+    const [address] = face.openResource.mock.calls[0] as unknown as [string]
+    expect(address).toContain('/tmp/projected/storage/paper.pdf')
+    expect(address).not.toContain('/tmp/header')
+  })
+
   it('shows annotation page labels as noninteractive provenance', async () => {
     const { face } = mountPanel()
     const row = await screen.findByText('FlashAttention-2')
@@ -120,6 +157,8 @@ describe('reading an attachment', () => {
         s1: { cwd: '/tmp/ws', running: true },
         s2: { cwd: '/tmp/other', running: true },
       },
+      phase: 'ready',
+      projectionsBySession: {},
       paneId: 's1',
     }
     const { face } = mountPanel({}, sessions)
@@ -154,6 +193,8 @@ describe('reading an attachment', () => {
         s1: { cwd: '/tmp/ws', running: true },
         s2: { cwd: '/tmp/other', running: true },
       },
+      phase: 'ready',
+      projectionsBySession: {},
       paneId: 's2',
     }
     const { face } = mountPanel({}, sessions)
@@ -172,6 +213,8 @@ describe('reading an attachment', () => {
     const sessions: SessionStub = {
       ids: ['s1'],
       byId: { s1: { cwd: '/tmp/ws', running: true } },
+      phase: 'ready',
+      projectionsBySession: {},
       paneId: 's1',
     }
     // One store for both mounts: it lives on the registration, not on the

@@ -6,6 +6,8 @@ import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { mountPdf, PdfPasswordRequest } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-working-directory/types'
 import { openReaderIssues, pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
 afterEach(() => cleanup())
@@ -181,9 +183,26 @@ it('opens the resolved local file in native preview after a viewer failure', asy
   const openResource = vi.fn()
   const props = propsOf({ load: () => undefined })
   const info = props.useTabInfo()
+  const useSessions = props.useSessions
+  const sessionId = SESSION as SessionId
   render(
     <ReaderTab
       {...props}
+      useSessions={(select) =>
+        useSessions((sessions) =>
+          select({
+            ...sessions,
+            byId: { ...sessions.byId, [sessionId]: { cwd: '/workspace/header' } },
+            projectionsBySession: {
+              [sessionId]: {
+                values: { workingDirectory: '/workspace/projected' },
+                state: 'ready',
+                error: null,
+              },
+            },
+          }),
+        )
+      }
       useTabInfo={() => ({
         ...info,
         tab: { ...info.tab, actions: { ...info.tab.actions, openResource } },
@@ -194,7 +213,7 @@ it('opens the resolved local file in native preview after a viewer failure', asy
   fireEvent.click(screen.getByRole('button', { name: readerZh.native }))
   expect(props.read).not.toHaveBeenCalled()
   expect(openResource).toHaveBeenCalledExactlyOnceWith(
-    fileAddressFor(SESSION, undefined, 'papers/paper.pdf'),
+    fileAddressFor(SESSION, '/workspace/projected', 'papers/paper.pdf'),
     { replaceTab: true },
   )
 })

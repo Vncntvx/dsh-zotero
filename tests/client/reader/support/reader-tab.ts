@@ -175,6 +175,20 @@ export function propsOf(
     }),
     useRemoteAccess: () => true,
     useAccess: () => true,
+    useSessions: (
+      select: (snapshot: {
+        ids: string[]
+        byId: Record<string, { cwd?: string; running?: boolean; removed?: boolean }>
+        phase: 'ready'
+        projectionsBySession: Record<string, { values: Record<string, unknown> }>
+      }) => unknown,
+    ) =>
+      select({
+        ids: [SESSION],
+        byId: { [SESSION]: { cwd: '/workspace', running: false, removed: false } },
+        phase: 'ready',
+        projectionsBySession: {},
+      }),
     useSession: (
       select: (session: {
         removed: boolean

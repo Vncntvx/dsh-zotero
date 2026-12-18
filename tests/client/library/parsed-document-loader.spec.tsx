@@ -44,6 +44,8 @@ it.each([undefined, new Error('Chunk request failed')])(
     const props = { t: mockT } as Parameters<typeof ParsedDocumentLoader>[0]
     render(<ParsedDocumentLoader {...props} />)
     expect(screen.getByRole('status').textContent).toBe(mockT('libraryParsedLoading'))
-    await screen.findByText(mockT('parsedUnavailable'))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(mockT('parsedUnavailable'))
+    expect(alert.getAttribute('aria-busy')).toBeNull()
   },
 )

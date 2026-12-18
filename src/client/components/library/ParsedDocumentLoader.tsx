@@ -8,7 +8,11 @@ export function ParsedDocumentLoader(props: ParsedDocumentTabProps) {
   const { module: ui, failed } = useLazyModule(loadParsedDocument, 'ParsedDocumentTab')
   if (ui) return <ui.ParsedDocumentTab {...props} />
   return (
-    <div className={css.loadingState} role="status" aria-busy={failed ? undefined : true}>
+    <div
+      className={css.loadingState}
+      role={failed ? 'alert' : 'status'}
+      aria-busy={failed ? undefined : true}
+    >
       {!failed && <StateDot state="ongoing" size={28} />}
       {props.t(failed ? 'parsedUnavailable' : 'libraryParsedLoading')}
     </div>

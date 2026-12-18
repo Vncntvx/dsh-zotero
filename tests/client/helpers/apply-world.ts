@@ -24,21 +24,17 @@ import { fakeProvideRoot } from './fake-slot-root.ts'
 import { fakeEntryErrorSeam, type EntryErrorListener } from './slot-crash-seam.ts'
 import { emptyCredentialPort } from './credential-port.ts'
 import { fakeLibraryWire, type FakeLibraryWire } from './library-wire-stubs.ts'
+import {
+  fakeSessionListState,
+  fakeSessionsContext,
+  type FakeSessionListState,
+} from './fake-sessions.ts'
+import type { FakeInjectedEntry, FakeSlotsEntry } from './fake-slot-types.ts'
 
-export interface FakeSlotsEntry {
-  name: string
-  options: Record<string, unknown>
-  component: unknown
-}
-
-export interface FakeInjectedEntry {
-  name: string
-  register: () => FakeSlotsEntry | undefined
-  /** False once the disposer the inject call returned has run (withdrawn). */
-  active: boolean
-}
 export interface FakeApplyWorld {
   ctx: unknown
+  /** The session list snapshot served through `ctx.sessions` / `ctx.get('sessions')`. */
+  sessionList: FakeSessionListState
   dictionaries: Array<{ ns: string; dict: unknown }>
   injected: Array<FakeInjectedEntry>
   registered: FakeSlotsEntry[]
@@ -139,6 +135,7 @@ export function fakeWorld(
   // included), so the returned handle observes the disposers' side effects.
   const world: FakeApplyWorld = {
     ctx: undefined,
+    sessionList: fakeSessionListState(),
     dictionaries,
     injected,
     registered,
@@ -175,9 +172,11 @@ export function fakeWorld(
   }
   // Effects belong to the active fiber; disposing it unwinds its registrations.
   let collector: Array<() => void> | undefined
+  const parseRuntime = createParseRuntimeStub()
   const ctx = {
-    ...createParseRuntimeStub(),
+    ...parseRuntime,
     resources: { register: () => () => {} },
+    ...fakeSessionsContext(() => world.sessionList, parseRuntime),
     effect: (register: () => unknown): (() => void) => {
       const dispose = register()
       const disposer = typeof dispose === 'function' ? (dispose as () => void) : () => {}

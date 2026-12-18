@@ -61,6 +61,17 @@ These properties are intentional; regressions are treated as security bugs. The
   A deterministic address refusal is final: it is not retried and not recorded
   against the host's circuit. A transient DNS resolution failure is retried and
   counted like any transport failure.
+- **Library journal metrics egress**: the separately enabled `dsh-zotero/library`
+  component contacts `https://www.easyscholar.cc/open/getPublicationRank` only
+  when `journalMetricsEnabled` is true and `easyScholarSecretKeyRef` resolves
+  through `ctx.credentials`; the credential is sent as the API-required
+  `secretKey` query parameter. The config flag plus a resolvable credential
+  reference is the server-side opt-in; the settings-page confirmation is a
+  client disclosure, not a server-side gate.
+- **Opt-in enrichment egress**: MinerU parsing starts only after mounting
+  `dsh-zotero/enrichment` and submitting a specific PDF or public URL; model
+  downloads fetch only the fixed seed hosts listed in
+  `src/enrichment/model-download-client.ts`.
 - **Rejection messages leak nothing**: tool errors name hostnames at most; full
   URLs, which can carry credentials or DOIs, are never echoed back.
 - **Session-log maintenance goes through the persistence seam**: the repair

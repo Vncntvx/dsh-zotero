@@ -40,7 +40,7 @@ The literature trail sits at the top of the conversation and groups literature f
 
 The literature trail records the results of read tools and exports. Agent writes are recorded on approval cards, while owner Remote writes return through the direct operation path; scholarly retrieval results appear after being saved to the library.
 
-The criteria of each search sit on the first screen: query, scope (library, My Publications, collection, saved search), mode (metadata or full text), filters (item type, tags, Trash), and the returned count against the total. When the note scan ran, the note hit count gets its own line. The technical ref identifier is displayed directly at the bottom of the audit panel with one-click copy support.
+The criteria of each search sit on the first screen: query, scope (library, My Publications, collection, saved search), mode (metadata or full text), filters (item type, tags, Trash), and the returned count against the total. When the note scan ran, the note hit count gets its own line. The technical ref identifier is displayed directly at the bottom of the audit panel and can be copied.
 
 The item inspector has three parts. Overview gives the source and action; passages are grouped by source with page labels and coverage; exports list the citation text this paper produced. The session also has an exports summary page, segmented by format and deduplicated across items. Failed export calls are listed in operations.
 

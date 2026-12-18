@@ -221,18 +221,26 @@ export function exportOf(): ToolResultNode {
 export interface SessionsStub {
   readonly ids: readonly string[]
   readonly byId: Readonly<Record<string, { readonly cwd?: string }>>
+  readonly phase: 'ready'
+  readonly projectionsBySession: Readonly<
+    Record<string, { readonly values: Readonly<Record<string, unknown>> }>
+  >
 }
 
 /**
- * A catalog with one row, so `useSessions` resolves a workspace root.
+ * A catalog with one row, so `useSessions` resolves a directory.
  * @param sessionId - the row's id.
- * @param cwd - the workspace root; omit for a Session that reports none.
+ * @param cwd - the header directory; omit for a Session that reports none.
+ * @param directory - the projected `workingDirectory`; omit for no projection.
  * @returns the catalog snapshot.
  */
-export function sessionsOf(sessionId = 's1', cwd?: string): SessionsStub {
+export function sessionsOf(sessionId = 's1', cwd?: string, directory?: string): SessionsStub {
   return {
     ids: [sessionId],
     byId: { [sessionId]: cwd === undefined ? {} : { cwd } },
+    phase: 'ready',
+    projectionsBySession:
+      directory === undefined ? {} : { [sessionId]: { values: { workingDirectory: directory } } },
   }
 }
 

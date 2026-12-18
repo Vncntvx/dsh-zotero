@@ -119,7 +119,7 @@ Open the **dsh-zotero** detail page in the plugin manager; its configuration are
 - Edits are written to the `config` override on the matching entry in the current profile's `cordis.patch.yml`;
 - Saves take effect at once: transport configuration and write-gate changes rebuild the matching components inside the service instance, and pure limit fields are read live by the provider;
 - Invalid configuration is refused before the write, and the configuration page keeps the valid draft;
-- Fields explicitly set by the override layer show a marker and can be reset in one click;
+- Fields explicitly set by the override layer show a marker and can be reset;
 - Form writes are revision-fenced (a stale draft is refused); a write that a home patch or command-line overlay would override does not land either.
 
 The same form state has two more entry points, and the three relate as follows:
@@ -217,9 +217,9 @@ The panel requires a composed component row and `rightSidebarEnabled`; `webEnabl
 
 An acknowledgement is kept per browser: while the component stays on, reloading the page or restarting the host keeps the acknowledged state. The client revokes the acknowledgement when it observes the component off, so a later enable discloses again; a toggle that happens entirely while no client is connected is not observed. Only the explicit acknowledgement button records acceptance; Escape and backdrop clicks do not. When storage refuses reads or writes, session state carries acceptance and revocation, and a reload discloses again.
 
-In Library settings, enable journal metrics and save your EasyScholar key. Sign in to create or copy your key on the [Open API page](https://www.easyscholar.cc/console/user/open). The key lives in host credentials, and the configuration keeps its reference. Successful lookups are saved under `$DSH_HOME/cache/zotero-journal-metrics/` for reuse after restart. Disabling the feature hides metrics and cancels pending requests. Configure list candidates and detail fields separately; changes take effect on save, and updated display fields reuse existing results. `journalMetricListOrder` accepts only the object form documented here; the legacy field array is rejected by configuration validation and is no longer mapped. The `jcr` candidate reads `sci`, then falls back to `ssci`.
+In Library settings, enable journal metrics and save your EasyScholar key. Sign in to create or copy your key on the [Open API page](https://www.easyscholar.cc/console/user/open). The key lives in host credentials, and the configuration keeps its reference. Successful lookups are saved under `$DSH_HOME/cache/zotero-journal-metrics/` for reuse after restart. Disabling the feature hides metrics and cancels pending requests. Configure list candidates and detail fields separately; changes take effect on save, and updated display fields reuse existing results. `journalMetricListOrder` accepts only the object form documented here; the legacy field array is rejected by configuration validation and must be converted to the object form. The `jcr` candidate reads `sci`, then falls back to `ssci`.
 
-Library settings ask you to confirm external sharing before enabling lookups. Setting `library.journalMetricsEnabled: true` enables lookups and skips that confirmation.
+Library settings show an external-sharing confirmation before enabling lookups. The server enables lookups only when `library.journalMetricsEnabled` is true and `library.easyScholarSecretKeyRef` resolves; the settings-page confirmation is a client disclosure.
 
 ## Document parsing component configuration (`dsh-zotero/enrichment`)
 

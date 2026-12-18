@@ -102,7 +102,8 @@ it('renders the issue row for every non-disabled status with the right retry arm
   const { rerender } = render(
     <IssueRow t={t} result={{ status: 'credential' }} retry={retry} retrying={false} Row={Row} />,
   )
-  expect(screen.getByRole('status').textContent).not.toBe('')
+  expect(screen.getByRole('alert').textContent).not.toBe('')
+  expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByRole('button', { name: en.journalMetricsRetry })).toBeNull()
   rerender(
     <IssueRow
@@ -139,6 +140,7 @@ it('renders the issue row for every non-disabled status with the right retry arm
   rerender(
     <IssueRow t={t} result={{ status: 'disabled' }} retry={retry} retrying={false} Row={Row} />,
   )
+  expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
 })
 

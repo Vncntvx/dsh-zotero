@@ -161,7 +161,10 @@ it('discards an undecodable local image and waits for an explicit retry', async 
   expect(broken.getAttribute('src')).toBe('blob:invalid')
   fireEvent.error(broken)
   expect(screen.queryByRole('img', { name: 'Figure' })).toBeNull()
-  expect(screen.getByRole('status').textContent).toBe(readerEn.noteImage)
+  expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+    readerEn.noteImage,
+  ])
+  expect(screen.queryByRole('status')).toBeNull()
   expect(note.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:invalid')
   expect(readImage).toHaveBeenCalledOnce()
 
@@ -169,9 +172,44 @@ it('discards an undecodable local image and waits for an explicit retry', async 
   expect((await screen.findByRole('img', { name: 'Figure' })).getAttribute('src')).toBe(
     'blob:replacement',
   )
+  expect(screen.queryByRole('alert')).toBeNull()
   expect(note.createObjectURL.mock.calls).toEqual([[invalid], [replacement]])
   note.view.unmount()
   expect(note.revokeObjectURL.mock.calls).toEqual([['blob:invalid'], ['blob:replacement']])
+})
+
+it('announces a rejected image read once and clears the alert when a retry succeeds', async () => {
+  const pending = deferred<Blob>()
+  const replacement = new Blob(['replacement PNG'], { type: 'image/png' })
+  const readImage = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('denied'))
+    .mockReturnValueOnce(pending.promise)
+  const note = noteWithImages(readImage)
+  note.createObjectURL.mockReturnValueOnce('blob:replacement')
+  const request = { name: 'Show note image · Figure' }
+  const load = await screen.findByRole('button', request)
+  // Static note descriptions are not failures.
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  fireEvent.click(load)
+  await waitFor(() =>
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      readerEn.noteImage,
+    ]),
+  )
+  expect(screen.queryByRole('img')).toBeNull()
+
+  const retry = screen.getByRole('button', request)
+  fireEvent.click(retry)
+  expect(retry.hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByRole('alert')).toBeNull()
+  await act(async () => pending.resolve(replacement))
+  expect((await screen.findByRole('img', { name: 'Figure' })).getAttribute('src')).toBe(
+    'blob:replacement',
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+  note.view.unmount()
 })
 
 it('closes an edit or delete mutation and restores focus to the initiating button', async () => {

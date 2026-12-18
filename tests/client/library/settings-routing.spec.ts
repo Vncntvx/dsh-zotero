@@ -104,6 +104,33 @@ it('reloads the source into the original session and replaces only its reader oc
     { replaceTab: 'reader' },
   )
 })
+it('resolves a relative recovered PDF against the projected working directory', async () => {
+  const { world, reload, readUrlPdf, openResourceIn } = await routing()
+  world.sessionList = {
+    ids: ['s1'],
+    byId: {
+      s1: { cwd: '/tmp/header', projectionValues: { workingDirectory: '/tmp/header-projected' } },
+    },
+    phase: 'ready',
+    projectionsBySession: { s1: { values: { workingDirectory: '/tmp/projected' } } },
+  }
+  readUrlPdf.mockResolvedValueOnce({
+    ok: true,
+    value: {
+      ref,
+      path: 'documents/new.pdf',
+      lease: 'new-lease',
+      title: 'paper.pdf',
+      contentType: 'application/pdf',
+    },
+  })
+  await reload('s1', 'reader', address)
+  expect(openResourceIn).toHaveBeenCalledExactlyOnceWith(
+    's1',
+    expect.stringContaining('/tmp/projected/documents/new.pdf'),
+    { replaceTab: 'reader' },
+  )
+})
 it('does not download after accepted URL permission is revoked', async () => {
   const { world, reload, readUrlPdf } = await routing()
   world.libraryScope.publish({ value: { allowUrlPdfRead: false } })

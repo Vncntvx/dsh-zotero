@@ -47,6 +47,8 @@ it('inserts multiple item capsules in the tab’s conversation and persists each
     {
       ids: ['first', 'tab-session'],
       byId: {},
+      phase: 'ready',
+      projectionsBySession: {},
       paneId: 'tab-session',
     },
   )

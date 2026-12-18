@@ -48,6 +48,11 @@ export const REGISTRATIONS = [
   ['zotero_changes', BrowseToolView],
 ] as const
 
+/** Tool views wrapped once at module load so re-registration keeps one component identity. */
+const BOUND_REGISTRATIONS = REGISTRATIONS.map(
+  ([key, component]) => [key, withCardBoundary(component)] as const,
+)
+
 /**
  * The registrant stamped on every tool-card entry: the harness's own ownership
  * field, declared explicitly so the client crash intake claims every entry in
@@ -61,10 +66,10 @@ const REGISTRANT = ZOTERO_REMOTE_PACKAGE
  */
 export function registerZoteroToolviews(ctx: ClientContext): void {
   ctx.slots.inject('tool.call.toolview', function* () {
-    for (const [key, component] of REGISTRATIONS) {
+    for (const [key, component] of BOUND_REGISTRATIONS) {
       yield ctx.slots.register(
         { name: 'tool.call.toolview', key, locale: 'zotero', registrant: REGISTRANT },
-        withCardBoundary(component),
+        component,
       )
     }
   })

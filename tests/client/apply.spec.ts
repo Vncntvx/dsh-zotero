@@ -36,6 +36,7 @@ describe('the browser-half entry', () => {
       'remote.credentials',
       'remoteAccess',
       'configForms',
+      'sessions',
       'sidebarRight',
       'sidebarRightTabs',
       'resources',
@@ -328,6 +329,7 @@ describe('the browser-half entry', () => {
         'locale',
         'slots',
         'configForms',
+        'sessions',
         'sidebarRight',
         'sidebarRightTabs',
       ],
@@ -388,12 +390,10 @@ describe('the browser-half entry', () => {
       resolveAttachment: (ref: string) => Promise<unknown>
       status: () => Promise<unknown>
     }
-    // The tab owns the Session identity and the workspace root, so it builds
-    // the whole session-scoped address itself (through `useSessions` +
-    // `fileAddressFor`) and hands the face a ready URL. The face only opens it:
-    // this fiber cannot resolve a cwd, because on the browser side the
-    // `ctx.sessions` Context key carries the host `SessionStore`, not the
-    // client `ISessions` catalog.
+    // The tab owns the Session identity and selects its directory through
+    // `useSessions` + `selectSessionDirectory`, so it builds the whole
+    // session-scoped address itself and hands the face a ready URL. The face
+    // only opens it.
     face().openResource('dsh-resource://file/session/sess-1/storage/paper.pdf')
     expect(world.openResourceCalls).toEqual([
       'dsh-resource://file/session/sess-1/storage/paper.pdf',
@@ -409,10 +409,7 @@ describe('the browser-half entry', () => {
 
   it('passes the address through without reading any session state', async () => {
     const world = fakeWorld()
-    // The fake world carries no session catalog at all: the fiber does not
-    // declare `sessions`, so a face that consulted one would find nothing and
-    // could not resolve a workspace root: its output would differ from the
-    // input URL. Passing it through verbatim is the whole contract.
+    // The face only opens a ready URL and passes the address through verbatim.
     await applyEntry(world)
     const tab = world.injected.find((entry) => entry.name === 'conversation.view')
     tab?.register()

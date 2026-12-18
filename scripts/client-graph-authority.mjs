@@ -48,6 +48,16 @@ export function coversClientSpecifier(name) {
 }
 
 /**
+ * Whether a harness specifier may enter the client graph: it is either served
+ * by the host platform table (external) or explicitly inline-safe at the pin.
+ * @param specifier {string} module specifier.
+ * @returns {boolean} true when the specifier is a platform external or inline-safe module.
+ */
+export function isAllowedHarnessClientSpecifier(specifier) {
+  return coversClientSpecifier(specifier) || isInlineSafeHarness(specifier)
+}
+
+/**
  * Compare declared externals with the pinned host's actual PLATFORM_MODULES literal.
  * @param source {string} the pinned host platform module source.
  * @param externals {string[]} the client externals the host table must serve.
@@ -264,9 +274,10 @@ function normalizeInputKey(key) {
 /**
  * Classify client-graph inputs against runtime authority.
  * @param inputs {Record<string, unknown> | undefined} esbuild `metafile.inputs` (or equivalent path→record map).
+ * @param [inlineSafePackages] {ReadonlySet<string>} packages whose resolved inline-safe entry the build observed; the resolve gate has already refused every non-allowed harness specifier.
  * @returns {ClientGraphViolation[]} violations, each naming the input and why it may not ship.
  */
-export function clientGraphViolations(inputs) {
+export function clientGraphViolations(inputs, inlineSafePackages = new Set()) {
   /** @type {ClientGraphViolation[]} */
   const violations = []
   for (const raw of Object.keys(inputs ?? {})) {
@@ -289,7 +300,8 @@ export function clientGraphViolations(inputs) {
       if (
         pkg !== '@deepseek-ai/schemastery' &&
         !CLIENT_INLINE_PACKAGES.includes(pkg) &&
-        !isInlineSafeHarness(pkg)
+        !isInlineSafeHarness(pkg) &&
+        !inlineSafePackages.has(pkg)
       ) {
         violations.push({
           kind: 'unknown-package',
@@ -331,6 +343,18 @@ export function createClientAuthorityPlugin() {
   return {
     name: 'client-graph-authority',
     setup(build) {
+      /** @type {Set<string>} */
+      const inlineSafePackages = new Set()
+      build.onStart(() => {
+        inlineSafePackages.clear()
+      })
+      build.onResolve({ filter: /^@deepseek-ai\// }, (args) => {
+        if (isInlineSafeHarness(args.path)) {
+          const parts = args.path.split('/')
+          inlineSafePackages.add(args.path.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0])
+        }
+        return undefined
+      })
       build.onResolve({ filter: HOST_ONLY_PACKAGE_RESOLVE }, (args) => {
         return {
           errors: [
@@ -344,9 +368,23 @@ export function createClientAuthorityPlugin() {
           ],
         }
       })
+      build.onResolve({ filter: /^@deepseek-ai\// }, (args) => {
+        if (isAllowedHarnessClientSpecifier(args.path)) return undefined
+        return {
+          errors: [
+            {
+              text:
+                `client graph authority: harness module "${args.path}" from ${args.importer || '(entry)'}` +
+                ' may not be inlined or externalized — only platform externals and inline-safe harness' +
+                ' specifiers may enter the bundle; add it to EXTERNALS when the loader table serves it' +
+                ' or keep it type-only',
+            },
+          ],
+        }
+      })
       build.onEnd((result) => {
         if (result.errors.length > 0) return
-        const violations = clientGraphViolations(result.metafile?.inputs)
+        const violations = clientGraphViolations(result.metafile?.inputs, inlineSafePackages)
         if (violations.length === 0) return undefined
         return {
           errors: violations.map((violation) => ({

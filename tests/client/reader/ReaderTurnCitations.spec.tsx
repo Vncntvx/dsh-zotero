@@ -254,6 +254,7 @@ it('cancels the historical attachment lookup when session access is revoked', as
   rerender(<ReaderTurnCitations {...props} />)
   fireEvent.click(screen.getByRole('button', { name: 'Cited paper · page 3' }))
   await screen.findByText(readerShellEn.unavailable)
+  expect(screen.getByRole('alert').textContent).toBe(readerShellEn.unavailable)
 })
 
 it('lets the user edit the settled answer and sends the result only on explicit note submission', async () => {

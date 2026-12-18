@@ -59,6 +59,7 @@ export declare function isInlineSafeHarness(specifier: string): boolean
  */
 export declare function clientGraphViolations(
   inputs: Record<string, unknown> | undefined,
+  inlineSafePackages?: ReadonlySet<string>,
 ): ClientGraphViolation[]
 
 /** Minimal esbuild plugin face this authority plugin implements. */
@@ -95,3 +96,11 @@ export declare function stripClientSuffix(spec: string): string
 
 /** Whether the host platform table serves a root or `/client` specifier. */
 export declare function coversClientSpecifier(name: string): boolean
+
+/**
+ * Whether a harness specifier may enter the client graph: a platform external
+ * or an inline-safe module at the pinned harness.
+ * @param specifier - the import specifier as resolved.
+ * @returns true when the specifier is a platform external or inline-safe module.
+ */
+export declare function isAllowedHarnessClientSpecifier(specifier: string): boolean

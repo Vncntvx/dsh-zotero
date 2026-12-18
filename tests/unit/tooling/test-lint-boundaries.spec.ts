@@ -22,8 +22,8 @@ it('locks the reviewed ratchet ceilings and grandfathered paths', () => {
     MAX_HELPER_LINES: 300,
     HELPER_SIZE_BASELINE: {
       'tests/client/helpers/source-fixtures.ts': 127,
-      'tests/client/helpers/apply-world.ts': 349,
-      'tests/client/helpers/library-panel-harness.tsx': 145,
+      'tests/client/helpers/apply-world.ts': 348,
+      'tests/client/helpers/library-panel-harness.tsx': 134,
       'tests/host/support/enrichment-parse-endpoints.ts': 332,
       'tests/host/support/enrichment-parse-jobs.ts': 323,
     },
