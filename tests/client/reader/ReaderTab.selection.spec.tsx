@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
@@ -136,14 +137,11 @@ it('keeps a pinned model route available when the session is not open', async ()
     engine: 'model' as const,
     route: { provider: 'pinned', model: 'pinned-model' },
   }
-  const preferences = {
-    getSnapshot: () => snapshot,
-    subscribe: () => () => {},
-  }
+  const preferences = createSnapshotStore(snapshot)
   const props = propsOf({
     load: async () => runtime,
     translate,
-    translationPreferences: preferences,
+    hooks: { translationPreferences: preferences },
     contextMenus: menu.contextMenus,
   })
   const closed = {

@@ -10,7 +10,7 @@ import type {
   PdfView,
 } from './pdf-runtime.ts'
 import type { ReadingState } from '../../contract.ts'
-import { READING_POSITION_SAVE_MS, type createReadingHistory } from './reading-history.ts'
+import { READING_POSITION_SAVE_MS } from './reading-history.ts'
 import { messageOf } from '../error-text.ts'
 
 type PdfControls = Awaited<ReturnType<typeof mountPdf>>
@@ -57,7 +57,7 @@ export function useReaderPdfSession({
     readonly resolve: ReaderTabFace['resolve']
     readonly read: ReaderTabFace['read']
     readonly load: ReaderTabFace['load']
-    readonly history: ReturnType<typeof createReadingHistory>
+    readonly history: ReaderTabFace['history']
     readonly readerDefaults?: ReaderTabFace['readerDefaults']
   }
   readonly refs: {
@@ -166,9 +166,8 @@ export function useReaderPdfSession({
         format: 'pdf',
         itemRef,
         title: documentTitle.current?.slice(0, 500),
-        itemTitle: history.visits
-          .getSnapshot()
-          .find((entry) => entry.attachmentRef === attachmentRef)?.itemTitle,
+        itemTitle: history.currentVisits().find((entry) => entry.attachmentRef === attachmentRef)
+          ?.itemTitle,
         sectionPath: sectionTitle === undefined ? undefined : [sectionTitle],
         panels: panels.current,
         readingSeconds:

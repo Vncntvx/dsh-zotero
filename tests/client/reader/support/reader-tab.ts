@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { vi } from 'vitest'
 import type { ReaderTab, ReaderTabFace } from '../../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../../src/client/reader/address.ts'
 import { readerZh } from '../../../../src/client/reader/locales.ts'
-import { emptyVisits } from '../../../../src/client/reader/reading-history.ts'
+import { reviewSourcesOf } from '../../../../src/client/reader/register.ts'
+import type { HistoryEntry } from '../../../../src/client/reader/reading-history.ts'
+import type { ReaderTranslationPreferences } from '../../../../src/contract.ts'
 import type {
   mountPdf as mountPdfRuntime,
   PdfSelection,
@@ -15,6 +18,7 @@ import {
   type FakeContextMenuSink,
 } from '../../helpers/fake-context-menus.ts'
 import { makeTranslate } from '../../helpers/mock-translate.ts'
+import { keyedSelectorHook, reviewFixture, selectorHook } from './reader-hooks.ts'
 
 export const SESSION = 'session-1'
 export const REF = 'zotero://user/0/attachment/ABCD1234'
@@ -113,9 +117,18 @@ export function pdfRuntime(
  * session identity arrives only as the standard `sessionId` prop.
  */
 export function propsOf(
-  overrides: Partial<ReaderTabFace> = {},
+  overrides: Partial<Omit<ReaderTabFace, 'hooks' | 'keyedHooks'>> & {
+    hooks?: Partial<ReaderTabFace['hooks']>
+    keyedHooks?: Partial<ReaderTabFace['keyedHooks']>
+  } = {},
   address = readerAddress(SESSION, REF),
 ) {
+  const visits = createSnapshotStore<readonly HistoryEntry[]>([])
+  const translationPreferences = createSnapshotStore<ReaderTranslationPreferences>({
+    target: 'auto',
+    engine: 'browser',
+  })
+  const reviews = reviewFixture()
   const face: ReaderTabFace = {
     resolve: vi.fn<ReaderTabFace['resolve']>(async () => ({
       path: 'papers/paper.pdf',
@@ -128,11 +141,13 @@ export function propsOf(
     openProtocol: vi.fn(async () => true),
     notify: vi.fn<(text: string, tone?: 'success') => void>(),
     history: {
-      visits: emptyVisits,
       rememberTitles: vi.fn(),
       save: vi.fn(),
       restore: vi.fn(() => undefined),
-    } as unknown as ReaderTabFace['history'],
+      refresh: vi.fn(),
+      reset: vi.fn(),
+      currentVisits: visits.getSnapshot,
+    },
     details: vi.fn(),
     readNote: vi.fn(),
     translate: vi.fn(),
@@ -157,6 +172,8 @@ export function propsOf(
       message: 'Declined',
     })),
     ...overrides,
+    hooks: { visits, translationPreferences, ...overrides.hooks },
+    keyedHooks: { review: reviewSourcesOf(reviews.store), ...overrides.keyedHooks },
   }
   return {
     sessionId: SESSION,
@@ -200,6 +217,9 @@ export function propsOf(
     ) =>
       select({ removed: false, running: false, subagent: null, openState: 'open', blank: false }),
     renderSlot: (_name: string, _opts: unknown, _fallback?: ReactNode) => null,
+    useVisits: selectorHook(face.hooks.visits),
+    useTranslationPreferences: selectorHook(face.hooks.translationPreferences),
+    useReview: keyedSelectorHook(face.keyedHooks.review),
     ...face,
   } as unknown as Parameters<typeof ReaderTab>[0]
 }

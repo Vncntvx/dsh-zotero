@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Button,
   IconRefreshOutlineRegular,
@@ -34,7 +25,7 @@ import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
 import { ReaderRecent } from './ReaderRecent.tsx'
 import { ReaderCapture } from './ReaderCapture.tsx'
-import { ReaderQuote } from './ReaderQuote.tsx'
+import { ReaderQuote, EMPTY_REVIEW_SOURCES, type ReaderReviewSource } from './ReaderQuote.tsx'
 import { ReaderAnnotationsPanel } from './ReaderAnnotationsPanel.tsx'
 import { useReaderAnnotations } from './useReaderAnnotations.ts'
 import { useReaderSelection } from './useReaderSelection.ts'
@@ -45,7 +36,6 @@ import { ReaderTextDocument } from './ReaderTextDocument.tsx'
 import type { ReaderIssue } from './ReaderIssues.tsx'
 import { ReaderTranslation } from './ReaderTranslation.tsx'
 import { ReaderTranslationPreferencesContext } from './translation-preferences.ts'
-import { DEFAULT_READER_TRANSLATION_PREFERENCES } from '../../contract.ts'
 import { browserTranslationProvider } from './browser-translation.ts'
 import { usesPanelDrawers } from './layout.ts'
 import { ReaderFloatBar, ReaderToolbar } from './ReaderToolbar.tsx'
@@ -60,6 +50,7 @@ import type {
   PdfView,
 } from './pdf-runtime.ts'
 import type { ReadingState } from '../../contract.ts'
+import type { HistoryEntry } from './reading-history.ts'
 import type {} from './locales.ts'
 import css from './reader.module.css'
 import type { ReaderTabFace } from './reader-face.ts'
@@ -84,9 +75,6 @@ type ReaderTabProps = PropsRuntime<'sidebar.right.pane.tab'> &
   PropsLocale<'zoteroReader'> &
   InjectFace<ReaderTabFace>
 
-const NO_TRANSLATION_PREFERENCES_SUBSCRIPTION = () => () => undefined
-const DEFAULT_TRANSLATION_PREFERENCES = () => DEFAULT_READER_TRANSLATION_PREFERENCES
-
 export function ReaderTab(props: ReaderTabProps) {
   const { tab } = props.useTabInfo()
   const bindRefresh = useCallback(
@@ -95,10 +83,11 @@ export function ReaderTab(props: ReaderTabProps) {
   )
   const address = tab.navigation.address
   const target = readerTarget(address)
-  const translationPreferences = useSyncExternalStore(
-    props.translationPreferences?.subscribe ?? NO_TRANSLATION_PREFERENCES_SUBSCRIPTION,
-    props.translationPreferences?.getSnapshot ?? DEFAULT_TRANSLATION_PREFERENCES,
-  )
+  // The slot binds these sources; the reader root selects the snapshots and
+  // passes them to children.
+  const visits = props.useVisits((value) => value)
+  const translationPreferences = props.useTranslationPreferences((value) => value)
+  const reviews = props.useReview(props.sessionId, (value) => value ?? EMPTY_REVIEW_SOURCES)
   const canResolve = props.useRemoteAccess('zotero/resolveAttachment')
   const canRead = props.useAccess('workspaceFiles/readBytes')
   const canReadNote = props.useAccess('zotero/readerNote')
@@ -165,6 +154,7 @@ export function ReaderTab(props: ReaderTabProps) {
           citation={tab.navigation.params?.textCitation}
           read={props.readTextAttachment}
           history={props.history}
+          visits={visits}
           visible={tab.visible}
           details={canReadDetails ? props.details : undefined}
           readTitle={canReadTitle ? props.readTitle : undefined}
@@ -202,7 +192,13 @@ export function ReaderTab(props: ReaderTabProps) {
   const key = checkSource ? `${address}:${tab.navigation.revision}` : address
   return (
     <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
-      <ReaderDocument key={key} {...props} documentRef={target.ref} />
+      <ReaderDocument
+        key={key}
+        {...props}
+        documentRef={target.ref}
+        visits={visits}
+        reviews={reviews}
+      />
     </ReaderTranslationPreferencesContext.Provider>
   )
 }
@@ -211,11 +207,13 @@ function ReaderDocument({
   useTabInfo,
   t,
   documentRef,
+  visits,
+  reviews,
   load,
   resolve,
   read,
   history,
-  reviews,
+  addReview,
   openParsedPassage,
   readParsedText,
   details,
@@ -240,7 +238,11 @@ function ReaderDocument({
   inputActions,
   sessionId,
   contextMenus,
-}: ReaderTabProps & { readonly documentRef: string }) {
+}: ReaderTabProps & {
+  readonly documentRef: string
+  readonly visits: readonly HistoryEntry[]
+  readonly reviews: readonly ReaderReviewSource[]
+}) {
   const { tab } = useTabInfo()
   const cwd = useSessions((sessions) => selectSessionDirectory(sessions, sessionId))
   const { signal: tabSignal } = tab
@@ -980,7 +982,9 @@ function ReaderDocument({
             annotation={quotedAnnotation}
             tabSignal={tabSignal}
             inputActions={inputActions}
-            review={reviews && { store: reviews, sessionId }}
+            sessionId={sessionId}
+            reviews={reviews}
+            addReview={addReview}
             read={controls.current.readExcerpt}
             pageLabel={controls.current.pageLabel}
             onClose={() => setQuoteTarget(undefined)}
@@ -1351,7 +1355,8 @@ function ReaderDocument({
               documentRef={documentRef}
               tabSignal={tabSignal}
               readTitle={canReadTitle ? readTitle : undefined}
-              visits={history.visits}
+              visits={visits}
+              resetVisits={history.reset}
               rememberTitles={history.rememberTitles}
               notify={notify}
               resolve={resolve}

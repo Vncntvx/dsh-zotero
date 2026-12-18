@@ -1,5 +1,5 @@
 /** Right-rail list of recent visits with item title, file type, page, and age. */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Button,
   FileTypeIcon,
@@ -17,7 +17,6 @@ import {
   readingHistoryPersistenceOf,
   sameReadingLibrary,
   type HistoryEntry,
-  type ReadingVisits,
 } from './reading-history.ts'
 import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import css from './reader.module.css'
@@ -46,7 +45,9 @@ interface ReaderRecentProps extends PropsLocale<'zoteroReader'>, AttachmentSwitc
   readonly documentRef: string
   /** Optional resolver for parent titles; stored titles remain available without it. */
   readonly readTitle?: ReaderTabFace['readTitle']
-  readonly visits: ReadingVisits
+  /** The published visits, selected at the slot root. */
+  readonly visits: readonly HistoryEntry[]
+  readonly resetVisits?: () => void
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
   readonly notify?: (text: string, tone?: 'success') => void
 }
@@ -58,13 +59,14 @@ export function ReaderRecent({
   tabSignal,
   readTitle,
   visits,
+  resetVisits,
   rememberTitles,
   notify,
   resolve,
   switchingDisabled,
   onSwitch,
 }: ReaderRecentProps) {
-  const snapshot = useSyncExternalStore(visits.subscribe, visits.getSnapshot)
+  const snapshot = visits
   const persistence = readingHistoryPersistenceOf(snapshot)
   const persistenceNoticeKey = readingHistoryNoticeKey(persistence)
   const resetRequired = persistence === 'corrupt'
@@ -141,8 +143,8 @@ export function ReaderRecent({
           <p className={`${noticeCss.notice} ${resetRequired ? noticeCss.noticeError : ''}`.trim()}>
             {t(persistenceNoticeKey)}
           </p>
-          {resetRequired && visits.reset !== undefined && (
-            <Button size="sm" variant="outline" onClick={visits.reset}>
+          {resetRequired && resetVisits !== undefined && (
+            <Button size="sm" variant="outline" onClick={resetVisits}>
               {t('recentReset')}
             </Button>
           )}

@@ -13,7 +13,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import type { ReaderPanelLayout } from '../../contract.ts'
-import { READING_POSITION_SAVE_MS } from './reading-history.ts'
+import { READING_POSITION_SAVE_MS, type HistoryEntry } from './reading-history.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import { MAX_PARSED_CITATION_PREFIX } from '../parsed-tab.ts'
 import { buildAttachmentHtml } from './inert-document-html.tsx'
@@ -52,6 +52,8 @@ interface Props extends PropsLocale<'zoteroReader'> {
   >
   readonly read: ReaderTabFace['readTextAttachment']
   readonly history?: ReaderTabFace['history']
+  /** The published visits, selected at the slot root. */
+  readonly visits?: readonly HistoryEntry[]
   readonly visible?: boolean
   readonly details?: ReaderTabFace['details']
   readonly readTitle?: ReaderTabFace['readTitle']
@@ -80,6 +82,7 @@ export function ReaderTextDocument({
   citation,
   read,
   history,
+  visits,
   visible = true,
   details,
   readTitle,
@@ -230,7 +233,7 @@ export function ReaderTextDocument({
         itemRef: attachment.parentRef,
         title: readingMetadata.current.title.slice(0, 500),
         format: attachment.format,
-        itemTitle: history.visits.getSnapshot().find((entry) => entry.attachmentRef === refString)
+        itemTitle: history.currentVisits().find((entry) => entry.attachmentRef === refString)
           ?.itemTitle,
         fingerprint,
         textPosition: extent > 0 ? Math.min(1, Math.max(0, node.scrollTop / extent)) : 0,
@@ -811,7 +814,8 @@ export function ReaderTextDocument({
                 t={t}
                 sessionId={sessionId}
                 documentRef={refString}
-                visits={history.visits}
+                visits={visits ?? []}
+                resetVisits={history.reset}
                 readTitle={readTitle}
                 rememberTitles={history.rememberTitles}
                 notify={notify}

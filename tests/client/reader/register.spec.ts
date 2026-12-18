@@ -188,7 +188,7 @@ it('revokes the recent visits snapshot when reading state is disabled', () => {
 
 it('publishes live translation preferences to an open Reader tab', () => {
   const reader = register()
-  expect(reader.face?.translationPreferences?.getSnapshot()).toEqual({
+  expect(reader.face?.hooks.translationPreferences.getSnapshot()).toEqual({
     target: 'auto',
     engine: 'browser',
   })
@@ -209,7 +209,7 @@ it('publishes live translation preferences to an open Reader tab', () => {
       captureWatermark: true,
     },
   })
-  expect(reader.face?.translationPreferences?.getSnapshot()).toEqual({
+  expect(reader.face?.hooks.translationPreferences.getSnapshot()).toEqual({
     target: 'fr',
     engine: 'model',
     route: { provider: 'deepseek', model: 'deepseek-chat' },

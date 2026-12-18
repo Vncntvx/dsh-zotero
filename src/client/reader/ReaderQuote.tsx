@@ -1,13 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  type RefObject,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import clsx from 'clsx'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -65,21 +56,38 @@ function sectionsOf(
 
 type QuoteScope = 'document' | 'full' | 'pages' | 'sections' | 'characters'
 
-interface ReviewSource {
+export interface ReaderReviewSource {
   readonly provenance: PdfQuoteSource
   readonly label: string
   readonly excerpt: string
 }
 
-export type ReaderReviews = SnapshotStore<ReadonlyMap<SessionId, readonly ReviewSource[]>>
+export type ReaderReviews = SnapshotStore<ReadonlyMap<SessionId, readonly ReaderReviewSource[]>>
 const REVIEW_ENTRIES = 8
-const REVIEW_SESSIONS = 16
+export const READER_REVIEW_SESSIONS = 16
 const REVIEW_CHARS = MAX_EXCERPT_TEXT * 2
 const REVIEW_PROVENANCE_CHARS = MAX_EXCERPT_TEXT
-const emptyReview: readonly ReviewSource[] = []
-const noSubscription = () => () => undefined
+export const EMPTY_REVIEW_SOURCES: readonly ReaderReviewSource[] = []
+
+/** Apply one review-store change with the session cap and stable empty default. */
+export function updateReviewMap(
+  current: ReadonlyMap<SessionId, readonly ReaderReviewSource[]>,
+  sessionId: SessionId,
+  change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+): ReadonlyMap<SessionId, readonly ReaderReviewSource[]> {
+  const next = change(current.get(sessionId) ?? EMPTY_REVIEW_SOURCES)
+  const updated = new Map(current)
+  updated.delete(sessionId)
+  if (next.length > 0) updated.set(sessionId, next)
+  if (updated.size > READER_REVIEW_SESSIONS) {
+    const oldest = updated.keys().next()
+    if (!oldest.done) updated.delete(oldest.value)
+  }
+  return updated
+}
 
 interface ReaderQuoteProps extends PropsLocale<'zoteroReader'> {
+  readonly sessionId: SessionId
   readonly source: PdfQuoteSource
   readonly anchor?: HTMLButtonElement
   readonly boundary?: RefObject<HTMLElement | null>
@@ -88,7 +96,12 @@ interface ReaderQuoteProps extends PropsLocale<'zoteroReader'> {
   readonly annotation?: ZoteroAnnotationRowView
   readonly tabSignal: AbortSignal
   readonly inputActions: Pick<InputActions, 'insertQuote' | 'persistDraft'>
-  readonly review?: { store: ReaderReviews; sessionId: SessionId }
+  /** The review sources selected for this session, read at the slot root. */
+  readonly reviews?: readonly ReaderReviewSource[]
+  readonly addReview?: (
+    sessionId: SessionId,
+    change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+  ) => void
   readonly read: (start: number, end: number, signal: AbortSignal) => Promise<PdfExcerpt>
   readonly pageLabel: (pageIndex: number) => string
   readonly onClose: () => void
@@ -96,6 +109,7 @@ interface ReaderQuoteProps extends PropsLocale<'zoteroReader'> {
 
 export function ReaderQuote({
   t,
+  sessionId,
   source,
   anchor,
   boundary,
@@ -104,7 +118,8 @@ export function ReaderQuote({
   annotation,
   tabSignal,
   inputActions,
-  review,
+  reviews,
+  addReview,
   read,
   pageLabel,
   onClose,
@@ -211,10 +226,7 @@ export function ReaderQuote({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
   const request = useRef<AbortController | null>(null)
-  const selected = useSyncExternalStore(
-    review?.store.subscribe ?? noSubscription,
-    () => (review && review.store.getSnapshot().get(review.sessionId)) ?? emptyReview,
-  )
+  const selected = reviews ?? EMPTY_REVIEW_SOURCES
   useEffect(() => () => request.current?.abort(), [])
 
   const startSection = sections.find(({ id }) => id === startSectionId) ?? sections[0]
@@ -403,22 +415,14 @@ export function ReaderQuote({
     [t('quoteReviewPrompt'), reviewText],
     selected.map(({ provenance }) => provenance),
   )
-  const setReview = (change: (entries: readonly ReviewSource[]) => readonly ReviewSource[]) => {
-    if (!review || tabSignal.aborted) return
-    const { store, sessionId } = review
-    const current = store.getSnapshot()
-    const next = change(current.get(sessionId) ?? emptyReview)
-    const updated = new Map(current)
-    updated.delete(sessionId)
-    if (next.length) updated.set(sessionId, next)
-    if (updated.size > REVIEW_SESSIONS) {
-      const oldest = updated.keys().next()
-      if (!oldest.done) updated.delete(oldest.value)
-    }
-    store.set(updated)
+  const setReview = (
+    change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+  ) => {
+    if (!addReview || tabSignal.aborted) return
+    addReview(sessionId, change)
   }
   const addToReview = () => {
-    if (!canInsert || !review || tabSignal.aborted) return
+    if (!canInsert || !addReview || tabSignal.aborted) return
     const entry = {
       provenance,
       label: pageList
@@ -428,9 +432,8 @@ export function ReaderQuote({
         .filter(Boolean)
         .join('\n\n'),
     }
-    const entries = review.store.getSnapshot().get(review.sessionId) ?? emptyReview
     const next = [
-      ...entries.filter(
+      ...selected.filter(
         ({ provenance: previous }) => previous.attachmentRef !== source.attachmentRef,
       ),
       entry,
@@ -709,7 +712,7 @@ export function ReaderQuote({
         <Button type="button" size="sm" variant="outline" onClick={onClose}>
           {t('cancel')}
         </Button>
-        {review && canInsert && (
+        {addReview && canInsert && (
           <Button type="button" size="sm" variant="outline" onClick={addToReview}>
             {t('quoteReviewSelect')}
           </Button>
@@ -741,7 +744,7 @@ export function ReaderQuote({
                 setError(t('quoteInsertFailed'))
                 return
               }
-              setReview(() => emptyReview)
+              setReview(() => EMPTY_REVIEW_SOURCES)
               onClose()
             }}
           >

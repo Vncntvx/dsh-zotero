@@ -6,7 +6,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ReaderRecent } from '../../../src/client/reader/ReaderRecent.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../../src/client/reader/reading-history.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 import { deferred } from '../../helpers/sync.js'
+import { useVisitsSnapshot } from './support/reader-hooks.ts'
 
 import { current, details, translated } from './support/reader-details.tsx'
 
@@ -28,10 +29,8 @@ afterEach(() => {
 const t = makeTranslate(readerEn)
 const documentRef = `${current.ref}?server=instance-a`
 const ref = `${translated.ref}?server=instance-a`
-const historyVisits = (history: ReturnType<typeof createReadingHistory>) => ({
-  ...history.visits,
-  reset: () => history.reset(),
-})
+type VisitSource = Pick<SnapshotStore<readonly HistoryEntry[]>, 'subscribe' | 'getSnapshot'>
+const historyVisits = (history: ReturnType<typeof createReadingHistory>) => history.visits
 const visit = {
   attachmentRef: ref,
   title: '2016_Liu et al.pdf',
@@ -48,7 +47,17 @@ const visit = {
   lastVisitedAt: 1000,
 } satisfies HistoryEntry
 
-function mount(overrides: Partial<Parameters<typeof ReaderRecent>[0]> = {}) {
+function mount(
+  overrides: Omit<Partial<Parameters<typeof ReaderRecent>[0]>, 'visits' | 'resetVisits'> & {
+    visits?: VisitSource
+    reset?: () => void
+  } = {},
+) {
+  const {
+    visits = createSnapshotStore<readonly HistoryEntry[]>([]),
+    reset = undefined,
+    ...rest
+  } = overrides
   const props = {
     t,
     sessionId: 'reader-session',
@@ -57,15 +66,24 @@ function mount(overrides: Partial<Parameters<typeof ReaderRecent>[0]> = {}) {
     readTitle: vi
       .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['readTitle']>>()
       .mockResolvedValue(details.title),
-    visits: createSnapshotStore<readonly HistoryEntry[]>([]),
+    resetVisits: reset,
     resolve: vi.fn<Parameters<typeof ReaderRecent>[0]['resolve']>(),
     switchingDisabled: false,
     onSwitch: vi.fn(),
     notify: vi.fn(),
-    ...overrides,
+    ...rest,
   }
-  const view = render(<ReaderRecent {...props} />)
+  const view = render(<RecentRail visits={visits} {...props} />)
   return { ...view, ...props }
+}
+
+/** The rail reads the published visits the way the slot root hands them down. */
+function RecentRail({
+  visits,
+  ...props
+}: Omit<Parameters<typeof ReaderRecent>[0], 'visits'> & { visits: VisitSource }) {
+  const snapshot = useVisitsSnapshot(visits)
+  return <ReaderRecent {...props} visits={snapshot} />
 }
 
 it('reopens a recent PDF from the same qualified library after resolving it again', async () => {
@@ -134,7 +152,7 @@ it('surfaces a stored visit with no format as unsupported and offers a reset', (
   localStorage.setItem(READING_HISTORY_KEY, JSON.stringify([legacy]))
   const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
   history.refresh()
-  mount({ visits: historyVisits(history) })
+  mount({ visits: historyVisits(history), reset: () => history.reset() })
 
   expect(screen.queryByText('PDF')).toBeNull()
   expect(screen.getByRole('alert').textContent).toContain(readerEn.historyCorruptNotice)

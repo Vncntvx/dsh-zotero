@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SidebarRightOpenResourceOptions } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import {
@@ -32,8 +33,14 @@ import {
 import { loadReaderPdf, loadReaderTab } from './load-chunks.ts'
 import { ReaderTabLoader, ReaderTurnCitationLoader } from './load-tab.tsx'
 import { readerShellEn, readerShellZh } from './shell-locales.ts'
-import type { ReaderTabFace } from './reader-face.ts'
-import type { ReaderReviews } from './ReaderQuote.tsx'
+import type { ReaderTabFace, ReaderHistoryFace } from './reader-face.ts'
+import {
+  EMPTY_REVIEW_SOURCES,
+  READER_REVIEW_SESSIONS,
+  updateReviewMap,
+  type ReaderReviewSource,
+  type ReaderReviews,
+} from './ReaderQuote.tsx'
 import {
   createReadingHistory,
   READING_HISTORY_KEY,
@@ -49,6 +56,42 @@ import { parsedArtifactTabAddress } from '../parsed-tab.ts'
 import { openPdfFile } from './pdf-file.ts'
 
 const TAB_ID = 'dsh-zotero#reader'
+
+/**
+ * The keyed source family behind the quote-review hook: one stable source per
+ * session while it remains in the bounded cache. A recreated source would make
+ * the render resubscribe, so recently resolved sessions keep their source; the
+ * cache is capped at the review store's session limit and evicts the least
+ * recently resolved key. Eviction is safe because every source reads the same
+ * live store and a later resolve rebuilds an equivalent wrapper.
+ * @param store - The review map of every session.
+ * @returns A resolver the slot binds as the `review` keyed hook.
+ */
+export function reviewSourcesOf(
+  store: ReaderReviews,
+): (key: string) => HostObservable<readonly ReaderReviewSource[]> | undefined {
+  const sources = new Map<SessionId, HostObservable<readonly ReaderReviewSource[]>>()
+  return (key) => {
+    const sessionId = key as SessionId
+    const cached = sources.get(sessionId)
+    if (cached !== undefined) {
+      // Refresh recency so Map insertion order stays LRU order.
+      sources.delete(sessionId)
+      sources.set(sessionId, cached)
+      return cached
+    }
+    const source: HostObservable<readonly ReaderReviewSource[]> = {
+      getSnapshot: () => store.getSnapshot().get(sessionId) ?? EMPTY_REVIEW_SOURCES,
+      subscribe: (listener) => store.subscribe(listener),
+    }
+    sources.set(sessionId, source)
+    if (sources.size > READER_REVIEW_SESSIONS) {
+      const oldest = sources.keys().next()
+      if (!oldest.done) sources.delete(oldest.value)
+    }
+    return source
+  }
+}
 
 async function readerValue<T>(pending: Promise<RemoteResult<T>>): Promise<T> {
   const result = await pending
@@ -96,6 +139,22 @@ export function registerReader(
             },
           visitStore,
         )
+        const historyFace: ReaderHistoryFace = {
+          save: history.save,
+          restore: history.restore,
+          refresh: history.refresh,
+          reset: history.reset,
+          rememberTitles: history.rememberTitles,
+          currentVisits: visitStore.getSnapshot,
+        }
+        const reviewStore = createSnapshotStore<ReturnType<ReaderReviews['getSnapshot']>>(new Map())
+        const reviewSource = reviewSourcesOf(reviewStore)
+        const addReview = (
+          sessionId: SessionId,
+          change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+        ) => {
+          reviewStore.set(updateReviewMap(reviewStore.getSnapshot(), sessionId, change))
+        }
         rememberTitles = (titles) => history.rememberTitles?.(titles)
         resetHistory = () => history.reset()
         const stopConfig = config.subscribe(() => {
@@ -119,11 +178,17 @@ export function registerReader(
         }
         const face: ReaderTabFace &
           Pick<Parameters<typeof ReaderTabLoader>[0], 'loadUi' | 'shellText'> = {
+          hooks: {
+            visits: visitStore,
+            translationPreferences,
+          },
+          keyedHooks: {
+            review: reviewSource,
+          },
           loadUi,
           shellText: t,
           contextMenus: scope.contextMenus,
           notify,
-          translationPreferences,
           defaultCaptureWatermark: () => config.getSnapshot().value?.captureWatermark ?? false,
           readerDefaults: () => {
             const value = config.getSnapshot().value
@@ -135,8 +200,8 @@ export function registerReader(
             }
           },
           load: loadReaderPdf,
-          history,
-          reviews: createSnapshotStore<ReturnType<ReaderReviews['getSnapshot']>>(new Map()),
+          history: historyFace,
+          addReview,
           async openParsedPassage(sessionId, source, selection, signal) {
             const access = scope.remoteAccess.source(
               'session',

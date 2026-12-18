@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ReaderQuote, type ReaderReviews } from '../../../src/client/reader/ReaderQuote.tsx'
+import { ReaderQuote } from '../../../src/client/reader/ReaderQuote.tsx'
 import type { PdfQuoteSource } from '../../../src/contract.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
+import { reviewFixture, useReviews, type ReviewFixture } from './support/reader-hooks.ts'
 
 const sessionId = 'reader-review-session' as SessionId
 const t = makeTranslate(readerEn)
@@ -26,68 +26,54 @@ function source(index: number): PdfQuoteSource {
   }
 }
 
-function open(current: PdfQuoteSource, reviews: ReaderReviews, insertQuote = vi.fn(() => true)) {
+function open(current: PdfQuoteSource, insertQuote = vi.fn(() => true)) {
+  const review = reviewFixture()
   const inputActions = { insertQuote, persistDraft: vi.fn() }
   const onClose = vi.fn()
   const props = {
     t,
+    sessionId,
     source: current,
     view,
     outline,
     tabSignal,
     inputActions,
-    review: { store: reviews, sessionId },
+    addReview: review.addReview,
     read: readExcerpt,
     pageLabel: (pageIndex: number) => String(pageIndex + 1),
     onClose,
   }
-  const rendered = render(<ReaderQuote {...props} />)
-  return { ...rendered, inputActions, onClose }
+  const rendered = render(<QuotePanel review={review} {...props} />)
+  return { ...rendered, review, store: review.store, inputActions, onClose, props }
+}
+
+/** The panel reads the review sources the way the slot root hands them down. */
+function QuotePanel({
+  review,
+  ...props
+}: { review: ReviewFixture } & Parameters<typeof ReaderQuote>[0]) {
+  const reviews = useReviews(review, props.sessionId)
+  return <ReaderQuote {...props} reviews={reviews} />
 }
 
 it('keeps the eight-source review limit without dropping accepted citations', async () => {
-  const reviews = createSnapshotStore(new Map()) as unknown as ReaderReviews
-  let rendered = open(source(1), reviews)
+  const rendered = open(source(1))
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
 
   for (let index = 2; index <= 8; index++) {
     rendered.rerender(
-      <ReaderQuote
-        t={t}
-        source={source(index)}
-        view={view}
-        outline={outline}
-        tabSignal={tabSignal}
-        inputActions={rendered.inputActions}
-        review={{ store: reviews, sessionId }}
-        read={readExcerpt}
-        pageLabel={(pageIndex) => String(pageIndex + 1)}
-        onClose={rendered.onClose}
-      />,
+      <QuotePanel review={rendered.review} {...rendered.props} source={source(index)} />,
     )
     fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
   }
 
-  expect(reviews.getSnapshot().get(sessionId)).toHaveLength(8)
-  rendered.rerender(
-    <ReaderQuote
-      t={t}
-      source={source(9)}
-      view={view}
-      outline={outline}
-      tabSignal={tabSignal}
-      inputActions={rendered.inputActions}
-      review={{ store: reviews, sessionId }}
-      read={readExcerpt}
-      pageLabel={(pageIndex) => String(pageIndex + 1)}
-      onClose={rendered.onClose}
-    />,
-  )
+  expect(rendered.store.getSnapshot().get(sessionId)).toHaveLength(8)
+  rendered.rerender(<QuotePanel review={rendered.review} {...rendered.props} source={source(9)} />)
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
 
   expect((await screen.findByRole('alert')).textContent).toContain('Choose up to 8 sources')
   expect(
-    reviews
+    rendered.store
       .getSnapshot()
       .get(sessionId)
       ?.map(({ provenance }) => provenance.attachmentRef),
@@ -95,25 +81,11 @@ it('keeps the eight-source review limit without dropping accepted citations', as
 })
 
 it('removes a review source and preserves the remaining draft after Composer refusal', async () => {
-  const reviews = createSnapshotStore(new Map()) as unknown as ReaderReviews
   const insertQuote = vi.fn(() => false)
-  const rendered = open(source(1), reviews, insertQuote)
+  const rendered = open(source(1), insertQuote)
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
 
-  rendered.rerender(
-    <ReaderQuote
-      t={t}
-      source={source(2)}
-      view={view}
-      outline={outline}
-      tabSignal={tabSignal}
-      inputActions={rendered.inputActions}
-      review={{ store: reviews, sessionId }}
-      read={readExcerpt}
-      pageLabel={(pageIndex) => String(pageIndex + 1)}
-      onClose={rendered.onClose}
-    />,
-  )
+  rendered.rerender(<QuotePanel review={rendered.review} {...rendered.props} source={source(2)} />)
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
   fireEvent.click(
     screen.getByRole('button', {
@@ -121,30 +93,17 @@ it('removes a review source and preserves the remaining draft after Composer ref
     }),
   )
   expect(
-    reviews
+    rendered.store
       .getSnapshot()
       .get(sessionId)
       ?.map(({ label }) => label),
   ).toEqual(['Article 2'])
 
-  rendered.rerender(
-    <ReaderQuote
-      t={t}
-      source={source(3)}
-      view={view}
-      outline={outline}
-      tabSignal={tabSignal}
-      inputActions={rendered.inputActions}
-      review={{ store: reviews, sessionId }}
-      read={readExcerpt}
-      pageLabel={(pageIndex) => String(pageIndex + 1)}
-      onClose={rendered.onClose}
-    />,
-  )
+  rendered.rerender(<QuotePanel review={rendered.review} {...rendered.props} source={source(3)} />)
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewSelect }))
   fireEvent.click(screen.getByRole('button', { name: readerEn.quoteReviewDraft }))
   expect(screen.getByRole('alert').textContent).toBe(readerEn.quoteInsertFailed)
-  expect(reviews.getSnapshot().get(sessionId)).toHaveLength(2)
+  expect(rendered.store.getSnapshot().get(sessionId)).toHaveLength(2)
   expect(rendered.inputActions.persistDraft).not.toHaveBeenCalled()
   expect(rendered.onClose).not.toHaveBeenCalled()
 })

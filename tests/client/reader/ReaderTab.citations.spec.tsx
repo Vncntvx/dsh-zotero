@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { readerAddress } from '../../../src/client/reader/address.ts'
 import { readerZh } from '../../../src/client/reader/locales.ts'
+import { reviewSourcesOf } from '../../../src/client/reader/register.ts'
 import type { PdfExcerpt } from '../../../src/client/reader/pdf-excerpt.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { pdfRuntime, propsOf, REF, SESSION } from './support/reader-tab.ts'
+import { reviewFixture } from './support/reader-hooks.ts'
 
 afterEach(cleanup)
 
@@ -52,7 +53,7 @@ it('adds a document reference without extracting page text or submitting the dra
 
 it('combines preselected PDF scopes across tabs in one review draft', async () => {
   const other = REF.replace('ABCD1234', 'EFGH5678')
-  const reviews: Required<ReaderTabFace>['reviews'] = createSnapshotStore(new Map())
+  const reviews = reviewFixture()
   const actions = {
     insertQuote: vi.fn<(draft: string, quote: { body: string }) => boolean>(() => true),
     persistDraft: vi.fn(),
@@ -67,7 +68,8 @@ it('combines preselected PDF scopes across tabs in one review draft', async () =
     })
     const props = propsOf(
       {
-        reviews,
+        keyedHooks: { review: reviewSourcesOf(reviews.store) },
+        addReview: reviews.addReview,
         load: async () => runtime,
         resolve: async () => ({ path: 'papers/paper.pdf', ref, contentType: 'application/pdf' }),
       },
@@ -100,7 +102,7 @@ it('combines preselected PDF scopes across tabs in one review draft', async () =
     { attachmentRef: other, precision: 'page', pages: [{ pageIndex: 1 }] },
   ])
   expect(actions.persistDraft).toHaveBeenCalledOnce()
-  expect(reviews.getSnapshot().size).toBe(0)
+  expect(reviews.store.getSnapshot().size).toBe(0)
 })
 
 it('previews the capped physical page range and estimate before adding it to the Composer', async () => {

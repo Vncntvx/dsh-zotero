@@ -1,4 +1,5 @@
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ZoteroArtifactRegionTextView,
@@ -20,12 +21,50 @@ import type {
 import type { PdfQuoteSource } from '../../contract.ts'
 import type { ParsedPassage } from '../parsed-tab.ts'
 import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
-import type { ReaderReviews } from './ReaderQuote.tsx'
+import type { ReaderReviewSource } from './ReaderQuote.tsx'
 import type { mountPdf } from './pdf-runtime.ts'
-import type { createReadingHistory } from './reading-history.ts'
+import type { HistoryEntry } from './reading-history.ts'
 import type { ReaderTranslationPreferences } from '../../contract.ts'
 
+/**
+ * The reading-history mutations the reader surface performs. Visits travel
+ * through the slot `hooks` compartment; the face exposes mutation methods and
+ * the current snapshot only.
+ */
+export interface ReaderHistoryFace {
+  /** Record a visit for the document the reader shows. */
+  readonly save: (entry: HistoryEntry) => void
+  /** The stored reading position of a document, when one was recorded. */
+  readonly restore: (ref: string, fingerprint: string) => HistoryEntry | undefined
+  /** Re-read the persisted history. */
+  readonly refresh: () => void
+  /** Forget the persisted history. */
+  readonly reset: () => void
+  /** Backfill parent titles onto stored visits. */
+  readonly rememberTitles: (titles: ReadonlyMap<string, string>) => void
+  /** The visits published right now; the subscription stays in the slot. */
+  readonly currentVisits: () => readonly HistoryEntry[]
+}
+
 export interface ReaderTabFace {
+  /**
+   * Slot-bound sources. The renderer binds every member to a `use<Name>`
+   * selector hook, so a component never owns the subscription.
+   */
+  hooks: {
+    /** The published reading-history visits. */
+    readonly visits: HostObservable<readonly HistoryEntry[]>
+    /** The active translation preferences. */
+    readonly translationPreferences: HostObservable<ReaderTranslationPreferences>
+  }
+  /**
+   * Slot-bound keyed sources. The renderer binds every member to a
+   * `use<Name>(key, selector?)` selector hook over one session's data.
+   */
+  keyedHooks: {
+    /** The quote review sources of one session. */
+    readonly review: (key: string) => HostObservable<readonly ReaderReviewSource[]> | undefined
+  }
   defaultCaptureWatermark?: () => boolean
   /** New-annotation color, initial fit mode, initial panels, and capture scale. */
   readerDefaults?: () => {
@@ -36,10 +75,6 @@ export interface ReaderTabFace {
   }
   contextMenus?: ContextMenus
   notify?: (text: string, tone?: 'success') => void
-  translationPreferences?: {
-    readonly getSnapshot: () => ReaderTranslationPreferences
-    readonly subscribe: (listener: () => void) => () => void
-  }
   resolve: (
     ref: string,
     signal: AbortSignal,
@@ -62,8 +97,12 @@ export interface ReaderTabFace {
   }>
   load: () => Promise<{ mountPdf: typeof mountPdf }> | undefined
   openProtocol: (url: string) => Promise<boolean>
-  history: ReturnType<typeof createReadingHistory>
-  reviews?: ReaderReviews
+  history: ReaderHistoryFace
+  /** Injected mutation seat for the quote review store. */
+  addReview?: (
+    sessionId: SessionId,
+    change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+  ) => void
   openParsedPassage?: (
     sessionId: SessionId,
     source: PdfQuoteSource,

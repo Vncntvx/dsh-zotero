@@ -2,14 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { RefObject } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ReaderQuote, type ReaderReviews } from '../../../src/client/reader/ReaderQuote.tsx'
+import { ReaderQuote, type ReaderReviewSource } from '../../../src/client/reader/ReaderQuote.tsx'
 import type { PdfExcerpt } from '../../../src/client/reader/pdf-excerpt.ts'
 import type { PdfOutline } from '../../../src/client/reader/pdf-runtime.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import type { PdfQuoteSource } from '../../../src/contract.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
+import { reviewFixture, useReviews, type ReviewFixture } from './support/reader-hooks.ts'
 
 const t = makeTranslate(readerEn)
 const source: PdfQuoteSource = {
@@ -42,16 +42,23 @@ function mountQuote(
     anchor?: HTMLButtonElement
     boundary?: RefObject<HTMLElement | null>
     onClose?: () => void
-    review?: { store: ReaderReviews; sessionId: SessionId }
+    sessionId?: SessionId
+    review?: ReviewFixture
+    addReview?: (
+      sessionId: SessionId,
+      change: (entries: readonly ReaderReviewSource[]) => readonly ReaderReviewSource[],
+    ) => void
     signal?: AbortSignal
   } = {},
 ) {
   const inputActions = { insertQuote: vi.fn(() => true), persistDraft: vi.fn() }
   const read = vi.fn(face.read ?? (async (start, end) => excerpt(start, end)))
   const onClose = face.onClose ?? vi.fn()
+  const sessionId = face.sessionId ?? ('reader-quote-session' as SessionId)
   render(
-    <ReaderQuote
+    <QuotePanel
       t={t}
+      sessionId={sessionId}
       source={source}
       anchor={face.anchor}
       boundary={face.boundary}
@@ -60,12 +67,22 @@ function mountQuote(
       tabSignal={face.signal ?? tabSignal}
       inputActions={inputActions}
       review={face.review}
+      addReview={face.addReview}
       read={read}
       pageLabel={(pageIndex) => String(pageIndex + 1)}
       onClose={onClose}
     />,
   )
   return { read, inputActions, onClose }
+}
+
+/** The panel reads the review sources the way the slot root hands them down. */
+function QuotePanel({
+  review,
+  ...props
+}: { review?: ReviewFixture } & Parameters<typeof ReaderQuote>[0]) {
+  const reviews = useReviews(review ?? reviewFixture(), props.sessionId)
+  return <ReaderQuote {...props} reviews={reviews} />
 }
 
 function geometry() {
@@ -240,9 +257,13 @@ it('caps review storage at sixteen sessions and ignores a late review click', as
       },
     ],
   ])
-  const store = createSnapshotStore(new Map(entries)) as unknown as ReaderReviews
+  const reviews = reviewFixture(
+    new Map(entries) as unknown as ReadonlyMap<SessionId, readonly ReaderReviewSource[]>,
+  )
   const mounted = mountQuote({
-    review: { store, sessionId: 'current' as SessionId },
+    sessionId: 'current' as SessionId,
+    review: reviews,
+    addReview: reviews.addReview,
     signal: controller.signal,
   })
   const scope = screen.getByLabelText(t('quoteScope')) as HTMLSelectElement
@@ -251,12 +272,12 @@ it('caps review storage at sixteen sessions and ignores a late review click', as
   await waitFor(() => expect(screen.getAllByText('Pages 1-1').length).toBeGreaterThan(0))
 
   fireEvent.click(screen.getByRole('button', { name: t('quoteReviewSelect') }))
-  expect(store.getSnapshot().size).toBe(16)
-  expect(store.getSnapshot().get('current' as SessionId)).toHaveLength(2)
+  expect(reviews.store.getSnapshot().size).toBe(16)
+  expect(reviews.store.getSnapshot().get('current' as SessionId)).toHaveLength(2)
 
   controller.abort()
   fireEvent.click(screen.getByRole('button', { name: t('quoteReviewSelect') }))
-  expect(store.getSnapshot().get('current' as SessionId)).toHaveLength(2)
+  expect(reviews.store.getSnapshot().get('current' as SessionId)).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: t('quoteReviewDraft') }))
   expect(mounted.inputActions.insertQuote).not.toHaveBeenCalled()
   expect(mounted.read).toHaveBeenCalled()
