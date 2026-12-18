@@ -170,14 +170,13 @@ it('ignores progress, downloads and results that arrive after cancellation', asy
   update.progress(2, 4)
   update.download(80)
   resolve({ text: 'Late', segments: [] })
-  await Promise.resolve()
-  await new Promise((done) => setTimeout(done, 0))
-
-  expect(findParsedTranslationJob('paper', 'version')).toMatchObject({
-    status: 'cancelled',
-    done: 0,
-    total: 0,
-  })
+  await vi.waitFor(() =>
+    expect(findParsedTranslationJob('paper', 'version')).toMatchObject({
+      status: 'cancelled',
+      done: 0,
+      total: 0,
+    }),
+  )
   expect(findParsedTranslationJob('paper', 'version')?.download).toBeUndefined()
   expect(settled).not.toHaveBeenCalled()
 })

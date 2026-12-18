@@ -48,21 +48,8 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('zotero: - · - · connected')
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
-    // Freeze the feedback timer and drain the whole clipboard continuation
-    // chain inside this act flush: the host helper awaits its inner write and
-    // the lane awaits the helper before it paints the done phase.
-    vi.useFakeTimers()
-    try {
-      await act(async () => {
-        write.resolve()
-        await Promise.resolve()
-        await Promise.resolve()
-        await Promise.resolve()
-      })
-      expect(screen.getByText(zh.copied)).toBeTruthy()
-    } finally {
-      vi.useRealTimers()
-    }
+    write.resolve()
+    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy())
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {

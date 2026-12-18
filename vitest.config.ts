@@ -207,6 +207,7 @@ export default defineConfig({
     // mirror them in this manifest.
     server: { deps: { inline: [/@deepseek-ai\/dsh-client-/, /@deepseek-ai\/dsh-remote-mock/] } },
     include: ['tests/**/*.spec.{ts,tsx,mts,cts}'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/fixtures/**'],
     setupFiles: ['tests/client/setup.ts'],
     coverage: {
       provider: 'v8',

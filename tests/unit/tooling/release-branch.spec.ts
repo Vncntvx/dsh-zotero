@@ -61,6 +61,26 @@ it('starts the release workflow only on version tag pushes', () => {
   expect(load(readReleaseWorkflow())).toHaveProperty('on', { push: { tags: ['v*'] } })
 })
 
+it('runs the install discovery smoke for every PR and main push without path filters', () => {
+  const text = readFileSync(
+    new URL('../../../.github/workflows/scanner.yml', import.meta.url),
+    'utf8',
+  )
+  const workflow = load(text) as {
+    on: unknown
+    jobs: Record<string, { needs?: string; 'timeout-minutes'?: number; 'runs-on'?: string }>
+  }
+  expect(workflow.on).toEqual({ pull_request: null, push: { branches: ['main'] } })
+  expect(text).not.toContain('paths:')
+  const discovery = workflow.jobs['discovery']!
+  expect(discovery.needs).toBe('contracts')
+  expect(discovery['runs-on']).toBe('ubuntu-latest')
+  expect(discovery['timeout-minutes']).toBe(15)
+  expect(text).toContain('node scripts/harness-toolchain.mjs')
+  expect(text).toContain('smoke:discovery -- --install-only')
+  expect(text).toContain('persist-credentials: false')
+})
+
 it('builds the prebuilt release branch on main pushes and manual dispatches only', () => {
   expect(load(readPrebuiltWorkflow())).toHaveProperty('on', {
     push: { branches: ['main'] },

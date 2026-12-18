@@ -23,6 +23,7 @@ import { RETIRED_ENTRY } from '../../src/client/actions/error-reporter.ts'
 import type { ZoteroClientErrorReport } from '../../src/contract.ts'
 import { fakeScope } from './helpers/fake-scope.ts'
 import { createParseRuntimeStub } from './helpers/remote-stubs.ts'
+import { deferred } from '../helpers/sync.js'
 import { createFakeContextMenus, type FakeContextMenuSink } from './helpers/fake-context-menus.ts'
 import { fakeEntryErrorSeam } from './helpers/slot-crash-seam.ts'
 
@@ -284,10 +285,8 @@ describe('the slot crash intake', () => {
         off: (event: 'unhandledRejection', listener: (reason: unknown) => void) => void
       }
     }
-    const rejections: unknown[] = []
-    const onUnhandled = (reason: unknown) => {
-      rejections.push(reason)
-    }
+    const unhandled = deferred<unknown>()
+    const onUnhandled = (reason: unknown) => unhandled.resolve(reason)
     node.process.on('unhandledRejection', onUnhandled)
     try {
       expect(() =>
@@ -300,8 +299,8 @@ describe('the slot crash intake', () => {
           },
         ),
       ).not.toThrow()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(rejections).toHaveLength(1)
+      const rejection = await unhandled.promise
+      expect(rejection).toMatchObject({ message: 'gateway down' })
     } finally {
       node.process.off('unhandledRejection', onUnhandled)
     }

@@ -139,6 +139,14 @@ it('quotes selected plain text using a UTF-16 range without a PDF page', async (
   const text = 'Result: 𝒳 and y'
   const { inputActions, menu } = open('text', text)
   const paragraph = await screen.findByText(text)
+  await waitFor(() =>
+    expect(menu.sink.contextMenuRegistrations).toContainEqual(
+      expect.objectContaining({
+        target: 'zoteroSelection',
+        id: expect.stringContaining('zotero.reader.text.'),
+      }),
+    ),
+  )
   select(paragraph, 8, 10)
   fireEvent.contextMenu(paragraph)
   act(() =>

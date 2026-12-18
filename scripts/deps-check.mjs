@@ -143,7 +143,7 @@ export function registryVersionsOf(packument, range, constraint) {
  * @param name {string} the dependency name.
  * @returns {UpgradeConstraint | undefined} the constraint, when one applies.
  */
-function upgradeConstraint(name) {
+export function upgradeConstraint(name) {
   if (name === 'undici') {
     const version = lockedProxyUndiciVersion(lock)
     return { range: version, reason: `Harness HTTP proxy requires ${version}` }
@@ -152,6 +152,12 @@ function upgradeConstraint(name) {
     const node = minVersion(manifest.engines?.node ?? '')
     if (!node) throw new Error('package.json must declare a Node minimum version')
     return { range: `${node.major}.x`, reason: `Node ${node.major} runtime baseline` }
+  }
+  if (name === 'jsdom') {
+    return {
+      range: '31.0.1',
+      reason: 'vitest 5.1.2 requires jsdom 31.0.1 idl utils (docs/development.md)',
+    }
   }
 }
 

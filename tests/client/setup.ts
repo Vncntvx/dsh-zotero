@@ -37,7 +37,14 @@ class ResizeObserverStub implements ResizeObserver {
   unobserve(): void {}
   disconnect(): void {}
 }
-if (typeof window !== 'undefined') vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+// Install the shim directly: specs call vi.unstubAllGlobals() after each test,
+// which would remove a vi.stubGlobal registration for every later test in the file.
+if (typeof window !== 'undefined')
+  Object.defineProperty(globalThis, 'ResizeObserver', {
+    configurable: true,
+    writable: true,
+    value: ResizeObserverStub,
+  })
 
 /**
  * jsdom implements no element scrolling, so the filter strip's paging arrows

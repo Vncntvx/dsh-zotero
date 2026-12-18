@@ -1,6 +1,6 @@
 /** A range update and a new stable major are separate upgrade signals. */
 import { expect, it } from 'vitest'
-import { registryVersionsOf } from '../../../scripts/deps-check.mjs'
+import { registryVersionsOf, upgradeConstraint } from '../../../scripts/deps-check.mjs'
 
 it('reports a stable release outside the declared range alongside the wanted version', () => {
   expect(
@@ -34,6 +34,21 @@ it('reports newer releases while selecting the exact host dependency', () => {
     eligible: '8.11.2',
   })
   expect(() => registryVersionsOf(packument, '8.11.2', '9.0.0')).toThrow('constraint')
+})
+
+it('caps jsdom at the exact svg/XML idl utils version vitest 5.1.2 reads', () => {
+  const constraint = upgradeConstraint('jsdom')
+  expect(constraint).toMatchObject({ range: '31.0.1' })
+  expect(constraint?.reason).toContain('vitest 5.1.2')
+  const packument = {
+    versions: { '31.0.1': {}, '31.3.0': {} },
+    'dist-tags': { latest: '31.3.0' },
+  }
+  expect(registryVersionsOf(packument, '31.0.1', constraint?.range)).toMatchObject({
+    wanted: '31.0.1',
+    latest: '31.3.0',
+    eligible: '31.0.1',
+  })
 })
 
 it('refuses incomplete registry metadata rather than reporting dependencies as current', () => {

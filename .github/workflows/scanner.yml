@@ -36,6 +36,51 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run release:check
 
+  discovery:
+    name: Install and discover package entry
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            tests/fixtures/dsh-cli-consumer/package-lock.json
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Install consumer dsh CLI at the pinned harness version
+        id: harness-toolchain
+        run: node scripts/harness-toolchain.mjs
+      - name: Pack the package under test
+        id: pack
+        run: |
+          tarball_dir="$RUNNER_TEMP/pack"
+          mkdir -p "$tarball_dir"
+          npm pack --pack-destination "$tarball_dir"
+          tarball="$(node --input-type=module -e 'import { readdirSync } from "node:fs"; import { join } from "node:path"; const dir = process.argv[1]; const files = readdirSync(dir).filter((name) => name.endsWith(".tgz")); if (files.length !== 1) { console.error(`Expected one tarball, got ${files.length}`); process.exit(1) } console.log(join(dir, files[0]))' "$tarball_dir")"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - name: Install the tarball and run the discovery smoke
+        env:
+          DSH_CLI: ${{ steps.harness-toolchain.outputs.dsh-cli }}
+          PNPM_VERSION: ${{ steps.harness-toolchain.outputs.pnpm-version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          pnpm_version="$(pnpm --version)"
+          if [ "$pnpm_version" != "$PNPM_VERSION" ]; then
+            echo "Expected pnpm $PNPM_VERSION, got $pnpm_version" >&2
+            exit 1
+          fi
+          npm run smoke:discovery -- --install-only --tarball "$TARBALL" --dsh "$DSH_CLI" --home "$RUNNER_TEMP/install-smoke"
+
   scan:
     runs-on: ubuntu-latest
 

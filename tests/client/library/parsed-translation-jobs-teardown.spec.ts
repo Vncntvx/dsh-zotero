@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   clearParsedTranslationJobs,
   parsedTranslationJobSnapshot,
@@ -27,10 +27,10 @@ it('settles in-flight jobs as cancelled on teardown without a late failure notic
   })
   clearParsedTranslationJobs()
   const notified = updates
-  await Promise.resolve()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(signal?.aborted).toBe(true)
-  expect(parsedTranslationJobSnapshot()).toEqual([])
+  await vi.waitFor(() => {
+    expect(signal?.aborted).toBe(true)
+    expect(parsedTranslationJobSnapshot()).toEqual([])
+  })
   expect(settled).toBe(0)
   // The abort rejection handler must see `cancelled`, not `running`, so it
   // does not publish a `failed` record after the registry was cleared.

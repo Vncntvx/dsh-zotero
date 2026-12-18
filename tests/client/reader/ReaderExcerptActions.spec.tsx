@@ -74,7 +74,6 @@ it('copies and cites the selected UTF-16 range', async () => {
       .actions()
       .find(({ id }) => id === 'copy')!
       .run?.()
-    await new Promise((resolve) => setTimeout(resolve, 0))
   })
   await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith(readerEn.copied, 'success'))
   expect(writeClipboard).toHaveBeenCalledExactlyOnceWith('𝒳')

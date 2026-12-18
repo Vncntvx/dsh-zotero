@@ -1,8 +1,5 @@
 import { Context } from '@deepseek-ai/cordis'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EnrichmentService } from '../../src/enrichment/index.ts'
 import { executeOpenProtocol, type ProtocolLauncher, ZoteroRuntime } from '../../src/remote.js'
@@ -10,6 +7,7 @@ import type { ZoteroDiagnosticEntry } from '../../src/contract.js'
 import { type HostLane, setupHostLane } from '../helpers/lanes/host-lane.js'
 import { rejectionOf } from './support/open-protocol.js'
 import { statusView } from '../helpers/status-view.ts'
+import { withTempDir } from '../helpers/temp-dir.ts'
 
 /** A signal that never aborts: direct calls pass the carrier signal the gateway would inject. */
 const LIVE_SIGNAL = new AbortController().signal
@@ -374,26 +372,26 @@ describe('the enrichment model endpoints', () => {
   })
 
   it('answers from the enrichment service while it is composed', async () => {
-    lane = await setupHostLane(undefined, { typert: true })
-    const modelDir = await mkdtemp(join(tmpdir(), 'dsh-model-endpoints-'))
-    const service = new EnrichmentService(
-      lane.ctx,
-      { semanticModelDir: modelDir },
-      {
-        client: {} as never,
-      },
-    )
-    const status = await service.semanticModelStatus({ model: 'balanced' }, LIVE_SIGNAL)
-    expect(status.model).toBe('balanced')
-    expect(status.downloading).toBe(false)
-    expect(status.path).toContain('qwen3-0.6b')
-    expect(await service.cancelSemanticModelDownload({ model: 'balanced' }, LIVE_SIGNAL)).toEqual({
-      cancelled: false,
+    await withTempDir(async (modelDir) => {
+      lane = await setupHostLane(undefined, { typert: true })
+      const service = new EnrichmentService(
+        lane.ctx,
+        { semanticModelDir: modelDir },
+        {
+          client: {} as never,
+        },
+      )
+      const status = await service.semanticModelStatus({ model: 'balanced' }, LIVE_SIGNAL)
+      expect(status.model).toBe('balanced')
+      expect(status.downloading).toBe(false)
+      expect(status.path).toContain('qwen3-0.6b')
+      const cancelled = service.cancelSemanticModelDownload({ model: 'balanced' }, LIVE_SIGNAL)
+      expect(await cancelled).toEqual({ cancelled: false })
+      // An unknown model is refused at the wire boundary, not deep in the
+      // downloader.
+      await expect(
+        service.semanticModelStatus({ model: 'nope' as never }, LIVE_SIGNAL),
+      ).rejects.toThrow()
     })
-    // An unknown model is refused at the wire boundary, not deep in the
-    // downloader.
-    await expect(
-      service.semanticModelStatus({ model: 'nope' as never }, LIVE_SIGNAL),
-    ).rejects.toThrow()
   })
 })
