@@ -17,7 +17,7 @@ import { dirname, join, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
-import { ConcurrencyGate } from '../concurrency.js'
+import { ConcurrencyGate, mapWithConcurrency } from '../concurrency.js'
 import {
   artifactMetaSchema,
   SHA256,
@@ -29,6 +29,7 @@ import {
 } from './artifact-schema.js'
 import { stampMatches } from './source-stamp.js'
 import { extractMarkdownTitleOf } from '../parsed-title.js'
+import { ZOTERO_ENRICHMENT_OPERATION_CONFLICT, ZoteroError } from '../errors.js'
 import {
   ARTIFACT_LOCATION_FILE_BYTES,
   artifactLocationsOf,
@@ -959,19 +960,24 @@ export class ParsedArtifactStore {
       ...Object.values(snapshot.sources).map((record) => record.cacheKey),
       ...(await this.listArtifactDirectories()),
     ])
-    const entries: InventoryEntry[] = []
-    for (const id of ids) {
-      signal?.throwIfAborted()
-      try {
-        const stored = await this.metaFor(id)
-        entries.push(stored === undefined ? { cacheKey: id } : { cacheKey: id, stored })
-      } catch (error) {
-        entries.push({
-          cacheKey: id,
-          failureMessage: error instanceof Error ? error.message : String(error),
-        })
-      }
-    }
+    const entries = await mapWithConcurrency(
+      [...ids],
+      8,
+      async (id, signal) => {
+        signal.throwIfAborted()
+        try {
+          const stored = await this.metaFor(id)
+          return stored === undefined ? { cacheKey: id } : { cacheKey: id, stored }
+        } catch (error) {
+          if (signal.aborted) throw error
+          return {
+            cacheKey: id,
+            failureMessage: error instanceof Error ? error.message : String(error),
+          }
+        }
+      },
+      { signal },
+    )
     if (generation !== undefined && generation === this.stableGeneration)
       this.inventoryCache = { generation, entries }
     return entries
@@ -1108,7 +1114,10 @@ export class ParsedArtifactStore {
       this.withSourcePublicationLock(async () => {
         signal?.throwIfAborted()
         if (isCurrentGeneration !== undefined && !(await isCurrentGeneration()))
-          throw new Error('The parse generation is no longer current')
+          throw new ZoteroError(
+            'The parse generation was superseded by a newer submission.',
+            ZOTERO_ENRICHMENT_OPERATION_CONFLICT,
+          )
         await this.replaySourceTransaction()
         const records: Record<string, SourceIndexRecord | null> = {}
         const artifactAliases = new Map<string, Set<string>>()

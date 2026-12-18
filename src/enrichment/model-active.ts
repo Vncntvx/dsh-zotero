@@ -1,7 +1,8 @@
 import { constants } from 'node:fs'
-import { lstat, open, realpath } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { assertCanonicalDirectory } from '../fs-guards.js'
 
 const ACTIVE_FILE = 'active.json'
 const RELEASE_PATTERN = /^r-[0-9a-f]{32}$/
@@ -40,10 +41,10 @@ export async function activeModelReleaseOf(physicalDir: string): Promise<string 
   )
     throw new Error('The active model pointer is invalid.')
   const releaseDir = releaseDirOf(physicalDir, value.release)
-  const releaseInfo = await lstat(releaseDir)
-  if (releaseInfo.isSymbolicLink() || !releaseInfo.isDirectory())
+  await assertCanonicalDirectory(releaseDir, (reason) => {
+    if (reason === 'not-canonical')
+      throw new Error('The active model release path is not canonical.')
     throw new Error('The active model release is not a regular directory.')
-  if (resolve(await realpath(releaseDir)) !== resolve(releaseDir))
-    throw new Error('The active model release path is not canonical.')
+  })
   return value.release
 }

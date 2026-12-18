@@ -3,15 +3,11 @@ import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createBundleInspector,
   clearVerifiedSnapshots,
-  inspectInstalledBundle,
 } from '../../src/enrichment/model-bundle-inspector.ts'
 import { MANIFEST_MAX_BYTES } from '../../src/enrichment/model-manifest.ts'
-import {
-  createBundleVerifier,
-  openSemanticEmbedder,
-  verifySemanticBundle,
-} from '../../src/enrichment/semantic/bundle.ts'
+import { createBundleVerifier, openSemanticEmbedder } from '../../src/enrichment/semantic/bundle.ts'
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE } from '../../src/errors.ts'
 import { tinyManifest, tinyModel, writeTinyBundle } from '../helpers/semantic-model-bundle.ts'
 import { withTempDir } from '../helpers/temp-dir.ts'
@@ -31,11 +27,13 @@ async function bundle(run: (dir: string, root: string) => Promise<void>): Promis
 }
 
 async function refused(dir: string, reason: RegExp): Promise<void> {
-  await expect(verifySemanticBundle(dir, tinyModel)).rejects.toMatchObject({
+  await expect(createBundleVerifier().verify(dir, tinyModel)).rejects.toMatchObject({
     code: ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE,
     message: expect.stringMatching(reason),
   })
-  await expect(inspectInstalledBundle(dir, tinyManifest())).resolves.toMatchObject({
+  await expect(
+    createBundleInspector().inspect({ dir, expected: tinyManifest() }),
+  ).resolves.toMatchObject({
     kind: 'corrupt',
   })
 }
@@ -43,7 +41,7 @@ async function refused(dir: string, reason: RegExp): Promise<void> {
 describe('shared bundle verification', () => {
   it('accepts real files with matching manifest, sizes and SHA-256 digests', async () => {
     await bundle(async (dir) => {
-      await expect(verifySemanticBundle(dir, tinyModel)).resolves.toBeUndefined()
+      await expect(createBundleVerifier().verify(dir, tinyModel)).resolves.toBeUndefined()
     })
   })
 
@@ -81,11 +79,13 @@ describe('shared bundle verification', () => {
       const marker = join(dir, 'manifest.json')
       await fs.unlink(marker)
       await fs.mkdir(marker)
-      await expect(verifySemanticBundle(dir, tinyModel)).rejects.toMatchObject({
+      await expect(createBundleVerifier().verify(dir, tinyModel)).rejects.toMatchObject({
         name: 'ZoteroError',
         message: expect.stringContaining('commit marker is not a regular file'),
       })
-      await expect(inspectInstalledBundle(dir, tinyManifest())).resolves.toMatchObject({
+      await expect(
+        createBundleInspector().inspect({ dir, expected: tinyManifest() }),
+      ).resolves.toMatchObject({
         kind: 'corrupt',
       })
     })
@@ -96,7 +96,7 @@ describe('shared bundle verification', () => {
     async (marker) => {
       await bundle(async (dir) => {
         await fs.writeFile(join(dir, 'manifest.json'), marker)
-        await expect(verifySemanticBundle(dir, tinyModel)).rejects.toMatchObject({
+        await expect(createBundleVerifier().verify(dir, tinyModel)).rejects.toMatchObject({
           kind: 'corrupt',
           snapshot: expect.objectContaining({ dir }),
         })
@@ -117,7 +117,9 @@ describe('shared bundle verification', () => {
         try {
           const verifier = createBundleVerifier()
           await expect(verifier.verify(dir, tinyModel)).rejects.toMatchObject({ cause: failure })
-          await expect(inspectInstalledBundle(dir, tinyManifest())).resolves.toMatchObject({
+          await expect(
+            createBundleInspector().inspect({ dir, expected: tinyManifest() }),
+          ).resolves.toMatchObject({
             kind: 'corrupt',
           })
           vi.mocked(fs.open).mockImplementation(original)
@@ -176,7 +178,7 @@ describe('shared bundle verification', () => {
       const open = vi.mocked(fs.open)
       await createBundleVerifier().verify(dir, tinyModel)
       await createBundleVerifier().verify(dir, tinyModel)
-      await inspectInstalledBundle(dir, tinyManifest())
+      await createBundleInspector().inspect({ dir, expected: tinyManifest() })
       const paths = open.mock.calls.map(([path]) => String(path))
       expect(paths.filter((path) => path.endsWith('manifest.json'))).toHaveLength(3)
       for (const file of tinyModel.files)
@@ -199,7 +201,7 @@ describe('shared bundle verification', () => {
         ...tinyModel,
         files: [{ path: '..\\evil', bytes: 1, sha256: 'a'.repeat(64) }],
       }
-      await expect(verifySemanticBundle(dir, unsafe)).rejects.toMatchObject({
+      await expect(createBundleVerifier().verify(dir, unsafe)).rejects.toMatchObject({
         code: ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE,
         message: expect.stringContaining('invalid catalog path'),
       })

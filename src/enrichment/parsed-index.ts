@@ -3,17 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { LRUCache } from 'lru-cache'
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  readdir,
-  realpath,
-  rename,
-  rm,
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
 import { measurePerformance, type DiagnosticSink } from '../diagnostics.js'
@@ -41,6 +31,7 @@ import {
 } from './artifact-store.js'
 import {
   PARSED_INDEX_SCHEMA_ERROR,
+  PARSED_INDEX_SCHEMA_ERROR_DETAIL,
   type IndexRequest,
   type IndexWorkerReply,
   type IndexedDocument,
@@ -48,6 +39,7 @@ import {
 } from './parsed-index-worker.js'
 import { resolveSafeDirectory } from './safe-directory.js'
 import { sourceKeyOf } from './source-stamp.js'
+import { assertCanonicalDirectory } from '../fs-guards.js'
 import { workerEntryUrl } from './worker-bootstrap.js'
 import type { ZoteroParsedIndexStatusView } from '../contract.js'
 
@@ -388,9 +380,9 @@ export class ParsedIndex {
       await mkdir(cleanup, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') throw error
       })
-    const info = await lstat(cleanup)
-    if (info.isSymbolicLink() || !info.isDirectory() || (await realpath(cleanup)) !== cleanup)
+    await assertCanonicalDirectory(cleanup, () => {
       throw new Error('Unsafe parsed index cleanup directory')
+    })
     return cleanup
   }
 
@@ -601,7 +593,7 @@ export class ParsedIndex {
         if (
           path === undefined ||
           !(error instanceof Error) ||
-          !error.message.includes(PARSED_INDEX_SCHEMA_ERROR)
+          error.message !== PARSED_INDEX_SCHEMA_ERROR
         )
           throw error
         await this.quarantineIndex(path)
@@ -814,8 +806,8 @@ export class ParsedIndex {
         taskSignal.throwIfAborted()
         if (error instanceof ZoteroError) throw error
         throw new ZoteroError(
-          error instanceof Error && error.message.includes(PARSED_INDEX_SCHEMA_ERROR)
-            ? error.message
+          error instanceof Error && error.message === PARSED_INDEX_SCHEMA_ERROR
+            ? PARSED_INDEX_SCHEMA_ERROR_DETAIL
             : 'The parsed document index could not complete the search.',
           ZOTERO_FILE_UNREADABLE,
           { cause: error },

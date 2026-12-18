@@ -3,9 +3,10 @@
  * one row per artifact/generation/model/digest, and retention bounded by
  * artifact count, text count, and total bytes.
  */
-import { mkdir, open, realpath, lstat } from 'node:fs/promises'
+import { lstat, mkdir, open } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { assertCanonicalDirectory } from '../../fs-guards.js'
 
 const MAX_ARTIFACTS = 128
 const MAX_TEXTS_PER_ARTIFACT = 2048
@@ -53,8 +54,9 @@ export function createPersistentVectorDatabase(root: string): PersistentVectorDa
   ) {
     check(cancelled)
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    if ((await realpath(directory)) !== directory)
+    await assertCanonicalDirectory(directory, () => {
       throw new Error('Unsafe semantic vector directory')
+    })
     try {
       await (await open(path, 'wx', 0o600)).close()
     } catch (error) {

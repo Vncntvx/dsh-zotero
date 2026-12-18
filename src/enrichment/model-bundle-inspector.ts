@@ -15,7 +15,7 @@
 
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, open as openFile } from 'node:fs/promises'
+import { open as openFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { SemanticModelManifest } from '../enrichment-model-catalog.js'
 import {
@@ -32,7 +32,7 @@ import type {
   ModelBundleInspectorPort,
   ModelBundleTarget,
 } from './model-installation.js'
-import { identityOf } from './model-fs.js'
+import { identityOf, lstatOrUndefined } from './model-fs.js'
 import { readRegularFile } from '../regular-file.js'
 
 interface VerifiedSnapshot {
@@ -79,15 +79,6 @@ function catalogFiles(
   return catalogFilePinsOf(expected, (reason) => {
     throw new Error(reason)
   })
-}
-
-async function lstatOrUndefined(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw error
-  }
 }
 
 /** A missing path still contributes its absolute expected path to the snapshot;
@@ -352,13 +343,4 @@ export function createBundleInspector(): BundleInspector {
   }
 
   return { snapshot, inspect }
-}
-
-/** Read-only status: a missing root is a normal miss, never a write. */
-export async function inspectInstalledBundle(
-  dir: string,
-  expected: SemanticModelManifest,
-  options?: BundleInspectorOptions,
-): Promise<BundleInspection> {
-  return await createBundleInspector().inspect({ dir, expected }, options)
 }

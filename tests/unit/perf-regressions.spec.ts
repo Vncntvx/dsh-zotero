@@ -42,3 +42,9 @@ it('compares aggregate timing metrics and ignores raw sample outliers', () => {
     'archive.medianMaxDelayMs.worker: 100 -> 126 (126.0%)',
   ])
 })
+
+it('compares steady heap memory and reports a 25 percent regression', () => {
+  expect(
+    performanceRegressions({ search: { steadyHeapMiB: 126 } }, { search: { steadyHeapMiB: 100 } }),
+  ).toEqual(['search.steadyHeapMiB: 100 -> 126 (126.0%)'])
+})

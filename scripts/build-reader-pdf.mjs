@@ -183,6 +183,7 @@ export async function buildReaderPdf(root, pluginId) {
       input !== 'src/client/reader/text-boundary.ts' &&
       input !== 'src/client/reader/rendered-range.ts' &&
       input !== 'src/utf16.ts' &&
+      input !== 'src/too-large-limit.ts' &&
       input !== 'src/sha256-hex.ts' &&
       input !== 'src/abort.ts' &&
       input !== 'src/race-signal.ts' &&

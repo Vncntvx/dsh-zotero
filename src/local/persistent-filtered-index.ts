@@ -1,7 +1,8 @@
 import type { BigIntStats } from 'node:fs'
 import { LRUCache } from 'lru-cache'
-import { lstat, mkdir, open, realpath, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { assertCanonicalDirectory } from '../fs-guards.js'
+import { lstat, mkdir, open, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { errnoCodeOf } from '../errors.js'
 import { isObjectKey } from '../json.js'
@@ -30,8 +31,9 @@ export class FilteredSearchIndexStore {
 
   private async withDatabase<T>(use: (db: DatabaseSync, stat: BigIntStats) => T): Promise<T> {
     await mkdir(this.root, { recursive: true, mode: 0o700 })
-    if ((await realpath(this.root)) !== resolve(this.root))
+    await assertCanonicalDirectory(this.root, () => {
       throw new Error('Unsafe filtered search cache directory')
+    })
     const path = join(this.root, 'search.sqlite')
     try {
       return this.useDatabase(path, await this.prepareFile(path), use)

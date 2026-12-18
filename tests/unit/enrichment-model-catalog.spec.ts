@@ -13,7 +13,6 @@ import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  allSemanticModels,
   DEFAULT_SEMANTIC_DOWNLOAD_SOURCE,
   DEFAULT_SEMANTIC_MODEL,
   DEFAULT_SEMANTIC_MODEL_ROOT,
@@ -114,8 +113,6 @@ describe('semantic model catalog', () => {
     expect(isSemanticDownloadSource('huggingface')).toBe(true)
     expect(isSemanticDownloadSource('modelscope')).toBe(false)
     expect(isSemanticDownloadSource(123)).toBe(false)
-
-    expect(allSemanticModels()).toEqual(SEMANTIC_MODELS)
   })
 
   it('verifies the model bundle structure against its manifest when present on disk', () => {

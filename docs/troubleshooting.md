@@ -176,7 +176,7 @@
   - `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`：语义检索已开启，但所选模型缺失、损坏，随包发布的推理运行时文件缺失或推理失败。读取返回错误。请下载、修复或校验模型；运行时文件缺失时重新安装插件；也可关闭语义检索以使用完整 BM25。
   - `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED`：`pro` 精准模式下配置的 MinerU Token 凭据引用无法解析，读取返回错误。检查引用名与宿主凭据存储中的值。
   - `ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE`：主动解析需要会话所属 `ctx.jobs` 与实时会话控制器，当前缺失；确认在可用的会话与宿主环境中提交。
-  - `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`：同一操作 id 被以不同目标或配置快照重放；用新的操作标识重新提交。
+  - `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`：同一操作 id 被以不同目标或配置快照重放，或该解析代次已被更新的提交取代；改用新的操作标识重新提交，升级冲突时先读取当前代次。
   - `ZOTERO_ENRICHMENT_TASK_FAILED` / `ZOTERO_ENRICHMENT_ARCHIVE_INVALID` / `ZOTERO_ENRICHMENT_UNSUPPORTED_INPUT` / `ZOTERO_ENRICHMENT_OUTPUT_INVALID` / `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED`：分别是 MinerU 任务失败、归档包校验失败、输入超出接口上限或非 PDF、输出目录校验失败、模型在全部镜像源下载失败。解析失败时返回错误。
 - 完整错误码清单见[工具参考 · 错误码](tools.md#错误码)；上传相关的网络与授权边界见[产品模型](product-model.md)。
 

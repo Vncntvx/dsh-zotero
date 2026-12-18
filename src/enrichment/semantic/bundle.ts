@@ -62,10 +62,6 @@ export async function readJsonFile(
   return JSON.parse((await readPinnedBundleFile(spec, dir, path)).toString('utf8')) as unknown
 }
 
-export async function verifySemanticBundle(dir: string, spec: SemanticModelEntry): Promise<void> {
-  await createBundleVerifier().verify(dir, spec)
-}
-
 /** Verify the complete bundle before creating a session. */
 export async function openSemanticEmbedder(
   spec: SemanticModelEntry,

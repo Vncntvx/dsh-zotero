@@ -33,6 +33,7 @@ import {
   unsafeRelativePathReason,
 } from './model-manifest.js'
 import { identityOf, lstatOrUndefined } from './model-fs.js'
+import { isSameCanonicalPath } from '../fs-guards.js'
 import { activeModelReleaseOf, releaseDirOf } from './model-active.js'
 
 const LOCK_WAIT_MS = 60_000
@@ -184,7 +185,7 @@ async function assertDirectory(
     unsafe(`${path} is not a regular directory`)
   const canonical = await realpath(path)
   check(signal)
-  if (resolve(canonical) !== resolve(path)) unsafe(`${path} is not canonical`)
+  if (!isSameCanonicalPath(path, canonical)) unsafe(`${path} is not canonical`)
 }
 
 async function assertRegularFile(
@@ -346,7 +347,7 @@ async function cleanupStage(stage: string): Promise<void> {
       return
     }
     const canonical = await realpath(current)
-    if (resolve(canonical) !== resolve(current))
+    if (!isSameCanonicalPath(current, canonical))
       throw new ModelInstallationError(`The staging directory is not canonical: ${current}`)
     for (const entry of await readdir(current, { withFileTypes: true })) {
       const child = join(current, entry.name)
@@ -396,7 +397,7 @@ async function installUnderLock(context: InstallContext): Promise<MutableResult>
   check(signal)
   await assertDirectory(stage, false, signal)
   const canonicalStage = await realpath(stage)
-  if (resolve(canonicalStage) !== resolve(stage))
+  if (!isSameCanonicalPath(stage, canonicalStage))
     unsafe('the private staging directory is not canonical')
   for (const file of context.files.values()) {
     check(signal)

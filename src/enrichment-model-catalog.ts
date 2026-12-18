@@ -383,10 +383,6 @@ export function semanticModelOf(key: string): SemanticModelEntry {
   return match
 }
 
-export function allSemanticModels(): readonly SemanticModelEntry[] {
-  return SEMANTIC_MODELS
-}
-
 /**
  * The on-disk commit marker written after a bundle is fully downloaded.
  *

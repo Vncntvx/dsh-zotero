@@ -6,6 +6,7 @@ import { findInCauseChain } from '../cause-chain.js'
 import type { Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
+import { assertCanonicalDirectory } from '../fs-guards.js'
 import { lstat, mkdir, open, readdir, realpath, rm } from 'node:fs/promises'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
@@ -206,9 +207,9 @@ export class DiskParseJobPersistence implements ParseJobPersistence {
       await mkdir(dir, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') throw error
       })
-    const info = await lstat(dir)
-    if (!info.isDirectory() || info.isSymbolicLink() || (await realpath(dir)) !== dir)
+    await assertCanonicalDirectory(dir, () => {
       throw new Error('Unsafe parsing receipt directory')
+    })
     return dir
   }
 

@@ -223,7 +223,7 @@ URL PDF 只接受当前本机 Zotero 实例的已限定附件 ref；服务自行
 
 ## 文档解析组件配置 (`dsh-zotero/enrichment`)
 
-内容增强是独立的 DSH bundle 子组件，随包发布，默认关闭（`cordis.patch.yml` 包含 `- id: enrichment` / `name: dsh-zotero/enrichment` / `disabled: true`）。启用组件即接受 MinerU 文档外发，并提供三类能力：用户主动提交的文档解析、同源有效解析产物的只读复用、本地语义排序与模型管理。客户端在组件启用期间显示外发提醒；客户端观察到组件关闭后再次启用时重新披露。普通读取通过核心的只读 `FulltextEnhancer` 槽（`lookup` 按来源、`lookupArtifact` 按产物 id）复用有效产物，未命中时使用 Zotero 全文索引或本地 PDF 抽取。组件未启用时，两条读取链路沿用原路径。
+内容增强是独立的 DSH bundle 子组件，随包发布，默认关闭（`cordis.patch.yml` 包含 `- id: enrichment` / `name: dsh-zotero/enrichment` / `disabled: true`）。启用组件即接受 MinerU 文档外发，并提供三类能力：用户主动提交的文档解析、同源有效解析产物的只读复用、本地语义排序与模型管理。客户端在组件启用期间显示外发提醒；客户端观察到组件关闭后再次启用时重新披露。普通读取通过核心的只读 `FulltextEnhancer` 槽（`lookup` 按来源、`lookupArtifact` 按产物 id）复用有效产物，未命中时使用 Zotero 全文索引或本地 PDF 抽取。
 
 解析任务由用户提交指定 PDF 时启动；常规读取使用已有解析产物。本地语义排序独立于 MinerU，无需解析凭据或语义模型。旧 profile 中的 `allowDocumentUpload` 字段会被忽略。
 
@@ -311,18 +311,18 @@ ONNX 嵌入模型需手动下载后启用；WASM 推理运行时随插件发布�
 
 错误分类：
 
-| 错误码                                    | 分类  | 行为                                                             |
-| ----------------------------------------- | ----- | ---------------------------------------------------------------- |
-| `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` | fatal | pro Token 引用无法解析；读取失败                                 |
-| `ZOTERO_ENRICHMENT_OUTPUT_INVALID`        | fatal | 输出目录配置不可用；读取失败，且不发送文档字节                   |
-| `ZOTERO_ENRICHMENT_TASK_FAILED`           | fatal | 提交/任务/轮询失败或超时；读取失败                               |
-| `ZOTERO_ENRICHMENT_ARCHIVE_INVALID`       | fatal | 结果 zip 结构或 zip 安全校验失败；读取失败                       |
-| `ZOTERO_ENRICHMENT_UNSUPPORTED_INPUT`     | fatal | 超出所选接口字节上限或不是 PDF；读取失败并保留错误码             |
-| `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`  | fatal | 开启语义检索但模型缺失/损坏/推理失败；读取失败，不降级词面       |
-| `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED` | fatal | 模型下载在全部镜像失败后中止；设置页显示原因                     |
-| `ZOTERO_ENRICHMENT_MODEL_DELETE_FAILED`   | fatal | 模型删除失败或路径不安全；本地文件可能保留，错误明确返回         |
-| `ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE`      | fatal | 会话级任务控制器或活动会话不可用；主动解析无法提交，读取明确失败 |
-| `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`    | fatal | 操作 ID 的目标或配置快照被重放且不一致；拒绝该操作，不复用旧结果 |
+| 错误码                                    | 分类  | 行为                                                                                         |
+| ----------------------------------------- | ----- | -------------------------------------------------------------------------------------------- |
+| `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` | fatal | pro Token 引用无法解析；读取失败                                                             |
+| `ZOTERO_ENRICHMENT_OUTPUT_INVALID`        | fatal | 输出目录配置不可用；读取失败，且不发送文档字节                                               |
+| `ZOTERO_ENRICHMENT_TASK_FAILED`           | fatal | 提交/任务/轮询失败或超时；读取失败                                                           |
+| `ZOTERO_ENRICHMENT_ARCHIVE_INVALID`       | fatal | 结果 zip 结构或 zip 安全校验失败；读取失败                                                   |
+| `ZOTERO_ENRICHMENT_UNSUPPORTED_INPUT`     | fatal | 超出所选接口字节上限或不是 PDF；读取失败并保留错误码                                         |
+| `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`  | fatal | 开启语义检索但模型缺失/损坏/推理失败；读取失败，不降级词面                                   |
+| `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED` | fatal | 模型下载在全部镜像失败后中止；设置页显示原因                                                 |
+| `ZOTERO_ENRICHMENT_MODEL_DELETE_FAILED`   | fatal | 模型删除失败或路径不安全；本地文件可能保留，错误明确返回                                     |
+| `ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE`      | fatal | 会话级任务控制器或活动会话不可用；主动解析无法提交，读取明确失败                             |
+| `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`    | fatal | 操作 ID 的目标或配置快照被重放且不一致，或解析代次已被更新提交取代；拒绝该操作，不复用旧结果 |
 
 解析失败时直接向调用方返回错误。
 

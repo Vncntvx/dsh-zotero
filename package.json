@@ -117,6 +117,7 @@
     "smoke:reader-pdf": "node scripts/smoke-reader-pdf.mjs",
     "link:local-harness": "node scripts/link-local-harness.mjs",
     "test:calibration": "node scripts/semantic-calibration/self-check.mjs",
+    "eval:semantic": "node scripts/eval-semantic.mjs",
     "smoke:scholarly": "node scripts/smoke-scholarly.mjs",
     "lint:hooks": "eslint src/client tests/client --max-warnings=0",
     "smoke:reader-document": "node scripts/smoke-reader-document.mjs",

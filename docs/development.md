@@ -126,6 +126,16 @@ node scripts/semantic-calibration/measure-admission.mjs --embeddings "$TMPDIR/<k
 
 编码输出以独占创建保存，重复执行应选择新的输出路径。测量报告同时提供显式的 floor/margin 候选及支持范围，须结合逐例结果复核后再修改策略、更新归档向量和报告。`fit.mjs` 的 logistic 阈值不用于生成 cosine floor。`self-check.mjs` 与 `validate.mjs` 仍只验证独立的离线拟合协议。
 
+### 真实语义模型验收（`eval:semantic`）
+
+`npm run eval:semantic` 是 `release:check` 与默认测试套件之外的 opt-in live 验收；默认模型 `balanced`，模型根目录 `~/.dsh/models`（`DSH_HOME` 改变 `~/.dsh`）。先安装模型（`npm run assets:semantic -- --model=<key> --dir=<model-root>`），再运行：
+
+```sh
+npm run eval:semantic -- --json
+```
+
+脚本通过生产 WASM worker 打开已安装的 release，校验 tokenizer 批次、向量维度与有限性，断言相关文本对的余弦高于无关文本对，并输出 5 次单条编码的 p50 与 CPU/内存信息；未安装模型时退出码为 2。例如在 Apple M4 Pro / 24 GiB / macOS arm64 / Node 24.22.3 上，`lightweight`（`granite-97m`，384 维）测得相关 0.903854、无关 0.590523、p50 20.45 ms（2026-12-17）。
+
 ## 本地调试
 
 ### 完整插件调试（含 Web 界面）
@@ -178,7 +188,7 @@ dsh web --patch ./dev-lib.cordis.yml --port 3307
 
 发布前运行 `npm run release:check`。实测结果随版本记录，不写进本指南。各项任务见 [CI](../.github/workflows)。
 
-发布机器另跑 `npm run perf:check`（需将 `TMPDIR` 指向规范的外置 scratch）：它运行全文索引、搜索及 ResearchStore 三份合成基准并写出墙钟报告；ResearchStore 使用 `JsonStorage` 的真实逐记录存储域，覆盖 10、100、1000 个 artifacts 与每项 1、8 个修订的组合。每种 workload 单独运行，数据通过 `ResearchStore.copyArtifact()` 复制完整修订祖先写入，重开存储域后预热 5 次并采样 30 次完整范围加载，记录 p50、p95 和进程峰值 RSS。加载时间样本在存储域完成磁盘打开后采集，RSS 包含该进程内已加载的 JSON 记录。CI 不比较这些机器相关指标；报告可用 `--baseline <path>` 与同机基线比较，任一 `*Ms` 或 `*MiB` 指标回退超过 25% 即失败。
+发布机器另跑 `npm run perf:check`（需将 `TMPDIR` 指向规范的外置 scratch）：它运行全文索引、搜索及 ResearchStore 三份合成基准并写出墙钟报告；ResearchStore 使用 `JsonStorage` 的真实逐记录存储域，覆盖 10、100、1000 个 artifacts 与每项 1、8 个修订的组合。每种 workload 单独运行，数据通过 `ResearchStore.copyArtifact()` 复制完整修订祖先写入，重开存储域后预热 5 次并采样 30 次完整范围加载，记录 p50、p95 和进程峰值 RSS。加载时间样本在存储域完成磁盘打开后采集，RSS 包含该进程内已加载的 JSON 记录。搜索基准的 `--filtered-walk <output>` 模式只运行 1k/5k/10k/20k 过滤遍历样本，记录该进程的峰值 RSS（`rssMiB`，来自 `process.resourceUsage().maxRSS`）；完整模式另外在 Local 搜索完成后经两次强制 GC 记录 `steadyHeapMiB`，与进程峰值 RSS 分开。CI 不比较这些机器相关指标；报告可用 `--baseline <path>` 与同机基线比较，任一 `*Ms` 或 `*MiB` 指标回退超过 25% 即失败。
 
 `npm run copy:audit` 是确定性文案检查，已进入 `release:check`。`npm run verify:search` 是只读的手工核对：默认自动查找已安装的 Zotero 归档（macOS 先查 `Zotero.app/Contents/Resources/app/omni.ja`），也可用 `--source <file>` 或 `--archive <omni.ja>` 指定；它不联网，逐字符比对 `src/search-text.ts` 与 Zotero 的 `normalizeForSearch`，需要 Node 24。
 

@@ -223,7 +223,7 @@ Library settings ask you to confirm external sharing before enabling lookups. Se
 
 ## Document parsing component configuration (`dsh-zotero/enrichment`)
 
-Content enrichment is a separate DSH bundle sub-component, shipped with the package and disabled by default (`cordis.patch.yml` contains `- id: enrichment` / `name: dsh-zotero/enrichment` / `disabled: true`). Enabling the component accepts MinerU document egress and provides three capabilities: user-submitted document parsing, read-only reuse of valid same-source artifacts, and local semantic ranking with model management. The client displays an egress disclosure while the component is enabled; it discloses again after observing the component off and back on. Ordinary reads reuse a valid artifact through the core's read-only `FulltextEnhancer` slot (`lookup` by source, `lookupArtifact` by artifact id); on a miss they use the Zotero fulltext index or authorized local PDF extraction. With the component disabled, both read paths keep their original behavior.
+Content enrichment is a separate DSH bundle sub-component, shipped with the package and disabled by default (`cordis.patch.yml` contains `- id: enrichment` / `name: dsh-zotero/enrichment` / `disabled: true`). Enabling the component accepts MinerU document egress and provides three capabilities: user-submitted document parsing, read-only reuse of valid same-source artifacts, and local semantic ranking with model management. The client displays an egress disclosure while the component is enabled; it discloses again after observing the component off and back on. Ordinary reads reuse a valid artifact through the core's read-only `FulltextEnhancer` slot (`lookup` by source, `lookupArtifact` by artifact id); on a miss they use the Zotero fulltext index or authorized local PDF extraction.
 
 Parsing tasks start when the user explicitly submits a specific PDF; ordinary retrieval reuses existing artifacts. Local semantic ranking operates independently of MinerU and requires no parsing credentials or semantic model. An old `allowDocumentUpload` value in a profile is ignored.
 
@@ -311,18 +311,18 @@ The default parse budget is 30 minutes with 900 polls (one every 2 seconds); sub
 
 Error classification:
 
-| Code                                      | Class | Behavior                                                                                                       |
-| ----------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------- |
-| `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` | fatal | The pro token reference does not resolve; the read fails                                                       |
-| `ZOTERO_ENRICHMENT_OUTPUT_INVALID`        | fatal | The output directory is unusable; the read fails and no document bytes are sent                                |
-| `ZOTERO_ENRICHMENT_TASK_FAILED`           | fatal | Submit/task/poll failure or timeout; read fails                                                                |
-| `ZOTERO_ENRICHMENT_ARCHIVE_INVALID`       | fatal | Malformed or unsafe result zip; read fails                                                                     |
-| `ZOTERO_ENRICHMENT_UNSUPPORTED_INPUT`     | fatal | Over the selected API's byte cap or not a PDF; read fails with its code preserved                              |
-| `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`  | fatal | Semantic ranking on but the model is missing, corrupted, or inference failed; read fails, no lexical degrade   |
-| `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED` | fatal | The model download failed on every mirror; the settings page shows the reason                                  |
-| `ZOTERO_ENRICHMENT_MODEL_DELETE_FAILED`   | fatal | Model removal failed or hit an unsafe path; local files may remain and the error is explicit                   |
-| `ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE`      | fatal | No session-owned jobs controller or live session; a submitted parse cannot start and the read fails explicitly |
-| `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`    | fatal | An operation id was replayed against a different target or settings snapshot; the operation is refused         |
+| Code                                      | Class | Behavior                                                                                                                                                             |
+| ----------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED` | fatal | The pro token reference does not resolve; the read fails                                                                                                             |
+| `ZOTERO_ENRICHMENT_OUTPUT_INVALID`        | fatal | The output directory is unusable; the read fails and no document bytes are sent                                                                                      |
+| `ZOTERO_ENRICHMENT_TASK_FAILED`           | fatal | Submit/task/poll failure or timeout; read fails                                                                                                                      |
+| `ZOTERO_ENRICHMENT_ARCHIVE_INVALID`       | fatal | Malformed or unsafe result zip; read fails                                                                                                                           |
+| `ZOTERO_ENRICHMENT_UNSUPPORTED_INPUT`     | fatal | Over the selected API's byte cap or not a PDF; read fails with its code preserved                                                                                    |
+| `ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE`  | fatal | Semantic ranking on but the model is missing, corrupted, or inference failed; read fails, no lexical degrade                                                         |
+| `ZOTERO_ENRICHMENT_MODEL_DOWNLOAD_FAILED` | fatal | The model download failed on every mirror; the settings page shows the reason                                                                                        |
+| `ZOTERO_ENRICHMENT_MODEL_DELETE_FAILED`   | fatal | Model removal failed or hit an unsafe path; local files may remain and the error is explicit                                                                         |
+| `ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE`      | fatal | No session-owned jobs controller or live session; a submitted parse cannot start and the read fails explicitly                                                       |
+| `ZOTERO_ENRICHMENT_OPERATION_CONFLICT`    | fatal | An operation id was replayed against a different target or settings snapshot, or its parse generation was superseded by a newer submission; the operation is refused |
 
 All parsing failures propagate directly to the caller as an explicit error.
 

@@ -73,8 +73,14 @@ export type IndexWorkerReply = { id: number } & (
 
 const APP_ID = 0x44535a50
 const SCHEMA_VERSION = 3
-/** Stable prefix of the error a caller reports when the index must be rebuilt. */
-export const PARSED_INDEX_SCHEMA_ERROR = 'The parsed index has an unsupported schema version'
+/**
+ * Exact token carried across the worker boundary for a retired or foreign
+ * index schema; callers compare it for equality.
+ */
+export const PARSED_INDEX_SCHEMA_ERROR = 'PARSED_INDEX_SCHEMA_UNSUPPORTED'
+/** Human-facing catalog/diagnostic wording for the schema token. */
+export const PARSED_INDEX_SCHEMA_ERROR_DETAIL =
+  'The parsed index has an unsupported schema version; rebuild the parsed index to replace it.'
 const PARTITION_CATALOG = 'CREATE TABLE parsed_partitions (name TEXT PRIMARY KEY) STRICT'
 const SCOPE_CATALOG =
   'CREATE TABLE parsed_scopes (name TEXT PRIMARY KEY, scopeKey TEXT UNIQUE NOT NULL, rowCount INTEGER NOT NULL, lastUsed INTEGER NOT NULL) STRICT'
@@ -142,8 +148,7 @@ function openIndex(path: string): DatabaseSync {
       }
       const definitions = new Map(objects.map(({ name, sql }) => [name, sql]))
       // Foreign and retired-schema indexes require an explicit rebuild.
-      if (id !== APP_ID || version !== SCHEMA_VERSION)
-        throw new Error(`${PARSED_INDEX_SCHEMA_ERROR}; rebuild the parsed index to replace it.`)
+      if (id !== APP_ID || version !== SCHEMA_VERSION) throw new Error(PARSED_INDEX_SCHEMA_ERROR)
       if (definitions.get('parsed_partitions') !== PARTITION_CATALOG)
         throw new Error('The parsed index has an unexpected partition catalog.')
       definitions.delete('parsed_partitions')
@@ -609,16 +614,24 @@ function execute(db: DatabaseSync, operation: IndexOperation): unknown {
 }
 
 export function openParsedIndex(path: string) {
-  const db = openIndex(path)
-  return {
-    execute: (operation: IndexOperation) => execute(db, operation),
-    [Symbol.dispose]: () => db.close(),
+  try {
+    const db = openIndex(path)
+    return {
+      execute: (operation: IndexOperation) => execute(db, operation),
+      [Symbol.dispose]: () => db.close(),
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === PARSED_INDEX_SCHEMA_ERROR)
+      throw new Error(PARSED_INDEX_SCHEMA_ERROR_DETAIL, { cause: error })
+    throw error
   }
 }
 
 if (parentPort !== null) {
   const port = parentPort
-  const db = openParsedIndex(workerData as string)
+  // The worker reports the exact schema token to the main thread; the detail
+  // wording is applied only at the UI boundary.
+  const db = openIndex(workerData as string)
   port.on('message', (message: { id: number; operation: IndexOperation } | { close: true }) => {
     if ('close' in message) {
       port.close()
@@ -626,7 +639,7 @@ if (parentPort !== null) {
     }
     const { id, operation } = message
     try {
-      port.postMessage({ id, ok: true, value: db.execute(operation) })
+      port.postMessage({ id, ok: true, value: execute(db, operation) })
     } catch (error) {
       port.postMessage({
         id,
@@ -635,5 +648,5 @@ if (parentPort !== null) {
       })
     }
   })
-  port.once('close', () => db[Symbol.dispose]())
+  port.once('close', () => db.close())
 }

@@ -126,6 +126,16 @@ node scripts/semantic-calibration/measure-admission.mjs --embeddings "$TMPDIR/<k
 
 The encoder creates its output exclusively; choose a new path for each rerun. Measurement reports include explicit floor/margin proposals and their support limits. Review the per-case evidence before changing policies and updating archived vectors/reports. The logistic threshold from `fit.mjs` does not generate cosine floors. `self-check.mjs` and `validate.mjs` still verify the separate offline fitting protocol.
 
+### Live semantic-model acceptance (`eval:semantic`)
+
+`npm run eval:semantic` is opt-in live acceptance outside `release:check` and the default test suite. Its default model is `balanced` and its default root is `~/.dsh/models` (`DSH_HOME` relocates `~/.dsh`). Install a model first (`npm run assets:semantic -- --model=<key> --dir=<model-root>`), then run:
+
+```sh
+npm run eval:semantic -- --json
+```
+
+The script opens the installed release through the production WASM worker, checks the tokenizer batch, vector dimensions and finiteness, asserts the related pair's cosine is above the unrelated pair, and reports the p50 of five single-text encodes with CPU/memory facts; a missing model exits with status 2. For example, on Apple M4 Pro / 24 GiB / macOS arm64 / Node 24.22.3, `lightweight` (`granite-97m`, 384 dimensions) scored related 0.903854, unrelated 0.590523, p50 20.45 ms (2026-12-17).
+
 ## Local Debugging
 
 ### Full Plugin Debugging (with Web UI)
@@ -178,7 +188,7 @@ Obtain permission for the specific documents first. Report untested cases; fixtu
 
 Run `npm run release:check` before release. Keep measured results with the release, not in this guide. See [CI](../.github/workflows) for the exact jobs.
 
-On the release machine, also run `npm run perf:check` with `TMPDIR` pointing at a canonical external scratch directory. It runs three synthetic benchmarks for parsed indexing, search, and ResearchStore and writes one wall-clock report. ResearchStore uses the real per-record `JsonStorage` domain and covers 10, 100, and 1,000 artifacts with 1 and 8 revisions each. Each workload runs in its own process and seeds each artifact by calling `ResearchStore.copyArtifact()` to persist its complete revision ancestry. It reopens the domain, warms up five times, then takes 30 full-scope load samples. It reports p50, p95, and process peak RSS. Timed load samples start after the storage domain has opened from disk, while RSS includes the loaded JSON records. CI does not compare these machine-dependent metrics. Pass `--baseline <path>` to compare against a same-machine report and fail when any `*Ms` or `*MiB` metric regresses by more than 25%.
+On the release machine, also run `npm run perf:check` with `TMPDIR` pointing at a canonical external scratch directory. It runs three synthetic benchmarks for parsed indexing, search, and ResearchStore and writes one wall-clock report. ResearchStore uses the real per-record `JsonStorage` domain and covers 10, 100, and 1,000 artifacts with 1 and 8 revisions each. Each workload runs in its own process and seeds each artifact by calling `ResearchStore.copyArtifact()` to persist its complete revision ancestry. It reopens the domain, warms up five times, then takes 30 full-scope load samples. It reports p50, p95, and process peak RSS. Timed load samples start after the storage domain has opened from disk, while RSS includes the loaded JSON records. The search benchmark's `--filtered-walk <output>` mode runs only the 1k/5k/10k/20k filtered-walk samples and reports that process's peak RSS (`rssMiB`, from `process.resourceUsage().maxRSS`); the full report separately samples `steadyHeapMiB` after the Local searches with two forced GC passes. CI does not compare these machine-dependent metrics. Pass `--baseline <path>` to compare against a same-machine report and fail when any `*Ms` or `*MiB` metric regresses by more than 25%.
 
 `npm run copy:audit` is the deterministic copy check and runs inside `release:check`. `npm run verify:search` is a read-only manual check: it auto-discovers the installed Zotero archive (macOS checks `Zotero.app/Contents/Resources/app/omni.ja` first) or accepts `--source <file>` or `--archive <omni.ja>`. It uses no network, compares `src/search-text.ts` against Zotero's `normalizeForSearch` character by character, and requires Node 24.
 

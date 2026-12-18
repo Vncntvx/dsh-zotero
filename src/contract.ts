@@ -1,4 +1,5 @@
 import type { ArtifactReaderPreferences } from './artifact-reader-preferences.js'
+export { tooLargeLimitOf } from './too-large-limit.js'
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
 /**
  * The zotero wire contract's shared structural surface: types, wire identity,

@@ -15,6 +15,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SemanticModelManifest } from '../enrichment-model-catalog.js'
 import { assertModelLockPath, safeModelRelativePath } from './model-installation.js'
 import { MANIFEST_PATH, SAFE_SEGMENT } from './model-manifest.js'
+import { assertCanonicalDirectory } from '../fs-guards.js'
 import { lstatOrUndefined } from './model-fs.js'
 
 const LOCK_WAIT_MS = 60_000
@@ -186,10 +187,13 @@ export async function removeModelBundle(
       const releasesInfo = await lstatOrUndefined(releasesPath)
       const releaseDirs: string[] = []
       if (releasesInfo !== undefined) {
-        if (releasesInfo.isSymbolicLink() || !releasesInfo.isDirectory())
-          unsafe(`${releasesPath} is not a real directory`)
-        if (resolve(await realpath(releasesPath)) !== releasesPath)
-          unsafe(`${releasesPath} is not canonical`)
+        await assertCanonicalDirectory(releasesPath, (reason) =>
+          unsafe(
+            reason === 'not-canonical'
+              ? `${releasesPath} is not canonical`
+              : `${releasesPath} is not a real directory`,
+          ),
+        )
         for (const name of await readdir(releasesPath)) {
           if (!/^r-[0-9a-f]{32}$/.test(name)) continue
           signal?.throwIfAborted()

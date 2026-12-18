@@ -43,11 +43,15 @@ try {
       maxBuffer: 64 * 1024 * 1024,
     },
   )
-  await run(process.execPath, [join(root, 'scripts/measure-search-performance.mjs'), searchPath], {
-    cwd: root,
-    env,
-    maxBuffer: 64 * 1024 * 1024,
-  })
+  await run(
+    process.execPath,
+    ['--expose-gc', join(root, 'scripts/measure-search-performance.mjs'), searchPath],
+    {
+      cwd: root,
+      env,
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  )
   await mkdir(researchStoreDirectory, { recursive: true })
   const researchStoreWorkloads = []
   for (const artifactCount of [10, 100, 1000]) {

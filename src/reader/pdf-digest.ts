@@ -5,17 +5,10 @@ import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroReaderPdfDigestRequest } from '../contract.js'
+import { tooLargeLimitOf } from '../too-large-limit.js'
 import { ZOTERO_FILE_UNREADABLE, ZoteroError } from '../errors.js'
 
 const CHUNK_BYTES = 1024 * 1024
-
-function tooLargeLimit(error: unknown) {
-  if (typeof error !== 'object' || error === null || !('details' in error)) return undefined
-  const details = error.details
-  if (typeof details !== 'object' || details === null || !('limit' in details)) return undefined
-  const limit = details.limit
-  return Number.isSafeInteger(limit) && typeof limit === 'number' && limit > 0 ? limit : undefined
-}
 
 export async function readerPdfDigest(
   ctx: Context,
@@ -60,7 +53,7 @@ export async function readerPdfDigest(
           error.code !== 'workspace-file/too-large'
         )
           throw error
-        const limit = tooLargeLimit(error)
+        const limit = tooLargeLimitOf(error)
         if (limit === undefined || size <= limit) throw error
         chunkBytes = limit
         continue

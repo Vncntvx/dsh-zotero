@@ -23,33 +23,11 @@ import { cosineSimilarity } from '../lib/enrichment/semantic/tensor.js'
 import { JournalMetricsCache } from '../lib/library/journal-metrics-cache.js'
 import { mapWithConcurrency } from '../lib/concurrency.js'
 
-const scratch = resolve(process.env.TMPDIR ?? '')
-assert(scratch !== resolve('.'), 'Set TMPDIR to a dedicated external scratch directory')
-assert((await realpath(scratch)) === scratch, 'TMPDIR must be a canonical directory, not a symlink')
-assert((await stat(scratch)).isDirectory(), 'TMPDIR must be a directory')
-const [, , ...args] = process.argv
-const reopenedProcess = args[0] === '--reopen-local'
-const walkOnly = args[0] === '--filtered-walk'
-const [outputName, baseline, ...extra] = reopenedProcess || walkOnly ? args.slice(1) : args
-assert(
-  outputName && extra.length === 0,
-  'Pass an output path and optionally a baseline lib directory',
-)
-const output = resolve(outputName)
-const relativeOutput = relative(scratch, output)
-assert(
-  !isAbsolute(relativeOutput) &&
-    relativeOutput !== '..' &&
-    !relativeOutput.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`),
-  'Choose an output path under TMPDIR',
-)
-assert(
-  (await realpath(dirname(output))) === dirname(output),
-  'Output directory must be canonical and must already exist',
-)
-const temp = reopenedProcess
-  ? dirname(output)
-  : await mkdtemp(join(scratch, 'zotero-search-benchmark-'))
+/** @type {string} */
+let temp = ''
+/** @type {string | undefined} */
+let baseline
+
 /** @param {string} value */
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -225,10 +203,11 @@ async function artifactOperations() {
   const reconciliation = { documents: ids.length, cold: current.cold, warm: current.warm }
   let original
   if (baseline !== undefined) {
+    const baselineRoot = baseline
     const [{ ParsedIndex: OriginalIndex }, { ParsedArtifactStore: OriginalStore }] =
       await Promise.all(
         ['enrichment/parsed-index.js', 'enrichment/artifact-store.js'].map(
-          (file) => import(pathToFileURL(join(resolve(baseline), file)).href),
+          (file) => import(pathToFileURL(join(resolve(baselineRoot), file)).href),
         ),
       )
     original = await search('artifact-reconcile-baseline', OriginalIndex, OriginalStore)
@@ -265,6 +244,15 @@ async function artifactOperations() {
     assert(replies.every(({ kind }) => kind === 'discarded'))
     return performance.now() - start
   }
+  const inventoryStore = new ParsedArtifactStore(directory)
+  const inventoryCold = await measure(5, async () => {
+    const entries = await inventoryStore.inventory(undefined, undefined, true)
+    assert.equal(entries.length, ids.length)
+  })
+  const inventoryWarm = await measure(20, async () => {
+    const entries = await inventoryStore.inventory()
+    assert.equal(entries.length, ids.length)
+  })
   return {
     reconciliation:
       original === undefined
@@ -279,6 +267,8 @@ async function artifactOperations() {
       serialMs: await deletion(1),
       concurrentMs: await deletion(4),
     },
+    inventoryCold,
+    inventoryWarm,
   }
 }
 
@@ -542,6 +532,45 @@ async function local(size) {
   }
 }
 
+async function dynamicListing() {
+  const size = 10_000
+  const fixture = localFixture(size)
+  const cache = createSearchIndexCaches(join(temp, 'dynamic-listing'))
+  const window = {
+    mode: /** @type {const} */ ('everything'),
+    query: 'calibration',
+    limit: 20,
+    offset: 0,
+  }
+  /** @type {import('../lib/types.js').ZoteroSearchResult | undefined} */
+  let page
+  const cold = await measure(1, async () => {
+    page = await fixture.run(cache, undefined, window)
+  })
+  const coldWire = fixture.takeWire()
+  const warm = await measure(10, async () => {
+    const result = await fixture.run(cache, undefined, window)
+    assert.equal(result.total, page?.total)
+  })
+  const warmWire = fixture.takeWire()
+  /** @param {{ endpoints: Record<string, number> }} wire */
+  const keysRequests = (wire) =>
+    Object.entries(wire.endpoints)
+      .filter(([endpoint]) => endpoint.endsWith(':keys'))
+      .reduce((total, [, count]) => total + count, 0)
+  assert.ok(keysRequests(coldWire) > 0, 'cold dynamic listing must read ordered keys')
+  assert.ok(keysRequests(warmWire) > 0, 'warm dynamic listing must revalidate ordered keys')
+  return {
+    size,
+    query: window.query,
+    total: page?.total ?? 0,
+    cold,
+    warm,
+    coldWire,
+    warmWire,
+  }
+}
+
 async function semantic() {
   const identity = {
     key: 'synthetic',
@@ -678,37 +707,120 @@ async function journals() {
   return result
 }
 
-if (reopenedProcess) {
-  const size = Number(baseline)
-  assert(size === 10_000 || size === 100_000, 'Invalid Local fixture size')
-  const { run, takeCounts } = localFixture(size)
-  const start = performance.now()
-  const result = await run(createSearchIndexCaches(output))
-  const queryMs = performance.now() - start
-  console.log(JSON.stringify({ result, requests: takeCounts(), queryMs }))
-} else
+/**
+ * Run only the workloads selected by the invocation mode.
+ *
+ * Filtered-walk mode runs the four walk sizes and reports this process's peak
+ * RSS. The full report runs all workloads and adds `steadyHeapMiB`, a heapUsed
+ * snapshot taken after the Local searches and two forced GC passes (when
+ * `--expose-gc` is present) and before later workloads. `rssMiB` is this
+ * process's maxRSS; it excludes child processes and is separate from
+ * `steadyHeapMiB`.
+ *
+ * @param {boolean} walkOnly
+ * @param {{
+ *   parsed: () => Promise<unknown>,
+ *   artifactOperations: () => Promise<unknown>,
+ *   local: (size: number) => Promise<unknown>,
+ *   localWalk: (size: number) => Promise<unknown>,
+ *   semantic: () => Promise<unknown>,
+ *   journals: () => Promise<unknown>,
+ *   dynamicListing: () => Promise<unknown>,
+ * }} workloads
+ */
+export async function measureReport(walkOnly, workloads) {
+  if (walkOnly)
+    return {
+      node: process.version,
+      local: [
+        await workloads.localWalk(1000),
+        await workloads.localWalk(5000),
+        await workloads.localWalk(10000),
+        await workloads.localWalk(20000),
+      ],
+      rssMiB: process.resourceUsage().maxRSS / 1024,
+    }
+  const localReports = [await workloads.local(10_000), await workloads.local(100_000)]
+  /** @type {number | undefined} */
+  let steadyHeapMiB
+  if (typeof global.gc === 'function') {
+    global.gc()
+    global.gc()
+    steadyHeapMiB = Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1))
+  } else
+    process.stderr.write(
+      'measure-search-performance: --expose-gc not provided; steadyHeapMiB skipped\n',
+    )
+  return {
+    node: process.version,
+    parsed: await workloads.parsed(),
+    artifacts: await workloads.artifactOperations(),
+    local: localReports,
+    ...(steadyHeapMiB === undefined ? {} : { steadyHeapMiB }),
+    semantic: await workloads.semantic(),
+    journals: await workloads.journals(),
+    dynamicListing: await workloads.dynamicListing(),
+  }
+}
+
+async function main() {
+  const scratch = resolve(process.env.TMPDIR ?? '')
+  assert(scratch !== resolve('.'), 'Set TMPDIR to a dedicated external scratch directory')
+  assert(
+    (await realpath(scratch)) === scratch,
+    'TMPDIR must be a canonical directory, not a symlink',
+  )
+  assert((await stat(scratch)).isDirectory(), 'TMPDIR must be a directory')
+  const [, , ...args] = process.argv
+  const reopenedProcess = args[0] === '--reopen-local'
+  const walkOnly = args[0] === '--filtered-walk'
+  const [outputName, baselineArg, ...extra] = reopenedProcess || walkOnly ? args.slice(1) : args
+  baseline = baselineArg
+  assert(
+    outputName && extra.length === 0,
+    'Pass an output path and optionally a baseline lib directory',
+  )
+  const output = resolve(outputName)
+  const relativeOutput = relative(scratch, output)
+  assert(
+    !isAbsolute(relativeOutput) &&
+      relativeOutput !== '..' &&
+      !relativeOutput.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`),
+    'Choose an output path under TMPDIR',
+  )
+  assert(
+    (await realpath(dirname(output))) === dirname(output),
+    'Output directory must be canonical and must already exist',
+  )
+  if (reopenedProcess) {
+    temp = dirname(output)
+    const size = Number(baseline)
+    assert(size === 10_000 || size === 100_000, 'Invalid Local fixture size')
+    const { run, takeCounts } = localFixture(size)
+    const start = performance.now()
+    const result = await run(createSearchIndexCaches(output))
+    const queryMs = performance.now() - start
+    console.log(JSON.stringify({ result, requests: takeCounts(), queryMs }))
+    return
+  }
+  temp = await mkdtemp(join(scratch, 'zotero-search-benchmark-'))
   try {
-    const report = walkOnly
-      ? {
-          node: process.version,
-          local: [
-            await localWalk(1000),
-            await localWalk(5000),
-            await localWalk(10000),
-            await localWalk(20000),
-          ],
-          rssMiB: process.resourceUsage().maxRSS / 1024,
-        }
-      : {
-          node: process.version,
-          parsed: await parsed(),
-          artifacts: await artifactOperations(),
-          local: [await local(10_000), await local(100_000)],
-          semantic: await semantic(),
-          journals: await journals(),
-        }
+    const report = await measureReport(walkOnly, {
+      parsed,
+      artifactOperations,
+      local,
+      localWalk,
+      semantic,
+      journals,
+      dynamicListing,
+    })
     await writeFileAtomic(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 })
     console.log(JSON.stringify(report, null, 2))
   } finally {
     await rm(temp, { recursive: true, force: true })
   }
+}
+
+const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]
+
+if (isMain) await main()

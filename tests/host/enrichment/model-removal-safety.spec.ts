@@ -1,6 +1,6 @@
 /** Model removal safety: catalog-only deletion, symlink refusal, and clean status after removal. */
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 
 import { join } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -242,6 +242,27 @@ describe('model bundle removal', () => {
     await expect(
       managerOf().remove(tinyModel.key, join(root, 'missing', 'models')),
     ).resolves.toMatchObject({ removed: false })
+  })
+
+  it('refuses a symlinked releases directory and preserves its target', async () => {
+    const root = await tempRoot()
+    await writeTinyBundle(root)
+    const outside = await tempRoot()
+    const sentinel = join(outside, 'sentinel.txt')
+    await writeFile(sentinel, 'sentinel')
+    const canonicalRoot = await realpath(root)
+    const dir = join(canonicalRoot, tinyModel.physicalKey)
+    const releasesPath = join(dir, 'releases')
+    await rm(releasesPath, { recursive: true, force: true })
+    await symlink(outside, releasesPath)
+
+    const error = await removeModelBundle({ dir, expected: tinyManifest() }).catch(
+      (thrown: unknown) => thrown,
+    )
+    expect(error).toMatchObject({ code: 'MODEL_REMOVAL_FAILED' })
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain(`${releasesPath} is not a real directory`)
+    expect(await readFile(sentinel, 'utf8')).toBe('sentinel')
   })
 
   it('prunes nested catalog directories after removing their files', async () => {

@@ -194,9 +194,12 @@ describe('parseDocument sources and generations', () => {
   it('does not publish an artifact when a newer generation supersedes it before commit', async () => {
     const world = domain()
     const isCurrentGeneration = vi.fn(async () => false)
-    await expect(parseDocument(LOCAL, { ...world.deps, isCurrentGeneration })).rejects.toThrow(
-      'The parse generation is no longer current',
-    )
+    await expect(
+      parseDocument(LOCAL, { ...world.deps, isCurrentGeneration }),
+    ).rejects.toMatchObject({
+      code: 'ZOTERO_ENRICHMENT_OPERATION_CONFLICT',
+      message: 'The parse generation was superseded by a newer submission.',
+    })
     expect(isCurrentGeneration).toHaveBeenCalledOnce()
     expect(await world.store.sourceRecord(sourceKeyOf(LOCAL.key))).toBeUndefined()
   })
