@@ -32,10 +32,16 @@ import type {
 import { markdownToNoteHtml } from './note-format.js'
 import { applyNoteTextEdits } from './note-text-edits.js'
 import { submittedFieldsMatch } from './write-content-proof.js'
-import { committedUnverified, receiptOfCommitUnknown, settleCreate } from './write-verdicts.js'
+import {
+  committedUnverified,
+  receiptOfCommitUnknown,
+  rethrowAbortAfterDispatch,
+  settleCreate,
+} from './write-verdicts.js'
 import type { WriteDomainDeps } from './write-deps.js'
 import { collectionRef, itemRef } from './write-refs.js'
 import {
+  assertApprovedInstance,
   ensureServerId,
   normalizeCollectionInput,
   normalizeWriteList,
@@ -169,6 +175,7 @@ export async function updateNote(
       if (snapshot.itemType !== 'note') {
         throw new ZoteroError('The target item is not a Zotero note.', ZOTERO_INVALID_ARGUMENT)
       }
+      assertApprovedInstance(request.approvedServerId, snapshot.serverId)
       if (request.approvedVersion !== undefined && snapshot.version !== request.approvedVersion)
         throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
       let libraryVersion: number
@@ -246,7 +253,10 @@ export async function modifyNote(
               saved.version === libraryVersion &&
               (saved.html === note || submittedFieldsMatch({ note: saved.html }, { note })),
           )
-          .catch(() => false)
+          .catch((error: unknown) => {
+            rethrowAbortAfterDispatch(error, signal)
+            return false
+          })
         if (!verified) return committedUnverified({ ...receipt, version: libraryVersion })
       }
       return { kind: 'applied', ref: resultRef, version: libraryVersion, libraryVersion, serverId }

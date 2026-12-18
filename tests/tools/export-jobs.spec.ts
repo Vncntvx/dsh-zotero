@@ -232,7 +232,10 @@ describe('zotero_export jobs', () => {
           appendedEvents.push({ type, data })
         },
       }
-      lane.ctx.provide('workingDirectory', { ensure: async () => '/workspace' } as never)
+      lane.ctx.provide('workingDirectory', {
+        ensure: async () => '/workspace',
+        host: () => undefined,
+      } as never)
       const writtenFiles: Record<string, string> = {}
       lane.ctx.provide('fs', {
         resolve: async (path: string, opts?: { cwd?: string }) => ({

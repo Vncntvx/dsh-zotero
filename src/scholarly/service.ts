@@ -26,7 +26,9 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 // Type-only: brings the `ctx.jobs` Context merge into this program.
 import type {} from '@deepseek-ai/dsh-jobs'
 import {
-  assertNoLegacyCredentialFields,
+  invalidLegacyCredentialFieldsError,
+  legacyCredentialEffectsOf,
+  lostLegacyCredentialFieldsMessage,
   resolveScholarlyConfig,
   ScholarlyConfigSchema,
   type ResolvedScholarlyConfig,
@@ -117,7 +119,17 @@ export class ScholarlyService extends Service {
     public config: ScholarlyConfig = {},
   ) {
     super(ctx, 'scholarly')
-    assertNoLegacyCredentialFields(config)
+    const legacyCredentials = legacyCredentialEffectsOf(config)
+    if (legacyCredentials.invalid.length > 0) {
+      throw invalidLegacyCredentialFieldsError(legacyCredentials.invalid)
+    }
+    if (legacyCredentials.lost.length > 0) {
+      scholarlyJobSink(ctx).warn(
+        'scholarly.config.legacy-credential-fields',
+        lostLegacyCredentialFieldsMessage(legacyCredentials.lost),
+        { fields: legacyCredentials.lost.join(', ') },
+      )
+    }
 
     this.http = createScholarlyHttp({
       publicAccess: scholarlyPublicAccess,
@@ -130,7 +142,7 @@ export class ScholarlyService extends Service {
     this.jobRunner = new ZoteroJobRunner(
       () => ctx.get('jobs'),
       scholarlyJobSink(ctx),
-      ctx.get('zotero')?.researchResultDelivery?.(),
+      () => ctx.get('zotero')?.researchResultDelivery?.(),
     )
     ctx.effect(
       () => async () => {

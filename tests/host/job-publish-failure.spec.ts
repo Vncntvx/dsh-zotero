@@ -23,7 +23,7 @@ it('returns the promoted job ID when publishing its settled result fails', async
       warn,
       error: vi.fn(),
     },
-    delivery,
+    () => delivery,
   )
 
   const result = await runner.waitOrPromote(

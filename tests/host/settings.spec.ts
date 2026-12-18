@@ -195,18 +195,44 @@ describe('live configuration', () => {
         transport: { state: 'failed' },
         writeSurface: { state: 'degraded' },
       })
-      service['buildTransport'] = original
-      await commitLive(lane, { timeoutMs: 5_000 })
       expect(notifications).toBe(2)
       expect(service.writeSurfaceEnabled()).toBe(false)
+      expect(lane.tool('zotero_create_note')).toBeUndefined()
+      service['buildTransport'] = original
+      await commitLive(lane, { timeoutMs: 5_000 })
+      expect(notifications).toBe(3)
+      expect(service.writeSurfaceEnabled()).toBe(false)
+      expect(lane.tool('zotero_create_note')).toBeDefined()
       expect((await service.status(signal)).transport).toBeUndefined()
       failListener = false
       await commitLive(lane, { timeoutMs: 5_000 })
-      expect(notifications).toBe(3)
+      expect(notifications).toBe(4)
       expect(service.writeSurfaceEnabled()).toBe(true)
     } finally {
       service['buildTransport'] = original
       dispose()
+    }
+  })
+
+  it('retires write tools during a transport failure and restores them on recovery', async () => {
+    lane = await setupHostLane({ writeEnabled: true })
+    const service = lane.ctx.zotero
+    const original = service['buildTransport'].bind(service)
+    try {
+      expect(service.writeSurfaceEnabled()).toBe(true)
+      expect(lane.tool('zotero_create_note')).toBeDefined()
+      service['buildTransport'] = () => {
+        throw new Error('transport unavailable')
+      }
+      await commitLive(lane, { timeoutMs: 999 })
+      expect(service.writeSurfaceEnabled()).toBe(false)
+      expect(lane.tool('zotero_create_note')).toBeUndefined()
+      service['buildTransport'] = original
+      await commitLive(lane, { timeoutMs: 5_000 })
+      expect(service.writeSurfaceEnabled()).toBe(true)
+      expect(lane.tool('zotero_create_note')).toBeDefined()
+    } finally {
+      service['buildTransport'] = original
     }
   })
 

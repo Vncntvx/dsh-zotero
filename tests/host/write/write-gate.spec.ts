@@ -297,7 +297,8 @@ describe('the write gate at the service seam', () => {
 
     expect(results).toEqual(plans.map(() => ({ kind: 'declined', stage: 'plan-review' })))
     const details = asks.map((ask) => ask.questions[0]?.detail)
-    expect(details.slice(0, 3)).toEqual(plans.slice(0, 3))
+    expect(details.slice(0, 2)).toEqual(plans.slice(0, 2))
+    expect(details[2]).toContain(`- Zotero instance: ${SERVER_ID}\n- Parent collection: top-level`)
     expect(details[3]).toContain(
       `${plans[3]}\n- Resolved target: ${collection}?server=${SERVER_ID}`,
     )

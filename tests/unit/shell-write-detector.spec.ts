@@ -84,8 +84,16 @@ describe('the shell-write detector', () => {
       `http POST http://127.0.0.1:23119/api/users/0/items < /tmp/note.json`,
       `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:23119/api/users/0/items -Body '{}'`,
       `python3 -c "import requests; requests.post('http://127.0.0.1:23119/api/users/0/items', json={})"`,
+      `node -e "fetch('http://127.0.0.1:23119/api/users/0/items', {method:'patch', body:'{}'})"`,
+      `node -e "fetch('http://127.0.0.1:23119/api/users/0/items', {method:'PATCH', body:'{}'})"`,
     ]) {
       expect(detectShellWrite(config, bash(command)), command).toBeDefined()
+    }
+  })
+
+  it('does not treat echo text that spells a method and address as a write', () => {
+    for (const command of [`echo "PATCH ${BASE}" >> todo.txt`, `echo POST ${BASE}`]) {
+      expect(detectShellWrite(config, bash(command)), command).toBeUndefined()
     }
   })
 

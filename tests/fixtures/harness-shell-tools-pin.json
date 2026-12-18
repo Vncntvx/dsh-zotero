@@ -1,0 +1,13 @@
+{
+  "pin": "dsh-v0.3.0-rc.4",
+  "extractedFrom": [
+    "packages/shell/tool-bash/src/index.ts",
+    "packages/shell/tool-pwsh/src/index.ts",
+    "packages/experimental/tool-terminal/src/index.ts"
+  ],
+  "tools": {
+    "bash": { "command": "command" },
+    "pwsh": { "command": "command" },
+    "terminal_send": { "text": "text", "submit": "submit" }
+  }
+}

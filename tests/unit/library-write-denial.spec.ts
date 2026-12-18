@@ -9,9 +9,9 @@ import {
   HARNESS_DENIAL_CODES,
   HARNESS_DENIAL_NAME,
   classifyDenial,
-} from '../../../src/library-write-denial.js'
+} from '../../src/library-write-denial.js'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import { toolExecutionResult } from '../support/tool-batch.js'
+import { toolExecutionResult } from '../helpers/tool-execution.js'
 
 /** One failed execution result carrying the harness approval identity. */
 function denial(code: string): ToolExecutionResult {

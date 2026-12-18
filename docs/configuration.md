@@ -172,7 +172,7 @@ Schema 默认值 → Composition 入口配置 → 当前 profile 的 Cordis patc
 
 密钥值写在哪里：配置保存凭据引用名，设置页以三个密码框代替引用名。保存密钥时，表单把建议引用名（`S2_API_KEY` / `NCBI_API_KEY` / `OPENALEX_API_KEY`）写入配置，再把密钥值写入宿主凭据存储（credentials seam）；配置中已有的自定义引用名保持原样。若配置写入成功而凭据写入失败，工具按 fail-closed 拒绝，表单保留密钥草稿，重新保存即可重试。要恢复匿名访问或改用自定义引用名，请在 profile 的 `cordis.patch.yml` 中清空或改写对应引用字段。引用名解析失败时工具调用直接失败。
 
-从旧版升级：旧字段 `s2Key` / `ncbiKey` / `openalexKey` 已从 schema 移除。携带这些字段的 profile 会在组件挂载时被显式拒绝（错误消息列出字段与迁移步骤）。请从 profile 的 `cordis.patch.yml` 删除旧字段，在设置页把密钥重新输入到对应的密码框（保存时写入建议引用名 `S2_API_KEY` / `NCBI_API_KEY` / `OPENALEX_API_KEY`），并轮换旧密钥：旧值曾以明文保存在配置里，不会自动迁移。
+从旧版升级：旧字段 `s2Key` / `ncbiKey` / `openalexKey` 已从 schema 移除。空字符串、纯空白与 `undefined` 在挂载时忽略；非空字符串不再生效，组件照常挂载，并在诊断记录中发出一次 `scholarly.config.legacy-credential-fields` 告警（只列字段名，不含密钥值）；非字符串值使挂载被拒绝，错误消息列出字段名与迁移步骤。请从 profile 的 `cordis.patch.yml` 删除这些旧字段，在设置页把密钥重新输入到对应的密码框（保存时写入建议引用名 `S2_API_KEY` / `NCBI_API_KEY` / `OPENALEX_API_KEY`），并轮换旧密钥：旧值曾以明文保存在配置里。
 
 ---
 

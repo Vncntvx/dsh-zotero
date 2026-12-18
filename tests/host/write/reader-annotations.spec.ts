@@ -227,6 +227,13 @@ it('returns a failed page and an unverified missing page without retrying', asyn
 it('returns declined for annotation creates and edits when the plan review is denied', async () => {
   const host = await boot()
   setApprovalOutcome('rejected')
+  host.mock.route('GET', '/api/', (_req, _res, helpers) =>
+    helpers.json({}, { 'Zotero-Server-ID': SERVER_ID }),
+  )
+  serveItemRead(host.mock, {
+    version: 10,
+    data: { itemType: 'annotation', annotationType: 'highlight', annotationComment: 'old' },
+  })
   await expect(
     host.ctx.reader.readerCreateAnnotations(input, new AbortController().signal),
   ).resolves.toMatchObject({ kind: 'declined' })
@@ -236,7 +243,7 @@ it('returns declined for annotation creates and edits when the plan review is de
         sessionId: input.sessionId,
         ref: `zotero://user/0/annotation/${ITEM_KEY}`,
         expectedVersion: 10,
-        set: { annotationColor: '#2ea8e5' },
+        set: { annotationComment: 'Updated comment' },
       },
       new AbortController().signal,
     ),
@@ -251,7 +258,7 @@ it('returns declined for annotation creates and edits when the plan review is de
       new AbortController().signal,
     ),
   ).resolves.toMatchObject({ kind: 'declined' })
-  expect(host.mock.requests).toHaveLength(0)
+  expect(host.mock.requests.every(({ method }) => method === 'GET')).toBe(true)
 })
 
 it('reviews annotation tags and uses the same approval as annotation field edits', async () => {
@@ -345,6 +352,9 @@ it('runs an annotation edit through approval and plan review without the Library
 
   expect(result, result.message).toMatchObject({ kind: 'applied' })
   expect(approvalAsks).toHaveLength(1)
+  const questions = host.ctx.userQuestions as unknown as ApprovingQuestions
+  expect(questions.asks).toHaveLength(1)
+  expect(JSON.stringify(questions.asks[0])).toContain('annotationComment: old -> new')
   expect(host.mock.requests.filter((entry) => entry.method === 'PATCH')).toHaveLength(1)
   expect(host.ctx.get('zoteroLibrary')).toBeUndefined()
 })

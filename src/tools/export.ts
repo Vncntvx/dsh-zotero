@@ -358,6 +358,14 @@ export function registerExportTool(
           !ctx.get('sandboxPolicy')
         )
           throw new ToolContextUnavailableError('Sandbox filesystem requires sandboxPolicy')
+        const rejectRemoteHost = (): void => {
+          const host = workingDirectory!.host(session!)
+          if (host !== undefined)
+            throw new ToolContextUnavailableError(
+              `Export file delivery does not support the remote execution host ${host.id}; the local filesystem cannot write that host's workspace`,
+            )
+        }
+        if (exportArgs.outputFile !== undefined) rejectRemoteHost()
         const cwd =
           exportArgs.outputFile !== undefined
             ? await workingDirectory!.ensure(exec.agent!, exec.signal)
@@ -373,6 +381,7 @@ export function registerExportTool(
             if (result.format === 'citation') return result
             signal.throwIfAborted()
             if (exportArgs.outputFile !== undefined) {
+              rejectRemoteHost()
               const policyService = ctx.get('sandboxPolicy')
               if (fs!.sandboxMode !== undefined && !policyService)
                 throw new ToolContextUnavailableError('Sandbox filesystem requires sandboxPolicy')

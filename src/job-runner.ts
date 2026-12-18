@@ -335,8 +335,13 @@ export class ZoteroJobRunner {
   constructor(
     private readonly registrySource?: JobRegistrySource,
     private readonly sink?: DiagnosticSink,
-    private readonly delivery?: ResultDelivery,
+    private readonly deliverySource?: () => ResultDelivery | undefined,
   ) {}
+
+  /** Resolve the current core delivery at the publish point: core may remount. */
+  private get delivery(): ResultDelivery | undefined {
+    return this.deliverySource?.()
+  }
 
   private registry(): JobRegistry | undefined {
     return this.registrySource?.()
@@ -411,9 +416,10 @@ export class ZoteroJobRunner {
               job.id,
             )
             const shouldPersist = options?.persistAtCompletion?.() ?? true
+            const delivery = this.delivery
             const prepared =
-              this.delivery && shouldPersist
-                ? await this.delivery
+              delivery && shouldPersist
+                ? await delivery
                     .prepare(
                       task.exec,
                       value as JsonValue,
@@ -434,7 +440,7 @@ export class ZoteroJobRunner {
             // A late promotion publishes that value; the registry never receives
             // a second, unbounded copy of its rendered body during this race.
             const result =
-              !shouldPersist && this.delivery && task.kind !== 'scholarly'
+              !shouldPersist && delivery && task.kind !== 'scholarly'
                 ? undefined
                 : prepared?.delivery === 'file' && task.kind !== 'scholarly'
                   ? prepared.summary
@@ -566,9 +572,10 @@ export class ZoteroJobRunner {
     const { id, done } = started
     const owner = task.exec.agent?.id
     const publishSettled = async (): Promise<void> => {
-      if (resultValue === undefined || this.delivery === undefined) return
+      const delivery = this.delivery
+      if (resultValue === undefined || delivery === undefined) return
       try {
-        await this.delivery.prepare(
+        await delivery.prepare(
           task.exec,
           resultValue as JsonValue,
           (data) => [{ type: 'text', text: task.renderResult?.(data as T) ?? '' }],

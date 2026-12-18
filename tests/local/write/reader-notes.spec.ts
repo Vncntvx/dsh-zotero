@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyNoteTextEdits, noteTextRuns } from '../../../src/local/note-text-edits.js'
 import { ZOTERO_READER_NOTE_HTML_CHARS } from '../../../src/constants.js'
+import { WRITE_ABORTED_AFTER_DISPATCH_MESSAGE } from '../../../src/errors.js'
 import { modifyNote } from '../../../src/local/write-notes.js'
 import type { MockZotero } from '../../helpers/mock-zotero.js'
 import {
@@ -237,6 +238,30 @@ it('keeps an acknowledged patch unverified if the read-back is unavailable', asy
     retryable: false,
     key: ITEM_KEY,
     version: 11,
+  })
+  expect(mock.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1)
+})
+
+it('reports a post-dispatch abort during the note proof read as commit-unknown', async () => {
+  grantAuthorize(mock)
+  const controller = new AbortController()
+  let patched = false
+  mock.route('GET', path, (_req, _res, helpers) => {
+    if (!patched)
+      return helpers.json(
+        itemJson(ITEM_KEY, 10, { itemType: 'note', note: html }),
+        batchHeaders(10),
+      )
+    controller.abort()
+    return helpers.delayJson(itemJson(ITEM_KEY, 11, { itemType: 'note', note: edited }), 1000)
+  })
+  mock.route('PATCH', path, (_req, _res, helpers) => {
+    patched = true
+    helpers.raw(204, batchHeaders(11), '')
+  })
+  await expect(modifyNote(writeDeps(mock).deps, edit, controller.signal)).rejects.toMatchObject({
+    name: 'ZoteroWriteCommitUnknownError',
+    message: WRITE_ABORTED_AFTER_DISPATCH_MESSAGE,
   })
   expect(mock.requests.filter(({ method }) => method === 'PATCH')).toHaveLength(1)
 })

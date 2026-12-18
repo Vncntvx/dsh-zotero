@@ -1,7 +1,7 @@
 /** Host authority for the panel's profile-wide, volatile preferences. */
 import type { Volatile } from '@deepseek-ai/cordis'
-import { isVolatile } from '@deepseek-ai/cosmokit'
 import Schema from '@deepseek-ai/schemastery'
+import { currentVolatile } from '../schema-helpers.js'
 import {
   JOURNAL_METRIC_DETAIL_FIELDS,
   JOURNAL_METRIC_LIST_CANDIDATES,
@@ -95,7 +95,10 @@ export function resolveLibraryConfig(config: LibraryConfig): LibraryPreferences 
   const raw: Record<string, unknown> = {}
   for (const key of LIBRARY_PREFERENCE_KEYS) {
     const value = config[key]
-    if (value !== undefined) raw[key] = isVolatile(value) ? value.get() : value
+    if (value !== undefined) {
+      const current = currentVolatile(value)
+      if (current !== undefined) raw[key] = current
+    }
   }
   return libraryPreferencesOf(raw)
 }

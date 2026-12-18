@@ -4,6 +4,7 @@ import { submittedFieldsMatch } from './write-content-proof.js'
  */
 
 import {
+  WRITE_ABORTED_AFTER_DISPATCH_MESSAGE,
   writeObjectRefusedMessage,
   ZOTERO_INVALID_ARGUMENT,
   ZOTERO_NOT_FOUND,
@@ -11,6 +12,7 @@ import {
   ZOTERO_WRITE_CONFLICT,
   ZoteroError,
 } from '../errors.js'
+import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { asRecord, asString, isNonNegativeSafeInteger, isObjectKey } from '../json.js'
 import type { WriteDomainDeps } from './write-deps.js'
 import { collectionRef, itemRef, searchRef } from './write-refs.js'
@@ -131,6 +133,18 @@ export function receiptOfCommitUnknown(
 ): ZoteroWriteCommittedUnverified {
   if (!(error instanceof ZoteroWriteCommitUnknownError)) throw error
   return committedUnverified({ ...options, reason: options.reason ?? 'receipt-unknown' })
+}
+
+/**
+ * Rethrow a caller abort observed after a write was dispatched as the canonical
+ * commit-unknown error, so the recorded result tells the model to reconcile
+ * instead of settling as the pipeline's generic "tool call aborted" result.
+ */
+export function rethrowAbortAfterDispatch(error: unknown, signal?: AbortSignal): void {
+  if (signal?.aborted)
+    throw new ZoteroWriteCommitUnknownError(WRITE_ABORTED_AFTER_DISPATCH_MESSAGE, TOOL_ABORTED, {
+      cause: error,
+    })
 }
 
 /** The receipt-unknown shape for one batch operation slot. */

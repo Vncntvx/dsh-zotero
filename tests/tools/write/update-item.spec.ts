@@ -8,9 +8,10 @@ import { WRITE_SERVER_ID as SERVER_ID } from '../../helpers/server/keys.js'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { definition, ok, refusal as refusalText } from '../support/tool-result.js'
-import { type HostLane, setupHostLane } from '../../helpers/lanes/host-lane.js'
-import { approvalLane } from '../../helpers/approval-stub.js'
+import { type HostLane, expectValue, setupHostLane } from '../../helpers/lanes/host-lane.js'
+import { approvalLane, ApprovingQuestions, StubApproval } from '../../helpers/approval-stub.js'
 import { serveItemRead } from '../../helpers/write-domain-fixtures.js'
+import { parseRef } from '../../../src/refs.js'
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
   writeLibraryUnsupportedMessage,
@@ -207,6 +208,146 @@ describe('zotero_update_item presentation', () => {
 })
 
 describe('zotero_update_item approval boundary', () => {
+  it('shows annotation current values and targets in the plan card', async () => {
+    const lane2 = await setupHostLane(
+      { writeEnabled: true },
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(StubApproval)
+          await ctx.plugin(ApprovingQuestions)
+        },
+      },
+    )
+    try {
+      lane2.mock.route('GET', '/api/', (_req, _res, h) =>
+        h.json({}, { 'Zotero-Server-ID': SERVER_ID }),
+      )
+      lane2.mock.route('POST', '/api/local/authorize', (_req, _res, h) =>
+        h.json({ key: 'R'.repeat(32), remember: false }, { 'Zotero-Server-ID': SERVER_ID }),
+      )
+      serveItemRead(lane2.mock, {
+        key: 'ANNOABC1',
+        version: 10,
+        data: {
+          itemType: 'annotation',
+          annotationType: 'highlight',
+          annotationComment: 'old comment',
+          annotationColor: '#FFD400',
+          annotationPageLabel: '1',
+        },
+      })
+      lane2.mock.route('PATCH', '/api/users/0/items/ANNOABC1', (_req, _res, h) =>
+        h.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, ''),
+      )
+
+      const result = expectValue(
+        await lane2.runTool('zotero_update_item', {
+          ref: 'zotero://user/0/annotation/ANNOABC1',
+          expectedVersion: 10,
+          set: { annotationComment: 'new comment', annotationColor: '#FFD400' },
+        }),
+        'zotero_update_item',
+      )
+      expect(result.value).toMatchObject({ kind: 'applied' })
+      const questions = lane2.ctx.get('userQuestions') as unknown as ApprovingQuestions
+      const plan = JSON.stringify(questions.asks[0])
+      expect(plan).toContain('annotationComment: old comment -> new comment')
+      expect(plan).toContain('annotationColor: \\\\#ffd400 (unchanged)')
+      expect(plan).toContain(`?server=${SERVER_ID}`)
+      expect(plan).toContain(`- Zotero instance: ${SERVER_ID}`)
+      const patch = lane2.mock.requests.find(({ method }) => method === 'PATCH')
+      expect(patch?.headers['zotero-server-id']).toBe(SERVER_ID)
+      expect(JSON.parse(patch?.body ?? '{}')).toMatchObject({
+        version: 10,
+        annotationComment: 'new comment',
+      })
+    } finally {
+      await lane2.teardown()
+    }
+  })
+
+  it('refuses the write when the Zotero instance changed after the plan was approved', async () => {
+    // The plan was reviewed against one instance. A read carrying the old
+    // instance id then fails with 412, the client refreshes its identity to the
+    // new instance, and the write would silently land on a different object
+    // that happens to carry the same key and version.
+    const lane2 = await setupHostLane(
+      { writeEnabled: true },
+      {
+        compose: async (ctx) => {
+          await ctx.plugin(StubApproval)
+          await ctx.plugin(ApprovingQuestions)
+        },
+      },
+    )
+    try {
+      const switched = { value: false }
+      const itemBody = JSON.stringify({
+        key: 'ANNOABC1',
+        version: 10,
+        library: { type: 'user', id: 0 },
+        links: {},
+        meta: {},
+        data: {
+          key: 'ANNOABC1',
+          version: 10,
+          itemType: 'annotation',
+          annotationType: 'highlight',
+          annotationComment: 'old comment',
+        },
+      })
+      lane2.mock.route('GET', '/api/', (_req, _res, h) =>
+        switched.value
+          ? h.raw(200, { 'Zotero-Server-ID': 'OTHER1234' }, '{}')
+          : h.json({}, { 'Zotero-Server-ID': SERVER_ID }),
+      )
+      lane2.mock.route('POST', '/api/local/authorize', (_req, _res, h) =>
+        h.json({ key: 'R'.repeat(32), remember: false }, { 'Zotero-Server-ID': 'OTHER1234' }),
+      )
+      lane2.mock.route('GET', '/api/users/0/items/ANNOABC1', (req, _res, h) => {
+        const claimed = req.headers['zotero-server-id']
+        if (switched.value && claimed === SERVER_ID) return h.raw(412, {}, 'Stale')
+        return h.raw(
+          200,
+          {
+            'Zotero-Server-ID': switched.value ? 'OTHER1234' : SERVER_ID,
+            'Last-Modified-Version': '10',
+          },
+          itemBody,
+        )
+      })
+      lane2.mock.route('PATCH', '/api/users/0/items/ANNOABC1', (_req, _res, h) =>
+        h.raw(204, { 'Zotero-Server-ID': 'OTHER1234', 'Last-Modified-Version': '11' }, ''),
+      )
+
+      const questions = lane2.ctx.get('userQuestions') as unknown as ApprovingQuestions
+      const originalAsk = questions.ask.bind(questions)
+      questions.ask = async (request) => {
+        // The instance switches while the plan card is open; the read that
+        // still carries the old instance id is refused and refreshes it.
+        switched.value = true
+        await lane2.ctx.zotero
+          .get({ ref: parseRef('zotero://user/0/item/ANNOABC1'), include: new Set() })
+          .catch(() => undefined)
+        return await originalAsk(request)
+      }
+
+      const result = await lane2.runTool('zotero_update_item', {
+        ref: 'zotero://user/0/annotation/ANNOABC1',
+        expectedVersion: 10,
+        set: { annotationComment: 'new comment' },
+      })
+
+      expect(result.isError).toBe(true)
+      if (!result.isError) throw new Error('the switched instance unexpectedly succeeded')
+      expect(result.error.info?.code).toBe('ZOTERO_WRITE_CONFLICT')
+      expect(lane2.mock.requests.filter((r) => r.method === 'PATCH')).toHaveLength(0)
+      expect(lane2.mock.requests.filter((r) => r.method === 'POST')).toHaveLength(0)
+    } finally {
+      await lane2.teardown()
+    }
+  })
+
   it('refuses the assembled write before any PATCH when the plan card has no channel', async () => {
     const lane2 = await approvalLane({ writeEnabled: true })
     try {

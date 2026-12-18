@@ -110,6 +110,14 @@ export async function createCollection(
   signal?: AbortSignal,
 ): Promise<ZoteroCreateCollectionCommittedOutcome> {
   const { name, serverId, parentKey } = await prepareCreateCollection(deps, request, signal)
+  if (
+    request.approvedServerId !== undefined &&
+    (serverId !== request.approvedServerId || parentKey !== request.approvedParentKey)
+  )
+    throw new ZoteroError(
+      'The collection parent or Zotero instance changed after approval. Review the operation again.',
+      ZOTERO_WRITE_CONFLICT,
+    )
   const entry: Record<string, unknown> = {
     name,
     ...(parentKey !== undefined ? { parentCollection: parentKey } : {}),

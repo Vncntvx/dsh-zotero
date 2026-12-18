@@ -18,8 +18,8 @@
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'
-import { isVolatile } from '@deepseek-ai/cosmokit'
 import Schema from '@deepseek-ai/schemastery'
+import { currentVolatile } from '../schema-helpers.js'
 import { SCHOLARLY_CREDENTIAL_REFERENCE_NAMES } from '../credential-names.js'
 
 export interface ScholarlyConfig {
@@ -108,37 +108,70 @@ export const ScholarlyConfig = Schema.object({
 export const ScholarlyConfigSchema = ScholarlyConfig
 
 /** Credential config fields of the pre-reference schema. */
-const LEGACY_CREDENTIAL_FIELDS = ['s2Key', 'ncbiKey', 'openalexKey'] as const
+const REMOVED_CREDENTIAL_FIELDS = ['s2Key', 'ncbiKey', 'openalexKey'] as const
 
-/**
- * The legacy credential fields a raw section still carries, in schema order.
- * @param section - the raw section the loader delivered.
- * @returns the legacy field names present on the section.
- */
-export function legacyCredentialFieldsOf(section: object): string[] {
-  const present = new Set(Object.keys(section))
-  return LEGACY_CREDENTIAL_FIELDS.filter((field) => present.has(field))
+/** How the removed literal-key fields in one raw section are classified by effect. */
+export interface LegacyCredentialEffects {
+  /** Non-empty old keys whose effect was lost; name them without rejecting the mount. */
+  readonly lost: string[]
+  /** Values no released schema accepted; these fail as misconfiguration. */
+  readonly invalid: string[]
 }
 
 /**
- * Refuse a section that still carries the removed literal-key fields.
+ * Classify the removed literal-key fields a raw section still carries.
  *
- * The new schema cannot read them (they are no longer declared), and schemastery
- * keeps unknown keys, so without this gate an upgraded profile would silently
- * lose its API keys and fall back to anonymous access. A mount failure is the
- * loud answer: it names the fields and the migration, and never carries a value.
+ * Empty, whitespace-only, and `undefined` values are ignored. A non-empty
+ * string is reported as lost-effect without blocking the mount. A non-string
+ * value is invalid configuration.
  * @param section - the raw section the loader delivered.
- * @throws {Error} when the section still declares a legacy literal-key field.
+ * @returns the lost-effect and invalid field names, in schema order.
  */
-export function assertNoLegacyCredentialFields(section: object): void {
-  const legacy = legacyCredentialFieldsOf(section)
-  if (legacy.length === 0) return
+export function legacyCredentialEffectsOf(section: object): LegacyCredentialEffects {
+  const lost: string[] = []
+  const invalid: string[] = []
+  for (const field of REMOVED_CREDENTIAL_FIELDS) {
+    if (!Object.hasOwn(section, field)) continue
+    const value = (section as Record<string, unknown>)[field]
+    if (value === undefined) continue
+    if (typeof value === 'string') {
+      if (value.trim().length > 0) lost.push(field)
+    } else {
+      invalid.push(field)
+    }
+  }
+  return { lost, invalid }
+}
+
+/**
+ * Build the mount error for removed literal-key fields holding values no
+ * released schema accepted.
+ * @param fields - the invalid field names.
+ * @returns an error naming the fields and the migration, never a value.
+ */
+export function invalidLegacyCredentialFieldsError(fields: readonly string[]): Error {
   const names = SCHOLARLY_CREDENTIAL_REFERENCE_NAMES
-  throw new Error(
-    `dsh-zotero/scholarly: config field(s) ${legacy.join(', ')} were removed in favor of credential references. ` +
+  return new Error(
+    `dsh-zotero/scholarly: config field(s) ${fields.join(', ')} must be strings. ` +
       `Remove them from the scholarly config in the profile's cordis.patch.yml, store each key in the host credentials store, ` +
       `and set s2ApiKeyEnv/ncbiApiKeyEnv/openalexApiKeyEnv to ${names.semanticScholar}/${names.ncbi}/${names.openalex} (or your own reference names). ` +
       'Rotate the old key: it was stored as plaintext configuration.',
+  )
+}
+
+/**
+ * Build the lost-effect warning for removed literal-key fields that still hold
+ * a non-empty key.
+ * @param fields - the lost-effect field names.
+ * @returns a message naming the fields and the migration, never a value.
+ */
+export function lostLegacyCredentialFieldsMessage(fields: readonly string[]): string {
+  const names = SCHOLARLY_CREDENTIAL_REFERENCE_NAMES
+  return (
+    `dsh-zotero/scholarly: config field(s) ${fields.join(', ')} were removed in favor of credential references and no longer take effect. ` +
+    `Remove them from the scholarly config in the profile's cordis.patch.yml, store each key in the host credentials store, ` +
+    `and set s2ApiKeyEnv/ncbiApiKeyEnv/openalexApiKeyEnv to ${names.semanticScholar}/${names.ncbi}/${names.openalex} (or your own reference names). ` +
+    'Rotate the old key: it was stored as plaintext configuration.'
   )
 }
 
@@ -148,8 +181,7 @@ export function assertNoLegacyCredentialFields(section: object): void {
  * @returns the current value, or undefined when the field is absent.
  */
 function current<T>(value: unknown): T | undefined {
-  if (value === undefined || value === null) return undefined
-  return (isVolatile(value) ? value.get() : value) as T
+  return currentVolatile(value as T | Volatile<T> | undefined)
 }
 
 /**

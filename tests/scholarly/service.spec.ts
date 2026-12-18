@@ -10,12 +10,7 @@ import type { ZoteroServiceLike } from '../../src/scholarly/zotero-link.js'
 import { createVolatile } from '@deepseek-ai/cosmokit'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { ScholarlyService } from '../../src/scholarly/service.js'
-import {
-  assertNoLegacyCredentialFields,
-  legacyCredentialFieldsOf,
-  resolveScholarlyConfig,
-  ScholarlyConfig,
-} from '../../src/scholarly/config.js'
+import { resolveScholarlyConfig } from '../../src/scholarly/config.js'
 import { scholarlyJobSink } from '../../src/scholarly/diagnostics.js'
 import type { ZoteroService } from '../../src/service.js'
 import { recordingSink } from '../helpers/recording-sink.js'
@@ -82,39 +77,6 @@ describe('ScholarlyService lifecycle & volatile config', () => {
       'promoteOnTimeout',
       's2ApiKeyEnv',
     ])
-  })
-})
-
-describe('legacy literal-key config gate', () => {
-  it('names the removed fields in schema order and ignores unrelated keys', () => {
-    expect(legacyCredentialFieldsOf({ openalexKey: 'a', s2Key: 'b', email: 'x' })).toEqual([
-      's2Key',
-      'openalexKey',
-    ])
-    expect(legacyCredentialFieldsOf({ email: 'x', maxResults: 5 })).toEqual([])
-  })
-
-  it('refuses the section with a migration message and no stored value', () => {
-    expect(() =>
-      assertNoLegacyCredentialFields({ ncbiKey: 'sk-secret', openalexKey: 'sk-other' }),
-    ).toThrow(/ncbiKey, openalexKey.*credential references.*Rotate the old key/s)
-    expect(() => assertNoLegacyCredentialFields({ email: 'x' })).not.toThrow()
-  })
-
-  it('sees the legacy key through the loader schema, which keeps unknown keys', () => {
-    const schema = ScholarlyConfig as unknown as {
-      '~standard': { validate(value: unknown): { value?: unknown; issues?: unknown } }
-    }
-    const validated = schema['~standard'].validate({ s2Key: 'sk-old', email: 'x' })
-    expect(validated.issues).toBeUndefined()
-    expect(legacyCredentialFieldsOf(validated.value as object)).toEqual(['s2Key'])
-  })
-
-  it('fails the mount when the raw section still carries a legacy key', async () => {
-    const ctx = await bootScholarlyContext()
-    expect(() => new ScholarlyService(ctx, { s2Key: 'sk-old' } as unknown as never)).toThrow(
-      /s2Key.*credential references/s,
-    )
   })
 })
 
@@ -336,7 +298,7 @@ describe('ScholarlyService construction', () => {
 })
 
 describe('scholarly tool declarations', () => {
-  it('declares every tool concurrency-safe and bounded by a timeout', async () => {
+  it('declares every read tool concurrency-safe and bounded by a timeout', async () => {
     const tools = createAllScholarlyTools(createMockHost(createMockHttp(() => new Response('{}'))))
     // `defineTool` validates arguments before handing them to a predicate, so
     // each declaration is exercised with the minimum valid input it accepts.
@@ -355,7 +317,9 @@ describe('scholarly tool declarations', () => {
       expect(tool.isConcurrencySafe?.(args as never), tool.name).toBe(
         tool.name === 'scholarly_save_to_zotero' ? false : true,
       )
-      expect(tool.timeoutMs, tool.name).toBeGreaterThan(0)
+      if (tool.name === 'scholarly_save_to_zotero')
+        expect(tool.timeoutMs, tool.name).toBeUndefined()
+      else expect(tool.timeoutMs, tool.name).toBeGreaterThan(0)
       expect(tool.presentCall?.(args as never), tool.name).toBeDefined()
     }
   })

@@ -285,6 +285,20 @@ describe('the zotero typert manifest', () => {
     expect(() => resultCodec.create!().parse({ ref: 'a', kind: 'other' })).toThrow()
   })
 
+  it('withdraws the package manifest and wire endpoints when the service fiber is disposed', async () => {
+    const lane = await setupHostLane({ baseUrl: 'http://127.0.0.1:23119/api' }, { typert: true })
+    try {
+      expect(lane.ctx.typert.local.get('zotero/status')).toBeDefined()
+      expect(lane.ctx.typert.getPackage('dsh-zotero')).toBeDefined()
+      await lane.zoteroFiber.dispose()
+      expect(lane.ctx.typert.local.get('zotero/status')).toBeUndefined()
+      expect(lane.ctx.typert.getPackage('dsh-zotero')).toBeUndefined()
+    } finally {
+      await lane.ctx.fiber.dispose()
+      await lane.teardown()
+    }
+  })
+
   it('claims the wire endpoint through the typert registry when one composes', async () => {
     const lane = await setupHostLane({ baseUrl: 'http://127.0.0.1:23119/api' }, { typert: true })
     try {

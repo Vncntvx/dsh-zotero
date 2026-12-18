@@ -25,36 +25,38 @@ dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。�
 
 ### 参数
 
-| 参数           | 类型    | 用途                                                                                                                                                         |
-| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `action`       | string  | 必填。取 `guide`、`list`、`read`、`record`、`promote` 或 `import`。                                                                                          |
-| `scope`        | string  | `session`、`workspace` 或 `profile`。列表/读取筛选范围；记录目标仅限 session 或 workspace。                                                                  |
-| `sourceScope`  | string  | `promote`/`import` 的来源范围。                                                                                                                              |
-| `sop`          | string  | 查询指南的 Skill 名称，包括 `zotero-research-workflow`。                                                                                                     |
-| `profile`      | string  | 可选学科档案：`general`、`natural-sciences`、`materials-chemistry`、`biomedicine`、`computing`、`engineering` 或 `social-sciences`。优先于协议中保存的档案。 |
-| `protocol`     | string  | 可选的 ResearchQuestion，用于查看流程阶段与状态。                                                                                                            |
-| `activate`     | boolean | 在 guide 成功结算后激活当前轮次的协议。                                                                                                                      |
-| `ref`          | string  | 来源列表按已观测文献引用筛选。                                                                                                                               |
-| `sourceKind`   | string  | 来源列表按证据类型筛选。                                                                                                                                     |
-| `callId`       | string  | 来源列表按生产调用 ID 筛选。                                                                                                                                 |
-| `target`       | string  | list/read 使用 `artifacts` 或 `sources`，read 也支持 `history`。                                                                                             |
-| `kind`         | string  | 科研产物类型。                                                                                                                                               |
-| `status`       | string  | 列表筛选或记录的阶段状态。                                                                                                                                   |
-| `id`           | string  | 读取、提升或导入的产物 ID。                                                                                                                                  |
-| `revision`     | string  | 读取或复制的精确修订。                                                                                                                                       |
-| `cursor`       | string  | 相同查询的翻页游标。                                                                                                                                         |
-| `limit`        | integer | 默认 20，最多 50。                                                                                                                                           |
-| `artifactId`   | string  | 记录的稳定 ID。                                                                                                                                              |
-| `parents`      | array   | 已有修订。新产物传空数组。                                                                                                                                   |
-| `inputs`       | array   | 上游修订和可选行 ID。                                                                                                                                        |
-| `stage`        | string  | SOP 或工作流阶段。                                                                                                                                           |
-| `workflowPlan` | array   | 自定义 `ResearchQuestion` 阶段图，最多 20 个叶级 SOP 阶段。                                                                                                  |
-| `changes`      | array   | 最多 50 项新增、更新或删除操作。                                                                                                                             |
-| `gaps`         | array   | 缺失信息或跳过原因。                                                                                                                                         |
+每个参数只在表中注明的 action 与 target 组合中接受；混入其他字段以 `INVALID_ARGS` 拒绝。
+
+| 参数           | 类型    | 用途                                                                                                                                                                             |
+| -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`       | string  | 必填。取 `guide`、`list`、`read`、`record`、`promote` 或 `import`。                                                                                                              |
+| `sop`          | string  | 仅 `guide` 必填：Skill 名称，包括 `zotero-research-workflow`。                                                                                                                   |
+| `profile`      | string  | 仅 `guide` 可选：学科档案 `general`、`natural-sciences`、`materials-chemistry`、`biomedicine`、`computing`、`engineering` 或 `social-sciences`，优先于协议中保存的档案。         |
+| `protocol`     | string  | 仅 `guide` 可选：ResearchQuestion ID，用于查看流程阶段与状态。                                                                                                                   |
+| `activate`     | boolean | 仅 `guide` 可选：需要同时提供 `protocol`，在 guide 成功结算后激活当前轮次的协议。                                                                                                |
+| `scope`        | string  | `guide`/`list`/`read` 可选范围，或 `record` 可选目标位置；取 `session`、`workspace` 或 `profile`，`record` 只接受 `session` 或 `workspace`（`profile` 以 `INVALID_ARGS` 拒绝）。 |
+| `sourceScope`  | string  | `promote` 可选来源范围（`session` 或 `workspace`，`profile` 拒绝），或 `import` 可选来源范围（`session`、`workspace` 或 `profile`）。                                            |
+| `target`       | string  | `list`/`read` 必填：`list` 只接受 `artifacts` 或 `sources`（`history` 拒绝），`read` 接受 `artifacts`、`sources` 或 `history`。                                                  |
+| `id`           | string  | `read`/`promote`/`import` 必填：产物或来源 ID。                                                                                                                                  |
+| `revision`     | string  | 仅 `read` 且 `target="artifacts"`、`promote` 或 `import` 可选精确修订；`read` 的 `history`/`sources` 拒绝。                                                                      |
+| `kind`         | string  | `guide` 可选，`list` 仅 `target="artifacts"` 时可选筛选，`record` 必填产物类型。                                                                                                 |
+| `status`       | string  | 仅 `record` 必填阶段状态，或 `list` 仅 `target="artifacts"` 时可选筛选。                                                                                                         |
+| `stage`        | string  | 仅 `record` 必填 SOP/工作流阶段，或 `list` 仅 `target="artifacts"` 时可选筛选。                                                                                                  |
+| `cursor`       | string  | `list`（`artifacts` 或 `sources`）或 `read`（`artifacts` 或 `history`）可选，相同查询的翻页游标，首页省略。                                                                      |
+| `limit`        | integer | `list`（`artifacts` 或 `sources`）或 `read`（`artifacts` 或 `history`）可选页大小，1–50，默认 20。                                                                               |
+| `artifactId`   | string  | 仅 `record` 必填：稳定 ID。                                                                                                                                                      |
+| `parents`      | array   | 仅 `record` 必填：已有修订；新产物传空数组。                                                                                                                                     |
+| `inputs`       | array   | 仅 `record` 必填：上游修订和可选行 ID。                                                                                                                                          |
+| `changes`      | array   | 仅 `record` 必填：最多 50 项新增、更新或删除操作。                                                                                                                               |
+| `gaps`         | array   | 仅 `record` 必填：缺失信息或跳过原因。                                                                                                                                           |
+| `workflowPlan` | array   | 仅 `record` 可选：自定义 `ResearchQuestion` 阶段图，最多 20 个叶级 SOP 阶段。                                                                                                    |
+| `ref`          | string  | 仅 `list` 且 `target="sources"` 可选：按已观测文献引用筛选来源列表。                                                                                                             |
+| `sourceKind`   | string  | 仅 `list` 且 `target="sources"` 可选：按证据类型筛选来源列表。                                                                                                                   |
+| `callId`       | string  | 仅 `list` 且 `target="sources"` 可选：按生产调用 ID 筛选来源列表。                                                                                                               |
 
 `guide` 返回 `domainProfile`、建议字段、阅读重点和评价标准。传入的 `profile` 优先，其次采用 ResearchQuestion 的 `protocol` 行中保存的 `profile`，最后使用 `general`。协议行也可保存 `discipline`、`researchParadigm`、`appraisalCriteria` 和 `outputRequirements`。带协议的指南返回 `capability`；复合指南将能力状态附在每个阶段。无协议的协调指南返回 `availableComponents`。能力结果列出组件条件、需要在当前 Agent 工具范围核对的工具、本地降级说明及写入门控。状态取 `not-checked`、`available`、`limited`、`unavailable` 或 `unknown`。
 
-使用 `list` 的 `target="artifacts"` 可按种类、状态或阶段筛选。使用 `read` 的 `target="history"` 和产物 ID 查看旧修订。游标绑定范围、查询条件与索引修订。单次记录最多 32 KiB 和 50 条变更，内容较长时分页返回条数可能低于请求上限。引用前先按已观测 ID 读取来源。通过 `promote` 或 `import` 跨范围复制时保留原修订关系、完整输入祖先和来源记录。手工整理外部会话交接时，可在 `origin="import"` 的行字段中记录 `originalArtifactId`、`originalRevision` 和 `originalRowId`。缺少 Workspace 或持久化服务时，Workspace 与 Profile 操作返回失败。
+使用 `list` 的 `target="artifacts"` 可按种类、状态或阶段筛选；`target="sources"` 可按 `ref`、`sourceKind` 或 `callId` 筛选。使用 `read` 的 `target="history"` 和产物 ID 查看旧修订。纯参数组合（例如 `list` 使用 `target="history"`、`read` 的 `history`/`sources` 混入 `revision`/`limit`/`cursor`、`record` 传 `scope="profile"`、`guide` 未传 `protocol` 却设 `activate`，以及字段不属于所请求 action 或目标）在任何研究状态或持久层访问前以 `INVALID_ARGS` 拒绝。游标绑定范围、查询条件与索引修订；过期或不匹配的游标在读取研究状态后以 `INVALID_ARGS` 拒绝。单次记录最多 32 KiB 和 50 条变更，内容较长时分页返回条数可能低于请求上限。引用前先按已观测 ID 读取来源。通过 `promote` 或 `import` 跨范围复制时保留原修订关系、完整输入祖先和来源记录。手工整理外部会话交接时，可在 `origin="import"` 的行字段中记录 `originalArtifactId`、`originalRevision` 和 `originalRowId`。缺少 Workspace 或持久化服务时，Workspace 与 Profile 操作返回失败。
 
 ### 示例
 
@@ -274,7 +276,7 @@ zotero_search_parsed(query="洪水风险", scope={kind: "library", library: {typ
 ## zotero_export
 
 输出字段（按结果臂）： `citations`、`format`、`items`、`jobId`、`kind`、`locale`、`message`、`outputFile`、`resultSessionId`、`style`、`text`、`timeoutMs`。
-文件导出可传 `outputFile`（非空路径，适用于书目、translator 文本及 `csv` 格式，不适用于 `citation`）。文件路径按调用会话的当前工作目录解析，由 Harness 文件系统按该会话的沙箱策略写入；写入失败会使工具或后台任务失败。前台、显式后台和超时提升均在文件写入与超预算或后台所需的内部持久化完成后才结束。写盘不等于会话交付：需要把文件列入本次会话的交付物时，由模型另行调用 Harness 的 `present` 工具声明该路径。
+文件导出可传 `outputFile`（非空路径，适用于书目、translator 文本及 `csv` 格式，不适用于 `citation`）。文件路径按调用会话的当前工作目录解析，由 Harness 文件系统按该会话的沙箱策略写入；写入失败会使工具或后台任务失败。若调用会话处于远端执行主机（`workingDirectory.host(session)` 非空），`outputFile` 会在入队前与写盘前被检查并以 `TOOL_CONTEXT_UNAVAILABLE` 拒绝，因为本地文件系统无法写入该主机的工作区。前台、显式后台和超时提升均在文件写入与超预算或后台所需的内部持久化完成后才结束。写盘不等于会话交付：需要把文件列入本次会话的交付物时，由模型另行调用 Harness 的 `present` 工具声明该路径。
 
 生成格式化引用或导出数据文件。
 
@@ -809,7 +811,7 @@ scholarly_save_to_zotero(itemType="journalArticle", title="Attention Is All You 
 
 `set` 可设置 `title`、`date`、`url`、`doi`、`abstractNote`、`publicationTitle`、`extra`，值必须是非空白文本。`clear` 可清除上述字段中除 `title` 外的六项。两者至少提供一个，提供的对象或数组不得为空；字段必须适用于该条目类型。无标题条目清除现有 URL 时必须同时设置标题。`clear` 不适用于标注。清除 `extra` 会删除整段内容，包括其中的引用键和外部标识符。若 Zotero 可能把 Extra 中的字段迁移到未填写的原生字段，需先核对并解决冲突。
 
-计划卡逐项展示版本、原值与目标值，隐藏 URL 中的凭据、查询串和片段并附摘要。超过 64 KiB 的计划会被拒绝，需缩小范围。仅 PATCH 差异，保存后由工具回读核验。`changed` 包含所有实际变动字段，`cleared` 是其中已清除的字段。已满足请求返回 `{kind: "applied", unchanged: true, changed: [], cleared: []}` 及实际条目版本，不报告新库版本，不获取写凭据。能力门与两级审批仍适用。
+计划卡逐项展示版本与字段的原值、目标值，隐藏 URL 中的凭据、查询串和片段并附摘要；标注计划卡对未变化的显式字段标 `(unchanged)`，并另列 Zotero 实例与该实例上的规范 ref。超过 64 KiB 的计划会被拒绝，需缩小范围。仅 PATCH 差异，保存后由工具回读核验。`changed` 包含所有实际变动字段，`cleared` 是其中已清除的字段。已满足请求返回 `{kind: "applied", unchanged: true, changed: [], cleared: []}` 及实际条目版本，不报告新库版本，不获取写凭据。能力门与两级审批仍然生效。审批后 Zotero 实例发生变化时，写入以 `ZOTERO_WRITE_CONFLICT` 拒绝：对象键按实例唯一，同键同版本在另一个实例上是另一个对象。
 
 编辑 Zotero 原生高亮或下划线时，使用标注 ref 和已读到的版本，可修改评论、颜色、页码标签及高亮或下划线类型。将评论或页码标签设为空字符串可清除该字段。同一次版本化 PATCH 可按名称添加或移除标签。
 
@@ -939,13 +941,13 @@ zotero_batch_items(
    - 没有可复用授权时，每个请求均须在 Zotero 本地授权弹窗中确认（允许一次、始终允许或拒绝）。多个独立条目更新共用不超过 50 个对象的原生批次；回收站和恢复批次按子对象先于父对象的依赖顺序执行。一次性授权由一个请求独占；全部弹窗共用每分钟五次的滚动预算，超出时可取消地等待；
    - 开启 `writePersistKey` 时，“始终允许”签发的持久密钥会安全保存在宿主凭据管理器中；设置页「基础设置 → 写入」分组提供撤销入口，撤销在凭据原子修改中移除宿主保存的密钥，下一次写入会重新弹窗。
    - 审批通过后的整个操作有 15 分钟总时限，覆盖排队、授权、写入和核验。完整读改写周期跨传输重建串行执行；取消仍保留未知提交的核对要求。
-3. Shell 写入检测（命中即拒绝）：
-   - `tools/pre-execute` 识别已知命令形状中写入本地 API 的 shell 命令，并在执行前拒绝。检测只读取命令文本，下列路径无法被检出：
-   - 写入脚本文件后再执行（`bash build.sh`）；
-   - 命令文本中不出现端点的解释器调用（URL 在运行时拼出时的 `python -c '...'`、`node -e '...'`）；命令文本中写明端点的解释器调用仍会被检出；
+3. Shell 写入检测（命中已知命令形状即拒绝）：
+   - `tools/pre-execute` 只对静态可识别的命令形状拒绝写入本地 API 的 shell 命令。检测读取命令文本，以下路径无法检出：
+   - 写入脚本文件后再执行（`bash build.sh`），或任意脚本文件/二进制内的调用；
+   - 运行时拼出端点或方法、且未形成已识别命令形状的解释器或动态程序调用，例如 `python -c '...'`、`node -e '...'`；命令文本同时含 local API 地址与 `.post(` 等写调用或 `method: 'patch'`、`method: "DELETE"` 赋值时会被识别；
    - 藏在环境变量、heredoc 或编码中的 URL；
    - 配置端口之外的 loopback 端口（例外：对 `/api/users/` 的写请求与 authorize 调用在任意 loopback 端口都会被检出）；
-   - `run_code` 的程序可在运行时构造网络请求，未进入 shell 文本检测；
+   - `run_code` 的程序可在运行时构造网络请求，不经过 shell 文本检测；
    - 用户自有的任何二进制。
 
    系统提示约束模型只使用写工具；命中已知命令形状的 shell 直写会被拒绝。若要 shell 完全无法触碰文献库，应让会话不带无约束 shell：按 agent 使用 `tools.restrict({ deny: ["bash"] })`，或使用不含 shell 的预设。

@@ -65,13 +65,18 @@ function hasWriteFlag(text: string): boolean {
 
 /**
  * A method token spelled as an argument, as the `http`/`httpie` CLI takes it.
- * Global form is the scan copy `near` walks; the non-global twin stays the
- * readable spelling.
+ * Stateless: each segment test starts a fresh match.
  */
-const BARE_METHOD = /\b(?:POST|PUT|PATCH|DELETE)\b/g
+const BARE_METHOD_TOKEN = /\b(?:POST|PUT|PATCH|DELETE)\b/
+
+/** A client-library method option: `{ method: 'patch' }` or `method="DELETE"`. */
+const METHOD_ASSIGNMENT = /\bmethod\s*[:=]\s*['"]?(?:post|put|patch|delete)\b/i
+
+/** Program words for HTTPie-style clients, which take a bare method token. */
+const HTTPIE_PROGRAM = /(?:^|[\s|;&(])(?:http|https|xh|xhs)(?=\s)/i
 
 /** A client-library write call: `requests.post(`, `urlopen(... data=`, `.patch(`. */
-const LIBRARY_WRITE = /\.(?:post|put|patch|delete)\s*\(/gi
+const LIBRARY_WRITE = /\.(?:post|put|patch|delete)\s*\(/i
 
 /**
  * A write to the Local API users path (`/api/users/<id>/…`), which is how
@@ -107,11 +112,6 @@ function namesAuthority(text: string, aliases: readonly string[]): boolean {
  */
 function namesLoopback(text: string): boolean {
   return localAddressesIn(text).length > 0
-}
-
-/** Match throughout one logical command; long interpreter bodies retain their address. */
-function near(text: string, pattern: RegExp, aliases: readonly string[]): boolean {
-  return text.matchAll(pattern).next().done === false && namesAuthority(text, aliases)
 }
 
 function nearLoopback(text: string, pattern: RegExp): boolean {
@@ -166,12 +166,23 @@ const WRITE_SHAPES: readonly WriteShape[] = [
   {
     label: LABEL_WRITE_REQUEST,
     test: (segments, aliases) =>
-      anySegment(segments, (segment) => near(segment, BARE_METHOD, aliases)),
+      anySegment(
+        segments,
+        (segment) =>
+          namesAuthority(segment, aliases) &&
+          BARE_METHOD_TOKEN.test(segment) &&
+          (HTTPIE_PROGRAM.test(segment) || WRITER_PROGRAM.test(segment)),
+      ),
   },
   {
     label: 'a client-library write call to the local API address',
     test: (segments, aliases) =>
-      anySegment(segments, (segment) => near(segment, LIBRARY_WRITE, aliases)),
+      anySegment(
+        segments,
+        (segment) =>
+          namesAuthority(segment, aliases) &&
+          (LIBRARY_WRITE.test(segment) || METHOD_ASSIGNMENT.test(segment)),
+      ),
   },
   {
     label: 'a write to the local users endpoint',

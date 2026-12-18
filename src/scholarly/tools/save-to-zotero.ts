@@ -93,7 +93,6 @@ export function createScholarlySaveToZoteroTool(host: ScholarlyToolHost): ToolDe
     },
     presentResult: (_args, result) => presentCreateResultView('scholarly item', 'created', result),
     isConcurrencySafe: () => false,
-    timeoutMs: 120_000,
     async execute(args, exec): Promise<SaveOutput> {
       const service = host.zoteroService?.()
       // Admission already excludes the tool while writes are off; this guard

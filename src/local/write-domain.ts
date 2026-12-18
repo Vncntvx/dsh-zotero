@@ -32,6 +32,7 @@ import { ZOTERO_LIBRARY_VERSION_HEADER } from '../constants.js'
 import {
   WRITE_IDENTITY_UNSUPPORTED_MESSAGE,
   WRITE_CONFLICT_MESSAGE,
+  WRITE_APPROVED_INSTANCE_CHANGED_MESSAGE,
   WRITE_PRECONDITION_READ_LIBRARY_VERSION_MESSAGE,
   WRITE_UNAUTHORIZED_AFTER_AUTH_MESSAGE,
   WRITE_ITEM_TYPE_MISSING_MESSAGE,
@@ -608,6 +609,20 @@ export function annotationWriteState(data: Record<string, unknown>) {
   }
 }
 
+/**
+ * Compare the instance an approval was granted against with the instance that
+ * now serves the target. Object keys are unique per instance, so the same key
+ * names a different object after a switch: the approved target no longer
+ * exists, and the write would land on something the user never reviewed.
+ */
+export function assertApprovedInstance(
+  approvedServerId: string | undefined,
+  servingServerId: string,
+): void {
+  if (approvedServerId !== undefined && approvedServerId !== servingServerId)
+    throw new ZoteroError(WRITE_APPROVED_INSTANCE_CHANGED_MESSAGE, ZOTERO_WRITE_CONFLICT)
+}
+
 export function assertCurrentTextAnnotation(
   snapshot: ItemSnapshot & ReturnType<typeof annotationWriteState>,
   expectedVersion: number | undefined,
@@ -653,6 +668,7 @@ export async function updateItem(
   const localRef = requireWritableRef(request.item, ['item', 'annotation'])
   const annotation = localRef.kind === 'annotation'
   const { expectedVersion } = request
+  const approvedVersion = request.approvedVersion ?? expectedVersion
   const tagChanges = normalizeAnnotationTagChanges(request.tagChanges, annotation)
   if (!annotation) return updateMetadata(deps, request, signal)
   if (request.clear !== undefined || request.set === undefined)
@@ -678,7 +694,11 @@ export async function updateItem(
       ...(tagChanges === undefined ? {} : { tags: data.tags }),
     }),
     async ({ snapshot, serverId, resultRef, send }) => {
-      assertCurrentTextAnnotation(snapshot, expectedVersion)
+      // The approval named one instance and one version. Object keys are unique
+      // per instance, so a switch makes the same key a different object: the
+      // write would land on a target the user never reviewed.
+      assertApprovedInstance(request.approvedServerId, snapshot.serverId)
+      assertCurrentTextAnnotation(snapshot, approvedVersion)
       const patch: Record<string, unknown> = {}
       const changed: string[] = []
       for (const [field, value] of updates) {
@@ -708,7 +728,7 @@ export async function updateItem(
       changed.sort()
       let libraryVersion: number
       try {
-        ;({ libraryVersion } = await send({ ...patch, version: expectedVersion }))
+        ;({ libraryVersion } = await send({ ...patch, version: approvedVersion }))
       } catch (error) {
         return receiptOfCommitUnknown(error, {
           kind: 'annotation',

@@ -80,6 +80,30 @@ const request = z.discriminatedUnion('action', [
     scope: z.enum(['session', 'workspace', 'profile']).optional(),
   }),
 ])
+type ResearchRequest = z.infer<typeof request>
+
+/** Parameter-only rules checked before reading session, projection, or durable state. */
+function inputError(input: ResearchRequest): string | undefined {
+  if (input.action === 'guide' && input.protocol === undefined && input.activate)
+    return 'Activation requires a protocol.'
+  if (input.action === 'record' && input.scope === 'profile')
+    return 'Profile artifacts require the explicit promote action.'
+  if (
+    input.action === 'list' &&
+    (input.target === 'history' ||
+      (input.target === 'artifacts' && (input.ref || input.callId || input.sourceKind)) ||
+      (input.target === 'sources' && (input.kind || input.stage || input.status)))
+  )
+    return 'Choose filters for the requested list target.'
+  if (
+    (input.action === 'read' && input.target === 'history' && input.revision !== undefined) ||
+    (input.action === 'read' &&
+      input.target === 'sources' &&
+      (input.revision !== undefined || input.limit !== undefined || input.cursor !== undefined))
+  )
+    return 'These options do not apply to the requested read target.'
+  return undefined
+}
 
 function page<T>(items: readonly T[], fence: string, cursor: string | undefined, limit: number) {
   const raw = cursor?.slice(fence.length + 1)
@@ -159,68 +183,112 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
           type: 'string',
           required: true,
           enum: ['guide', 'list', 'read', 'record', 'promote', 'import'],
+          description:
+            'Required. Each action accepts only its listed fields; other fields are rejected. guide(sop; optional profile, kind, protocol, activate, scope), list(target; optional scope, kind, status, stage, ref, sourceKind, callId, cursor, limit), read(target, id; optional scope, revision, cursor, limit), record(artifactId, kind, parents, inputs, stage, status, gaps, changes; optional workflowPlan, scope), promote(id; optional revision, sourceScope), import(id; optional revision, sourceScope).',
         },
-        sop: { type: 'string', description: 'Skill name.' },
+        sop: {
+          type: 'string',
+          description: 'Required for guide only: skill name (e.g. zotero-research-workflow).',
+        },
         profile: {
           type: 'string',
           enum: RESEARCH_DOMAIN_PROFILES,
-          description: 'Overrides the profile saved in the protocol.',
+          description: 'guide only: overrides the protocol profile.',
         },
         scope: {
           type: 'string',
           enum: ['session', 'workspace', 'profile'],
-          description: 'Read/list scope or record destination.',
+          description:
+            'guide/list/read/record: target scope (session, workspace, or profile); record accepts session or workspace only.',
         },
         sourceScope: {
           type: 'string',
           enum: ['session', 'workspace', 'profile'],
-          description: 'Copy source scope.',
+          description: 'promote (session/workspace) or import (session/workspace/profile).',
         },
-        protocol: { type: 'string', description: 'ResearchQuestion ID.' },
-        activate: { type: 'boolean', description: 'Activate protocol.' },
-        ref: { type: 'string', description: 'Reference filter.' },
-        sourceKind: { type: 'string', description: 'Evidence kind filter.' },
-        callId: { type: 'string', description: 'Call filter.' },
+        protocol: {
+          type: 'string',
+          description: 'guide only: ResearchQuestion id whose workflow guidance is requested.',
+        },
+        activate: {
+          type: 'boolean',
+          description: 'guide only: activates the protocol after success; requires protocol.',
+        },
+        ref: {
+          type: 'string',
+          description: 'list target=sources only: observed-reference filter.',
+        },
+        sourceKind: {
+          type: 'string',
+          description: 'list target=sources only: evidence-kind filter.',
+        },
+        callId: {
+          type: 'string',
+          description: 'list target=sources only: producing call id filter.',
+        },
         target: {
           type: 'string',
           enum: ['artifacts', 'sources', 'history'],
-          description: 'Read/list target.',
+          description:
+            'Required for list/read: list accepts artifacts or sources; read accepts artifacts, sources, or history.',
         },
-        id: { type: 'string', description: 'Artifact/source ID.' },
-        revision: { type: 'string', description: 'Exact revision.' },
+        id: {
+          type: 'string',
+          description: 'Required for read/promote/import: artifact or source id.',
+        },
+        revision: {
+          type: 'string',
+          description: 'read target=artifacts, promote, or import: exact revision.',
+        },
         kind: {
           type: 'string',
           enum: researchKind.options,
+          description: 'guide option; list target=artifacts filter; required for record.',
         },
-        status: { type: 'string', description: 'Status filter.' },
-        cursor: { type: 'string' },
-        limit: { type: 'integer', description: 'Page size.' },
-        artifactId: { type: 'string' },
+        status: {
+          type: 'string',
+          description: 'record required; list target=artifacts filter.',
+        },
+        cursor: {
+          type: 'string',
+          description: 'list, or read except target=sources: opaque cursor from the previous page.',
+        },
+        limit: {
+          type: 'integer',
+          description: 'list, or read except target=sources: page size 1-50, default 20.',
+        },
+        artifactId: {
+          type: 'string',
+          description: 'record required: stable artifact id.',
+        },
         parents: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Parent revisions.',
+          description: 'record required: prior revisions (empty for new).',
         },
         inputs: {
           type: 'array',
           items: { type: 'object', additionalProperties: true },
-          description: 'Upstream artifact inputs.',
+          description: 'record required: exact upstream revisions and optional row ids.',
         },
-        stage: { type: 'string', description: 'Stage name.' },
+        stage: {
+          type: 'string',
+          description: 'record required; list target=artifacts filter.',
+        },
         changes: {
           type: 'array',
           items: { type: 'object', additionalProperties: true },
-          description: 'Row changes.',
+          description: 'record required: up to 50 row upserts or removals.',
         },
         gaps: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Open gaps.',
+          description: 'record required: open gaps or skip reasons.',
         },
         workflowPlan: {
           type: 'array',
           items: { type: 'object', additionalProperties: true },
-          description: 'Custom stage DAG.',
+          description: 'record option: custom stage DAG (up to 20 leaf-SOP stages).',
         },
       },
       output: {
@@ -255,9 +323,10 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
           )
         const input = parsed.data
+        const invalid = inputError(input)
+        if (invalid !== undefined) throw new ToolArgsError([invalid])
         const session = exec.agent?.session
         if (input.action === 'guide' && input.protocol === undefined) {
-          if (input.activate) throw new ToolArgsError(['Activation requires a protocol.'])
           return result(
             researchGuide(input.sop, input.profile, input.kind, undefined, undefined, {
               components: [
@@ -306,8 +375,6 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
         }
         if (input.action === 'record') {
           const { action: _action, scope: requestedScope, ...data } = input
-          if (requestedScope === 'profile')
-            throw new ToolArgsError(['Profile artifacts require the explicit promote action.'])
           const priorPlan = data.parents
             .map((revision) => sessionIndex.get(data.artifactId, revision)?.commit.workflowPlan)
             .find((plan) => plan !== undefined)
@@ -478,22 +545,6 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             { scope: targetScope, originSessionId: sessionId },
           )
         }
-        if (
-          input.action === 'list' &&
-          (input.target === 'history' ||
-            (input.target === 'artifacts' && (input.ref || input.callId || input.sourceKind)) ||
-            (input.target === 'sources' && (input.kind || input.stage || input.status)))
-        )
-          throw new ToolArgsError(['Choose filters for the requested list target.'])
-        if (
-          (input.action === 'read' && input.target === 'history' && input.revision !== undefined) ||
-          (input.action === 'read' &&
-            input.target === 'sources' &&
-            (input.revision !== undefined ||
-              input.limit !== undefined ||
-              input.cursor !== undefined))
-        )
-          throw new ToolArgsError(['These options do not apply to the requested read target.'])
         const scope = input.scope ?? 'session'
         const index = await indexFor(scope)
         const location = await resolveResearchLocation(ctx, session, scope)

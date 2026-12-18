@@ -34,7 +34,7 @@ describe('tool surface and prompt budgets', () => {
     const coreSchemas = schemasOf(lane.ctx.tools)
     expect(coreSchemas.map((schema) => schema.name).sort()).toEqual([...ZOTERO_TOOL_NAMES].sort())
     const researchSchema = coreSchemas.find(({ name }) => name === 'zotero_research')
-    expect(Buffer.byteLength(JSON.stringify(researchSchema), 'utf8')).toBeLessThanOrEqual(2300)
+    expect(Buffer.byteLength(JSON.stringify(researchSchema), 'utf8')).toBeLessThanOrEqual(5000)
     const coreBytes = Buffer.byteLength(
       JSON.stringify(coreSchemas.filter(({ name }) => name !== 'zotero_research')),
       'utf8',

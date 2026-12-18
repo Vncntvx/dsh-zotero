@@ -242,7 +242,11 @@ declare module '@deepseek-ai/cordis' {
   }
 
   interface Events {
-    /** The live write-tool registration state changed; listeners add or retire write-only tools. */
+    /**
+     * The live write-tool registration state changed; listeners add or retire write-only tools.
+     * Listeners must tolerate repeated delivery and isolate their own failures.
+     * @mode emit
+     */
     'zotero/write-enabled'(enabled: boolean): void
   }
 }
@@ -413,7 +417,7 @@ export class ZoteroService extends Service {
     this.jobRunner = new ZoteroJobRunner(
       () => ctx.get('jobs'),
       this.diagnostics.sink,
-      this.resultDelivery,
+      () => this.resultDelivery,
     )
     const initialConfig = this.config
     this.buildTransport(initialConfig)
@@ -577,7 +581,11 @@ export class ZoteroService extends Service {
    * @returns whether the write-tool registrations are live.
    */
   writeSurfaceEnabled(): boolean {
-    return this.writeSurfaceFailure === undefined && this.writeToolDisposes.length > 0
+    return (
+      this.transportFailure === undefined &&
+      this.writeSurfaceFailure === undefined &&
+      this.writeToolDisposes.length > 0
+    )
   }
 
   /**
@@ -956,6 +964,10 @@ export class ZoteroService extends Service {
    */
   private reconcileWriteTools(enabled: boolean): void {
     const retrySurface = this.writeSurfaceFailure !== undefined
+    // A failed transport cannot expose write tools even when the config flag
+    // still says enabled: the fields keep their committed values for recovery,
+    // while the model-facing surface follows the live transport state.
+    const canExpose = enabled && this.transportFailure === undefined
     if (
       this.ctx.fiber.state !== FIBER_STATE.ACTIVE &&
       this.ctx.fiber.state !== FIBER_STATE.LOADING
@@ -966,9 +978,9 @@ export class ZoteroService extends Service {
     }
     let registrationFailed = false
     try {
-      if (enabled && this.writeToolDisposes.length === 0) {
+      if (canExpose && this.writeToolDisposes.length === 0) {
         this.writeToolDisposes = registerWriteTools(this.ctx, this)
-      } else if (!enabled && this.writeToolDisposes.length > 0) {
+      } else if (!canExpose && this.writeToolDisposes.length > 0) {
         for (const dispose of this.writeToolDisposes) dispose()
         this.writeToolDisposes = []
       }
@@ -1468,6 +1480,18 @@ export class ZoteroService extends Service {
           throw new ZoteroError('Metadata review is unavailable.', ZOTERO_UNEXPECTED)
         executionRequest = { ...request, approvedMetadata: checked.approval } as typeof request
         approvalCall = { ...call, plan: checked.plan }
+      } else if (preflight.operation === 'annotation-update') {
+        // The plan names the instance and the version the approval was granted
+        // for; both ride to the execution so a switch is caught before any
+        // write, not after it.
+        if (checked?.kind !== 'annotation-update')
+          throw new ZoteroError('Annotation review is unavailable.', ZOTERO_UNEXPECTED)
+        executionRequest = {
+          ...request,
+          approvedVersion: checked.target.version,
+          approvedServerId: checked.target.serverId,
+        } as typeof request
+        approvalCall = { ...call, plan: checked.plan }
       } else if (checked?.kind === 'collection-delete') {
         const target = checked.target
         executionRequest = { ...request, approvedTarget: target } as typeof request
@@ -1491,11 +1515,28 @@ export class ZoteroService extends Service {
             }`,
           ].join('\n'),
         }
+      } else if (checked?.kind === 'create-collection') {
+        executionRequest = {
+          ...request,
+          approvedServerId: checked.target.serverId,
+          ...(checked.target.parentKey === undefined
+            ? {}
+            : { approvedParentKey: checked.target.parentKey }),
+        } as typeof request
+        approvalCall = {
+          ...call,
+          plan: [
+            call.plan,
+            `- Zotero instance: ${checked.target.serverId}`,
+            `- Parent collection: ${checked.target.parentKey ?? 'top-level'}`,
+          ].join('\n'),
+        }
       } else if (checked?.kind === 'note-update') {
         executionRequest = {
           ...request,
           item: parseRef(checked.target.ref),
           approvedVersion: checked.target.version,
+          approvedServerId: checked.target.serverId,
         } as typeof request
         approvalCall = {
           ...call,
@@ -1741,9 +1782,13 @@ export class ZoteroService extends Service {
       call,
       'updateItem',
       request,
-      request.item.kind === 'item' && call.source !== 'owner-submitted'
-        ? { operation: 'metadata', request }
-        : undefined,
+      call.source === 'owner-submitted'
+        ? undefined
+        : request.item.kind === 'item'
+          ? { operation: 'metadata', request }
+          : request.item.kind === 'annotation'
+            ? { operation: 'annotation-update', request }
+            : undefined,
     )
   }
 

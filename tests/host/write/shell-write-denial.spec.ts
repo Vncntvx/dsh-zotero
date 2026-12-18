@@ -42,6 +42,23 @@ function stubBash() {
   })
 }
 
+/** The stub PowerShell: records what it ran. */
+function stubPwsh() {
+  return defineTool({
+    name: 'pwsh',
+    description: 'stub PowerShell for the denial lane',
+    parameters: { command: { type: 'string', required: true } },
+    output: {
+      schema: { type: 'array', items: { type: 'json' } },
+      render: (_args, value) => value as any,
+    },
+    async execute(args: { command: string }) {
+      ran.push(args.command)
+      return [{ type: 'text', text: 'ran' }]
+    },
+  })
+}
+
 /** The stub persistent terminal: records the text it was handed. */
 function stubTerminal() {
   return defineTool({
@@ -70,6 +87,7 @@ async function bootLane(config: Options): Promise<HostLane> {
     compose: async (ctx) => {
       await ctx.plugin(StubApproval)
       ctx.tools.register(stubBash())
+      ctx.tools.register(stubPwsh())
       ctx.tools.register(stubTerminal())
     },
   })
@@ -137,6 +155,20 @@ describe('a statically recognized shell write against the Zotero API', () => {
     expect(submitted.isError).toBe(true)
     expect(held.isError).toBe(true)
     expect(typed).toEqual([])
+    expect(approvalAsks).toEqual([])
+  })
+
+  it('denies a pwsh write before the PowerShell body and without approval', async () => {
+    const lane = await bootLane({ writeEnabled: false })
+    const result = await lane.runTool('pwsh', { command: writeOf(lane) })
+
+    expect(result.isError).toBe(true)
+    if (!result.isError) throw new Error('unreachable')
+    expect(result.error.info).toMatchObject({
+      name: 'ZoteroError',
+      code: ZOTERO_SHELL_WRITE_DENIED,
+    })
+    expect(ran).toEqual([])
     expect(approvalAsks).toEqual([])
   })
 

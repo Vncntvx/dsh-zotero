@@ -13,6 +13,9 @@ import { registerParsedSearchTool } from '../../../src/enrichment/search-parsed-
 import { identityToolWrapper } from '../../../src/result-delivery.ts'
 import {
   CONNECTIVITY_POLICY_SENTENCE,
+  NATIVE_READ_DELIVERY_SENTENCE,
+  READ_DELIVERY_SENTENCE,
+  RESEARCH_SKILL_SENTENCE,
   WRITE_DISABLED_SENTENCE,
   WRITE_POLICY_SENTENCE,
   WRITE_UNAVAILABLE_SENTENCE,
@@ -189,11 +192,13 @@ describe('the write policy prompt section', () => {
     })
 
     expect(policyOf(readOnly)).toBe(
-      policyOf(full).replace(WRITE_POLICY_SENTENCE, WRITE_UNAVAILABLE_SENTENCE),
+      policyOf(full)
+        .replace(WRITE_POLICY_SENTENCE, WRITE_UNAVAILABLE_SENTENCE)
+        .replace(`${RESEARCH_SKILL_SENTENCE}\n`, '')
+        .replace(READ_DELIVERY_SENTENCE, NATIVE_READ_DELIVERY_SENTENCE),
     )
-    expect(policyOf(readOnly).replace(WRITE_UNAVAILABLE_SENTENCE, '')).toBe(
-      policyOf(full).replace(WRITE_POLICY_SENTENCE, ''),
-    )
+    expect(policyOf(readOnly)).toContain(NATIVE_READ_DELIVERY_SENTENCE)
+    expect(policyOf(readOnly)).not.toContain('run_code')
     expect(policyOf(readOnly)).not.toContain(WRITE_POLICY_SENTENCE)
     expect(policyOf(readOnly)).not.toContain(WRITE_DISABLED_SENTENCE)
     await on.teardown()
@@ -222,8 +227,13 @@ describe('the write policy prompt section', () => {
     })
 
     // The disabled explanation, the setting name, the credential rule and the
-    // "even when asked directly" clause survive the trim.
-    expect(policyOf(readOnly)).toBe(policyOf(full))
+    // "even when asked directly" clause survive the trim; the step has no
+    // skill tool, so the research sentence and run_code delivery are absent.
+    expect(policyOf(readOnly)).toBe(
+      policyOf(full)
+        .replace(`${RESEARCH_SKILL_SENTENCE}\n`, '')
+        .replace(READ_DELIVERY_SENTENCE, NATIVE_READ_DELIVERY_SENTENCE),
+    )
     expect(policyOf(readOnly)).toContain(WRITE_DISABLED_SENTENCE)
     expect(policyOf(readOnly)).toContain('do not ask for or reuse a local-API authorization key')
     expect(policyOf(readOnly)).toContain(
@@ -245,6 +255,7 @@ describe('the write policy prompt section', () => {
     expect(renderPrompt(assembly)).toContain(ZOTERO_UNTRUSTED_SENTENCE)
     expect(renderPrompt(assembly)).toContain(CONNECTIVITY_POLICY_SENTENCE)
     expect(text).toContain('Writes (zotero_create_note):')
+    expect(text).not.toContain(RESEARCH_SKILL_SENTENCE)
     expect(text).not.toContain('Read route:')
     expect(text).not.toContain('zotero_search limit')
     await on.teardown()

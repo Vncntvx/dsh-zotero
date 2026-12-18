@@ -33,6 +33,7 @@ afterEach(async () => {
 function prepare(
   mode: 'read-only' | 'workspace-write' = 'workspace-write',
   outputFile = 'references.ris',
+  initialHost?: { readonly id: string; readonly cwd: string },
 ) {
   const append = vi.fn()
   const session = {
@@ -47,7 +48,14 @@ function prepare(
   // filesystem below performs atomic writes and enforces this policy.
   lane.ctx.provide('sandboxPolicy', { defaultMode: 'workspace-write', resolve: policy } as never)
   new SandboxedFileSystem(lane.ctx, { cwd: directory, diffBasisMaxBytes: 1024 * 1024 })
-  lane.ctx.provide('workingDirectory', { ensure: async () => directory } as never)
+  let host = initialHost
+  lane.ctx.provide('workingDirectory', {
+    ensure: async () => directory,
+    host: () => host,
+  } as never)
+  const setHost = (next: { readonly id: string; readonly cwd: string } | undefined) => {
+    host = next
+  }
   serveExportText(lane.mock, 'TY  - JOUR\n' + 'x'.repeat(17_000))
   if (!lane.ctx.get('attachments')) resultStorage(lane.ctx)
   const saveText = vi.fn(async () => ({
@@ -74,7 +82,7 @@ function prepare(
       signal,
       agent: { session } as never,
     })
-  return { append, policy, saveText, session, invoke }
+  return { append, policy, saveText, session, invoke, setHost }
 }
 
 /** The owner session every lane call carries. */
@@ -217,6 +225,44 @@ it('job cancellation before export settles prevents writing and delivery', async
   expect((await jobs.settled(jobId, caller)).status).toBe('killed')
   expect(write).not.toHaveBeenCalled()
   expect(append).not.toHaveBeenCalled()
+})
+
+it('rejects outputFile on a remote execution host before export', async () => {
+  const exported = vi.spyOn(lane.ctx.zotero, 'export')
+  const { invoke } = prepare('workspace-write', 'references.ris', {
+    id: 'remote-ssh',
+    cwd: '/remote/workspace',
+  })
+  const batch = await invoke(false)
+  const result = batch.results[0]!.result
+  expect(result.isError).toBe(true)
+  if (!result.isError) throw new Error('unreachable')
+  expect((result.content[0] as { text: string }).text).toContain('remote-ssh')
+  expect(result.error?.info).toMatchObject({ code: 'TOOL_CONTEXT_UNAVAILABLE' })
+  expect(exported).not.toHaveBeenCalled()
+  await expect(readFile(join(directory, 'references.ris'), 'utf8')).rejects.toMatchObject({
+    code: 'ENOENT',
+  })
+})
+
+it('rechecks the execution host before a background job writes', async () => {
+  const storage = resultStorage(lane.ctx)
+  const jobs: RealJobs = await composeRealJobs(lane.ctx)
+  jobs.agentOf('test-session')
+  const { invoke, setHost } = prepare()
+  vi.spyOn(lane.ctx.zotero, 'export').mockImplementation(async () => {
+    setHost({ id: 'remote-after-queue', cwd: '/remote/workspace' })
+    return { format: 'bibliography', text: 'queued output' }
+  })
+  const batch = await invoke(true)
+  expectValue(batch.results[0]!.result, 'zotero_export')
+  const outcome = await jobs.settled(JobId(jobIdOf(batch)), caller)
+  expect(outcome.status).toBe('failed')
+  expect(outcome.detail).toContain('remote-after-queue')
+  await expect(readFile(join(directory, 'references.ris'), 'utf8')).rejects.toMatchObject({
+    code: 'ENOENT',
+  })
+  expect(storage.save).not.toHaveBeenCalled()
 })
 
 it.each([

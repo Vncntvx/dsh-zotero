@@ -11,8 +11,8 @@
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'
-import { isVolatile } from '@deepseek-ai/cosmokit'
 import Schema from '@deepseek-ai/schemastery'
+import { currentVolatile } from './schema-helpers.js'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import {
   DEFAULT_MAX_RESPONSE_BYTES,
@@ -275,7 +275,7 @@ export type Options = {
  * @returns the current plain value.
  */
 function current(value: unknown): unknown {
-  return isVolatile(value) ? value.get() : value
+  return currentVolatile(value)
 }
 
 /**

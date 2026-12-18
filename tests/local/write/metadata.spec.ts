@@ -1,5 +1,6 @@
 /** Metadata target protection and proof across non-atomic native batches. */
 import { afterEach, beforeEach, it, expect } from 'vitest'
+import { WRITE_ABORTED_AFTER_DISPATCH_MESSAGE } from '../../../src/errors.js'
 import { updateItem } from '../../../src/local/write-domain.js'
 import { batchItems } from '../../../src/local/write-batch.js'
 import { previewMetadata } from '../../../src/local/write-metadata.js'
@@ -200,4 +201,33 @@ it('stops on the native library precondition without resubmitting', async () => 
     }),
   ).rejects.toMatchObject({ code: 'ZOTERO_WRITE_CONFLICT' })
   expect(mock.requests.filter((r) => r.method === 'POST' && r.pathname === path)).toHaveLength(1)
+})
+
+it('reports a post-dispatch abort during the metadata proof read as commit-unknown', async () => {
+  const controller = new AbortController()
+  let patched = false
+  const itemPath = `${path}/${ITEM_KEY}`
+  mock.route('GET', itemPath, (_req, _res, h) => {
+    if (!patched)
+      return h.json(itemJson(ITEM_KEY, 10, { ...original, title: 'Old' }), batchHeaders(10))
+    controller.abort()
+    return h.delayJson(itemJson(ITEM_KEY, 11, { ...original, title: 'New' }), 1000)
+  })
+  mock.route('PATCH', itemPath, (_req, _res, h) => {
+    patched = true
+    h.raw(204, batchHeaders(11), '')
+  })
+  await expect(
+    updateItem(
+      writeDeps(mock).deps,
+      { item: ITEM_REF, expectedVersion: 10, set: { title: 'New' } },
+      controller.signal,
+    ),
+  ).rejects.toMatchObject({
+    name: 'ZoteroWriteCommitUnknownError',
+    message: WRITE_ABORTED_AFTER_DISPATCH_MESSAGE,
+  })
+  expect(mock.requests.filter((r) => r.method === 'PATCH' && r.pathname === itemPath)).toHaveLength(
+    1,
+  )
 })

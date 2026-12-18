@@ -156,3 +156,57 @@ it('returns attachment and instance identity for an owner Reader annotation rece
   )
   expect(lane.mock.requests).toHaveLength(0)
 })
+
+it('allows an owner Reader note edit as owner-submitted without Agent approval', async () => {
+  lane = await setupHostLane(
+    { userWriteEnabled: true },
+    {
+      typert: true,
+      compose: async (ctx) => {
+        await ctx.plugin(RemoteAccessService)
+        await ctx.plugin(TypertGatewayService)
+      },
+    },
+  )
+  await lane.ctx.plugin(ReaderService)
+  peer = new Peer(lane.ctx, { principal: { kind: 'owner' } })
+  const modify = vi.spyOn(lane.ctx.zotero, 'modifyNote').mockResolvedValueOnce({
+    kind: 'applied',
+    ref: 'zotero://user/0/item/NOTE0001?server=server-1',
+    version: 12,
+    libraryVersion: 25,
+    serverId: 'server-1',
+  })
+
+  await expect(
+    lane.ctx.typertGateway.invoke({
+      namespace: 'zotero',
+      method: 'readerWriteNote',
+      peer,
+      args: {
+        request: {
+          sessionId: 'idle-reader-context',
+          operation: 'edit',
+          ref: 'zotero://user/0/item/NOTE0001',
+          expectedVersion: 11,
+          edits: [{ offset: 3, text: 'Revised note' }],
+        },
+      },
+    }),
+  ).resolves.toMatchObject({
+    kind: 'applied',
+    operation: 'edit',
+    ref: 'zotero://user/0/item/NOTE0001?server=server-1',
+  })
+  expect(modify).toHaveBeenCalledWith(
+    {
+      operation: 'edit',
+      expectedVersion: 11,
+      item: { kind: 'item', key: 'NOTE0001', library: { type: 'user', id: 0 } },
+      edits: [{ offset: 3, text: 'Revised note' }],
+    },
+    expect.objectContaining({ source: 'owner-submitted' }),
+  )
+  expect(lane.ctx.get('userQuestions')).toBeUndefined()
+  expect(lane.mock.requests).toHaveLength(0)
+})

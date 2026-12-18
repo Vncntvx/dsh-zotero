@@ -11,6 +11,7 @@ import type { FulltextArtifactProvenance } from '../../local/fulltext-enhancer.j
 import { mapWithConcurrency } from '../../concurrency.js'
 import { readRegularFile } from '../../regular-file.js'
 import { errorDetailOf } from '../../errors.js'
+import { asRecord } from '../../json.js'
 
 interface FullTextBody {
   readonly text: string
@@ -87,12 +88,6 @@ function fileNameOf(key: string): string {
   return `${createHash('sha256').update(key, 'utf8').digest('hex')}.json`
 }
 
-function objectOf(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
 function hasKeys(
   value: Record<string, unknown>,
   required: string[],
@@ -117,7 +112,7 @@ function validSource(value: Record<string, unknown>): boolean {
 }
 
 function bodyOf(value: unknown): MarkdownRecord | PdfTextRecord | undefined {
-  const body = objectOf(value)
+  const body = asRecord(value)
   if (
     !body ||
     !hasKeys(body, ['provider', 'format', 'text', 'source', 'url', 'sourceIdentity']) ||
@@ -147,7 +142,7 @@ function bodyOf(value: unknown): MarkdownRecord | PdfTextRecord | undefined {
 }
 
 function entryOf(value: unknown): FullTextCacheEntry | undefined {
-  const entry = objectOf(value)
+  const entry = asRecord(value)
   if (!entry) return undefined
   if (entry.kind === 'document' && hasKeys(entry, ['kind', 'record'])) {
     const record = bodyOf(entry.record)
@@ -258,7 +253,7 @@ export class ScholarlyTextStore {
     } catch {
       return await corrupt('malformed JSON')
     }
-    const envelope = objectOf(parsed)
+    const envelope = asRecord(parsed)
     if (
       !envelope ||
       !hasKeys(envelope, ['version', 'key', 'entry']) ||

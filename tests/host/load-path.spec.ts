@@ -60,7 +60,7 @@ describe('the Loader export path every host entry goes through', () => {
     const plugin = loader.unwrapExports(namespace)
 
     expect(plugin).toBe(namespace)
-    expect(plugin.name).toBe('ZoteroService')
+    expect(plugin.name).toBe('dsh-zotero')
     expect(plugin.inject).toEqual(['tools', 'systemPrompt', 'sessionProjections'])
     expect(plugin.Config).toBeDefined()
     expect(typeof plugin.apply).toBe('function')
@@ -69,9 +69,16 @@ describe('the Loader export path every host entry goes through', () => {
   it('resolves the published Cordis subpath to the function entry', async () => {
     const namespace = await import('dsh-zotero/cordis')
 
-    expect(namespace.name).toBe('ZoteroService')
+    expect(namespace.name).toBe('dsh-zotero')
     expect(namespace.inject).toEqual(['tools', 'systemPrompt', 'sessionProjections'])
     expect(namespace.Config).toBeDefined()
     expect(typeof namespace.apply).toBe('function')
+  })
+
+  it('keeps the package root a service-class entry with no function apply', async () => {
+    const namespace = await import('../../src/index.js')
+
+    expect('apply' in namespace).toBe(false)
+    expect(namespace.default).toBe(namespace.ZoteroService)
   })
 })

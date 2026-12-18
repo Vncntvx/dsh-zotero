@@ -17,6 +17,7 @@ import { TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { deferred } from '../../helpers/sync.js'
 import { StubApproval } from '../../helpers/approval-stub.js'
 import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
+import { itemJson } from '../../helpers/write-domain-fixtures.js'
 import type { Options } from '../../../src/config.js'
 import { WRITE_ABORTED_AFTER_DISPATCH_MESSAGE } from '../../../src/errors.js'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -118,5 +119,70 @@ describe('a caller cancellation that lands after dispatch', () => {
       type: 'text',
       text: expect.stringContaining(WRITE_ABORTED_AFTER_DISPATCH_MESSAGE.slice(0, 40)),
     })
+  })
+
+  it('keeps a commit-unknown metadata result when the proof read is aborted', async () => {
+    const lane = await bootLane({ writeEnabled: true })
+    lane.mock.route('GET', '/api/', (_req, res, helpers) =>
+      helpers.raw(200, { 'Zotero-Server-ID': SERVER_ID }, JSON.stringify({})),
+    )
+    lane.mock.route('POST', '/api/local/authorize', (_req, res, helpers) =>
+      helpers.raw(
+        200,
+        { 'Zotero-Server-ID': SERVER_ID },
+        JSON.stringify({ key: 'R'.repeat(32), remember: false }),
+      ),
+    )
+    lane.mock.route('GET', '/api/itemTypeFields', (_req, res, helpers) =>
+      helpers.json([{ field: 'title' }], { 'Zotero-Server-ID': SERVER_ID }),
+    )
+    const controller = new AbortController()
+    let patched = false
+    const itemPath = '/api/users/0/items/TARGET01'
+    lane.mock.route('GET', itemPath, (_req, res, helpers) => {
+      if (patched) {
+        controller.abort()
+        return helpers.delayJson(
+          itemJson('TARGET01', 11, { title: 'New', tags: [], collections: [] }),
+          2000,
+        )
+      }
+      return helpers.json(itemJson('TARGET01', 10, { title: 'Old', tags: [], collections: [] }), {
+        'Zotero-Server-ID': SERVER_ID,
+        'Last-Modified-Version': '10',
+      })
+    })
+    lane.mock.route('PATCH', itemPath, (_req, res, helpers) => {
+      patched = true
+      helpers.raw(204, { 'Zotero-Server-ID': SERVER_ID, 'Last-Modified-Version': '11' }, '')
+    })
+
+    const batch = await lane.ctx.tools.execute({
+      calls: [
+        {
+          type: 'tool-call' as const,
+          id: ToolCallId('abort-metadata-proof'),
+          name: 'zotero_update_item',
+          arguments: JSON.stringify({
+            ref: 'zotero://user/0/item/TARGET01',
+            expectedVersion: 10,
+            set: { title: 'New' },
+          }),
+        },
+      ],
+      signal: controller.signal,
+      agent,
+    })
+
+    const result = batch.results[0]?.result
+    expect(result?.isError).toBe(true)
+    if (!result?.isError) throw new Error('the aborted update unexpectedly succeeded')
+    expect(result.error.info?.name).toBe('ZoteroWriteCommitUnknownError')
+    expect(result.error.info?.code).toBe(TOOL_ABORTED)
+    expect(result.content.at(-1)).toMatchObject({
+      type: 'text',
+      text: expect.stringContaining(WRITE_ABORTED_AFTER_DISPATCH_MESSAGE.slice(0, 40)),
+    })
+    expect(patched).toBe(true)
   })
 })

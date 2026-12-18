@@ -21,6 +21,7 @@ import {
   jobWaitFailedMessage,
 } from '../../src/job-runner.js'
 import { ZOTERO_NOT_RUNNING, ZoteroError } from '../../src/errors.js'
+import type { ResultDelivery } from '../../src/result-delivery.js'
 import { fakeExec, OWNER, ownerOf, registryOf } from '../helpers/job-runner-fixtures.js'
 
 describe('ZoteroJobRunner', () => {
@@ -72,6 +73,36 @@ describe('ZoteroJobRunner', () => {
     const jobs = await registryOf()
     expect(new ZoteroJobRunner().isAvailable).toBe(false)
     expect(new ZoteroJobRunner(() => jobs.registry).isAvailable).toBe(true)
+  })
+
+  it('resolves the delivery source at publish time so a remounted core is observed', async () => {
+    const jobs = await registryOf()
+    jobs.agentOf(OWNER)
+    const first = {
+      prepare: vi.fn(async () => undefined),
+      track: vi.fn((promise: Promise<unknown>) => promise),
+    }
+    const second = {
+      prepare: vi.fn(async () => undefined),
+      track: vi.fn((promise: Promise<unknown>) => promise),
+    }
+    let current = first
+    const runner = new ZoteroJobRunner(
+      () => jobs.registry,
+      undefined,
+      () => current as unknown as ResultDelivery,
+    )
+    const pending = runner.start({
+      label: 'delivery source job',
+      exec: fakeExec(),
+      run: async () => {
+        current = second
+        return 'done'
+      },
+    })
+    await pending.done
+    expect(first.prepare).not.toHaveBeenCalled()
+    expect(second.prepare).toHaveBeenCalledOnce()
   })
 
   it('formats job started and promoted messages by exact identity', () => {

@@ -7,9 +7,11 @@
  * call one nor how to read a result it cannot obtain.
  */
 import { expect, it } from 'vitest'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { admittedStep } from '../../helpers/tool-set.js'
 import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
 import {
+  NATIVE_READ_DELIVERY_SENTENCE,
   READ_EVIDENCE_SENTENCE,
   RESEARCH_SKILL_SENTENCE,
   ZOTERO_UNAVAILABLE_SENTENCE,
@@ -44,14 +46,28 @@ it('tells a step with no Zotero tool that the library is unavailable instead of 
   }
 })
 
-it('tells a step that admits Zotero tools how to reach the library', async () => {
+it('tells a native step that admits Zotero tools how to reach the library without naming run_code', async () => {
   const host = await setupHostLane({ writeEnabled: true })
   try {
     const agent = {}
     const zotero = await policyFor(host, agent, admitted(host, agent, ['zotero_search']))
-    expect(zotero).toContain(RESEARCH_SKILL_SENTENCE)
+    expect(zotero).not.toContain(RESEARCH_SKILL_SENTENCE)
+    expect(zotero).toContain(NATIVE_READ_DELIVERY_SENTENCE)
+    expect(zotero).not.toContain('run_code')
     expect(zotero).toContain(READ_EVIDENCE_SENTENCE)
     expect(zotero).not.toContain(ZOTERO_UNAVAILABLE_SENTENCE)
+
+    const search = host.tool('zotero_search')
+    if (!search) throw new Error('expected zotero_search definition')
+    const skill = defineTool({
+      name: 'skill',
+      description: 'Skill probe.',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: async () => 'ok',
+    })
+    const withSkill = await policyFor(host, agent, admittedStep(agent, [search, skill]))
+    expect(withSkill).toContain(RESEARCH_SKILL_SENTENCE)
   } finally {
     await host.teardown()
   }

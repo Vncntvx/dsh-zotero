@@ -162,6 +162,15 @@ export const WRITE_CONFLICT_MESSAGE =
   'The Zotero object changed between the read and the write (412). Run the tool again: it re-reads the ' +
   'current state and reapplies on top.'
 
+/**
+ * Shown when the Zotero instance changed between the plan approval and the
+ * write. Object keys are unique per instance, so the same key names a
+ * different object after a switch: the approved target no longer exists.
+ */
+export const WRITE_APPROVED_INSTANCE_CHANGED_MESSAGE =
+  'The Zotero instance changed after this write was approved, so the approved target no longer ' +
+  'exists. Read the item again and review the operation before writing.'
+
 /** Shown when Zotero answers a write with 428: the plugin always sends both preconditions on writes. */
 export const WRITE_PRECONDITION_REFUSED_MESSAGE =
   'Zotero required a precondition the plugin did not send (428). The plugin always sends the instance id ' +

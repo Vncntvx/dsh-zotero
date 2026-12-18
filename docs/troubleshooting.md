@@ -151,11 +151,11 @@
 - **原因**：本会话尚未调用任何读类工具（检索、浏览、详情、子对象、原文片段、附件定位、导出）；或会话创建于插件加载之前，Agent 没有可用的 Zotero 工具；或仅进行了写入与库外学术检索。文献轨迹只记录读类工具与导出，写入由审批卡记录，库外文献保存入库后才出现。
 - **排查**：先在对话中让 Agent 检索或读取文献库（如 `zotero_search`、`zotero_get`）；确认会话在插件加载后创建并重试；确认核心 `webEnabled` 开启。学术检索结果需保存进 Zotero 文献库后才会出现在轨迹里；轨迹反映 Agent 的工具调用。
 
-## 23. 学术检索组件因旧版密钥字段无法挂载
+## 23. 旧版密钥字段导致学术检索组件无法挂载或告警
 
-- **现象**：插件列表中的 `dsh-zotero/scholarly` 组件加载失败，错误消息含 `s2Key` / `ncbiKey` / `openalexKey`，并提示这些字段已改为凭据引用。
-- **原因**：旧版配置把 API 密钥字面量存进 `scholarly.config`；当前 schema 已删除这三个字段，组件挂载时对仍携带旧字段的 profile 显式拒绝（schemas 非严格校验会保留未知键，因此不做该检查就会静默丢失密钥）。
-- **修复**：打开当前 profile 的 `cordis.patch.yml`，从 `scholarly` 条目的 `config` 删除 `s2Key` / `ncbiKey` / `openalexKey`；在设置页「学术检索 → 数据源身份与密钥」把密钥重新输入到三个密码框（保存时把建议引用名 `S2_API_KEY` / `NCBI_API_KEY` / `OPENALEX_API_KEY` 写入配置，并把密钥值写入宿主凭据存储）；轮换旧密钥（旧值曾以明文存储，不会自动迁移）；重启 profile 后重试。
+- **现象**：`dsh-zotero/scholarly` 组件加载失败，错误消息含 `s2Key` / `ncbiKey` / `openalexKey` 并列出迁移步骤；或组件正常挂载，诊断记录出现一条 `scholarly.config.legacy-credential-fields` 告警。
+- **原因**：旧版配置把 API 密钥字面量存进 `scholarly.config`；当前 schema 已移除这三个字段。空字符串、纯空白与 `undefined` 在挂载时忽略；非空字符串不再生效，组件照常挂载并告警一次（只列字段名，不含值）；非字符串值使挂载被拒绝。
+- **修复**：打开当前 profile 的 `cordis.patch.yml`，从 `scholarly` 条目的 `config` 删除 `s2Key` / `ncbiKey` / `openalexKey`；在设置页「学术检索 → 数据源身份与密钥」把密钥重新输入到三个密码框（保存时把建议引用名 `S2_API_KEY` / `NCBI_API_KEY` / `OPENALEX_API_KEY` 写入配置，并把密钥值写入宿主凭据存储）；轮换旧密钥：旧值曾以明文存储。重启 profile 后重试。
 
 ## 24. 学术检索报 `ZOTERO_SCHOLARLY_CREDENTIAL_UNRESOLVED` / `ZOTERO_SCHOLARLY_CREDENTIALS_UNAVAILABLE`
 

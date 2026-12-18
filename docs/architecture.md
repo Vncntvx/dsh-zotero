@@ -6,7 +6,7 @@
 
 参见[组件默认值](../cordis.patch.yml)及[加载测试](../tests/host/composition.spec.ts)。面板通过 Remote 调用 Library，不调用模型工具。[阅读器](reader.md)在 Library 未挂载时也应可用。
 
-核心持有数据面与 Agent 能力。Library、阅读器、scholarly 和 enrichment 均依赖核心。Library 将本地文库请求转发给核心，阅读器复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer`、`EvidenceRanker` 和 `PassageLocator` 三个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。`PassageLocator` 用解析索引定位 `locatePassage` 的候选，未安装时回退到 Zotero 全文检索。
+核心持有数据面与 Agent 能力。Library 和 Reader 通过 `inject` 硬依赖核心；scholarly 与 enrichment 通过 `ctx.get('zotero')`/`ctx.inject(['zotero'])` 可选读取，缺核心时降级并 fail-closed。包根导出服务类供出厂 bundle 行使用；`dsh-zotero/cordis` 是显式函数入口（`name` 稳定为 `dsh-zotero`），供函数插件行或第三方 Cordis 组合。Library 将本地文库请求转发给核心，阅读器复用核心读取与写入，scholarly 授权外部检索，enrichment 提供只读产物查询与主动解析。核心通过 `FulltextEnhancer`、`EvidenceRanker` 和 `PassageLocator` 三个接口槽调用增强能力。`FulltextEnhancer` 提供两个只读方法，`lookup` 按来源查找 Markdown，`lookupArtifact` 按不透明产物 ID 解析本地产物。`PassageLocator` 用解析索引定位 `locatePassage` 的候选，未安装时回退到 Zotero 全文检索。
 
 组件卸载时撤槽、停止新准入、终止自己启动的解析与下载作业并等待清理；已接纳的前台读取作用域排空后释放。本地终端子进程使用上游 `scrubbedParentEnv()`：它在删减凭据形状与 `DSH_*` 之后补回宿主代理变量，使子进程与宿主使用同一网络路径；调用方显式传入的环境表按同一规则处理，但不补代理。卸载与等待在途请求由 `tests/host/lifecycle.spec.ts` 覆盖。
 
@@ -34,11 +34,11 @@
 
 解析 job 用真实 `ctx.jobs` 承载，按来源、模式与代次共享 `ParseFlight`，各会话只能读取或取消自己的任务。取消同步、幂等发出中止，`done` 在真实清理后落定；关闭界面只释放观察；明确取消、会话关闭或卸载撤销等待者，最后一个等待者离开才中止共享解析。重新解析使用新 generation，完整写入新产物后才原子切换源指针；失败或取消不删除上一份有效产物。共享、取消与最后等待者离开由 `tests/host/enrichment-parse-flight.spec.ts`、`tests/host/enrichment-parse-jobs-lifetime.spec.ts` 覆盖。
 
-普通条目的元数据审批绑定实例、条目身份与版本、原始快照、规范化修改和已解析的合集。预检生成差异，执行时重新计算并逐项核对指纹，防止审批期间目标或归属变化。单项 PATCH 后回读核验；批量 POST 仅在回显缺少内容证据时合并补读一次，不能用后续读取覆盖矛盾的回执。见[审批与批量清理测试](../tests/tools/write/metadata-cleanup.spec.ts)和[回执核验测试](../tests/local/write/metadata.spec.ts)。
+普通条目的元数据审批绑定实例、条目身份与版本、原始快照、规范化修改和已解析的合集。预检生成差异，执行时重新计算并逐项核对指纹，防止审批期间目标或归属变化。标注编辑的审批绑定实例、版本与该实例上的规范 ref；执行前比对实例，实例已切换则以 `ZOTERO_WRITE_CONFLICT` 拒绝，因为对象键按实例唯一。单项 PATCH 后回读核验；批量 POST 仅在回显缺少内容证据时合并补读一次，不能用后续读取覆盖矛盾的回执。见[审批与批量清理测试](../tests/tools/write/metadata-cleanup.spec.ts)和[回执核验测试](../tests/local/write/metadata.spec.ts)。
 
 ## 状态、存储与一致性
 
-已提交的传输配置若无法构建，service 保留提交状态，但把 `transport` 标为 `failed`；状态探针不再访问 provider，后续 provider 调用以 `ZOTERO_TRANSPORT_UNAVAILABLE` 失败。写入工具注册成功但 `zotero/write-enabled` 监听器失败时，`writeSurface` 标为 `degraded`，写入入口以 `ZOTERO_WRITE_SURFACE_FAILED` 失败；两者都在下一次成功应用后清除。降级、重试与诊断由 `tests/host/settings.spec.ts`、`tests/host/diagnostics.spec.ts` 覆盖。
+已提交的传输配置若无法构建，service 保留提交状态，把 `transport` 标为 `failed` 并注销写入工具；状态探针不再访问 provider，后续 provider 调用以 `ZOTERO_TRANSPORT_UNAVAILABLE` 失败。写入工具注册成功但 `zotero/write-enabled` 监听器失败时，`writeSurface` 标为 `degraded`，写入入口以 `ZOTERO_WRITE_SURFACE_FAILED` 失败；两者都在下一次成功应用后清除。降级、重试与诊断由 `tests/host/settings.spec.ts`、`tests/host/diagnostics.spec.ts` 覆盖。
 
 语义模型按物理模型键保存到 `<modelDir>/releases/r-<uuid>/`。安装器在隔离发布目录完成全部下载和摘要校验后，以原子替换 `<modelDir>/active.json` 作为唯一激活提交点；读取器只解析该指针选中的完整发布。强制重装失败保留旧指针，旧发布仅在新发布激活后清理。移除操作在同一模型锁下撤销指针并清理 catalog 管理的发布文件。`tests/unit/enrichment-model-installation.spec.ts` 覆盖旧指针保留与清理结算；`tests/host/enrichment/model-removal-safety.spec.ts` 覆盖移除。
 

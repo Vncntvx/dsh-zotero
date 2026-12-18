@@ -10,6 +10,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'
+import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.js'
 import {
   LIBRARY_WRITE_TOOL_NAMES,
@@ -172,8 +173,11 @@ export function readCapsTextOf(
   return `Page, passage, and reference caps (set on the dsh-zotero configuration page): ${andList(caps)}. Each listed cap rejects requests above its bound.${noteScan}`
 }
 
-const READ_DELIVERY_SENTENCE =
+export const READ_DELIVERY_SENTENCE =
   'Read tools return their declared structured values to run_code. Native responses over the inline budget include a bounded summary and a standard file block with the complete versioned JSON. Use the mapped file path with run_code Node file APIs to parse long single-line fields. Get include kinds read all children and full normalized bodies unless that kind has an explicit childPages window. Background job_output returns the same persisted file after completion.'
+
+export const NATIVE_READ_DELIVERY_SENTENCE =
+  'Read tools return their declared structured values directly. Responses over the inline budget include a bounded summary and a standard file block with the complete versioned JSON. Get include kinds read all children and full normalized bodies unless that kind has an explicit childPages window. Background job_output returns the same persisted file after completion.'
 
 const READ_FULLTEXT_SENTENCE =
   'zotero_retrieve mode="fulltext" reads one document (bounded by maxFulltextChars) in source order. complete=true reads the whole bounded document in one call: when the result names a spillRef, read that handle for the complete text; otherwise the result contains the complete text inline. Without complete, start at start=0 and repeat with start=nextStart plus the previous window\'s continuation token until isTruncated is false, concatenating each window text in order. Source or generation changes between windows are refused. Windows use inline or file delivery per budget; inputTruncated marks where the bound cut the source. A spillRef on the first window names a stored copy of the whole bounded document; read that handle when the complete text is wanted in one place. textFormat "markdown" is parsed Markdown; "text" is Zotero index text. When dsh-zotero/enrichment is composed, a source artifactId addresses a stored parsed artifact, including URL-sourced documents; a source ref addresses a Zotero attachment. Parsing requires explicit user submission of a target PDF.'
@@ -396,8 +400,9 @@ function writeGuidanceOf(
   config: Pick<ResolvedConfig, 'writeEnabled'>,
   surface?: ZoteroSurface,
 ): string {
+  if (surface === undefined)
+    return config.writeEnabled ? WRITE_POLICY_SENTENCE : WRITE_DISABLED_SENTENCE
   if (!config.writeEnabled) return WRITE_DISABLED_SENTENCE
-  if (surface === undefined) return WRITE_POLICY_SENTENCE
   if (surface.writes.length > 0) return writePolicyTextOf(surface.writes)
   return surface.reads.size > 0 ? WRITE_UNAVAILABLE_SENTENCE : ZOTERO_UNAVAILABLE_SENTENCE
 }
@@ -410,8 +415,16 @@ function writeGuidanceOf(
  * @param surface - the step's surface, or undefined outside a model step.
  * @returns the read paragraphs, in policy order.
  */
-function readParagraphsOf(config: ReadCapsConfig, surface?: ZoteroSurface): readonly string[] {
+function readParagraphsOf(
+  config: ReadCapsConfig,
+  surface?: ZoteroSurface,
+  names?: ReadonlySet<string>,
+): readonly string[] {
   if (surface !== undefined && surface.reads.size === 0) return []
+  const delivery =
+    names === undefined || names.has(RUN_CODE_NAME)
+      ? READ_DELIVERY_SENTENCE
+      : NATIVE_READ_DELIVERY_SENTENCE
   const routing =
     surface === undefined ? ZOTERO_READ_ROUTING_SENTENCE : readRoutingTextOf(surface.reads)
   const caps =
@@ -430,7 +443,7 @@ function readParagraphsOf(config: ReadCapsConfig, surface?: ZoteroSurface): read
           'Use zotero_search_parsed for lexical recall across stored MinerU Markdown. Check coverage and retain artifactId, generation, and verbatim offsets when using its passages.',
         ]
       : []),
-    READ_DELIVERY_SENTENCE,
+    delivery,
     READ_EVIDENCE_SENTENCE,
     ...fulltext,
   ]
@@ -447,12 +460,17 @@ function runtimeGuidanceOf(
     | 'writeEnabled'
   >,
   surface?: ZoteroSurface,
+  names?: ReadonlySet<string>,
 ): string {
-  const writeGuidance = writeGuidanceOf(config, surface)
   if (surface !== undefined && surface.reads.size === 0 && surface.writes.length === 0)
-    return writeGuidance
-
-  return [RESEARCH_SKILL_SENTENCE, ...readParagraphsOf(config, surface), writeGuidance].join('\n')
+    return ZOTERO_UNAVAILABLE_SENTENCE
+  const research =
+    names === undefined || (names.has('skill') && surface !== undefined && surface.reads.size > 0)
+  return [
+    ...(research ? [RESEARCH_SKILL_SENTENCE] : []),
+    ...readParagraphsOf(config, surface, names),
+    writeGuidanceOf(config, surface),
+  ].join('\n')
 }
 
 /** Register policy using the tool admission captured for each assembly. */
@@ -471,7 +489,7 @@ export function registerPromptSection(ctx: Context, config: () => ResolvedConfig
         CONNECTIVITY_POLICY_SENTENCE,
       ]
       const surface = names === undefined ? undefined : zoteroSurfaceOf(names)
-      return [...fixed, runtimeGuidanceOf(config(), surface)].join('\n')
+      return [...fixed, runtimeGuidanceOf(config(), surface, names)].join('\n')
     },
   })
 }

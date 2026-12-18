@@ -34,7 +34,11 @@ import { itemRef } from './write-refs.js'
 import { fetchItemKeyBatches } from './item-batch.js'
 import { proveItemRead } from './write-item-proof.js'
 import { PERSONAL_LIBRARY, requireWritableRef } from '../refs.js'
-import { committedUnverified, receiptOfCommitUnknown } from './write-verdicts.js'
+import {
+  committedUnverified,
+  receiptOfCommitUnknown,
+  rethrowAbortAfterDispatch,
+} from './write-verdicts.js'
 
 type Data = Record<string, unknown>
 export async function metadataRows(
@@ -349,7 +353,8 @@ export async function updateMetadata(
         )
           return uncertain
         return { ...result, version: saved.version, libraryVersion, unchanged: false }
-      } catch {
+      } catch (error) {
+        rethrowAbortAfterDispatch(error, signal)
         return uncertain
       }
     },

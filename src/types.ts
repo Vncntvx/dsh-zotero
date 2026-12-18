@@ -1190,6 +1190,8 @@ export interface ZoteroUpdateNoteRequest {
   markdown: string
   /** Host-owned baseline captured before approval. */
   approvedVersion?: number
+  /** The Zotero instance the approval was granted against. */
+  approvedServerId?: string
 }
 
 export interface ZoteroNoteTextFormatting {
@@ -1327,6 +1329,10 @@ export interface ZoteroCreateCollectionRequest {
   name: string
   /** The parent collection, as a ref or an exact name; omit for a top-level collection. */
   parent?: string
+  /** Host-owned instance baseline captured before approval. */
+  approvedServerId?: string
+  /** Host-owned parent baseline captured before approval. */
+  approvedParentKey?: string
 }
 
 export interface ZoteroCreateCollectionResult {
@@ -1486,7 +1492,18 @@ export interface ZoteroMetadataApproval {
   readonly fingerprints: readonly string[]
 }
 
-export type ZoteroUpdateItemRequest = { item: ZoteroObjectRef; expectedVersion: number } & (
+export type ZoteroUpdateItemRequest = {
+  item: ZoteroObjectRef
+  expectedVersion: number
+  /** Host-owned baseline captured before approval. */
+  approvedVersion?: number
+  /**
+   * The Zotero instance the approval was granted against. A write may only
+   * land on that instance: the same key names different objects in a different
+   * database.
+   */
+  approvedServerId?: string
+} & (
   | (ZoteroScalarEdit & { tagChanges?: never; approvedMetadata?: ZoteroMetadataApproval })
   | {
       set: Partial<Record<(typeof ZOTERO_UPDATABLE_ANNOTATION_FIELDS)[number], string>>
@@ -1715,6 +1732,7 @@ export type ZoteroWritePreflight =
       readonly operation: 'metadata'
       readonly request: ZoteroUpdateItemRequest | ZoteroBatchItemsRequest
     }
+  | { readonly operation: 'annotation-update'; readonly request: ZoteroUpdateItemRequest }
   | { readonly operation: 'createCollection'; readonly request: ZoteroCreateCollectionRequest }
   | { readonly operation: 'updateNote'; readonly request: ZoteroUpdateNoteRequest }
   | { readonly operation: 'deleteCollection'; readonly request: ZoteroDeleteCollectionRequest }
@@ -1727,12 +1745,31 @@ export type ZoteroWritePreflight =
 export type ZoteroWritePreflightResult =
   | { readonly kind: 'metadata'; readonly approval: ZoteroMetadataApproval; readonly plan: string }
   | {
+      readonly kind: 'annotation-update'
+      readonly target: {
+        readonly ref: string
+        readonly serverId: string
+        readonly version: number
+        readonly current: {
+          readonly annotationComment?: string
+          readonly annotationColor?: string
+          readonly annotationPageLabel?: string
+          readonly annotationType?: string
+        }
+      }
+      readonly plan: string
+    }
+  | {
       readonly kind: 'collection-delete'
       readonly target: ZoteroDeleteCollectionTarget
     }
   | {
       readonly kind: 'note-update'
       readonly target: { readonly ref: string; readonly serverId: string; readonly version: number }
+    }
+  | {
+      readonly kind: 'create-collection'
+      readonly target: { readonly serverId: string; readonly parentKey?: string }
     }
   | { readonly kind: 'item-delete'; readonly target: ZoteroDeleteItemTarget }
   | void

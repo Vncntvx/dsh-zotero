@@ -59,6 +59,9 @@ export function installServiceConfigLifecycle(
         failed = true
         diagnostics.sink.error('config.apply.failed', errorMessageOf(error))
         options.onApplyFailure?.(error)
+        // Record the transport failure before reconciling: the surface check
+        // reads it and retires every write tool on this failed attempt.
+        options.reconcileWriteSurface(config)
         return
       }
     }

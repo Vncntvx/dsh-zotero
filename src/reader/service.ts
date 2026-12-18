@@ -70,6 +70,18 @@ function requireReaderAccess(
   })
 }
 
+/**
+ * Reader editing capability follows the same principal split as its save
+ * path: an owner writes directly (`userWriteEnabled`), while a session
+ * invocation runs the agent tool (`writeEnabled`). A direct in-process call
+ * without a Remote invocation keeps the direct-edit default.
+ */
+function readerEditEnabled(ctx: Context, core: ZoteroService): boolean {
+  const principal = ctx.invocation?.peer.principal.kind
+  if (principal === undefined) return core.config.userWriteEnabled
+  return principal === 'owner' ? core.config.userWriteEnabled : core.config.writeEnabled
+}
+
 /** Owner Remote invocations write directly; agent sessions need the approval seam. */
 function requireOwnerWrite(ctx: Context, signal: AbortSignal, name: string): void {
   if (
@@ -224,8 +236,7 @@ export class ReaderService extends ZoteroRemoteService {
       )
     const view = (item: Awaited<ReturnType<typeof readParent>>) => ({
       ...itemViewOf(item),
-      ...((core.config.writeEnabled || core.config.userWriteEnabled) &&
-      attachmentRef.library.type === 'user'
+      ...(readerEditEnabled(this.ctx, core) && attachmentRef.library.type === 'user'
         ? { noteWriteEnabled: true }
         : {}),
     })
@@ -310,7 +321,7 @@ export class ReaderService extends ZoteroRemoteService {
       throw new ZoteroError('The target item is not a Zotero note.', ZOTERO_INVALID_ARGUMENT)
     const text = note.noteBody?.text ?? ''
     const runs =
-      core.config.userWriteEnabled &&
+      readerEditEnabled(this.ctx, core) &&
       item.library.type === 'user' &&
       item.library.id === 0 &&
       note.version !== undefined &&
@@ -469,7 +480,7 @@ export class ReaderService extends ZoteroRemoteService {
     return {
       ...result.page,
       userWriteEnabled:
-        core.config.userWriteEnabled && ref.library.type === 'user' && ref.library.id === 0,
+        readerEditEnabled(this.ctx, core) && ref.library.type === 'user' && ref.library.id === 0,
     }
   }
 

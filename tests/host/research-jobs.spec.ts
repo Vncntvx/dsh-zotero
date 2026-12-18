@@ -33,7 +33,7 @@ describe('Scholarly background handoff', () => {
         const runner = new ZoteroJobRunner(
           () => registry,
           undefined,
-          lane.ctx.zotero.researchResultDelivery(),
+          () => lane.ctx.zotero.researchResultDelivery(),
         )
         const exec = {
           name: 'scholarly_read',
