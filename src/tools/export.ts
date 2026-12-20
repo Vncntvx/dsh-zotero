@@ -11,9 +11,10 @@
 
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
-import type {} from '@deepseek-ai/dsh-fs'
+import type { FsWriteOutcome } from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-working-directory'
+import { diffLines } from 'diff'
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
@@ -76,7 +77,7 @@ const EXPORT_PARAMETERS = {
   outputFile: {
     type: 'string',
     description:
-      'Optional session-workspace path for the exported bibliography, translator, or CSV text.',
+      'Optional session-workspace path for the exported bibliography, translator, or CSV text. Existing targets follow the session filesystem write policy; read a file before overwriting it.',
   },
   ...RUN_IN_BACKGROUND_PARAMETER,
 } as const
@@ -98,6 +99,18 @@ const EXPORT_ITEM_PROPERTIES = {
   },
   title: { type: 'string' },
   entryIndex: { type: 'integer' },
+} as const
+
+const OUTPUT_FILE_RESULT_PROPERTIES = {
+  outputFileOperation: { type: 'string', enum: ['create', 'update'] },
+  outputFileDiff: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      added: { type: 'integer', required: true },
+      removed: { type: 'integer', required: true },
+    },
+  },
 } as const
 
 const EXPORT_OUTPUT_SCHEMA = {
@@ -142,6 +155,7 @@ const EXPORT_OUTPUT_SCHEMA = {
         locale: { type: 'string' },
         text: { type: 'string', required: true },
         outputFile: { type: 'string' },
+        ...OUTPUT_FILE_RESULT_PROPERTIES,
       },
     },
     {
@@ -151,6 +165,7 @@ const EXPORT_OUTPUT_SCHEMA = {
         format: { type: 'string', const: 'csv', required: true },
         text: { type: 'string', required: true },
         outputFile: { type: 'string' },
+        ...OUTPUT_FILE_RESULT_PROPERTIES,
       },
     },
     {
@@ -166,6 +181,7 @@ const EXPORT_OUTPUT_SCHEMA = {
         locale: { type: 'string' },
         text: { type: 'string', required: true },
         outputFile: { type: 'string' },
+        ...OUTPUT_FILE_RESULT_PROPERTIES,
         items: {
           type: 'array',
           required: true,
@@ -190,6 +206,32 @@ const EXPORT_OUTPUT_SCHEMA = {
 } as const
 
 type ExportOutput = InferValue<typeof EXPORT_OUTPUT_SCHEMA>
+
+interface ExportOutputFileDiff {
+  readonly added: number
+  readonly removed: number
+}
+
+/**
+ * Summarize the line-level change reported for an export write when the
+ * outcome carries a before-image. A create diffs from an empty file. An update
+ * without a before-image, or a diff that exceeds its 250 ms time budget,
+ * yields no summary.
+ */
+function outputFileDiffOf(
+  outcome: Pick<FsWriteOutcome, 'operation' | 'before' | 'after'>,
+): ExportOutputFileDiff | undefined {
+  if (outcome.operation === 'update' && outcome.before === null) return undefined
+  const changes = diffLines(outcome.before ?? '', outcome.after, { timeout: 250 })
+  if (changes === undefined) return undefined
+  let added = 0
+  let removed = 0
+  for (const change of changes) {
+    if (change.added) added += change.count
+    else if (change.removed) removed += change.count
+  }
+  return { added, removed }
+}
 
 /** The model-facing message for an empty refs list. */
 export const EXPORT_REFS_EMPTY_MESSAGE = 'refs must list at least one zotero:// item ref'
@@ -377,6 +419,8 @@ export function registerExportTool(
           run: async (signal, onProgress) => {
             let result: Awaited<ReturnType<typeof service.export>> & {
               outputFile?: string
+              outputFileOperation?: 'create' | 'update'
+              outputFileDiff?: ExportOutputFileDiff
             } = await service.export(request, signal, onProgress)
             if (result.format === 'citation') return result
             signal.throwIfAborted()
@@ -388,10 +432,19 @@ export function registerExportTool(
               const target = await fs!.resolve(exportArgs.outputFile.trim(), { cwd, signal })
               signal.throwIfAborted()
               const policy = policyService?.resolve({ session: session! })
-              await fs!.writeText(target, result.text, undefined, signal, policy)
-              const path = fs!.processPath(target)
+              const intent = await ctx.waterfall('fs/write-intent', target, exec, () => undefined)
               signal.throwIfAborted()
-              result = { ...result, outputFile: path }
+              const outcome = await fs!.writeText(target, result.text, intent, signal, policy)
+              ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, exec)
+              signal.throwIfAborted()
+              const path = fs!.processPath(target)
+              const diff = outputFileDiffOf(outcome)
+              result = {
+                ...result,
+                outputFile: path,
+                outputFileOperation: outcome.operation,
+                ...(diff === undefined ? {} : { outputFileDiff: diff }),
+              }
             }
             signal.throwIfAborted()
             return result

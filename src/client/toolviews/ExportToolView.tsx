@@ -47,6 +47,9 @@ export function ExportToolView(props: ExportToolViewProps) {
     items,
     rawText,
     job,
+    outputFile,
+    outputFileOperation,
+    outputFileDiff,
   } = useMemo(() => {
     const raw = resultTextOf(block) ?? ''
     const errSummary = errorSummaryOf(block, raw)
@@ -94,6 +97,9 @@ export function ExportToolView(props: ExportToolViewProps) {
       // surface.
       rawText: job === null && rowStateOf(block) === 'ok' ? (resultFirstTextOf(block) ?? '') : '',
       job,
+      outputFile: exportView?.outputFile ?? null,
+      outputFileOperation: exportView?.outputFileOperation ?? null,
+      outputFileDiff: exportView?.outputFileDiff ?? null,
     }
   }, [block, t])
 
@@ -117,6 +123,28 @@ export function ExportToolView(props: ExportToolViewProps) {
 
         return (
           <>
+            {outputFile !== null && (
+              <div className={css.coverageNotice}>
+                <span>{t('exportWrittenTo', { path: outputFile })}</span>
+                {outputFileOperation !== null && (
+                  <Tag tone={outputFileOperation === 'update' ? 'warning' : 'success'}>
+                    {t(
+                      outputFileOperation === 'update'
+                        ? 'exportFileOverwritten'
+                        : 'exportFileCreated',
+                    )}
+                  </Tag>
+                )}
+                {outputFileDiff !== null && (
+                  <span>
+                    {t('exportFileDiff', {
+                      added: outputFileDiff.added,
+                      removed: outputFileDiff.removed,
+                    })}
+                  </span>
+                )}
+              </div>
+            )}
             {job !== null ? (
               <div className={css.coverageNotice}>
                 {t('toolSummaryJobPending', { jobId: job.jobId })}

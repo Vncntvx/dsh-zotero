@@ -275,8 +275,8 @@ zotero_search_parsed(query="洪水风险", scope={kind: "library", library: {typ
 
 ## zotero_export
 
-输出字段（按结果臂）： `citations`、`format`、`items`、`jobId`、`kind`、`locale`、`message`、`outputFile`、`resultSessionId`、`style`、`text`、`timeoutMs`。
-文件导出可传 `outputFile`（非空路径，适用于书目、translator 文本及 `csv` 格式，不适用于 `citation`）。文件路径按调用会话的当前工作目录解析，由 Harness 文件系统按该会话的沙箱策略写入；写入失败会使工具或后台任务失败。若调用会话处于远端执行主机（`workingDirectory.host(session)` 非空），`outputFile` 会在入队前与写盘前被检查并以 `TOOL_CONTEXT_UNAVAILABLE` 拒绝，因为本地文件系统无法写入该主机的工作区。前台、显式后台和超时提升均在文件写入与超预算或后台所需的内部持久化完成后才结束。写盘不等于会话交付：需要把文件列入本次会话的交付物时，由模型另行调用 Harness 的 `present` 工具声明该路径。
+输出字段（按结果臂）： `citations`、`format`、`items`、`jobId`、`kind`、`locale`、`message`、`outputFile`、`outputFileDiff`、`outputFileOperation`、`resultSessionId`、`style`、`text`、`timeoutMs`。
+文件导出可传 `outputFile`（非空路径，仅适用于书目、translator 文本及 `csv` 格式；`citation` 不接受）。Harness 文件系统按调用会话的当前工作目录解析路径，并按该会话的沙箱策略写入。写入前，目标先交给宿主挂载的 `fs/write-intent` 策略判定；例如读前写或版本观察策略会拒绝覆盖未读或已改动的文件。写入成功后，工具发出 `fs/observed` 观察事件，宿主据此捕获该工作区文件的变更；写入失败会使工具调用或后台任务失败。结果还包含 `outputFileOperation`（`create` 或 `update`）；能取得写前内容时，结果还包含 `outputFileDiff`，按行统计 `added` 和 `removed`（provider 未提供写前内容时省略）。调用会话位于远端执行主机（`workingDirectory.host(session)` 非空）时，`outputFile` 在入队前和写盘前都会检查，并以 `TOOL_CONTEXT_UNAVAILABLE` 拒绝：本地文件系统无法写入该主机的工作区。前台、显式后台和超时提升都在完成文件写入以及超预算或后台所需的内部持久化后才结束。写盘不等于会话交付：需要把文件列入本次会话的交付物时，由模型另行调用 Harness 的 `present` 工具声明该路径。
 
 生成格式化引用或导出数据文件。
 

@@ -222,6 +222,12 @@ interface ZoteroExportPresentationMeta {
   readonly refs: string[]
   /** Exported refs beyond the bounded list. */
   readonly refsOmitted: number
+  /** Resolved workspace path the export wrote, when outputFile was requested. */
+  readonly outputFile?: string
+  /** Whether the export created the target or replaced an existing file. */
+  readonly outputFileOperation?: 'create' | 'update'
+  /** Line-level change summary reported by the provider for the written file. */
+  readonly outputFileDiff?: { readonly added: number; readonly removed: number }
   /**
    * The bounded per-document items (first {@link MAX_PRESENTATION_EXPORT_REFS},
    * without their entry text, which the byte budget drops wholesale rather
@@ -605,9 +611,10 @@ export function projectRetrieveMeta(
  * so they report the requested ref count instead of inventing an item count.
  * The exported ref list is itemized up to {@link MAX_PRESENTATION_EXPORT_REFS}
  * entries, and the translator formats carry their per-document items (ref,
- * key, and title, never the entry text) in the same bound. The byte-budget
- * guard may drop them entirely (see `boundedPresentationMeta`), never part
- * of it.
+ * key, and title, never the entry text) in the same bound. Written-file facts
+ * (path, create/replace, line change summary) are summary scalars and remain
+ * when the byte-budget guard drops the per-document items (see
+ * `boundedPresentationMeta`).
  * @param value - the canonical export result.
  * @param refs - the exported refs, in the caller's order; their count is the request size.
  * @returns the bounded projection.
@@ -619,6 +626,9 @@ export function projectExportMeta(
     readonly locale?: string
     readonly citations?: readonly { readonly ref: string; readonly text: string }[]
     readonly text?: string
+    readonly outputFile?: string
+    readonly outputFileOperation?: 'create' | 'update'
+    readonly outputFileDiff?: { readonly added: number; readonly removed: number }
     readonly items?: readonly ZoteroExportPresentationItem[]
   },
   refs: readonly string[],
@@ -634,6 +644,11 @@ export function projectExportMeta(
       : { locale: truncateChars(value.locale, MAX_PRESENTATION_GET_TITLE_CHARS) }),
     refs: [...refs.slice(0, MAX_PRESENTATION_EXPORT_REFS)],
     refsOmitted: Math.max(0, refs.length - MAX_PRESENTATION_EXPORT_REFS),
+    ...(value.outputFile === undefined ? {} : { outputFile: value.outputFile }),
+    ...(value.outputFileOperation === undefined
+      ? {}
+      : { outputFileOperation: value.outputFileOperation }),
+    ...(value.outputFileDiff === undefined ? {} : { outputFileDiff: value.outputFileDiff }),
   }
   if (value.format === 'citation') {
     return { ...base, count: value.citations?.length ?? 0 }

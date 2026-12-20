@@ -9,10 +9,34 @@ export interface ExportMetaView {
   readonly locale: string | null
   readonly refs: readonly string[]
   readonly refsOmitted: number
+  /** Resolved workspace path the export wrote, when present. */
+  readonly outputFile: string | null
+  /** Whether the written target was created or replaced. */
+  readonly outputFileOperation: 'create' | 'update' | null
+  /** Line-level change summary for the written target, when present. */
+  readonly outputFileDiff: { readonly added: number; readonly removed: number } | null
   /** The bounded per-document items; empty when the projection carried none. */
   readonly items: readonly ExportDocumentItem[]
   /** True when the meta budget dropped the detail rows behind these facts. */
   readonly detailOmitted: boolean
+}
+
+function exportOutputFileDiffOf(
+  value: unknown,
+): { readonly added: number; readonly removed: number } | null {
+  if (!isRecord(value)) return null
+  const added = numberField(value, 'added')
+  const removed = numberField(value, 'removed')
+  if (
+    added === undefined ||
+    removed === undefined ||
+    !Number.isSafeInteger(added) ||
+    !Number.isSafeInteger(removed) ||
+    added < 0 ||
+    removed < 0
+  )
+    return null
+  return { added, removed }
 }
 
 /** The bounded per-document items of an export projection; malformed rows are dropped. */
@@ -77,12 +101,16 @@ function exportItemsOf(value: unknown): ExportDocumentItem[] {
 }
 
 export function exportMetaOf(meta: Record<string, unknown>): ExportMetaView {
+  const operation = stringField(meta, 'outputFileOperation')
   return {
     format: stringField(meta, 'format') ?? null,
     style: stringField(meta, 'style') ?? null,
     locale: stringField(meta, 'locale') ?? null,
     refs: stringArrayOf(meta['refs']),
     refsOmitted: numberField(meta, 'refsOmitted') ?? 0,
+    outputFile: stringField(meta, 'outputFile') ?? null,
+    outputFileOperation: operation === 'create' || operation === 'update' ? operation : null,
+    outputFileDiff: exportOutputFileDiffOf(meta['outputFileDiff']),
     items: exportItemsOf(meta['items']),
     detailOmitted: detailOmittedOf(meta),
   }

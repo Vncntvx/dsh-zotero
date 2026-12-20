@@ -242,8 +242,15 @@ describe('zotero_export jobs', () => {
           targetKey: `key:${path}`,
           displayPath: path.startsWith('/') ? path : `${opts?.cwd ?? ''}/${path}`,
         }),
-        writeText: async (target: { displayPath: string }, content: string) => {
+        writeText: async (
+          target: { displayPath: string },
+          content: string,
+          _intent?: unknown,
+          _signal?: AbortSignal,
+          _policy?: unknown,
+        ) => {
           writtenFiles[target.displayPath] = content
+          return { operation: 'create', version: 'v1', before: null, after: content }
         },
         processPath: (target: { displayPath: string }) => target.displayPath,
       } as never)

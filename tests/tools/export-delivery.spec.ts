@@ -1,10 +1,7 @@
-import { serveExportText } from '../helpers/server/export.ts'
 import { sandboxFixture } from '../helpers/sandbox-paths.ts'
 import { tmpdir } from 'node:os'
 /** Export completion includes atomic file publication and durable result delivery. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { SandboxedFileSystem } from '@deepseek-ai/dsh-fs-sandbox'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setupHostLane, expectValue, type HostLane } from '../helpers/lanes/host-lane.ts'
@@ -14,6 +11,7 @@ import { composeRealJobs, type RealJobs } from '../helpers/real-jobs.ts'
 import { batchJobIdOf as jobIdOf } from '../helpers/job-results.ts'
 import { resultStorage } from '../helpers/result-storage.ts'
 import { deferred } from '../helpers/sync.ts'
+import { prepareExport } from '../helpers/export-lane.ts'
 
 let lane: HostLane
 let directory: string
@@ -35,54 +33,7 @@ function prepare(
   outputFile = 'references.ris',
   initialHost?: { readonly id: string; readonly cwd: string },
 ) {
-  const append = vi.fn()
-  const session = {
-    header: { id: 'delivery-session', cwd: directory },
-    append,
-    seq: 0,
-    snapshotEvents: () => [],
-    readonlyView: () => session,
-  }
-  const policy = vi.fn(() => ({ mode, workspaceRoot: directory }))
-  // External service stubs model the owning session and its policy; the actual
-  // filesystem below performs atomic writes and enforces this policy.
-  lane.ctx.provide('sandboxPolicy', { defaultMode: 'workspace-write', resolve: policy } as never)
-  new SandboxedFileSystem(lane.ctx, { cwd: directory, diffBasisMaxBytes: 1024 * 1024 })
-  let host = initialHost
-  lane.ctx.provide('workingDirectory', {
-    ensure: async () => directory,
-    host: () => host,
-  } as never)
-  const setHost = (next: { readonly id: string; readonly cwd: string } | undefined) => {
-    host = next
-  }
-  serveExportText(lane.mock, 'TY  - JOUR\n' + 'x'.repeat(17_000))
-  if (!lane.ctx.get('attachments')) resultStorage(lane.ctx)
-  const saveText = vi.fn(async () => ({
-    locator: 'spill://export',
-    bytes: 17011,
-    retrievalHint: 'read spill',
-  }))
-  lane.ctx.provide('spillStore', { saveText } as never)
-  const invoke = (background: boolean, signal = new AbortController().signal) =>
-    lane.ctx.tools.execute({
-      calls: [
-        {
-          type: 'tool-call',
-          id: ToolCallId('delivery-call'),
-          name: 'zotero_export',
-          arguments: JSON.stringify({
-            refs: ['zotero://user/0/item/ABCD1234'],
-            format: 'ris',
-            outputFile,
-            ...(background ? { run_in_background: true } : {}),
-          }),
-        },
-      ],
-      signal,
-      agent: { session } as never,
-    })
-  return { append, policy, saveText, session, invoke, setHost }
+  return prepareExport(lane, directory, mode, outputFile, initialHost)
 }
 
 /** The owner session every lane call carries. */

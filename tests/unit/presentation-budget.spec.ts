@@ -68,6 +68,32 @@ describe('boundedPresentationMeta', () => {
     expect(bounded).toEqual({ detailOmitted: true, format: 'bibtex', requested: 1, refsOmitted: 0 })
   })
 
+  it('keeps the written-file facts when an over-budget export drops its items', () => {
+    const filler = 'x'.repeat(MAX_PRESENTATION_META_BYTES)
+    const meta = projectExportMeta(
+      {
+        format: 'bibtex',
+        text: 'raw',
+        outputFile: '/workspace/references.bib',
+        outputFileOperation: 'update',
+        outputFileDiff: { added: 2, removed: 1 },
+        items: [{ ref: 'zotero://user/0/item/AAAAAAA1', title: filler }],
+      },
+      ['zotero://user/0/item/AAAAAAA1'],
+    )
+    const bounded = boundedPresentationMeta(meta, ['items'])
+    expect(bounded).toEqual({
+      detailOmitted: true,
+      format: 'bibtex',
+      requested: 1,
+      refs: ['zotero://user/0/item/AAAAAAA1'],
+      refsOmitted: 0,
+      outputFile: '/workspace/references.bib',
+      outputFileOperation: 'update',
+      outputFileDiff: { added: 2, removed: 1 },
+    })
+  })
+
   it('honors the byte budget at the exact boundary', () => {
     // Size the payload against the measured envelope so the fit is exact.
     const envelope = Buffer.byteLength(JSON.stringify({ count: 1, title: '' }), 'utf8')

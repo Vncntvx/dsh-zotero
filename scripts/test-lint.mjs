@@ -100,7 +100,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/settings/scholarly-form.spec.tsx': 434,
   'tests/client/settings/ZoteroSettingsSection.spec.tsx': 515,
   'tests/client/slot-crash-intake.spec.ts': 443,
-  'tests/client/sources/decoders.spec.ts': 489,
+  'tests/client/sources/decoders.spec.ts': 407,
   'tests/client/sources/reducer-evidence.spec.ts': 482,
   'tests/client/sources/reducer-outputs.spec.ts': 652,
   'tests/client/sources/reducer.spec.ts': 672,
