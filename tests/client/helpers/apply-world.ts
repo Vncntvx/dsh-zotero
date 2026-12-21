@@ -10,6 +10,7 @@ import {
   ENRICHMENT_SETTINGS_NAMESPACE,
   SCHOLARLY_SETTINGS_NAMESPACE,
   ZOTERO_SETTINGS_NAMESPACE,
+  READER_SETTINGS_NAMESPACE,
 } from '../../../src/settings-namespace.ts'
 import { ZOTERO_LIBRARY_SETTINGS_NAMESPACE } from '../../../src/contract.ts'
 import {
@@ -30,8 +31,17 @@ import {
   type FakeSessionListState,
 } from './fake-sessions.ts'
 import type { FakeInjectedEntry, FakeSlotsEntry } from './fake-slot-types.ts'
+import {
+  conversationPort,
+  remoteEventsPort,
+  resourcesPort,
+  sidebarRightPort,
+  sidebarTabsPort,
+  worldExtras,
+  type FakeApplyWorldExtras,
+} from './apply-world-ports.ts'
 
-export interface FakeApplyWorld {
+export interface FakeApplyWorld extends FakeApplyWorldExtras {
   ctx: unknown
   /** The session list snapshot served through `ctx.sessions` / `ctx.get('sessions')`. */
   sessionList: FakeSessionListState
@@ -51,6 +61,7 @@ export interface FakeApplyWorld {
   scholarlyScope: ReturnType<typeof fakeScope>
   /** The `enrichment` namespace's form. */
   enrichmentScope: ReturnType<typeof fakeScope>
+  readerScope: ReturnType<typeof fakeScope>
   status: () => Promise<unknown>
   resolveAttachment: (ref: string) => Promise<unknown>
   libraryWire: FakeLibraryWire
@@ -60,12 +71,19 @@ export interface FakeApplyWorld {
   uiDisposes: number
   /** Conversation Node definitions registered through `uiConversation.events`. */
   eventDefinitions: Array<{ kind: string }>
+  /** Text-interaction handlers registered through `uiConversation.interactions`. */
+  interactionDefinitions: Array<Record<string, unknown>>
   /** Disposers run for those definitions. */
   eventDisposes: number
   /** Every address the `sidebarRight` service was asked to open. */
   openResourceCalls: string[]
   /** Every in-session resource open, with its captured presentation params. */
-  openResourceInCalls: Array<{ sessionId: string; address: string; params?: unknown }>
+  openResourceInCalls: Array<{
+    sessionId: string
+    address: string
+    params?: unknown
+    replaceTab?: string
+  }>
   /** Every page the `sidebarRight` service was asked to open, with its captured session. */
   openTabCalls: Array<{ sessionId?: string; kind: string }>
   /** Every protocol URL the Remote namespace was asked to launch. */
@@ -101,6 +119,7 @@ export interface FakeApplyWorld {
 export function fakeWorld(
   mountRejects: unknown = undefined,
   injectRejects: unknown = undefined,
+  options: { conversation?: boolean } = {},
 ): FakeApplyWorld {
   const dictionaries: FakeApplyWorld['dictionaries'] = []
   const injected: FakeInjectedEntry[] = []
@@ -115,6 +134,7 @@ export function fakeWorld(
   const libraryScope = fakeScope()
   const scholarlyScope = fakeScope()
   const enrichmentScope = fakeScope()
+  const readerScope = fakeScope()
   // Keep shared forms distinct: library flags written through the core form do not apply.
   // Resolve world.scope live so settings-gating specs can replace the core form.
   const forms: Record<string, ReturnType<typeof fakeScope>> = {
@@ -148,6 +168,7 @@ export function fakeWorld(
     libraryScope,
     scholarlyScope,
     enrichmentScope,
+    readerScope,
     status: async () => ({ ok: true, value: { connected: true } }),
     resolveAttachment: async (ref: string) => ({ ok: true, value: { ref, kind: 'file' } }),
     libraryWire: fakeLibraryWire(),
@@ -155,6 +176,7 @@ export function fakeWorld(
     uiDisposes: 0,
     disposeOrder: [],
     eventDefinitions: [],
+    interactionDefinitions: [],
     eventDisposes: 0,
     openResourceCalls: [],
     openResourceInCalls: [],
@@ -169,13 +191,14 @@ export function fakeWorld(
     grantedActions,
     whileServedRegistrations,
     whileServedDisposes: 0,
+    ...worldExtras(),
   }
   // Effects belong to the active fiber; disposing it unwinds its registrations.
   let collector: Array<() => void> | undefined
   const parseRuntime = createParseRuntimeStub()
   const ctx = {
     ...parseRuntime,
-    resources: { register: () => () => {} },
+    resources: resourcesPort(world),
     ...fakeSessionsContext(() => world.sessionList, parseRuntime),
     effect: (register: () => unknown): (() => void) => {
       const dispose = register()
@@ -184,9 +207,12 @@ export function fakeWorld(
       collector?.push(disposer)
       return disposer
     },
+    logger: { debug: () => {}, warn: () => {}, info: () => {}, error: () => {} },
     locale: {
       register: (ns: string, dict: unknown) => void dictionaries.push({ ns, dict }),
       bind: () => (key: string) => key,
+      getSnapshot: () => ({ active: 'en' }),
+      subscribe: (_listener: () => void) => () => {},
     },
     remoteAccess: createRemoteAccessStub(world.grantedActions),
     remote: {
@@ -195,7 +221,7 @@ export function fakeWorld(
         if (mountRejects !== undefined) throw mountRejects
         return () => void (world.mountDisposes += 1)
       },
-      $on: (_event: string, _listener: (payload: unknown) => void) => () => undefined,
+      ...remoteEventsPort(world),
       credentials: emptyCredentialPort,
       models: createModelsRemoteStub(),
       zotero: createRemoteZoteroStub(world),
@@ -235,6 +261,11 @@ export function fakeWorld(
       get: (id: string) => {
         formIds.push(id)
         if (id === ZOTERO_SETTINGS_NAMESPACE) return world.scope
+        if (
+          id === READER_SETTINGS_NAMESPACE &&
+          world.servedNamespaces?.has(READER_SETTINGS_NAMESPACE)
+        )
+          return world.readerScope
         // An unknown namespace reads as permanently unavailable, exactly like
         // the real mirror: the form exists but no served section names it.
         return forms[id] ?? fakeScope({ status: 'unavailable' })
@@ -255,44 +286,9 @@ export function fakeWorld(
       },
     },
     inputTriggers: { registerSource: () => () => {} },
-    uiConversation: {
-      userText: { register: () => () => {} },
-      events: {
-        register: (definition: { kind: string }) => {
-          world.eventDefinitions.push(definition)
-          return () => {
-            world.eventDisposes += 1
-          }
-        },
-      },
-    },
-    sidebarRight: {
-      openTabs: { getSnapshot: () => [], subscribe: () => () => {} },
-      openResource: (url: string) => {
-        world.openResourceCalls.push(url)
-      },
-      openResourceIn: (sessionId: string, address: string, options?: { params?: unknown }) => {
-        world.openResourceInCalls.push({ sessionId, address, params: options?.params })
-      },
-      openTab: (kind: string) => {
-        world.openTabCalls.push({ kind })
-      },
-      openTabIn: (sessionId: string, kind: string) => {
-        world.openTabCalls.push({ sessionId, kind })
-      },
-    },
-    sidebarRightTabs: {
-      register: (definition: unknown) => {
-        world.sidebarRightTabDefinitions.push(definition)
-        return () => {
-          world.sidebarRightTabDisposes += 1
-        }
-      },
-      get: (kind: string) =>
-        world.sidebarRightTabDefinitions.find(
-          (definition) => (definition as { kind?: string }).kind === kind,
-        ),
-    },
+    ...conversationPort(world, options),
+    sidebarRight: sidebarRightPort(world),
+    ...sidebarTabsPort(world),
     contextMenus: createFakeContextMenus(world),
     slots: {
       inject: (name: string, register: () => unknown) => {

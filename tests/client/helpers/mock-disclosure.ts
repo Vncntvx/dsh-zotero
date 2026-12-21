@@ -43,5 +43,8 @@ export function createToolViewProps<TToolName extends string>(props: {
     loadImage: vi.fn(),
     inspect: props.inspect,
     useZoteroClient: props.useZoteroClient ?? (() => zoteroClientStub()),
+    useSession: (select: (value: { sessionId: string }) => unknown) =>
+      select({ sessionId: 'session' }),
+    useAccess: () => true,
   } as unknown as MockToolViewProps<TToolName>
 }

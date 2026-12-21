@@ -284,7 +284,7 @@ describe('the documentation set stays complete', () => {
     expect(zh).toContain('15 个写工具')
     expect(zh).toContain('7 个学术检索工具')
     const en = docOf('docs/features.en.md')
-    expect(en).toContain('nine read-only tools')
+    expect(en).toContain('ten read-only tools')
     expect(en).toContain('fifteen tools that write only to the personal library')
     expect(en).toContain('seven external tools')
   })

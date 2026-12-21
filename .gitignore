@@ -34,6 +34,7 @@ progress.md
 .nonce
 .plan-attestation
 .stop_blocks
+.planning/
 
 # Local dev overlays carry absolute checkout paths; ship the templates instead
 dev.cordis.yml

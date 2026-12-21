@@ -95,6 +95,10 @@ const READER_CAPTURE_ANSWER = 'Synthetic PNG received with source provenance.'
 const READER_CAPTURE_FAILURE = 'Synthetic image or source provenance missing.'
 const READER_ANNOTATION_COMMENT = 'Synthetic Reader browser write probe'
 const READER_TRANSLATION = '合成文献段落译文。'
+const QUESTION_PROBE = process.argv.includes('--structured-disambiguation')
+const QUESTION_PROMPT = 'Choose the local Zotero F7 fixture collection.'
+const QUESTION_REF = 'zotero://user/0/collection/AAAA0002?server=F7-browser'
+const QUESTION_RECEIPT = 'Selected the second fixture collection.'
 
 /** @param {string[]} args */
 async function runDsh(args) {
@@ -547,6 +551,8 @@ async function pinDocumentsDirectory(readerModelPort) {
   const entries = [
     `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(documents)}`,
   ]
+  if (QUESTION_PROBE)
+    entries.push(`- id: zotero\n  config:\n    baseUrl: http://127.0.0.1:${readerModelPort}/api`)
   if (READER_ZOTERO_BASE_URL !== undefined) {
     entries.push(
       `- id: zotero\n  config:\n    baseUrl: ${JSON.stringify(READER_ZOTERO_BASE_URL)}\n    userWriteEnabled: ${READER_RESULT_NOTE_PREVIEW}${READER_EVIDENCE_REF === undefined ? '' : '\n    fulltextChunkWords: 4'}`,
@@ -583,6 +589,31 @@ async function pinDocumentsDirectory(readerModelPort) {
 async function startCitationModel() {
   let captureReceived = false
   const server = createHttpServer((request, response) => {
+    if (QUESTION_PROBE && request.url?.split('?')[0] === '/api/users/0/collections') {
+      response.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Last-Modified-Version': '1',
+        'Zotero-Server-ID': 'F7-browser',
+        'Total-Results': '4',
+      })
+      response.end(
+        JSON.stringify([
+          { key: 'PPPP0001', version: 1, data: { name: 'First' } },
+          { key: 'PPPP0002', version: 1, data: { name: 'Second' } },
+          {
+            key: 'AAAA0001',
+            version: 1,
+            data: { name: 'F7 fixture', parentCollection: 'PPPP0001' },
+          },
+          {
+            key: 'AAAA0002',
+            version: 1,
+            data: { name: 'F7 fixture', parentCollection: 'PPPP0002' },
+          },
+        ]),
+      )
+      return
+    }
     if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
       response.writeHead(404).end()
       return
@@ -609,6 +640,13 @@ async function startCitationModel() {
           : String(content ?? '')
       const last = messages.at(-1)
       const lastContent = JSON.stringify(last?.content ?? '')
+      const questionMessages = QUESTION_PROBE ? JSON.stringify(messages) : ''
+      const questionTurn =
+        QUESTION_PROBE &&
+        messages.some(
+          ({ role, content }) => role === 'user' && textOf(content).includes(QUESTION_PROMPT),
+        )
+      const questionCalled = questionMessages.includes('call_structured_selection')
       // The one-shot capture probe checks the same user message for both the
       // source and the image. Harness may append reminders after that message.
       const capture =
@@ -628,46 +666,64 @@ async function startCitationModel() {
       )
       const captureContent = capture ? JSON.stringify(capture.content ?? '') : ''
       if (capture) captureReceived = true
-      const answer = capture
-        ? captureContent.includes('data:image/png;base64,iVBORw0KGgo') &&
-          captureContent.includes('attachmentRef') &&
-          captureContent.includes('sha256:')
-          ? READER_CAPTURE_ANSWER
-          : READER_CAPTURE_FAILURE
-        : translation
-          ? READER_TRANSLATION
-          : last?.role === 'tool'
-            ? READER_SEMANTIC_MODEL_DIR === undefined ||
-              /meaning only|query words and meaning/.test(lastContent)
-              ? READER_EVIDENCE_ANSWER
-              : 'Synthetic evidence receipt lacked a semantic match.'
-            : READER_ANSWER
+      const answer =
+        questionTurn && questionCalled
+          ? questionMessages.includes(QUESTION_REF)
+            ? QUESTION_RECEIPT
+            : 'Structured selection did not return the expected ref.'
+          : capture
+            ? captureContent.includes('data:image/png;base64,iVBORw0KGgo') &&
+              captureContent.includes('attachmentRef') &&
+              captureContent.includes('sha256:')
+              ? READER_CAPTURE_ANSWER
+              : READER_CAPTURE_FAILURE
+            : translation
+              ? READER_TRANSLATION
+              : last?.role === 'tool'
+                ? READER_SEMANTIC_MODEL_DIR === undefined ||
+                  /meaning only|query words and meaning/.test(lastContent)
+                  ? READER_EVIDENCE_ANSWER
+                  : 'Synthetic evidence receipt lacked a semantic match.'
+                : READER_ANSWER
       const retrieve =
         READER_EVIDENCE_REF !== undefined &&
         last?.role === 'user' &&
         lastContent.includes(READER_EVIDENCE_PROMPT)
-      const calls = retrieve
-        ? [
-            {
-              index: 0,
-              id: 'call_reader_evidence',
-              type: 'function',
-              function: {
-                name: 'zotero_retrieve',
-                arguments: JSON.stringify({
-                  mode: 'evidence',
-                  ref: READER_EVIDENCE_REF,
-                  query:
-                    READER_SEMANTIC_MODEL_DIR === undefined
-                      ? 'Methods findings'
-                      : 'Methods and findings',
-                  sources: ['fulltext'],
-                  passages: 1,
-                }),
+      const calls =
+        questionTurn && !questionCalled
+          ? [
+              {
+                index: 0,
+                id: 'call_structured_selection',
+                type: 'function',
+                function: {
+                  name: 'zotero_resolve_ambiguity',
+                  arguments: JSON.stringify({ kind: 'collection', name: 'F7 fixture' }),
+                },
               },
-            },
-          ]
-        : undefined
+            ]
+          : retrieve
+            ? [
+                {
+                  index: 0,
+                  id: 'call_reader_evidence',
+                  type: 'function',
+                  function: {
+                    name: 'zotero_retrieve',
+                    arguments: JSON.stringify({
+                      mode: 'evidence',
+                      ref: READER_EVIDENCE_REF,
+                      query:
+                        READER_SEMANTIC_MODEL_DIR === undefined
+                          ? 'Methods findings'
+                          : 'Methods and findings',
+                      sources: ['fulltext'],
+                      passages: 1,
+                    }),
+                  },
+                },
+              ]
+            : undefined
       response.writeHead(200, { 'Content-Type': 'text/event-stream' })
       for (const [delta, finish_reason] of [
         [
@@ -708,6 +764,8 @@ async function initializeProfile() {
 }
 
 async function main() {
+  if (QUESTION_PROBE && (!process.argv.includes('--browser') || READER_FIXTURE_TITLE !== undefined))
+    throw new Error('--structured-disambiguation needs --browser and its own synthetic profile.')
   if (READER_WRITE_PROBE_REF !== undefined && !READER_RESULT_NOTE_PREVIEW)
     throw new Error('The browser write probe requires --reader-result-note-preview')
   if (READER_RESULT_NOTE_WRITE && READER_WRITE_PROBE_REF === undefined)
@@ -742,7 +800,8 @@ async function main() {
 
   await runDsh(['plugin', '--profile', PROFILE, 'add', tarball])
   await verifyInstalledEntries()
-  const citationModel = READER_FIXTURE_TITLE === undefined ? undefined : await startCitationModel()
+  const citationModel =
+    READER_FIXTURE_TITLE === undefined && !QUESTION_PROBE ? undefined : await startCitationModel()
   try {
     if (!process.argv.includes('--install-only')) await pinDocumentsDirectory(citationModel?.port)
 
@@ -781,7 +840,7 @@ async function serveOnce(port) {
     // once its boot output exceeds the pipe buffer.
     stdio: ['ignore', logFd, logFd],
     env:
-      READER_FIXTURE_TITLE === undefined
+      READER_FIXTURE_TITLE === undefined && !QUESTION_PROBE
         ? ENV
         : { ...ENV, ZOTERO_READER_SMOKE_KEY: 'synthetic-fixture' },
   })
@@ -974,6 +1033,21 @@ async function verifyBrowser(port, cookie) {
     }
     if (pageErrors.length > 0) {
       throw new Error(`browser page errors: ${pageErrors.join('; ')}`)
+    }
+    if (QUESTION_PROBE) {
+      await page.locator('[contenteditable="true"]:visible').fill(QUESTION_PROMPT)
+      await page.getByRole('button', { name: 'Send message', exact: true }).click()
+      const question = page.locator('[data-question-key]')
+      try {
+        await question.getByRole('radio', { name: /Second \/ F7 fixture/u }).click()
+        await question.getByRole('button', { name: 'Submit', exact: true }).click()
+        await page.getByText(QUESTION_RECEIPT, { exact: true }).waitFor()
+        await question.waitFor({ state: 'hidden' })
+      } catch (error) {
+        const body = await page.locator('body').innerText()
+        throw new Error(`Question flow failed: ${body.slice(-2400)}`, { cause: error })
+      }
+      console.log('browser: the pinned native question card returned the selected Zotero ref')
     }
     if (READER_FIXTURE_TITLE !== undefined) {
       try {

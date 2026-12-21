@@ -55,20 +55,20 @@ describe('README tool inventory', () => {
   it.each([
     [
       'README.md',
-      /24 个本地工具（9 个读工具 \+ 15 个写工具）/u,
+      /25 个本地工具（10 个读工具 \+ 15 个写工具）/u,
       /启用 `dsh-zotero\/enrichment` 时另有 1 个解析检索工具/u,
     ],
     [
       'README.en.md',
-      /24 local tools \(9 read \+ 15 write\)/u,
+      /25 local tools \(10 read \+ 15 write\)/u,
       /enabling `dsh-zotero\/enrichment` adds 1 parsed-search tool/u,
     ],
   ])('%s counts the registries', async (file, local, parsed) => {
     const text = await read(file)
     expect(local.test(text)).toBe(true)
     expect(parsed.test(text)).toBe(true)
-    expect(ZOTERO_TOOL_NAMES).toHaveLength(24)
-    expect(ZOTERO_READ_TOOL_NAMES).toHaveLength(9)
+    expect(ZOTERO_TOOL_NAMES).toHaveLength(25)
+    expect(ZOTERO_READ_TOOL_NAMES).toHaveLength(10)
     expect(ZOTERO_WRITE_TOOL_NAMES).toHaveLength(15)
     expect(SCHOLARLY_TOOL_NAMES).toHaveLength(7)
   })

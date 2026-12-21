@@ -7,6 +7,7 @@ import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 export function resultStorage(ctx: Context, beforeOpen?: () => Promise<void>) {
   const files = new Map<string, Uint8Array>()
   const receipts = new Map<string, unknown>()
+  const scholarlyCards = new Map<string, unknown>()
   const put = vi.fn(async (key: string, value: unknown) => {
     receipts.set(key, value)
   })
@@ -46,19 +47,27 @@ export function resultStorage(ctx: Context, beforeOpen?: () => Promise<void>) {
     open: vi.fn(async () => {
       await beforeOpen?.()
       return {
-        table: () => ({
-          get: (key: string) => receipts.get(key),
-          put,
-          deleteMany: async (keys: readonly string[]) => {
-            let deleted = 0
-            for (const key of keys) if (receipts.delete(key)) deleted += 1
-            return deleted
-          },
-          entries: () => receipts.entries(),
-        }),
+        table: (name: string) => {
+          const records = name === 'scholarly_cards' ? scholarlyCards : receipts
+          return {
+            get: (key: string) => records.get(key),
+            put:
+              name === 'scholarly_cards'
+                ? async (key: string, value: unknown) => {
+                    records.set(key, value)
+                  }
+                : put,
+            deleteMany: async (keys: readonly string[]) => {
+              let deleted = 0
+              for (const key of keys) if (records.delete(key)) deleted += 1
+              return deleted
+            },
+            entries: () => records.entries(),
+          }
+        },
         close,
       }
     }),
   } as never)
-  return { files, receipts, put, save, close }
+  return { files, receipts, scholarlyCards, put, save, close }
 }

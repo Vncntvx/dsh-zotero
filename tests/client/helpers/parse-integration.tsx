@@ -24,6 +24,8 @@ import { ITEM_DETAIL, mountPanel, searchPage } from './library-panel-harness.tsx
 import { makeTranslate } from './mock-translate.ts'
 import { observable, parseJobs, parseRemote, PARSE_SESSION } from './parse-ports.ts'
 import { vi } from 'vitest'
+import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
+import { createBatchParseSource } from '../../../src/client/enrichment/batch-parse-source.ts'
 
 export const PARSE_ACTIONS = [
   'zotero/startDocumentParse',
@@ -144,6 +146,15 @@ export function parseIntegrationWorld(overrides: Partial<DocumentParseRemote> = 
   // The URL parse entry now lives in the manager tab, so these integration
   // specs mount both surfaces against one port and one session.
   const managerProps = {
+    translations: createParsedTranslationJobs(),
+    batches: createBatchParseSource({
+      available: observable(false),
+      connected: observable(true),
+      access: () => observable(false),
+      follow: async () => {
+        throw new Error('No maintenance Remote is served in this fixture')
+      },
+    }),
     t: makeTranslate(en),
     useAccess: (action: string) =>
       useSyncExternalStore(access.subscribe, access.getSnapshot).has(action),

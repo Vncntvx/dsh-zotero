@@ -32,14 +32,21 @@ class StubPtcRuntime extends PtcRuntime {
   }
 }
 
+export type PtcRuntimeClass = new (ctx: Context) => PtcRuntime
+
 /**
- * Mount the PTC runtime and root in the provided context. The caller owns the
- * context lifetime; disposing it unwinds the root selection and prompt sections.
+ * Mount a PTC runtime class and root in the provided context. The caller owns
+ * the context lifetime; disposing it unwinds the root selection and prompt
+ * sections.
  * @param ctx - the host context whose tool runtime receives the PTC root.
+ * @param runtime - runtime service class; omitted mounts the inert stub.
  * @returns the mounted registry for specs that inspect bindings directly.
  */
-export async function mountPtcRoot(ctx: Context): Promise<PtcToolRegistry> {
-  await ctx.plugin(StubPtcRuntime)
+export async function mountPtcRoot(
+  ctx: Context,
+  runtime: PtcRuntimeClass = StubPtcRuntime,
+): Promise<PtcToolRegistry> {
+  await ctx.plugin(runtime)
   const registry = new PtcToolRegistry(ctx, { name: RUN_CODE_NAME })
   registry.mountRoot()
   return registry

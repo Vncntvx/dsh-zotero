@@ -41,7 +41,7 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Options } from '../../../src/config.js'
 import ZoteroService from '../../../src/index.js'
 import { MockZotero } from '../mock-zotero.js'
-import { mountPtcRoot } from './ptc-root.js'
+import { mountPtcRoot, type PtcRuntimeClass } from './ptc-root.js'
 
 /** The optional services a lane composes before the plugin mounts. */
 export interface HostLaneOptions {
@@ -50,6 +50,8 @@ export interface HostLaneOptions {
    * by default, or the PTC root over the inert test runtime.
    */
   readonly toolsRoot?: 'native' | 'ptc'
+  /** Runtime service class for the PTC root; omitted mounts the inert stub. */
+  readonly ptcRuntime?: PtcRuntimeClass
   /**
    * Compose the Typert registry before the plugin, so the host manifest
    * self-registers while the service is mounting (the optional inject waits
@@ -163,7 +165,7 @@ export async function setupHostLane(
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(ToolRuntime, {})
-    if (options.toolsRoot === 'ptc') await mountPtcRoot(ctx)
+    if (options.toolsRoot === 'ptc') await mountPtcRoot(ctx, options.ptcRuntime)
     else ctx.tools.setRoot(new NativeToolRegistry())
     if (options.sessions === 'memory') {
       await ctx.plugin(SessionStore)

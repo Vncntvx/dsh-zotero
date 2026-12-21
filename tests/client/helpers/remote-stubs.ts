@@ -197,5 +197,41 @@ export function createRemoteZoteroStub(world: RemoteZoteroWorld) {
       ok: true as const,
       value: { cancelled: true },
     }),
+    locatePassage: async () => ({
+      ok: true as const,
+      value: { candidates: [] },
+    }),
+    journalMetrics: async () => ({
+      ok: true as const,
+      value: { status: 'finished', journals: [] },
+    }),
+    restoreItem: async () => ({ ok: true as const, value: undefined }),
+    writeItemTags: async () => ({ ok: true as const, value: undefined }),
+    writeItemCollections: async () => ({ ok: true as const, value: undefined }),
+    readerTranslate: async () => ({ ok: true as const, value: { text: 'translated' } }),
+    revokeWriteGrant: async () => ({ ok: true as const, value: { revoked: true } }),
+    sourcePage: async () => ({
+      ok: true as const,
+      value: { items: [], total: 0, revision: 0, truncated: false },
+    }),
+    refreshJournalMetrics: async () => ({
+      ok: true as const,
+      value: { status: 'finished', results: [] },
+    }),
+    startDocumentParse: async () => ({
+      ok: true as const,
+      value: { operationId: 'op-1', generation: 1, jobId: 'job-1' },
+    }),
+    documentArtifact: async () => ({
+      ok: true as const,
+      value: { kind: 'meta', sourceId: 'source-1', currentArtifactId: 'a'.repeat(64) },
+    }),
+    documentParseReceipt: async () => ({
+      ok: true as const,
+      value: { kind: 'missing' },
+    }),
+    libraryChanges: async function* () {},
+    watchBatchParse: async function* () {},
+    cancelBatchParse: async () => ({ ok: true as const, value: { cancelled: true } }),
   }
 }
