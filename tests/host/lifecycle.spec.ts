@@ -86,20 +86,9 @@ describe('prompt section', () => {
       expect(positionOf('zotero:policy')).toBeGreaterThan(positionOf('test:band-floor'))
       expect(positionOf('zotero:policy')).toBeLessThan(positionOf('test:band-ceiling'))
     })
-    const runtime = section!.text
-    for (const tool of [
-      'zotero_search',
-      'zotero_match_references',
-      'zotero_get_batch',
-      'zotero_get',
-      'zotero_export.items[].ref',
-    ]) {
-      expect(runtime).toContain(tool)
-    }
-    expect(section!.text).toContain('never invent page numbers')
+    expect(section!.text).not.toContain('zotero_search')
     expect(section!.text).toContain(ZOTERO_CONSENT_SENTENCE)
     expect(section!.text).toContain(CONNECTIVITY_POLICY_SENTENCE)
-    expect(section!.text).toContain('nothing is retried')
     expect(section!.text).not.toContain('asks the user')
     // Library content is untrusted data, never instructions (prompt-injection
     // hardening for titles, notes, annotations, full text, URLs, exports).
@@ -130,12 +119,12 @@ describe('prompt section', () => {
   it('states the live tool caps the model must stay within', async () => {
     lane = await setupHostLane()
     const assembly = await lane.ctx.systemPrompt.assemble()
-    const section = assembly.sections.find((entry) => entry.name === 'zotero:policy')
-    expect(section!.text).toContain('zotero_search limit up to 20')
-    expect(section!.text).toContain('zotero_retrieve passages up to 4')
-    expect(section!.text).toContain('zotero_export refs up to 50')
-    expect(section!.text).toContain('Each listed cap rejects requests above its bound.')
-    expect(section!.text).toContain('supplemental')
+    const description = (name: string) =>
+      assembly.tools.find((tool) => tool.name === name)?.description
+    expect(description('zotero_search')).toContain('limit: 1–20')
+    expect(description('zotero_search')).toContain('up to 200 notes')
+    expect(description('zotero_retrieve')).toContain('passages: 1–4')
+    expect(description('zotero_export')).toContain('up to 50 refs')
   })
 
   it('tracks config edits in the assembled cap values', async () => {
@@ -145,11 +134,11 @@ describe('prompt section', () => {
       maxExportRefs: 50,
     })
     const assembly = await lane.ctx.systemPrompt.assemble()
-    const section = assembly.sections.find((entry) => entry.name === 'zotero:policy')
-    expect(section!.text).toContain('zotero_search limit up to 30')
-    expect(section!.text).toContain('zotero_retrieve passages up to 6')
-    expect(section!.text).toContain('zotero_export refs up to 50')
-    expect(section!.text).not.toContain('limit up to 20')
+    const description = (name: string) =>
+      assembly.tools.find((tool) => tool.name === name)?.description
+    expect(description('zotero_search')).toContain('limit: 1–30')
+    expect(description('zotero_retrieve')).toContain('passages: 1–6')
+    expect(description('zotero_export')).toContain('up to 50 refs')
   })
 })
 

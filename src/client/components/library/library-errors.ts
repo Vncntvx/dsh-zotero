@@ -25,6 +25,7 @@ type LibraryFailureKey =
   | 'libraryErrorForeignSession'
   | 'libraryErrorChildKind'
   | 'libraryErrorListingStalled'
+  | 'libraryErrorStale'
 
 /** One client-authored navigation failure, named by its locale key. */
 export class LibraryFailure extends Error {

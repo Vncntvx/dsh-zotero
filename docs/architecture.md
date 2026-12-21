@@ -22,7 +22,7 @@
 
 所有写入经 `ctx.zotero` 的统一接缝。Agent 写入必须通过 `writeEnabled`、只读预检、`ctx.approval.request` 与计划审查卡。文献面板和阅读器的 owner 提交由 `userWriteEnabled` 与宿主验证的 owner Remote principal 授权，随后沿用相同领域层、串行写入闸和 Local API 授权，并独立于 Agent 会话审批流程。Zotero 在鉴权时消耗一次性密钥，授权到发送完成期间独占；整次读改写周期含 15 分钟总时限，覆盖排队与授权。每条请求发送前重新核验配置代次；代次已变化时不发送请求。批量写最多 50 项，按依赖层先子后父；每项回执必须证明索引、身份、版本和全部提交字段，缺失或矛盾返回 `committed-unverified` 且不重试。写入闸及其重建由 `tests/host/write/write-gate.spec.ts`、`tests/host/write/write-gate-rebuild.spec.ts` 覆盖。
 
-`src/shell-write-denial.ts` 在 `tools/pre-execute` 拒绝可识别的 Local API 写命令；运行期拼出的请求超出静态检测范围。拒绝而不是请求审批，是因为审批一次 shell 直写等于绕过写工具的计划卡与版本检查；审批只应发生在写工具的计划卡上。静态拒绝由 `tests/host/write/shell-write-denial.spec.ts` 覆盖。
+`src/shell-write-denial.ts` 用同一份静态检测拒绝可识别的 Local API 写命令：`tools/pre-execute` 命中时直接拒绝，使 Zotero 自身不发起审批；最终 `ctx.tools.guard()` 在全部前置策略与宿主通用审批之后再次保证已识别的调用不进入工具执行体，即使前序策略提前完成 waterfall、把拒绝改写为放行，或调用在首次扫描后切换了配置地址。宿主其他策略仍可能先请求通用审批，批准不会放行已识别的调用；配置地址未变时复用未命中结果，命中后固定拒绝，每次调用最多记录一条诊断。运行期拼出的请求超出静态检测范围。拒绝而不是请求审批，是因为审批一次 shell 直写等于绕过写工具的计划卡与版本检查；审批只应发生在写工具的计划卡上。顺序、审批、配置与卸载回归由 `tests/host/write/shell-write-denial.spec.ts`、`shell-write-denial-order.spec.ts` 与 `shell-write-denial-ptc.spec.ts` 覆盖。
 
 ### 学术检索
 
@@ -33,6 +33,8 @@
 解析目标只接受 `{kind:'attachment',ref}` 或 `{kind:'url',url}`：具体子附件、顶层 PDF 附件或公开 PDF URL；拒绝主机路径、会话文件、原始字节与未知字段。请求携带会话与每次用户操作的幂等标识，模式固定为已提交配置快照。用户确认后才调用 enrichment 端点；上传要求组件启用、具体目标、远端动作与会话检查。学术检索或 `allowUrlPdfRead` 的阅读授权不授予上传。目标形状与拒绝项由 `tests/host/enrichment-parse-jobs-target.spec.ts` 覆盖。
 
 解析 job 用真实 `ctx.jobs` 承载，按来源、模式与代次共享 `ParseFlight`，各会话只能读取或取消自己的任务。取消同步、幂等发出中止，`done` 在真实清理后落定；关闭界面只释放观察；明确取消、会话关闭或卸载撤销等待者，最后一个等待者离开才中止共享解析。重新解析使用新 generation，完整写入新产物后才原子切换源指针；失败或取消不删除上一份有效产物。共享、取消与最后等待者离开由 `tests/host/enrichment-parse-flight.spec.ts`、`tests/host/enrichment-parse-jobs-lifetime.spec.ts` 覆盖。
+
+Harness 的后台任务列表和 Agent 工具读取解析与索引重建任务的英文原文。解析弹窗以所属任务的列表更新为信号，从 `documentParseReceipt` 读取活动收据的阶段标识，并按当前界面语言显示。共享解析的新等待者从当前阶段开始观察，磁盘收据只保存生命周期状态。`tests/host/enrichment-parse-phase.spec.ts` 和 `tests/client/enrichment/parse-dialog-locale.spec.tsx` 覆盖活动阶段传输和运行中切换语言。
 
 普通条目的元数据审批绑定实例、条目身份与版本、原始快照、规范化修改和已解析的合集。预检生成差异，执行时重新计算并逐项核对指纹，防止审批期间目标或归属变化。标注编辑的审批绑定实例、版本与该实例上的规范 ref；执行前比对实例，实例已切换则以 `ZOTERO_WRITE_CONFLICT` 拒绝，因为对象键按实例唯一。单项 PATCH 后回读核验；批量 POST 仅在回显缺少内容证据时合并补读一次，不能用后续读取覆盖矛盾的回执。见[审批与批量清理测试](../tests/tools/write/metadata-cleanup.spec.ts)和[回执核验测试](../tests/local/write/metadata.spec.ts)。
 
@@ -48,17 +50,33 @@
 
 ### 轨迹持久状态
 
+会话工具卡从结算事件读取有界展示摘要。学术只读工具保留模型原文；超出展示预算的完整数据保存为附件，宿主通过记录的事件坐标交付。后台卡按调用、作业 ID、所有者及当前会话可见的结算记录核对结果；分叉只读取分叉点前已结算的后台结果。后台卡索引与 `job_output` 使用的近期交付收据分开保留。`tests/host/result-route.spec.ts` 验证授权读取和分叉边界。
+
 [客户端](../tests/client/workspace/SourcesTab.projection.spec.tsx)显示 `zoteroSources` 的状态，投影缺失时不从聊天事件重建。只有宿主持有完整分支历史。
 
-投影版本 8 在结算事实中保存 PTC 去重标记。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
+投影版本 9 在结算事实中保存 PTC 去重标记及可证实的事件坐标。宿主从会话事件重放恢复旧 checkpoint。每个活动分支维护自己的派发 ID 集合，只把新增结算事实应用到索引。分页使用同一索引并按偏移取切片，同一视图复用过滤位置。宿主在读取分页前后检查会话权限。`tests/host/source-page.spec.ts` 验证分页和权限。
 
 ### 科研产物修订
+
+出处按产物和修订保存；跨范围复制继承各修订的原出处。存储排序序号与会话事件坐标独立。科研来源核对只接受已保存的科研记录选择，宿主在读取前后检查轨迹会话及实际来源会话的权限，并核对事件和记录身份。缺少可靠坐标时，在有权访问的候选会话内有界查找；匹配有歧义时不选取记录。浏览器以临时侧栏呈现结果，主区保留文献轨迹。`tests/host/research-origin.spec.ts` 验证旧记录查找、PTC 子调用及双重权限。
 
 文献轨迹投影从 Harness 成功结算事件读取会话科研产物。跨会话记录以版本化、追加式的哈希修订保存在 `ctx.storageDomain`。工作区身份取宿主稳定标识；独立 SOP 默认保存在会话，复合流程保存在当前工作区，档案范围通过 `promote` 或 `import` 显式写入。导入会复制完整输入祖先及其来源记录，来源保留原会话、调用、工具、Zotero 实例和附件指纹。每次提交保留精确上游修订，并发更新保留多个修订头，待显式合并。阶段计划变化会使引用旧协议修订的下游产物进入待复核状态。分叉独立重放继承的事件，来源查询使用已结算的调用 ID。工作区、档案分页沿用会话授权端点；缺少持久化能力或工作区时返回不可用状态。恢复或打开来源会核对当前 Zotero 实例和附件指纹，未匹配来源仍可查看其保存证据。结算、重放与分叉由 `tests/host/research-tool.spec.ts`、`research-workflow.spec.ts`、`research-workflow-fold.spec.ts` 覆盖；祖先复制、并发修订与分页由 `tests/host/research-store-copy.spec.ts`、`research-store-concurrency.spec.ts`、`research-page.spec.ts` 覆盖。
 
 持久研究存储按范围维护 scope 状态、artifact 目录页、artifact 索引、revision 历史页、mutation journal 及其索引。每次写入先落 journal 索引，再写 journal 页，最后写 pending 标记并应用索引更新；恢复按 pending 重放未完成 mutation，没有 pending 的孤儿 journal 由索引定位并整组丢弃，清理只按 mutation id 选择页，从不枚举表。完整 `load()` 遍历该范围的全部 artifact 和 revision，验证索引身份、记录哈希、修订头和祖先完整性，再重建内存索引。`summaryPage()` 只读取所需目录页及该页 artifacts 的当前修订，`historyPage()` 只读取指定 artifact 对应的历史页，`loadArtifactPage()` 读取目标修订及其输入和父修订祖先。首次打开新存储域时清除旧 v2 域（`legacyResearchDomain`，其 `batches` 表用 `legacyBatch` 形状）的 records、batches 与 heads，再置全局 `resetComplete` 标记；清理或标记失败会关闭新域，允许后续重试。此清理是 alpha 阶段已接受的数据重置，旧格式不提供兼容读取，发布说明须按 `development.md` 声明。`tests/host/research-store-migration.spec.ts` 验证旧域清理，`research-store-journal.spec.ts` 验证孤儿 journal 清理、pending 重放与可重试的残缺 journal，`research-store-pages.spec.ts` 与 `research-store-performance.spec.ts` 验证分页读取范围，`research-store-integrity.spec.ts`、`research-store-restore.spec.ts` 和 `research-store-copy.spec.ts` 验证损坏拒绝、恢复与复制。
 
+### 文献面板一致性与变更流
+
+宿主在一次写入成功后，经唯一写入接缝把 `writeEffects` 的结果发布到 `zotero.libraryChanges` 流：成功写入发 `committed` 帧，已提交但未核验的写入发 `uncertain` 帧，拒绝和失败不发布。帧携带 `sequence`、`source`、`library`、`serverId` 和可枚举时的 `refs`；子对象写入把父对象 ref 一并列入 `refs`，失败或无 ref 时退化为库级帧（省略 `refs`）。单帧 refs 上限 256，超过或跨库时省略；待发队列上限 64，溢出或传输配置变化时发布 `resync`。宿主以 `changedSince(ref, revision)` 判断某条目在给定 revision 之后是否受影响，库级帧与 `resync` 使所有条目失效。`tests/unit/library-changes.spec.ts`、`tests/host/write-publish.spec.ts` 覆盖帧构造与发布边界。
+
+变更流只覆盖本插件发起的写入（Agent 写入，以及面板、阅读器提交的所有者写入），不覆盖直接在 Zotero 客户端中的修改；在 Zotero 中直接改动后，用户需重试列表或重新打开条目以读取最新内容。`src/client/components/library/library-changes.ts` 的 `followLibraryChanges` 随插件 UI 挂载在授权 `zotero/libraryChanges` 后打开，按 Connection generation 维护一条流，拒绝缺少 baseline 或序号倒退的帧，序号跳跃或流错误时发 `resync` 并上报；generation 丢失时立即发 `resync` 并关闭当前流，generation 恢复后以新 baseline 重连。`tests/client/library/library-changes-follow.spec.ts` 覆盖这些路径。
+
+客户端把 `item` 资源注册为 `dsh-resource://zotero-item/v1/<scope>/<ref>` 协议提供器，基于条目详情与最近变更（保留 64 帧）计算修订下限；受影响变更或 `resync` 使当前读取中止并重读。条目资源在 pin 撤销时释放变更与访问订阅，未授权时报告 `denied`，地址不合法时报告 `zotero/item-address`，读取失败报告 `zotero/item-read`。`tests/client/item-resources.spec.ts`、`tests/client/item-resources-provider.spec.ts` 覆盖。
+
+宿主在 `zoteroLibrary.item` 返回不含子项的条目详情时，为调用方 peer 铸造 `parentProof`；证明绑定 peer、ref 与当时的修订号，有效期 5 分钟，最多保留 256 条并在 peer 断开或卸载时清除。可复用的证明让同一父项在过期和撤销前无需重复读取其存在性：`childPage` 只接受同一 peer、同一 ref 且自铸造后父项未受变更影响的证明，跳过父项存在性检查；读取期间父项发生变更时抛出 `zotero/item-stale`。客户端遇 `zotero/item-stale` 时重读父项取得新证明并有限重试子分页（详情加载最多 2 次、单个子页 1 次），耗尽后以 `libraryErrorStale` 显示可重试错误。`tests/unit/parent-proofs.spec.ts`、`tests/host/library-parent-proof.spec.ts`、`tests/client/library/library-feed-stale.spec.tsx` 与 `library-child-feed.spec.tsx` 覆盖。
+
 ## 并发、资源与隔离
+
+结构化消歧只在 Agent 工具层发问。普通读取、面板与写入预检使用领域候选事实。根会话一次只有一项交互，等待期间不占用 Zotero 请求槽；插件卸载或 Turn 取消撤销未结算问题。宿主答案按本次问题 ID 与精确选项标签映射，再复核服务器、对象和候选事实。研究记录保留人工指定与机器匹配的区别。`tests/tools/resolve-ambiguity.spec.ts` 验证分页、宿主答案和变化检测。
 
 重建传输层时，旧请求尚未结束，新实例不能再获得一份并发配额。只共享有界的派生值，或生命周期绑定到窗口或会话的资源。缓存可变状态前，先明确谁负责管理、何时失效。重建后的并发配额由 `tests/host/read-gate-rebuild.spec.ts` 覆盖。
 
@@ -88,7 +106,13 @@
 
 模型步骤的提示词工具面必须与该步骤真正可见的工具一致。原生根读取 `ToolStep.declarations`；声明 `run_code` 的 PTC 根合并该步骤固定的程序绑定。受限代理和子代理由宿主作用域过滤，因此 `tools:sdk`、`zotero:policy` 与 `scholarly:policy` 使用同一来源。私有兼容访问和复核触发见[开发留意](development-notes.md) DN-62；`tests/unit/step-tools.spec.ts`、`tests/host/write/prompt-ptc.spec.ts` 与 `tests/scholarly/prompt-ptc.spec.ts` 覆盖该回归。
 
+工具定义在提示词组装时读取已提交的配置上限，原生 schema 与 PTC SDK 均显示该说明。跨工具路由要求步骤声明涉及的全部工具；无步骤或作用域不匹配时只呈现常驻策略。配置关闭写入、写面故障、步骤未获写入口分别提示；执行授权由写门与宿主守卫独立检查。`tests/host/write/prompt-policy.spec.ts` 覆盖旧会话中路由撤回和信任规则保留。
+
+批次绑定原始 Agent 和确认时的 PDF 清单。Workspace 归档准入将整批报告为一项工作，包括尚无子 job 的间隙；「停止并归档」关闭后续派发并让当前批次操作结算，不取消其他等待者共享的解析。`tests/host/enrichment-batch-archive.spec.ts` 验证归档和取消时序。
+
 ## 端侧契约与界面表面
+
+管理页和会话活动按会话共享 `zotero/watchBatchParse` 的快照流；`zotero/batchParseStatus` 仍用于按需读取失败页，指定 `operationId` 后拒绝读到替换批次。受限客户端的流、详情和停止权限分别授予。全文翻译的运行记录由当前浏览器的插件装配持有，按会话隔离；已保存的译文继续按文档版本和修订标识读取。`tests/host/enrichment-maintenance-endpoints.spec.ts`、`tests/client/enrichment/batch-parse-source.spec.ts` 和 `tests/client/library/parsed-translation-jobs.spec.ts` 覆盖这些契约。
 
 方法清单由 [wire 注册表](../src/wire-schemas.ts)维护，[阅读器契约测试](../tests/host/reader-wire.spec.ts)直接比对实现。只有 `gateway/service-unavailable` 表示组件缺席。
 

@@ -84,6 +84,7 @@ export type LibrarySelection =
   | { kind: 'trash' }
   | { kind: 'recent' }
   | { kind: 'collection'; ref: string; name: string; path?: readonly string[] }
+  | { kind: 'savedSearch'; ref: string; name: string }
 
 /** Selections the wire can list; the recent scope uses the local snapshot. */
 export type LibraryWireSelection = Exclude<LibrarySelection, { kind: 'recent' }>
@@ -97,6 +98,8 @@ export function scopeViewOf(selection: LibraryWireSelection): ZoteroLibrarySearc
       return { kind: selection.kind }
     case 'collection':
       return { kind: 'collection', refOrName: selection.ref }
+    case 'savedSearch':
+      return { kind: 'savedSearch', refOrName: selection.ref }
   }
 }
 

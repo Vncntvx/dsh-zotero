@@ -12,8 +12,12 @@ describe('the literature panel access gate', () => {
     const world = fakeWorld()
     await applyEntry(world)
 
-    // The panel and the parsed-document page it opens are one surface group.
-    expect(world.sidebarRightTabDefinitions).toHaveLength(4)
+    // The panel and the parsed-document page it opens are one surface group;
+    // the research-origin tab is a session service surface registered separately.
+    const libraryTabs = (world.sidebarRightTabDefinitions as { id: string }[]).filter(
+      (definition) => definition.id !== 'dsh-zotero#research-origin',
+    )
+    expect(libraryTabs).toHaveLength(4)
     expect(world.contextMenuRegistrations.length).toBeGreaterThan(0)
   })
 
@@ -22,7 +26,10 @@ describe('the literature panel access gate', () => {
     world.grantedActions.delete('zotero/browse')
     await applyEntry(world)
 
-    expect(world.sidebarRightTabDefinitions).toEqual([])
+    const libraryTabs = (world.sidebarRightTabDefinitions as { id: string }[]).filter(
+      (definition) => definition.id !== 'dsh-zotero#research-origin',
+    )
+    expect(libraryTabs).toEqual([])
     expect(world.contextMenuRegistrations).toEqual([])
   })
 

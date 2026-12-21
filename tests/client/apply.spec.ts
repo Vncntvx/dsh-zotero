@@ -26,6 +26,10 @@ import { snapshotWhen } from '../helpers/sync.ts'
 
 // The page imports primitive icons; stub them with the shared DOM face so
 // this wiring-level spec does not load the real bundle (katex css, shiki, …).
+function registerLibraryTab(world: FakeApplyWorld, name: string) {
+  for (const entry of world.injected) if (entry.name === name) entry.register()
+  return world.registered.find((e) => e.name === name && e.options.key === 'dsh-zotero#library')!
+}
 describe('the browser-half entry', () => {
   it('declares the services it consumes', () => {
     expect(inject).toEqual([
@@ -66,8 +70,12 @@ describe('the browser-half entry', () => {
       'plugins.row.config',
       'plugins.row.config',
       'plugins.detail.section',
+      'sidebar.right.pane.tab',
+      'zotero.research.origin.conversation',
       'conversation.user.text.node',
       'conversation.session.panel.section',
+      'conversation.session.panel.activity.icon',
+      'conversation.session.panel.activity.icon',
       'conversation.chat.turnTail',
       'conversation.view',
       'sidebar.right.pane.tab',
@@ -239,6 +247,8 @@ describe('the browser-half entry', () => {
       { namespaces: [READER_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
+      { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
+      { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [SCHOLARLY_SETTINGS_NAMESPACE] },
       { namespaces: [ENRICHMENT_SETTINGS_NAMESPACE] },
       { namespaces: [ZOTERO_LIBRARY_SETTINGS_NAMESPACE] },
@@ -337,6 +347,8 @@ describe('the browser-half entry', () => {
       ['inputTriggers'],
       ['uiConversation'],
       ['uiConversation', 'uiSession'],
+      ['sessionPanelActivities'],
+      ['sessionPanelActivities'],
       ['contextMenus'],
     ])
     const tab = world.injected.find((entry) => entry.name === 'conversation.view')
@@ -465,8 +477,8 @@ describe('the browser-half entry', () => {
     const world = fakeWorld()
     await applyEntry(world)
 
-    expect(world.sidebarRightTabDefinitions).toHaveLength(4)
-    const [rightTabDef, parsedTabDef, managerTabDef] = world.sidebarRightTabDefinitions as {
+    expect(world.sidebarRightTabDefinitions).toHaveLength(5)
+    const [, rightTabDef, parsedTabDef, managerTabDef] = world.sidebarRightTabDefinitions as {
       id: string
       kind: string
       patterns?: readonly string[]
@@ -484,19 +496,9 @@ describe('the browser-half entry', () => {
     const parsedTitle = (parsedTabDef as unknown as { title: (address: string) => string }).title
     // The chip is the paper's own name; only an untitled address falls back.
     expect(parsedTitle('dsh-resource://zotero-parsed/s/r')).toBe('tabParsedFallback')
-    expect(parsedTitle('dsh-resource://zotero-parsed/s/r')).toBe('tabParsedFallback')
 
-    const rightTabEntry = world.injected.find((e) => e.name === 'sidebar.right.pane.tab')
-    expect(rightTabEntry).toBeDefined()
-    rightTabEntry?.register()
-    const rightTabReg = world.registered.find((e) => e.name === 'sidebar.right.pane.tab')
-    expect(rightTabReg?.options.key).toBe('dsh-zotero#library')
-
-    const rightTitleEntry = world.injected.find((e) => e.name === 'sidebar.right.pane.tab.title')
-    expect(rightTitleEntry).toBeDefined()
-    rightTitleEntry?.register()
-    const rightTitleReg = world.registered.find((e) => e.name === 'sidebar.right.pane.tab.title')
-    expect(rightTitleReg?.options.key).toBe('dsh-zotero#library')
+    expect(registerLibraryTab(world, 'sidebar.right.pane.tab')).toBeDefined()
+    expect(registerLibraryTab(world, 'sidebar.right.pane.tab.title')).toBeDefined()
   })
 
   it('wires panel invalidation through the shared reads to the host search generation', async () => {
@@ -505,9 +507,8 @@ describe('the browser-half entry', () => {
     const ctx = world.ctx as { remote: { zotero: Record<string, unknown> } }
     ctx.remote.zotero.search = search
     await applyEntry(world)
-    world.injected.find((entry) => entry.name === 'sidebar.right.pane.tab')?.register()
-    const registration = world.registered.find((entry) => entry.name === 'sidebar.right.pane.tab')
-    const face = (registration?.options.inject as () => ZoteroLibraryPanelFace)()
+    const registration = registerLibraryTab(world, 'sidebar.right.pane.tab')
+    const face = (registration.options.inject as () => ZoteroLibraryPanelFace)()
     const query = {
       scope: { kind: 'library' as const },
       sort: 'title' as const,
@@ -543,9 +544,8 @@ describe('the browser-half entry', () => {
     }))
     remote.zotero.export = exportSpy
     await applyEntry(world)
-    world.injected.find((entry) => entry.name === 'sidebar.right.pane.tab')?.register()
-    const registration = world.registered.find((entry) => entry.name === 'sidebar.right.pane.tab')
-    const face = (registration?.options.inject as () => ZoteroLibraryPanelFace)()
+    const registration = registerLibraryTab(world, 'sidebar.right.pane.tab')
+    const face = (registration.options.inject as () => ZoteroLibraryPanelFace)()
 
     const browseRequest = { kind: 'libraries' as const, offset: 0, limit: 50 }
     await face.browse(browseRequest)

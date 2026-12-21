@@ -10,10 +10,12 @@ describe('the zotero typert manifest', () => {
     expect(TYPERT_MANIFEST.package).toBe('dsh-zotero')
     expect(TYPERT_MANIFEST.face).toBe('host')
     expect(TYPERT_MANIFEST.invocations.map((invocation) => invocation.method)).toEqual([
+      'libraryChanges',
       'parsedIndexStatus',
       'rebuildParsedIndex',
       'batchPdfCatalog',
       'startBatchParse',
+      'watchBatchParse',
       'batchParseStatus',
       'cancelBatchParse',
       'startDocumentParse',
@@ -28,6 +30,7 @@ describe('the zotero typert manifest', () => {
       'deleteSemanticModel',
       'verifySemanticModel',
       'sourcePage',
+      'researchOrigin',
       'locatePassage',
       'releaseUrlPdf',
       'readUrlPdf',
@@ -89,6 +92,7 @@ describe('the zotero typert manifest', () => {
       } else if (
         [
           'releaseUrlPdf',
+          'libraryChanges',
           'readUrlPdf',
           'journalMetrics',
           'refreshJournalMetrics',
@@ -120,6 +124,7 @@ describe('the zotero typert manifest', () => {
           'rebuildParsedIndex',
           'batchPdfCatalog',
           'startBatchParse',
+          'watchBatchParse',
           'batchParseStatus',
           'cancelBatchParse',
           'startDocumentParse',

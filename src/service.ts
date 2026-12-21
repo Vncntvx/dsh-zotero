@@ -42,7 +42,9 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { ResearchIndex } from './sources/research-index.js'
 import { ResearchStore } from './research-store.js'
-import { resolveResearchLocation } from './research-store.js'
+import { asRecord } from './json.js'
+import { researchCommit } from './sources/research-model.js'
+import { resolveResearchLocation, type ResearchScope } from './research-store.js'
 import {
   pageResearchArtifacts,
   pageResearchHistory,
@@ -79,6 +81,7 @@ import { TYPERT_MANIFEST } from './typert.js'
 import { WriteAuthorizer, persistedGrantBoundTo, revokePersistedGrant } from './write-auth.js'
 import { WriteAuthorizationBudget } from './write-authorization-budget.js'
 import { runWriteOperation } from './write-operation.js'
+import { LibraryChanges, uncertainWrite, writeEffects } from './library-changes.js'
 import { assertWritePayload } from './write-bounds.js'
 import {
   createSourceLedgerProjection,
@@ -96,6 +99,7 @@ import {
 } from './config.js'
 import {
   WRITE_APPROVAL_UNAVAILABLE_MESSAGE,
+  ZoteroWriteCommitUnknownError,
   ZOTERO_CAPABILITY_UNAVAILABLE,
   ZOTERO_TRANSPORT_UNAVAILABLE,
   ZOTERO_WRITE_SURFACE_FAILED,
@@ -282,6 +286,7 @@ function rankOf(candidate: PassageLocateCandidate): number {
 }
 
 export class ZoteroService extends Service {
+  readonly libraryChanges = new LibraryChanges()
   private sourceProjectionState: Exclude<
     ZoteroStatusView['sourceProjection'],
     { state: 'not-composed' }
@@ -414,6 +419,42 @@ export class ZoteroService extends Service {
     )
     this.researchStore = new ResearchStore(ctx)
     ctx.effect(() => () => this.researchStore.close(), 'zotero: research store teardown')
+    ctx.on(
+      'session/event',
+      (session, event) => {
+        if (event.type !== 'tool/result' && event.type !== 'tool/ptc-dispatch') return
+        const data = asRecord(event.data)
+        const message = asRecord(data?.message)
+        const meta = asRecord(data?.meta)
+        if (
+          message?.isError === true ||
+          data?.isError === true ||
+          meta?.researchOriginSessionId !== session.id
+        )
+          return
+        const scope = meta.researchScope
+        const scopeId = meta.researchRecordedScopeId
+        const callId = event.type === 'tool/result' ? message?.toolCallId : data?.subCallId
+        if (
+          (scope !== 'workspace' && scope !== 'profile') ||
+          typeof scopeId !== 'string' ||
+          typeof callId !== 'string'
+        )
+          return
+        const commit = researchCommit.safeParse(meta.researchCommit)
+        if (!commit.success) return
+        void this.researchStore
+          .confirmOrigin(scope, scopeId, commit.data, {
+            sessionId: session.id,
+            callId,
+            seq: event.seq,
+            formatVersion: session.header.version,
+            settledAt: event.time,
+          })
+          .catch(() => ctx.logger.warn('Could not record the settled research revision origin.'))
+      },
+      { global: true },
+    )
     this.jobRunner = new ZoteroJobRunner(
       () => ctx.get('jobs'),
       this.diagnostics.sink,
@@ -436,15 +477,22 @@ export class ZoteroService extends Service {
           this.fulltextSnapshots.clear()
       },
       applyTransportConfig: (config) => {
-        this.buildTransport(config)
-        this.transportFailure = undefined
+        try {
+          this.buildTransport(config)
+          this.transportFailure = undefined
+        } finally {
+          this.libraryChanges.resync()
+        }
       },
       reconcileWriteSurface: (config) => this.reconcileWriteTools(config.writeEnabled),
       onApplyFailure: (error) => {
         this.transportFailure = errorMessageOf(error)
       },
     })
-    registerPromptSection(ctx, () => this.config)
+    registerPromptSection(ctx, () => {
+      if (!this.config.writeEnabled) return 'disabled'
+      return this.writeSurfaceEnabled() ? 'ready' : 'failed'
+    })
     ctx.effect(
       () => () => {
         for (const dispose of this.writeToolDisposes) dispose()
@@ -459,6 +507,7 @@ export class ZoteroService extends Service {
     installParameterCorrection(ctx, [...ZOTERO_TOOL_NAMES, PARSED_SEARCH_TOOL])
     this.readTools = registerReadTools(ctx, this, this.resultDelivery)
     registerResultRoute(ctx, this.resultDelivery)
+    ctx.effect(() => () => this.libraryChanges.close(), 'zotero: library change stream')
     ctx.effect(
       () => async () => {
         await this.jobRunner.killAll('zotero service disposed')
@@ -628,7 +677,7 @@ export class ZoteroService extends Service {
     }
     const state = handle.stateOf(session)
     const index = requireIndex ? this.sourceLedgerProjection.researchOf(state) : undefined
-    index?.bindSession(String(session.header.id))
+    index?.bindSession(String(session.header.id), state.session === undefined)
     return {
       ...(index && { index }),
       budget: state.ledger.researchBudget,
@@ -740,6 +789,35 @@ export class ZoteroService extends Service {
     signal: AbortSignal,
   ): Promise<ZoteroSourcePageResultView> {
     return await readSourcePage(this.ctx, request, signal)
+  }
+
+  async researchRevision(
+    session: Session,
+    scope: ResearchScope,
+    id: string,
+    revision: string,
+    signal: AbortSignal,
+  ) {
+    const index =
+      scope === 'session'
+        ? (await this.researchState(session, signal)).index
+        : await resolveResearchLocation(this.ctx, session, scope).then(
+            async (location) =>
+              (await this.researchStore.loadArtifactPage(scope, location.id, id, revision)).index,
+          )
+    signal.throwIfAborted()
+    return { index, snapshot: index?.get(id, revision) }
+  }
+
+  async confirmLegacyResearchOrigin(
+    session: Session,
+    scope: Exclude<ResearchScope, 'session'>,
+    commit: import('./sources/research-model.js').ResearchCommit,
+    event: import('./sources/research-model.js').ResearchEvent,
+    authorized: () => boolean,
+  ): Promise<void> {
+    const location = await resolveResearchLocation(this.ctx, session, scope)
+    await this.researchStore.confirmOrigin(scope, location.id, commit, event, true, authorized)
   }
 
   /**
@@ -1146,6 +1224,16 @@ export class ZoteroService extends Service {
 
   parsePdfProvider(): Pick<LocalApiProvider, 'parsePdfCatalog' | 'parsePdfLibraries'> {
     return this.parsedLibraryProvider()
+  }
+
+  ambiguityProvider(): LocalApiProvider {
+    const provider = this.resolveProvider()
+    if (!(provider instanceof LocalApiProvider))
+      throw new ZoteroError(
+        'Structured selection requires the Zotero Local API provider.',
+        ZOTERO_CAPABILITY_UNAVAILABLE,
+      )
+    return provider
   }
 
   private parsedLibraryProvider(): LocalApiProvider {
@@ -1591,26 +1679,47 @@ export class ZoteroService extends Service {
       signal?: AbortSignal,
     ) => Promise<Awaited<ReturnType<NonNullable<ZoteroProvider[M]>>>>
     const approvedProvider = provider
-    return await runWriteOperation(this.writeOperationGate, call.exec.signal, (signal) =>
-      (async () => {
-        if (this.config !== plannedConfig || this.resolveProvider() !== approvedProvider)
-          throw new ZoteroError(
-            'Zotero write configuration changed before the write was sent. Review the operation again.',
-            ZOTERO_WRITE_CONFLICT,
+    const source = call.source === 'owner-submitted' ? 'owner' : 'agent'
+    const relatedRef =
+      methodName === 'createAnnotations'
+        ? formatRef((executionRequest as ZoteroCreateAnnotationsRequest).attachment)
+        : undefined
+    try {
+      const result = await runWriteOperation(this.writeOperationGate, call.exec.signal, (signal) =>
+        (async () => {
+          if (this.config !== plannedConfig || this.resolveProvider() !== approvedProvider)
+            throw new ZoteroError(
+              'Zotero write configuration changed before the write was sent. Review the operation again.',
+              ZOTERO_WRITE_CONFLICT,
+            )
+          if (
+            call.source === 'owner-submitted'
+              ? !this.config.userWriteEnabled
+              : !this.config.writeEnabled
           )
-        if (
-          call.source === 'owner-submitted'
-            ? !this.config.userWriteEnabled
-            : !this.config.writeEnabled
+            throw new ZoteroError(
+              'Zotero writes were disabled before the operation was sent.',
+              ZOTERO_CAPABILITY_UNAVAILABLE,
+            )
+          await beforeCommit?.(signal)
+          return await invoke(executionRequest, signal)
+        })(),
+      )
+      for (const change of writeEffects(result, source, relatedRef))
+        this.libraryChanges.publish(change)
+      return result
+    } catch (error) {
+      if (error instanceof ZoteroWriteCommitUnknownError) {
+        this.libraryChanges.publish(
+          uncertainWrite(source, [
+            ...(error.completedRefs ?? []),
+            ...(error.unverifiedRefs ?? []),
+            ...(error.receipt?.ref ? [error.receipt.ref] : []),
+          ]),
         )
-          throw new ZoteroError(
-            'Zotero writes were disabled before the operation was sent.',
-            ZOTERO_CAPABILITY_UNAVAILABLE,
-          )
-        await beforeCommit?.(signal)
-        return await invoke(executionRequest, signal)
-      })(),
-    )
+      }
+      throw error
+    }
   }
 
   /**

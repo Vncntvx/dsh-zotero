@@ -130,12 +130,12 @@ function intakeWorld(journal: ZoteroClientErrorReport[]): IntakeWorld {
         return typeof dispose === 'function' ? (dispose as () => void) : () => undefined
       },
     },
-    inject: (_deps: readonly string[], callback: (ctx: unknown) => void) => {
+    inject: (deps: readonly string[], cb: (ctx: unknown) => void) => {
       const owned: Array<() => void> = []
       const previousCollector = collector
       collector = owned
       try {
-        callback(ctx)
+        if (!deps.includes('sessionPanelActivities') || 'sessionPanelActivities' in ctx) cb(ctx)
       } finally {
         collector = previousCollector
       }

@@ -228,3 +228,9 @@ Note: diagnostic records stay in the current process memory and are cleared when
   ```
 
   After saving, select `zotero-full-access` in the current session's Permissions options, or run `/permission zotero-full-access` from an entry point that supports permission commands, then retry the write. To make it the default for new sessions, select it in the Default session permission row under General settings. `approval: ask` retains Full access file permissions and enables session approval followed by Zotero plan review.
+
+## 30. The panel does not refresh after a direct edit in the Zotero client
+
+- Symptom: after adding a note, editing an item, or changing a collection in the Zotero client, an open literature panel still shows the old list or detail.
+- Cause: the panel's change stream covers only writes this plugin submits (conversation write tools, panel writes, and Reader writes). Direct edits in the Zotero client have no push channel, so the panel cannot observe them.
+- Fix: retry the current list or select the item again to reread it; when child paging shows `libraryErrorStale`, choose retry to reread the parent and load its children.

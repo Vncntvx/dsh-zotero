@@ -59,6 +59,7 @@ import { ZoteroSurfaceBoundary } from '../ZoteroSurfaceBoundary.tsx'
 import { useZoteroProbe } from '../useZoteroProbe.ts'
 import { writeStatusLabel } from '../write-label.ts'
 import { useLibraryFeed } from './useLibraryFeed.ts'
+import { libraryTargetOf } from '../../library-tab.ts'
 import { useJournalMetrics, type JournalMetricsNotice } from './useJournalMetrics.ts'
 import { useItemTypeVocabulary } from './use-item-type-labels.ts'
 import type { LibraryFeedFace, LibraryPanelWireFace } from './library-feed-types.ts'
@@ -87,6 +88,7 @@ import type { ReaderNoteOpener, ReaderOpener } from '../../reader/register.ts'
  * composer for the chat actions — are always reachable.
  */
 export interface ZoteroLibraryPanelFace extends LibraryPanelWireFace {
+  readonly changes?: import('./library-changes.ts').SubscribeLibraryChanges
   readonly openReader?: ReaderOpener
   readonly openReaderNote?: ReaderNoteOpener
   readonly readingVisits?: import('../../reader/reading-history.ts').ReadingVisits
@@ -253,6 +255,8 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   const [diagMenuOpen, setDiagMenuOpen] = useState(false)
   const accepted = useLibraryPreferences()
   const tabInfo = props.useTabInfo?.()
+  const address = tabInfo?.tab.navigation?.address
+  const target = useMemo(() => libraryTargetOf(address), [address])
   const occurrenceSignal = useMemo(
     () => tabInfo?.tab.signal ?? new AbortController().signal,
     [tabInfo?.tab.signal],
@@ -290,8 +294,11 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
       browse: props.browse,
       search: props.search,
       item: props.item,
+      readItem: props.readItem,
+      holdItem: props.holdItem,
       childPage: props.childPage,
       invalidate: props.invalidate,
+      invalidateLibrary: props.invalidateLibrary,
       setInstance: props.setInstance,
     }),
     [
@@ -299,15 +306,20 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
       props.browse,
       props.search,
       props.item,
+      props.readItem,
+      props.holdItem,
       props.childPage,
       props.invalidate,
+      props.invalidateLibrary,
       props.setInstance,
     ],
   )
   const connected = probeState.data?.connected === true
   // A cached snapshot paints the lamp; only this mount's own answer opens the
   // wire. An offline or failed probe therefore never sends a first batch.
-  const confirmed = settled && connected && canBrowse
+  const instanceMismatch =
+    settled && connected && target !== undefined && target.serverId !== probeState.data?.serverId
+  const confirmed = settled && connected && canBrowse && !instanceMismatch
   // Item types are a static Zotero schema listing shared by the filter menu,
   // the list rows, and the inspector eyebrow. One read here, above the panes,
   // so a scope change (which remounts the rail) never repeats the walk.
@@ -332,6 +344,8 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     memory,
     tabInfo?.tab.visible ?? true,
     initialView,
+    props.changes,
+    target,
   )
   // The session view's only writer: the detail payload and the probe snapshot
   // are one record, so neither can clear the other through a partial merge.
@@ -729,6 +743,10 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
           <div className={css.offline} role="note">
             <p className={css.offlineText}>{t('remoteAccessDenied')}</p>
           </div>
+        ) : instanceMismatch ? (
+          <div className={css.offline} role="alert">
+            <p className={css.offlineText}>{t('libraryLinkInstanceMismatch')}</p>
+          </div>
         ) : settled &&
           !connected &&
           (probeState.data !== undefined || probeState.error !== undefined) ? (
@@ -880,6 +898,8 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
                   inputActions={inputActions}
                   locale={props.locale}
                   retry={feed.retryInspector}
+                  refreshWrittenItem={feed.refreshWrittenItem}
+                  awaitingReadback={feed.awaitingReadback}
                   pageChild={feed.pageChild}
                   childStates={feed.childStates}
                   retryChild={feed.retryChild}

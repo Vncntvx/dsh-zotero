@@ -296,7 +296,7 @@ export function useLibraryNavigation(options: LibraryNavigationOptions) {
   }, [active, flatTree, keyOf, load, prefixes])
 
   const locate = useCallback(async () => {
-    if (!active || !('ref' in selection)) return
+    if (!active || selection.kind !== 'collection') return
     cancelLocate()
     const controller = new AbortController()
     location.current = controller

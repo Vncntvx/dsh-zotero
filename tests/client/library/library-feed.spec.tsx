@@ -66,7 +66,7 @@ describe('instance preferences', () => {
   })
 
   it.each(['zotero://user/0/search/SEARCH01', 'zotero://user/0/search/SEARCH01?server=S1'])(
-    'rejects a retired saved-search scope %s and asks for a reset',
+    'accepts a saved-search scope %s with its saved query',
     (ref) => {
       localStorage.setItem(
         libraryStorageKey('S1', 'session-1'),
@@ -83,9 +83,9 @@ describe('instance preferences', () => {
           filters: { tags: ['reading'] },
         }),
       )
-      expect(() => readLibraryState('S1', 'session-1')).toThrow(
-        'Reset this conversation’s browsing position to continue.',
-      )
+      const saved = readLibraryState('S1', 'session-1')
+      expect(saved?.selection).toEqual({ kind: 'savedSearch', ref, name: 'Unread' })
+      expect(saved?.q).toBe('review')
     },
   )
 

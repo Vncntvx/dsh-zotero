@@ -40,6 +40,13 @@ describe('unified context menus', () => {
     expect(copyMenu).toBeDefined()
     expect(copyMenu?.target).toBe('zoteroItem')
     expect(copyMenu?.order).toBe(110)
+
+    const locateMenu = world.contextMenuRegistrations.find(
+      (reg) => reg.id === 'dsh-zotero.item.locate',
+    )
+    expect(locateMenu).toBeDefined()
+    expect(locateMenu?.target).toBe('zoteroItem')
+    expect(locateMenu?.order).toBe(105)
   })
 
   it('withdraws the desktop hand-off when the openProtocol grant is missing', async () => {
@@ -66,11 +73,11 @@ describe('unified context menus', () => {
   it('withdraws the contributions when the right sidebar is disabled', async () => {
     const world = fakeWorld()
     await applyEntry(world)
-    expect(world.contextMenuRegistrations).toHaveLength(4)
+    expect(world.contextMenuRegistrations).toHaveLength(5)
 
     await world.libraryScope.set('rightSidebarEnabled', false)
     expect(world.contextMenuRegistrations).toEqual([])
-    expect(world.contextMenuDisposes).toBe(4)
+    expect(world.contextMenuDisposes).toBe(5)
   })
 
   it('runs Add to chat against the captured composer and reports a refused insertion', async () => {

@@ -14,6 +14,9 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroAttachmentLocationView, ZoteroClientErrorReport } from '../../contract.ts'
 import { reportCrashedSurface, type ErrorReporter } from './error-reporter.ts'
+import type { IJobs } from '@deepseek-ai/dsh-api-job-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { parsedArtifactTabAddress, type ParsedPassage } from '../parsed-tab.ts'
 
 /** One protocol-launch failure; `seq` keys the toast so a repeat restarts it. */
 export interface ZoteroProtocolNotice {
@@ -38,6 +41,13 @@ export interface ZoteroSurfaceNotice {
 
 /** The shared browser face: Remote calls and the protocol notice. */
 export interface ZoteroClientFace {
+  readonly jobs?: IJobs
+  readonly openParsedPassage?: (
+    sessionId: SessionId,
+    artifactId: string,
+    title: string,
+    passage: ParsedPassage,
+  ) => void
   /**
    * Launch one canonical `zotero://` URL through the Host.
    * @param url - canonical protocol URL.
@@ -92,6 +102,17 @@ export function createZoteroClientFace(ctx: Context): ZoteroClientFace {
   }
 
   return {
+    jobs: ctx.get?.('jobs'),
+    openParsedPassage: (sessionId, artifactId, title, parsedPassage) => {
+      ctx.sidebarRight.openResourceIn(
+        sessionId,
+        parsedArtifactTabAddress({ sessionId, artifactId }),
+        {
+          destination: 'sidebar',
+          params: { title, parsedPassage },
+        },
+      )
+    },
     openProtocol,
     resolveAttachment: (ref) => ctx.remote.zotero.resolveAttachment(ref),
     reportClientError,

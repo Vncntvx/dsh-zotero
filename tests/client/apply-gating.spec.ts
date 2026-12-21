@@ -10,6 +10,14 @@ import type { SourcesTabFace } from '../../src/client/components/SourcesTab.tsx'
 import { applyEntry, fakeWorld } from './helpers/apply-world.ts'
 import { fakeScope } from './helpers/fake-scope.ts'
 
+function libraryPaneEntry(world: ReturnType<typeof fakeWorld>, name = 'sidebar.right.pane.tab') {
+  const entry = world.injected.find(
+    (item) => item.name === name && item.register()?.options.key === 'dsh-zotero#library',
+  )
+  expect(entry, name).toBeDefined()
+  return entry!
+}
+
 describe('the browser-half entry behind the webEnabled gate', () => {
   it('passes the trail pager cancellation signal to the Remote endpoint', async () => {
     const world = fakeWorld()
@@ -37,7 +45,8 @@ describe('the browser-half entry behind the webEnabled gate', () => {
     const world = fakeWorld()
     const ctx = world.ctx as { remote: { models?: unknown }; get: (name: string) => unknown }
     ctx.remote.models = undefined
-    ctx.get = () => undefined
+    const originalGet = ctx.get
+    ctx.get = (name) => (name === 'connection' ? originalGet(name) : undefined)
     await applyEntry(world)
     expect(world.injected.some((entry) => entry.name === 'conversation.view')).toBe(true)
   })
@@ -115,8 +124,11 @@ describe('the browser-half entry behind the webEnabled gate', () => {
       'plugins.row.config',
       'plugins.row.config',
       'plugins.detail.section',
+      'zotero.research.origin.conversation',
       'conversation.user.text.node',
       'conversation.session.panel.section',
+      'conversation.session.panel.activity.icon',
+      'conversation.session.panel.activity.icon',
     ])
   })
 
@@ -154,15 +166,22 @@ describe('the browser-half entry behind the webEnabled gate', () => {
   it('toggles the library surface through library config', async () => {
     const world = fakeWorld()
     await applyEntry(world)
+    const libraryPane = libraryPaneEntry(world)
+    const libraryTitle = libraryPaneEntry(world, 'sidebar.right.pane.tab.title')
+    const researchOrigin = world.injected.find(
+      (e) =>
+        e.name === 'sidebar.right.pane.tab' &&
+        e.register()?.options.key === 'dsh-zotero#research-origin',
+    )
 
-    expect(world.injected.find((e) => e.name === 'sidebar.right.pane.tab')?.active).toBe(true)
+    expect(libraryPane.active).toBe(true)
+    expect(researchOrigin?.active).toBe(true)
 
     // Disable right sidebar
     await world.libraryScope.set('rightSidebarEnabled', false)
-    expect(world.injected.find((e) => e.name === 'sidebar.right.pane.tab')?.active).toBe(false)
-    expect(world.injected.find((e) => e.name === 'sidebar.right.pane.tab.title')?.active).toBe(
-      false,
-    )
+    expect(libraryPane.active).toBe(false)
+    expect(libraryTitle.active).toBe(false)
+    expect(researchOrigin?.active).toBe(true)
     // Every tab type in the group goes with the switch.
     expect(world.sidebarRightTabDisposes).toBe(4)
 
@@ -180,8 +199,9 @@ describe('the browser-half entry behind the webEnabled gate', () => {
     // test while the real client listened to a namespace no host serves.
     const world = fakeWorld()
     await applyEntry(world)
+    const libraryPane = libraryPaneEntry(world)
     await world.scope.set('rightSidebarEnabled', false)
-    expect(world.injected.find((e) => e.name === 'sidebar.right.pane.tab')?.active).toBe(true)
+    expect(libraryPane.active).toBe(true)
   })
 
   it('registers no library surface while the library namespace is not served', async () => {
@@ -199,18 +219,31 @@ describe('the browser-half entry behind the webEnabled gate', () => {
       'contextMenu.icon',
     ]
     for (const name of librarySurfaces) {
-      expect(
-        world.injected.find((e) => e.name === name),
-        name,
-      ).toBeUndefined()
+      if (name === 'sidebar.right.pane.tab' || name === 'sidebar.right.pane.tab.title') {
+        expect(
+          world.injected.find(
+            (e) => e.name === name && e.register()?.options.key === 'dsh-zotero#library',
+          ),
+          name,
+        ).toBeUndefined()
+      } else {
+        expect(
+          world.injected.find((e) => e.name === name),
+          name,
+        ).toBeUndefined()
+      }
     }
-    expect(world.sidebarRightTabDefinitions).toEqual([])
+    expect(
+      (world.sidebarRightTabDefinitions as { id: string }[]).filter(
+        (definition) => definition.id !== 'dsh-zotero#research-origin',
+      ),
+    ).toEqual([])
 
     // The row coming back restores every surface in one group.
     world.servedNamespaces?.add('library')
     // Re-apply: the whileServed watch is re-armed by a fresh apply, the same
     // way a reload re-runs it after the row is enabled.
     await applyEntry(world)
-    expect(world.injected.find((e) => e.name === 'sidebar.right.pane.tab')?.active).toBe(true)
+    expect(libraryPaneEntry(world).active).toBe(true)
   })
 })

@@ -2,7 +2,9 @@ import { ZoteroRemoteService } from '../remote-service.js'
 import type {} from '@deepseek-ai/dsh-fs'
 import { dshCachePath } from '@deepseek-ai/dsh-home-paths'
 import { pathToFileURL } from 'node:url'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { PdfReadingFiles } from './pdf-files.js'
+import { ParentProofs } from './parent-proofs.js'
 import { UrlPdfReader } from './url-pdf.js'
 import { JournalMetrics } from './journal-metrics.js'
 import { closePinnedQuietly } from '../transport/network.js'
@@ -60,6 +62,7 @@ import {
   type ZoteroJournalMetricsView,
   type ZoteroLibraryBrowseRequestView,
   type ZoteroLibraryBrowseResultView,
+  type ZoteroLibraryChangeView,
   type ZoteroLibraryChildPageRequestView,
   type ZoteroLibraryExportRequestView,
   type ZoteroLibraryExportResultView,
@@ -94,6 +97,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** The library panel's host service: browse, search, item detail, child page, export, and journal metrics. */
 export class ZoteroLibraryService extends ZoteroRemoteService {
+  private readonly parentProofs = new ParentProofs()
   private readonly urlPdf: UrlPdfReader
   private readonly metrics: JournalMetrics
   private readonly pdfFiles = new PdfReadingFiles()
@@ -146,6 +150,7 @@ export class ZoteroLibraryService extends ZoteroRemoteService {
       // under: an in-flight URL PDF read is aborted now and settles as the
       // caller's cancellation, not left to its 60-second deadline.
       this.urlPdf.dispose()
+      this.parentProofs.clear()
       const metricsClosed = this.metrics.dispose().finally(() => closePinnedQuietly(direct))
       await Promise.allSettled([...this.reading])
       await metricsClosed
@@ -671,12 +676,39 @@ export class ZoteroLibraryService extends ZoteroRemoteService {
     )
   }
 
+  async *libraryChanges(
+    _request: Record<string, never>,
+    signal: AbortSignal,
+  ): AsyncGenerator<ZoteroLibraryChangeView> {
+    yield* requireZoteroService(this.ctx, signal).libraryChanges.follow(signal)
+  }
+
   async item(
     request: ZoteroLibraryItemRequestView,
     signal: AbortSignal,
   ): Promise<ZoteroItemDetailView> {
     const service = requireZoteroService(this.ctx, signal)
-    return itemViewOf(await service.get(itemRequestOf(request), signal))
+    if (
+      request.sessionId !== undefined &&
+      !this.ctx.get('remoteAccess')?.allows({ kind: 'session', id: SessionId(request.sessionId) })
+    ) {
+      throw new RemoteError(
+        'remote-access/denied',
+        'Zotero item access is unavailable in this session.',
+        { action: 'zotero/item', reason: 'no-allow' },
+      )
+    }
+    const revision = service.libraryChanges.revision
+    const value = itemViewOf(await service.get(itemRequestOf(request), signal))
+    const peer = this.ctx.invocation?.peer
+    if (
+      !peer ||
+      request.include.length !== 0 ||
+      service.libraryChanges.changedSince(value.ref, revision)
+    )
+      return value
+    const parentProof = this.parentProofs.mint(peer, value.ref, revision)
+    return { ...value, parentProof }
   }
 
   async childPage(
@@ -684,7 +716,22 @@ export class ZoteroLibraryService extends ZoteroRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroChildPageView> {
     const service = requireZoteroService(this.ctx, signal)
-    return childPageViewOf(await service.childPage(childPageRequestOf(request), signal))
+    const domain = childPageRequestOf(request)
+    const peer = this.ctx.invocation?.peer
+    const proof =
+      peer === undefined || request.parentProof === undefined
+        ? undefined
+        : this.parentProofs.lookup(request.parentProof, peer.id, request.ref)
+    if (proof && !service.libraryChanges.changedSince(request.ref, proof.revision))
+      domain.verifiedParent = true
+    const value = await service.childPage(domain, signal)
+    if (
+      domain.verifiedParent &&
+      proof &&
+      service.libraryChanges.changedSince(request.ref, proof.revision)
+    )
+      throw new RemoteError('zotero/item-stale', 'The item changed while reading its children.', {})
+    return childPageViewOf(value)
   }
 
   /**

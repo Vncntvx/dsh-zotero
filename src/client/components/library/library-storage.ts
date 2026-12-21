@@ -28,6 +28,7 @@ const selection = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('publications') }).strict(),
   z.object({ kind: z.literal('trash') }).strict(),
   z.object({ kind: z.literal('recent') }).strict(),
+  z.object({ kind: z.literal('savedSearch'), ref: z.string().min(1), name: z.string() }).strict(),
   z
     .object({
       kind: z.literal('collection'),
@@ -121,7 +122,12 @@ export function readLibraryState(
   const saved = result.data
   const validSelection =
     'ref' in saved.selection
-      ? sameInstanceRef(saved.selection.ref, 'collection', saved, serverId)
+      ? sameInstanceRef(
+          saved.selection.ref,
+          saved.selection.kind === 'savedSearch' ? 'search' : 'collection',
+          saved,
+          serverId,
+        )
       : saved.selection.kind !== 'publications' || publicationsAllowed(saved.library)
   const validSelectedRef =
     saved.selectedRef !== undefined && sameInstanceRef(saved.selectedRef, 'item', saved, serverId)

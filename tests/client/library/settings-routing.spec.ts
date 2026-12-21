@@ -65,8 +65,15 @@ async function routing() {
       onRefresh(sessionId: string, tabId: string): void
     }
   )()
-  const body = world.injected.find((entry) => entry.name === 'sidebar.right.pane.tab')!
-  const panel = body.register()!
+  let panel: ReturnType<(typeof world.injected)[number]['register']> | undefined
+  for (const entry of world.injected.filter((item) => item.name === 'sidebar.right.pane.tab')) {
+    const registered = entry.register()
+    if (registered?.options.key === 'dsh-zotero#library') {
+      panel = registered
+      break
+    }
+  }
+  if (panel === undefined) throw new Error('Library panel tab was not registered.')
   // The panel face carries the registration's view store, the same instance
   // the clear action reaches.
   store = (panel.options.inject as () => { viewStore: LibraryViewStore })().viewStore

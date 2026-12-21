@@ -50,7 +50,9 @@ describe('locale bundles', () => {
           key !== 'sessionPanelCounts' &&
           !key.startsWith('researchSkill') &&
           !key.startsWith('researchWorkflowGroup') &&
-          key !== 'researchSopGroup',
+          !key.startsWith('researchKind') &&
+          key !== 'researchSopGroup' &&
+          key !== 'researchOpenCall',
       ),
     )
     const allZh = Object.values(panelLabels).join(' ')

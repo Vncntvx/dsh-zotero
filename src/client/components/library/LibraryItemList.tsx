@@ -194,6 +194,8 @@ function selectionLabelOf(selection: LibrarySelection, t: TranslateNS<'zotero'>)
       return t('libraryRecentRead')
     case 'collection':
       return selection.path?.join(' / ') || selection.name
+    case 'savedSearch':
+      return selection.name
   }
 }
 

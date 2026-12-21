@@ -18,7 +18,11 @@ it('menu click refreshes the target feed and displays the new server data', asyn
   await applyEntry(world)
   world.injected.find((e) => e.name === 'sidebar.right.pane.tab')!.register()
   world.injected.find((e) => e.name === 'sidebar.right.tab.menu.item')!.register()
-  const panel = world.registered.find((e) => e.name === 'sidebar.right.pane.tab')!
+  const library = world.injected.filter((e) => e.name === 'sidebar.right.pane.tab')
+  for (const entry of library.slice(1)) entry.register()
+  const panel = world.registered.find(
+    (e) => e.name === 'sidebar.right.pane.tab' && e.options.key === 'dsh-zotero#library',
+  )!
   const menu = world.registered.find((e) => e.name === 'sidebar.right.tab.menu.item')!
   const face = (panel.options.inject as () => ZoteroLibraryPanelFace)()
   const { onRefresh } = (
@@ -33,8 +37,15 @@ it('menu click refreshes the target feed and displays the new server data', asyn
   const useTabInfo = (() => ({
     tab: { id: 'library-tab' },
   })) as ZoteroLibraryPanelProps['useTabInfo']
-  const mounted = mountPanel({ search }, undefined, { bindRefresh: face.bindRefresh, useTabInfo })
+  const bindRefresh = vi.fn(face.bindRefresh!)
+  const mounted = mountPanel({ search }, undefined, { bindRefresh, useTabInfo })
   await screen.findByText('Before refresh')
+  expect(bindRefresh).toHaveBeenCalledWith(
+    's1',
+    'library-tab',
+    expect.any(Function),
+    expect.any(Function),
+  )
   const dismiss = vi.fn()
   render(
     <ZoteroLibraryMenu
@@ -48,6 +59,7 @@ it('menu click refreshes the target feed and displays the new server data', asyn
   )
   title = 'After refresh'
   fireEvent.click(screen.getByRole('menuitem', { name: mockT('libraryMenuRefresh') }))
+  expect(bindRefresh.mock.calls.at(-1)?.[2]).toBeDefined()
   await screen.findByText('After refresh')
   expect(dismiss).toHaveBeenCalledOnce()
   const count = search.mock.calls.length

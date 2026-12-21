@@ -21,6 +21,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { errorMessageOf, ZOTERO_NOT_COMPOSED_MESSAGE } from './errors.js'
 import { readLocatePassage } from './locate-passage.js'
+import { readResearchOrigin } from './research-origin.js'
 import { LOCAL_PROVIDER_ID } from './constants.js'
 import {
   DIAGNOSTIC_DETAIL_VALUE_MAX_CHARS,
@@ -43,6 +44,8 @@ import {
   type ZoteroWriteGrantRevokeView,
   type ZoteroSourcePageRequestView,
   type ZoteroSourcePageResultView,
+  type ZoteroResearchOriginRequest,
+  type ZoteroResearchOriginResult,
   type ZoteroLocatePassageRequestView,
   type ZoteroLocatePassageResultView,
 } from './contract.js'
@@ -285,6 +288,13 @@ export class ZoteroRuntime extends ZoteroRemoteService {
   ): Promise<ZoteroSourcePageResultView> {
     const service = requireZoteroService(this.ctx, signal)
     return service.sourcePage(request, signal)
+  }
+
+  async researchOrigin(
+    request: ZoteroResearchOriginRequest,
+    signal: AbortSignal,
+  ): Promise<ZoteroResearchOriginResult> {
+    return readResearchOrigin(this.ctx, request, signal)
   }
 
   /**

@@ -72,6 +72,24 @@ it('refuses disabled permission before any download', async () => {
   expect(resolveAttachment).not.toHaveBeenCalled()
   expect(vi.mocked(publicFetch)).not.toHaveBeenCalled()
 })
+
+it('rechecks permission after attachment resolution and before reading bytes', async () => {
+  const { service, resolveAttachment } = await boot()
+  resolveAttachment.mockImplementation(async () => {
+    service.config = { ...service.config, allowUrlPdfRead: false }
+    return {
+      ref,
+      title: 'paper.pdf',
+      kind: 'url' as const,
+      url: 'https://papers.example/paper.pdf',
+      contentType: 'application/pdf',
+    }
+  })
+  await expect(service.readUrlPdf({ ref }, new AbortController().signal)).rejects.toMatchObject({
+    code: 'ZOTERO_URL_PDF_DISABLED',
+  })
+  expect(vi.mocked(publicFetch)).not.toHaveBeenCalled()
+})
 it('keeps unknown lease release idempotent and records a debug diagnostic', async () => {
   const { service, ctx } = await boot()
   const debug = vi.spyOn(ctx.logger, 'debug').mockImplementation(() => {})

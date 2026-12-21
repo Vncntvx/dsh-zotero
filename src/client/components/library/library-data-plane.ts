@@ -21,6 +21,7 @@
 
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
+  SupportedLocalLibrary,
   ZoteroLibraryBrowseRequestView,
   ZoteroLibraryChildPageRequestView,
   ZoteroLibraryExportRequestView,
@@ -29,9 +30,19 @@ import type {
 } from '../../../contract.ts'
 import type { LibraryPanelWireFace } from './library-feed-types.ts'
 import { awaitSharedWaiter } from '../../../race-signal.ts'
+import { refFieldsOf } from '../../../ref-grammar.ts'
+import { objectIdentity } from './navigation-identity.ts'
 
 /** The wire reads the plane deduplicates. */
 type PlaneMethod = 'collectionPath' | 'browse' | 'search' | 'item' | 'childPage' | 'export'
+
+interface ReadScope {
+  readonly library?: SupportedLocalLibrary
+  readonly refs?: readonly string[]
+  readonly listing?: true
+}
+
+const personal: SupportedLocalLibrary = { type: 'user', id: 0 }
 
 /** How long a settled read may answer a later identical request. */
 const TTL_MS: Record<PlaneMethod, number> = {
@@ -51,6 +62,7 @@ interface Flight {
   /** Aborts the wire call when the last interested caller leaves. */
   readonly controller: AbortController
   readonly logicalKey: string
+  readonly scope: ReadScope
   stale: boolean
   /** Cancellable callers still waiting for the answer. */
   cancelWaiters: number
@@ -110,6 +122,11 @@ function joinFlight<R>(
 interface LibraryDataPlane extends LibraryPanelWireFace {
   /** Drop every cached read; later requests re-fetch. */
   invalidate: () => void
+  invalidateLibrary: (
+    library: SupportedLocalLibrary,
+    refs?: readonly string[],
+    serverId?: string,
+  ) => void
   /** Re-key the cache to one Zotero instance; a change clears it. */
   setInstance: (serverId: string | undefined) => void
 }
@@ -122,7 +139,10 @@ export function createLibraryDataPlane(
   let refreshGeneration = 0
   let instance: string | undefined
   const inflight = new Map<string, Flight>()
-  const settled = new Map<string, { at: number; ttlMs: number; result: RemoteResult<unknown> }>()
+  const settled = new Map<
+    string,
+    { at: number; ttlMs: number; result: RemoteResult<unknown>; scope: ReadScope }
+  >()
   const abandon = (key: string, flight: Flight): void => {
     if (inflight.get(key) === flight) inflight.delete(key)
     if (flight.stale) report?.('staleFlightAborted')
@@ -136,6 +156,51 @@ export function createLibraryDataPlane(
     }
   }
 
+  const invalidateLibrary = (
+    library: SupportedLocalLibrary,
+    refs?: readonly string[],
+    serverId?: string,
+  ): void => {
+    if (serverId !== undefined && instance !== undefined && serverId !== instance) return
+    if (
+      refs?.length &&
+      instance !== undefined &&
+      refs.every((ref) => {
+        const serverId = refFieldsOf(ref)?.serverId
+        return serverId !== undefined && serverId !== instance
+      })
+    )
+      return
+    const identities =
+      refs === undefined ? undefined : new Set(refs.map((ref) => objectIdentity(ref, instance)))
+    const matches = (scope: ReadScope) => {
+      if (scope.library?.type === library.type && scope.library.id === library.id) return true
+      return (
+        scope.refs?.some((ref) => {
+          if (identities !== undefined && !scope.listing)
+            return identities.has(objectIdentity(ref, instance))
+          const fields = refFieldsOf(ref)
+          return (
+            fields?.libraryType === library.type &&
+            Number(fields.libraryId) === library.id &&
+            (fields.serverId === undefined ||
+              instance === undefined ||
+              fields.serverId === instance)
+          )
+        }) ?? false
+      )
+    }
+    refreshGeneration += 1
+    for (const [key, entry] of settled) if (matches(entry.scope)) settled.delete(key)
+    for (const [key, flight] of inflight) {
+      if (!matches(flight.scope)) continue
+      flight.stale = true
+      // Existing waiters can settle; new reads must never join this flight.
+      inflight.delete(key)
+      retireFlight(flight, () => abandon(key, flight))
+    }
+  }
+
   const pruneExpired = (now: number): void => {
     for (const [key, entry] of settled) {
       if (now - entry.at >= entry.ttlMs) settled.delete(key)
@@ -145,6 +210,7 @@ export function createLibraryDataPlane(
   const call = <R>(
     method: PlaneMethod,
     request: unknown,
+    scope: ReadScope,
     signal: AbortSignal | undefined,
     send: (wire: AbortSignal | undefined) => Promise<RemoteResult<R>>,
   ): Promise<RemoteResult<R>> => {
@@ -188,7 +254,7 @@ export function createLibraryDataPlane(
           ) {
             const at = Date.now()
             pruneExpired(at)
-            settled.set(key, { at, ttlMs: TTL_MS[method], result })
+            settled.set(key, { at, ttlMs: TTL_MS[method], result, scope })
             while (settled.size > MAX_SETTLED_ENTRIES) {
               const oldest = settled.keys().next().value
               if (oldest === undefined) break
@@ -206,6 +272,7 @@ export function createLibraryDataPlane(
       const created: Flight = {
         controller,
         logicalKey,
+        scope,
         stale: requestGeneration !== generation,
         cancelWaiters: 0,
         pinned: false,
@@ -220,35 +287,44 @@ export function createLibraryDataPlane(
 
   return {
     collectionPath: (request, signal) =>
-      call('collectionPath', request, signal, (wire) =>
+      call('collectionPath', request, { refs: [request.ref], listing: true }, signal, (wire) =>
         wire === undefined ? face.collectionPath(request) : face.collectionPath(request, wire),
       ),
     browse: (request: ZoteroLibraryBrowseRequestView, signal?: AbortSignal) =>
-      call('browse', request, signal, (wire) =>
-        wire === undefined ? face.browse(request) : face.browse(request, wire),
+      call(
+        'browse',
+        request,
+        request.kind === 'itemTypes' ? {} : { library: request.library ?? personal },
+        signal,
+        (wire) => (wire === undefined ? face.browse(request) : face.browse(request, wire)),
       ),
     search: (request: ZoteroLibrarySearchRequestView, signal?: AbortSignal) => {
       const query = { ...request, cacheGeneration: refreshGeneration }
-      return call('search', request, signal, (wire) =>
+      const scope: ReadScope =
+        'refOrName' in request.scope && refFieldsOf(request.scope.refOrName) !== undefined
+          ? { refs: [request.scope.refOrName], listing: true }
+          : { library: request.library ?? personal }
+      return call('search', request, scope, signal, (wire) =>
         wire === undefined ? face.search(query) : face.search(query, wire),
       )
     },
     item: (request: ZoteroLibraryItemRequestView, signal?: AbortSignal) =>
-      call('item', request, signal, (wire) =>
+      call('item', request, { refs: [request.ref] }, signal, (wire) =>
         wire === undefined ? face.item(request) : face.item(request, wire),
       ),
     childPage: (request: ZoteroLibraryChildPageRequestView, signal?: AbortSignal) =>
-      call('childPage', request, signal, (wire) =>
+      call('childPage', request, { refs: [request.ref] }, signal, (wire) =>
         wire === undefined ? face.childPage(request) : face.childPage(request, wire),
       ),
     export: (request: ZoteroLibraryExportRequestView, signal?: AbortSignal) =>
-      call('export', request, signal, (wire) =>
+      call('export', request, { refs: request.refs }, signal, (wire) =>
         wire === undefined ? face.export(request) : face.export(request, wire),
       ),
     invalidate: () => {
       refreshGeneration += 1
       invalidate()
     },
+    invalidateLibrary,
     setInstance: (serverId: string | undefined) => {
       if (serverId === instance) return
       instance = serverId

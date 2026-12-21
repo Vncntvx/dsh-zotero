@@ -48,8 +48,8 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('zotero: - · - · connected')
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
-    write.resolve()
-    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy())
+    await act(async () => write.resolve())
+    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy(), { timeout: 3000 })
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {

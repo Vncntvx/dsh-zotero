@@ -228,3 +228,9 @@
   ```
 
   保存后，在当前会话的 Permissions 选项中选择 `zotero-full-access`，或在支持权限命令的入口运行 `/permission zotero-full-access`，然后重试写入。要将其设为新会话默认值，请在 General 设置的 Default session permission 行选择该预设。`approval: ask` 保留 Full access 文件权限，并启用会话审批与 Zotero 计划审查。
+
+## 30. 在 Zotero 客户端里直接修改后面板没有自动刷新
+
+- **现象**：在 Zotero 客户端中新增笔记、修改条目或改动集合后，已打开的文献面板仍显示旧列表或旧详情。
+- **原因**：文献面板的变更流只覆盖本插件发起的写入（对话写入工具、面板写入与阅读器写入）。直接在 Zotero 客户端中的修改没有推送通道，面板不会自动感知。
+- **处理**：重试当前列表或重新选择条目以重新读取；子项分页遇到 `libraryErrorStale` 时点击重试即可重新读取父项并加载子项。

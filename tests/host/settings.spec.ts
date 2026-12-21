@@ -129,7 +129,11 @@ describe('live configuration', () => {
 
   it('live-applies a tool validation limit', async () => {
     lane = await setupHostLane({ baseUrl: 'http://127.0.0.1:1/api' })
+    const definition = lane.tool('zotero_search')
     await commitLive(lane as HostLane, { maxSearchResults: 5 })
+    expect(lane.tool('zotero_search')).toBe(definition)
+    const { tools } = await lane.ctx.systemPrompt.assemble()
+    expect(tools.find(({ name }) => name === 'zotero_search')?.description).toContain('limit: 1–5')
     const result = await lane.runTool('zotero_search', { query: 'x', limit: 10 })
     expect(result.isError).toBe(true)
     if (!result.isError) throw new Error('unreachable')

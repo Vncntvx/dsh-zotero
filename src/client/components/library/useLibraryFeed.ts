@@ -1,5 +1,6 @@
 import { LIBRARY_DEFAULTS, type LibraryPreferences } from '../../../library-preferences.ts'
 import { ZOTERO_CHILD_PAGE_ROWS } from '../../../constants.ts'
+import { refFieldsOf } from '../../../ref-grammar.ts'
 import type {
   LibrarySessionView,
   LibraryViewMemory,
@@ -110,9 +111,18 @@ interface LibraryFeed {
   readonly retryLibraries: () => void
   readonly retryList: () => void
   readonly retryInspector: () => void
+  readonly refreshWrittenItem: (ref: string) => void
+  readonly awaitingReadback: boolean
   readonly pageChild: (kind: 'notes' | 'attachments' | 'annotations', offset: number) => void
   readonly childStates: Partial<Record<ChildKind, ChildLoadState>>
   readonly retryChild: (kind: ChildKind) => void
+}
+
+/** Whether any child page failed because its parent proof had gone stale. */
+function hasStalePage(
+  pages: readonly { readonly ok: boolean; readonly error?: { readonly code: string } }[],
+): boolean {
+  return pages.some((page) => !page.ok && page.error?.code === 'zotero/item-stale')
 }
 
 /**
@@ -136,6 +146,8 @@ export function useLibraryFeed(
   // scanning the store a second time. A caller that passes nothing keeps the
   // hook's own read.
   initialViewOverride?: LibrarySessionView,
+  changes?: import('./library-changes.ts').SubscribeLibraryChanges,
+  target?: { library: SupportedLocalLibrary; ref: string; kind: string },
 ): LibraryFeed {
   // The session cache carries only the detail payload; every preference and
   // the view pins (`selectedRef` / `narrowPane`) hydrate from localStorage.
@@ -165,6 +177,8 @@ export function useLibraryFeed(
   const [listOwner, setListOwner] = useState('')
   const [list, setList] = useState<LibraryListState>({ phase: 'loading' })
   const [selectedRef, setSelectedRef] = useState<string | undefined>(undefined)
+  const currentSelection = useRef(selectedRef)
+  currentSelection.current = selectedRef
   const [inspector, setInspector] = useState<LibraryItemState | undefined>(
     () => initialView?.inspector,
   )
@@ -180,6 +194,7 @@ export function useLibraryFeed(
   const [libraryRetry, setLibraryRetry] = useState(0)
   const [listRetry, setListRetry] = useState(0)
   const [inspectorRetry, setInspectorRetry] = useState(0)
+  const [readback, setReadback] = useState<string>()
   // The list owner is one string that names the exact request in flight; the
   // raw `q` is absent because the list effect parks on `q !== debouncedQ`
   // instead, so the identity stays stable while the user types.
@@ -220,7 +235,13 @@ export function useLibraryFeed(
     inspector: 0,
   })
   const inspectorTicketOf = useCallback(() => seq.current.inspector, [])
-  const childFeed = useLibraryChildFeed(face, selectedRef, inspectorTicketOf, setInspector)
+  const childFeed = useLibraryChildFeed(
+    face,
+    selectedRef,
+    inspectorTicketOf,
+    setInspector,
+    inspector?.phase === 'ready' ? inspector.detail : undefined,
+  )
   const { childStates, pageChild, reset: resetChildren } = childFeed
   useEffect(() => {
     if (memory?.disclosure && memory.disclosure.ref !== selectedRef) memory.disclosure = undefined
@@ -237,6 +258,7 @@ export function useLibraryFeed(
   const lastPersisted = useRef<{ serverId: string; serialized: string } | null>(null)
   const [hydratedView, setHydratedView] = useState<string>()
   const active = enabled && serverId !== undefined && hydratedView === viewIdentity
+  const hasTarget = target !== undefined
 
   /** The one identity spelling every consumer compares against this instance, memoized per ref. */
   const identityCache = useRef<{ serverId: string | undefined; map: Map<string, string> }>({
@@ -324,8 +346,8 @@ export function useLibraryFeed(
       return
     setStorageError(undefined)
     lastPersisted.current = null
-    let saved = memory?.resetPending ? undefined : memory?.snapshot
-    if (!saved && !memory?.resetPending && preferences.reopenBehavior === 'restore') {
+    let saved = target || memory?.resetPending ? undefined : memory?.snapshot
+    if (!target && !saved && !memory?.resetPending && preferences.reopenBehavior === 'restore') {
       try {
         saved = readLibraryState(serverId, sessionId)
       } catch (error) {
@@ -345,7 +367,15 @@ export function useLibraryFeed(
     // must never answer from the previous Zotero's cache.
     if (face.setInstance !== undefined) face.setInstance(serverId)
     else if (changedInstance) face.invalidate?.()
-    resetLibraryState(saved?.library ?? { type: 'user', id: 0 }, saved)
+    resetLibraryState(target?.library ?? saved?.library ?? PERSONAL_LIBRARY, saved)
+    if (target?.kind === 'collection') {
+      setSelection({ kind: 'collection', ref: target.ref, name: target.ref })
+    } else if (target?.kind === 'search') {
+      setSelection({ kind: 'savedSearch', ref: target.ref, name: target.ref })
+    } else if (target?.kind === 'item' || target?.kind === 'attachment') {
+      setSelectedRef(target.ref)
+      setNarrowPaneState('inspector')
+    }
     setHydratedView(viewIdentity)
     if (changedInstance) {
       setRefreshToken((value) => value + 1)
@@ -359,6 +389,7 @@ export function useLibraryFeed(
     viewIdentity,
     memory,
     preferences.reopenBehavior,
+    target,
   ])
 
   // Persist by content, not by reference. Navigation publishes a fresh
@@ -370,6 +401,7 @@ export function useLibraryFeed(
   useEffect(() => {
     if (
       !active ||
+      hasTarget ||
       storageError ||
       serverId === undefined ||
       hydratedView !== viewIdentity ||
@@ -436,6 +468,7 @@ export function useLibraryFeed(
     lastPersisted.current = { serverId, serialized }
   }, [
     active,
+    hasTarget,
     serverId,
     hydratedView,
     viewIdentity,
@@ -596,7 +629,14 @@ export function useLibraryFeed(
     requestIdentity,
   ])
 
-  // The inspector: one detail per selected row, all child kinds included.
+  useEffect(() => {
+    if (!active || selectedRef === undefined || !face.holdItem) return
+    const hold = new AbortController()
+    face.holdItem(selectedRef, hold.signal)
+    return () => hold.abort()
+  }, [active, face, selectedRef])
+
+  // Load the parent snapshot, then each child window at its saved offset.
   useEffect(() => {
     if (!active) return
     if (selectedRef === undefined) {
@@ -616,32 +656,90 @@ export function useLibraryFeed(
         ? previous
         : { phase: 'loading' },
     )
-    void face
-      .item(
-        {
-          ref: selectedRef,
-          include: INSPECTOR_INCLUDE,
-          childPages: Object.fromEntries(
-            INSPECTOR_INCLUDE.map((kind) => [
-              kind,
+    const offsetOf = (kind: ChildKind) =>
+      memory?.childPages?.ref === selectedRef ? (memory.childPages.offsets[kind] ?? 0) : 0
+    const load = async () => {
+      if (face.readItem === undefined)
+        return face.item(
+          {
+            ref: selectedRef,
+            include: INSPECTOR_INCLUDE,
+            childPages: Object.fromEntries(
+              INSPECTOR_INCLUDE.map((kind) => [
+                kind,
+                { offset: offsetOf(kind), limit: ZOTERO_CHILD_PAGE_ROWS },
+              ]),
+            ),
+          },
+          controller.signal,
+        )
+      const result = await face.readItem(selectedRef, controller.signal)
+      if (!result.ok) return result
+      let parent = result.value
+      const kinds =
+        refFieldsOf(parent.ref)?.kind === 'attachment'
+          ? (['annotations'] as const)
+          : INSPECTOR_INCLUDE
+      const readPages = (of: typeof parent) =>
+        Promise.all(
+          kinds.map((kind) =>
+            face.childPage(
               {
-                offset:
-                  memory?.childPages && memory.childPages.ref === selectedRef
-                    ? (memory.childPages.offsets[kind] ?? 0)
-                    : 0,
+                ref: of.ref,
+                kind,
+                offset: offsetOf(kind),
                 limit: ZOTERO_CHILD_PAGE_ROWS,
+                ...(of.parentProof === undefined ? {} : { parentProof: of.parentProof }),
               },
-            ]),
+              controller.signal,
+            ),
           ),
-        },
-        controller.signal,
-      )
+        )
+      let pages = await readPages(parent)
+      // A proof is stale once its parent changed after the read that minted
+      // it. Re-read the parent for a fresh proof and retry the child pages
+      // twice; a third stale answer is reported instead of looping.
+      for (let attempt = 0; attempt < 2 && hasStalePage(pages); attempt += 1) {
+        const fresh = await face.readItem(selectedRef, controller.signal)
+        if (!fresh.ok) return fresh
+        parent = fresh.value
+        pages = await readPages(parent)
+      }
+      const detail = { ...parent }
+      for (const page of pages) {
+        if (!page.ok) return page
+        switch (page.value.kind) {
+          case 'notes':
+            detail.notes = page.value.page
+            break
+          case 'attachments':
+            detail.attachments = page.value.page
+            break
+          case 'annotations':
+            detail.annotations = page.value.page
+            break
+        }
+      }
+      if (detail.bestAttachment) {
+        const matching = detail.attachments?.items.find(
+          ({ ref }) => ref === detail.bestAttachment?.ref,
+        )
+        if (matching) detail.bestAttachment = { ...detail.bestAttachment, title: matching.title }
+      }
+      return { ok: true as const, value: detail }
+    }
+    void load()
       .then((result) => {
-        if (ticket !== seq.current.inspector) return
-        setInspector(itemStateOf(result))
+        if (controller.signal.aborted || ticket !== seq.current.inspector) return
+        setInspector(
+          !result.ok && result.error.code === 'zotero/item-stale'
+            ? { phase: 'error', message: 'libraryErrorStale' }
+            : itemStateOf(result),
+        )
+        if (result.ok) setReadback((current) => (current === selectedRef ? undefined : current))
       })
       .catch((error: unknown) => {
-        if (ticket !== seq.current.inspector) return
+        if (controller.signal.aborted || ticket !== seq.current.inspector) return
         setInspector({ phase: 'error', message: laneFailureOf(error) })
       })
     return () => controller.abort()
@@ -806,6 +904,56 @@ export function useLibraryFeed(
   )
   const retryList = useCallback(() => setListRetry((value) => value + 1), [])
   const retryInspector = useCallback(() => setInspectorRetry((value) => value + 1), [])
+  const refreshWrittenItem = useCallback(
+    (ref: string) => {
+      if (face.invalidateLibrary) face.invalidateLibrary(PERSONAL_LIBRARY, [ref])
+      else face.invalidate?.()
+      if (changes !== undefined) return
+      if (currentLibrary.type === 'user') {
+        seq.current.list += 1
+        setListRetry((value) => value + 1)
+        setTagsRefresh((value) => value + 1)
+      }
+      const selected = currentSelection.current
+      if (
+        selected === undefined ||
+        objectIdentity(selected, serverId) !== objectIdentity(ref, serverId)
+      )
+        return
+      seq.current.inspector += 1
+      setReadback(selected)
+      retryInspector()
+    },
+    [changes, currentLibrary, face, retryInspector, serverId],
+  )
+  useEffect(() => {
+    if (!active || changes === undefined) return
+    return changes((frame) => {
+      if (
+        'library' in frame &&
+        (!sameLibrary(frame.library, currentLibrary) ||
+          (frame.serverId !== undefined && frame.serverId !== serverId))
+      )
+        return
+      seq.current.list += 1
+      setListRetry((value) => value + 1)
+      setTagsRefresh((value) => value + 1)
+      reloadCachedTree()
+      const selected = currentSelection.current
+      if (
+        selected === undefined ||
+        ('refs' in frame &&
+          frame.refs !== undefined &&
+          !frame.refs.some(
+            (ref) => objectIdentity(ref, serverId) === objectIdentity(selected, serverId),
+          ))
+      )
+        return
+      seq.current.inspector += 1
+      setReadback(selected)
+      retryInspector()
+    })
+  }, [active, changes, currentLibrary, reloadCachedTree, retryInspector, serverId])
   const loadMoreTree = useCallback(
     (ref: string | undefined) => {
       void loadMoreNavigation(ref)
@@ -910,6 +1058,8 @@ export function useLibraryFeed(
     retryLibraries: () => setLibraryRetry((value) => value + 1),
     retryList,
     retryInspector,
+    refreshWrittenItem,
+    awaitingReadback: readback !== undefined && readback === selectedRef,
     pageChild: pageChildWithMemory,
     childStates,
     retryChild,

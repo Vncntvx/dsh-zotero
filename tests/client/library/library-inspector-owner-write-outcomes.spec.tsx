@@ -235,3 +235,54 @@ it('holds an unverified collection-membership result until manual reconciliation
   expect(await screen.findByText(zh.libraryWriteManuallyResolved)).toBeTruthy()
   expect(writeItemCollections).toHaveBeenCalledOnce()
 })
+
+it('reconciles an unverified collection membership when a newer item includes it', async () => {
+  const target = { ref: 'zotero://user/0/collection/COLL0002', name: 'Methods' }
+  const writeItemCollections = vi.fn(async () => ({
+    ok: true as const,
+    value: {
+      kind: 'committed-unverified' as const,
+      operation: 'update' as const,
+      ref: ITEM_DETAIL.ref,
+      serverId: 'server-2',
+      message: 'Verify membership.',
+    },
+  }))
+  const view = mount({ collectionTarget: target, writeItemCollections })
+  fireEvent.click(
+    screen.getByRole('button', { name: zh.libraryAddToCollection.replace('{name}', 'Methods') }),
+  )
+  await act(async () => vi.waitFor(() => expect(writeItemCollections).toHaveBeenCalledOnce()))
+  act(() => {
+    view.rerender(
+      <LibraryPreferencesContext.Provider
+        value={{ preferences: { ...LIBRARY_DEFAULTS, detailExpandedSections: LIBRARY_SECTIONS } }}
+      >
+        <LibraryInspector
+          t={mockT}
+          sessionId="session-1"
+          locale={{ getSnapshot: () => ({ active: 'en' }) }}
+          inspector={{
+            phase: 'ready',
+            detail: {
+              ...ITEM_DETAIL,
+              version: 5,
+              collections: [...ITEM_DETAIL.collections, target],
+            },
+          }}
+          retry={vi.fn()}
+          pageChild={vi.fn()}
+          childStates={{}}
+          retryChild={vi.fn()}
+          inputActions={undefined}
+          openFile={undefined}
+          resolveAttachment={undefined}
+          userWriteEnabled
+          collectionTarget={target}
+          writeItemCollections={writeItemCollections as never}
+        />
+      </LibraryPreferencesContext.Provider>,
+    )
+  })
+  expect(await screen.findByText(zh.libraryWriteVerified)).toBeTruthy()
+})

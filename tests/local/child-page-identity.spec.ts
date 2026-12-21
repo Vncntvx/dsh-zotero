@@ -161,4 +161,20 @@ describe('loadChildRows halves', () => {
     expect(rows.rows).toHaveLength(1)
     expect(rows.directCount).toBe(1)
   })
+
+  it('relays a pre-aborted signal before issuing any child request', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('caller cancelled'))
+    await expect(
+      loadChildRows(
+        { client: testHttpClient(harness.mock.baseUrl) },
+        ITEM_KEY,
+        PERSONAL_LIBRARY,
+        SERVER_ID,
+        controller.signal,
+        { direct: true, annotations: false },
+      ),
+    ).rejects.toThrow()
+    expect(harness.mock.requests).toHaveLength(0)
+  })
 })

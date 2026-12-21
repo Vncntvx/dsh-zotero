@@ -7,6 +7,7 @@ import {
 import { createStatusProbe } from './status-probe.ts'
 import { ParsedDocuments } from './parsed-documents.ts'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { registerReader, type ReaderNoteOpener, type ReaderOpener } from './reader/register.ts'
 import { ZoteroPdfRecoveryMenu } from './components/library/ZoteroPdfRecoveryMenu.tsx'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -16,7 +17,13 @@ import { createPdfReaderRegistry, type PdfReaderRegistry } from './url-pdf-reade
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createLibraryPreferenceSource } from './library-preferences.tsx'
 import type { LibraryPreferenceSource } from './library-preferences.tsx'
-import { clearParsedTranslationJobs } from './components/library/parsed-translation-jobs.ts'
+import {
+  createParsedTranslationJobs,
+  type ParsedTranslationJobs,
+} from './components/library/parsed-translation-jobs.ts'
+import { registerTranslationActivity } from './enrichment/translation-activity.ts'
+import { createBatchParseSource, type BatchParseSource } from './enrichment/batch-parse-source.ts'
+import { registerBatchParseActivity } from './enrichment/batch-parse-activity.ts'
 import type { LibraryPreferences } from '../library-preferences.js'
 /**
  * Zotero settings, browser half: one surface over the `zotero` namespace,
@@ -123,15 +130,29 @@ import { LibrarySettingsSection } from './LibrarySettingsSection.tsx'
 import type { ZoteroLibraryPanelFace } from './components/library/ZoteroLibraryPanel.tsx'
 import { LibraryPanelLoader } from './components/library/LibraryPanelLoader.tsx'
 import { createLibraryDataPlane } from './components/library/library-data-plane.ts'
+import { itemAddress, itemResources, itemResult, latestItemRevision } from './item-resources.ts'
+import {
+  followLibraryChanges,
+  type SubscribeLibraryChanges,
+} from './components/library/library-changes.ts'
+import type { ZoteroLibraryChangeView } from '../contract.ts'
+import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { clearLibraryState } from './components/library/library-storage.ts'
 import { createLibraryViewStore } from './components/library/library-view-store.ts'
-import { LIBRARY_ICON_KEY, LIBRARY_TAB_KIND } from './library-tab.ts'
+import {
+  LIBRARY_ICON_KEY,
+  LIBRARY_TAB_KIND,
+  LIBRARY_TAB_PATTERN,
+  libraryAddressForRef,
+  libraryTargetOf,
+} from './library-tab.ts'
 import {
   PARSED_TAB_KIND,
   PARSED_TAB_PATTERN,
   parsedArtifactTabAddress,
   parseParsedTabAddress,
   parsedTabAddress,
+  type ParsedTranslationDestination,
 } from './parsed-tab.ts'
 import type { ParsedDocumentTabFace } from './components/library/ParsedDocumentTab.tsx'
 import { ParsedDocumentTitle } from './components/library/ParsedDocumentTitle.tsx'
@@ -157,6 +178,11 @@ import { DocumentOpenLibraryAction } from './components/document/DocumentOpenLib
 import { ZoteroSurfaceToast, ZoteroToast } from './components/ZoteroToast.tsx'
 import { selectUrlOf } from './actions/open-zotero.ts'
 import { registerPaperReferences } from './paper-reference.tsx'
+import {
+  closeResearchOrigin,
+  openResearchOrigin,
+  registerResearchOriginTab,
+} from './components/workspace/ResearchOriginTab.tsx'
 import { TurnZoteroEvidence } from './components/TurnZoteroEvidence.tsx'
 import {
   ChatEvidenceActions,
@@ -285,6 +311,25 @@ interface UiSurfaces {
   readonly preferenceSource: LibraryPreferenceSource
   readonly parse?: DocumentParseSurfacePort
   readonly parsedDocuments: ParsedDocuments
+  readonly translations: ParsedTranslationJobs
+  readonly translationDestination: SnapshotStore<
+    | {
+        readonly sessionId: string
+        readonly artifactId: string
+        readonly fingerprint?: string
+        readonly destination?: ParsedTranslationDestination
+      }
+    | undefined
+  >
+  readonly batches: BatchParseSource
+  readonly batchDestination: SnapshotStore<
+    { readonly sessionId: string; readonly operationId: string } | undefined
+  >
+  readonly openTranslation: (
+    sessionId: string,
+    job: ReturnType<ParsedTranslationJobs['getSnapshot']>[number],
+  ) => void
+  readonly openBatch: (sessionId: string, batch: { readonly operationId: string }) => void
 }
 
 /**
@@ -296,7 +341,7 @@ function registerSharedSurfaces(ctx: ClientContext, surfaces: UiSurfaces): void 
   const { client } = surfaces
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-zotero: page dictionaries')
   ctx.effect(
-    () => () => clearParsedTranslationJobs(),
+    () => () => surfaces.translations.dispose(),
     'dsh-zotero: parsed translation jobs teardown',
   )
   ctx.effect(
@@ -792,11 +837,14 @@ function registerSessionPanelSurfaces(
 function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces): void {
   const { form, probe } = surfaces
   const tabT = ctx.locale.bind(NS)
+  ctx.effect(() => registerResearchOriginTab(ctx, tabT), 'zotero: research origin sidebar')
   const openRef = registerPaperReferences(ctx, surfaces.client.openProtocol, () =>
     surfaces.client.notifySurface(tabT('paperLookupFailed')),
   )
   registerChatEvidence(ctx, surfaces)
   registerSessionPanelSurfaces(ctx, surfaces, () => probe())
+  registerTranslationActivity(ctx, surfaces.translations, surfaces.openTranslation)
+  registerBatchParseActivity(ctx, surfaces.batches, surfaces.openBatch)
   registerGatedSurfaces(
     ctx,
     'dsh-zotero: turn evidence',
@@ -841,6 +889,10 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               resolveAttachment: (ref: string) => ctx.remote.zotero.resolveAttachment(ref),
               exportCitation: (request) => ctx.remote.zotero.export(request),
               sourcePage: (request, signal) => ctx.remote.zotero.sourcePage(request, signal),
+              openResearchOrigin: (request, returnId, originId) =>
+                openResearchOrigin(ctx, request, returnId, originId),
+              researchLanguage: () => ctx.locale.getSnapshot().active,
+              closeResearchOrigin: (sessionId) => closeResearchOrigin(ctx, sessionId),
               readUrlPdf: (request, signal) => ctx.remote.zotero.readUrlPdf(request, signal),
               releaseUrlPdf: (lease) =>
                 ctx.remote.zotero.releaseUrlPdf({ lease }).then((result) => {
@@ -926,6 +978,24 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     (event) => ctx.logger.debug('zotero: library request refresh', { event }),
   )
   const refreshBindings = new Map<string, { refresh: () => void; clear: () => void }>()
+  const changeListeners = new Set<Parameters<SubscribeLibraryChanges>[0]>()
+  let changeRevision = 0
+  const recentChanges: { revision: number; frame: ZoteroLibraryChangeView }[] = []
+  const itemRevision = (ref: string) => latestItemRevision(recentChanges, ref)
+  const changes: SubscribeLibraryChanges = (listener) => {
+    changeListeners.add(listener)
+    return () => {
+      changeListeners.delete(listener)
+    }
+  }
+  const receiveChange = (frame: ZoteroLibraryChangeView) => {
+    changeRevision += 1
+    recentChanges.push({ revision: changeRevision, frame })
+    if (recentChanges.length > 64) recentChanges.shift()
+    if ('library' in frame) plane.invalidateLibrary(frame.library, frame.refs, frame.serverId)
+    else plane.invalidate()
+    for (const listener of changeListeners) listener(frame)
+  }
   const refreshKey = (sessionId: string, tabId: string) => JSON.stringify([sessionId, tabId])
   const bindRefresh = (
     sessionId: string,
@@ -942,6 +1012,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
   }
   const panelFace = (sessionId: SessionId): ZoteroLibraryPanelFace => ({
     viewStore,
+    changes,
     openReader: surfaces.openReader,
     openReaderNote: surfaces.openReaderNote,
     readingVisits: surfaces.readingVisits,
@@ -987,8 +1058,19 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     browse: (request, signal) => plane.browse(request, signal),
     search: (request, signal) => plane.search(request, signal),
     item: (request, signal) => plane.item(request, signal),
+    readItem: (ref, signal) =>
+      itemResult(ctx.resources, itemAddress(sessionId, ref), signal, itemRevision(ref)),
+    holdItem: (ref, signal) => ctx.resources.pin(itemAddress(sessionId, ref), signal),
     childPage: (request, signal) => plane.childPage(request, signal),
-    invalidate: plane.invalidate,
+    invalidate: () => receiveChange({ kind: 'resync', sequence: 0 }),
+    invalidateLibrary: (library, refs) =>
+      receiveChange({
+        kind: 'committed',
+        source: 'owner',
+        sequence: 0,
+        library,
+        ...(refs ? { refs } : {}),
+      }),
     setInstance: plane.setInstance,
     export: (request) => plane.export(request),
     resolveAttachment: (ref: string) => ctx.remote.zotero.resolveAttachment(ref),
@@ -996,6 +1078,27 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
   })
 
   const mountRight = (): (() => void) => {
+    const disposeItems = ctx.resources.register(
+      itemResources(
+        (request, signal) => plane.item(request, signal),
+        (sessionId) => ctx.remoteAccess.source('session', sessionId, 'zotero/item'),
+        changes,
+        itemRevision,
+      ),
+    )
+    const disposeChanges = ctx.remoteAccess.whenAccess('zotero/libraryChanges', () => {
+      const connection = ctx.get('connection') as Partial<ConnectionHandle> | undefined
+      if (connection?.generation === undefined) {
+        ctx.logger?.warn('Zotero library changes need the client connection generation service.')
+        return () => {}
+      }
+      return followLibraryChanges(
+        connection as ConnectionHandle,
+        ctx.remote.zotero.libraryChanges,
+        receiveChange,
+        (error) => ctx.logger.warn('Zotero library change stream ended', error),
+      )
+    })
     const TAB_ID = `${ZOTERO_REMOTE_PACKAGE}#library`
     const openLibraryFace = (): { onOpenLibrary: () => void } => ({
       onOpenLibrary: () => ctx.sidebarRight.openTab(LIBRARY_TAB_KIND),
@@ -1005,6 +1108,9 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     const disposeTabDef = ctx.sidebarRightTabs.register({
       id: TAB_ID,
       kind: LIBRARY_TAB_KIND,
+      patterns: [LIBRARY_TAB_PATTERN],
+      canOpen: (address) =>
+        address === 'sidebar://zotero-library' || libraryTargetOf(address) !== undefined,
       title: TabLibraryTitle,
       guide: [
         {
@@ -1049,6 +1155,8 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     const PARSED_TAB_ID = `${ZOTERO_REMOTE_PACKAGE}#parsed`
     const disposeParsedTab = ctx.effect(() => {
       const parsedFace = (): ParsedDocumentTabFace => ({
+        translations: surfaces.translations,
+        translationDestination: surfaces.translationDestination,
         contextMenus: ctx.contextMenus,
         refresh: (address) => surfaces.parsedDocuments.refresh(address),
         // The browser resolves the answer language from this service at draft time.
@@ -1121,6 +1229,9 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
         const parse = surfaces.parse
         if (parse === undefined) return () => {}
         const managerFace = (): ParsedManagerTabFace => ({
+          translations: surfaces.translations,
+          batches: surfaces.batches,
+          batchDestination: surfaces.batchDestination,
           management: parse.management,
           parse,
           openParsed: (sessionId, artifactId, title) =>
@@ -1129,8 +1240,10 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               parsedArtifactTabAddress({ sessionId, artifactId }),
               { params: { title } },
             ),
-          discarded: (sessionId, artifactId) =>
-            surfaces.parsedDocuments.discarded(sessionId, artifactId),
+          discarded: (sessionId, artifactId) => {
+            surfaces.translations.retire((job) => job.artifactId === artifactId)
+            surfaces.parsedDocuments.discarded(sessionId, artifactId)
+          },
           notify: (text, tone) => client.notifySurface(text, tone),
         })
         const disposeType = ctx.sidebarRightTabs.register({
@@ -1484,8 +1597,28 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           ]
         },
       })
+      const disposeLibraryLink = menuCtx.contextMenus.register({
+        id: `${REGISTRANT}.item.locate`,
+        target: 'zoteroItem',
+        order: 105,
+        resolve: (target) => [
+          {
+            id: 'openInLibrary',
+            label: panelT('openInLibraryPanel'),
+            icon: { key: LIBRARY_ICON_KEY },
+            run: async () => {
+              const status = await probe()
+              if (!status.ok) throw status.error
+              const address = libraryAddressForRef(target.ref, status.value.serverId)
+              if (!address) throw new Error(panelT('libraryOffline'))
+              ctx.sidebarRight.openResource(address)
+            },
+          },
+        ],
+      })
 
       disposeMenus = () => {
+        disposeLibraryLink()
         disposeCopyLinkMenu()
         disposeOpenInDesktop()
         disposeAddToChatMenu()
@@ -1507,10 +1640,6 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
           key: id,
           locale: NS,
           registrant: REGISTRANT,
-          inject: () => ({
-            item: (ref: string, signal: AbortSignal) =>
-              ctx.remote.zotero.item({ ref, include: [] }, signal),
-          }),
         },
         EvidenceAbstract,
       ),
@@ -1518,6 +1647,8 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
 
     return () => {
       disposeAbstractBody()
+      disposeItems()
+      disposeChanges?.()
       disposeAbstractTab()
       disposeMenus()
       void menuFiber.dispose()
@@ -1680,6 +1811,130 @@ function registerUi(ctx: ClientContext): void {
     'dsh-zotero: parsed document resources',
   )
   const connection: DocumentParseClientContext['connection'] = ctx.get('connection')
+  const batchAvailability = createSnapshotStore(false)
+  const batches = createBatchParseSource({
+    available: batchAvailability,
+    connected: {
+      getSnapshot: () => connection.state.getSnapshot() === 'connected',
+      subscribe: connection.state.subscribe.bind(connection.state),
+    },
+    access: (sessionId) => ctx.remoteAccess.source('session', sessionId, 'zotero/watchBatchParse'),
+    async follow(sessionId, signal, frame, interrupted) {
+      const open = (carrier: AbortSignal) =>
+        ctx.remote.zotero.watchBatchParse({ sessionId }, carrier)
+      if (ctx.get('connection')?.interactions === 'none') {
+        for await (const value of open(signal)) frame(value)
+        if (!signal.aborted) throw new Error('The batch status stream closed.')
+        return
+      }
+      const stream = ctx.remote.$stream({
+        name: 'Zotero batch parsing',
+        open,
+        carrierFailed: interrupted,
+        ended: (accepted) =>
+          Object.assign(
+            new Error('The batch status stream closed.'),
+            accepted ? { code: 'gateway/carrier-lost' } : {},
+          ),
+      })
+      const stop = () => {
+        void stream.dispose().catch(() => undefined)
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      try {
+        if (signal.aborted) return
+        for await (const item of stream) {
+          frame(item.value)
+          item.accept()
+        }
+      } finally {
+        signal.removeEventListener('abort', stop)
+        await stream.dispose()
+      }
+    },
+  })
+  ctx.effect(() => () => batches.dispose(), 'dsh-zotero: batch status teardown')
+  ctx.effect(
+    () =>
+      ctx.configForms.whileServed([ENRICHMENT_SETTINGS_NAMESPACE], () => {
+        batchAvailability.set(true)
+        return () => batchAvailability.set(false)
+      }),
+    'dsh-zotero: batch status availability',
+  )
+  const translations = createParsedTranslationJobs((job, retire) => {
+    const sources = [ctx.remoteAccess.source('session', job.sessionId, 'zotero/documentArtifact')]
+    if (job.engine === 'model')
+      sources.push(ctx.remoteAccess.source('session', job.sessionId, 'zotero/readerTranslate'))
+    const check = () => {
+      if (
+        connection.state.getSnapshot() === 'connected' &&
+        sources.some((source) => !source.getSnapshot())
+      )
+        retire()
+    }
+    const releases = sources.map((source) => source.subscribe(check))
+    releases.push(connection.state.subscribe(check))
+    check()
+    return () => {
+      for (const release of releases) release()
+    }
+  })
+  ctx.effect(
+    () =>
+      ctx.remote.$on('api-session/removed', (sessionId) => {
+        translations.retire((job) => job.sessionId === sessionId)
+      }),
+    'dsh-zotero: retire translations for removed sessions',
+  )
+  ctx.effect(
+    () =>
+      ctx.configForms.whileServed([ENRICHMENT_SETTINGS_NAMESPACE], () => () => {
+        translations.retire(() => true)
+      }),
+    'dsh-zotero: retire translations when enrichment stops',
+  )
+  const translationDestination =
+    createSnapshotStore<
+      UiSurfaces['translationDestination'] extends SnapshotStore<infer T> ? T : never
+    >(undefined)
+  const batchDestination =
+    createSnapshotStore<UiSurfaces['batchDestination'] extends SnapshotStore<infer T> ? T : never>(
+      undefined,
+    )
+  const openTranslation: UiSurfaces['openTranslation'] = (sessionId, job) => {
+    const destination =
+      job.status === 'completed'
+        ? {
+            revision: job.revision,
+            target: job.target,
+            engine: job.engine,
+            ...(job.fingerprint === undefined ? {} : { fingerprint: job.fingerprint }),
+          }
+        : undefined
+    translationDestination.set({
+      sessionId,
+      artifactId: job.artifactId,
+      ...(job.fingerprint === undefined ? {} : { fingerprint: job.fingerprint }),
+      ...(destination === undefined ? {} : { destination }),
+    })
+    ctx.sidebarRight.openResourceIn(sessionId as SessionId, parsedArtifactTabAddress(job), {
+      params: {
+        title: job.title,
+        ...(destination === undefined ? {} : { translation: destination }),
+      },
+    })
+  }
+  const openBatch: UiSurfaces['openBatch'] = (sessionId, batch) => {
+    batchDestination.set({ sessionId, operationId: batch.operationId })
+    ctx.sidebarRight.openResourceIn(
+      sessionId as SessionId,
+      parsedManagerTabAddress({ sessionId }),
+      {
+        params: { batchOperationId: batch.operationId },
+      },
+    )
+  }
   const parseTransitions = new Map<string, { sessionId: string; controller: AbortController }>()
   const clearTransitions = (sessionId?: string) => {
     for (const [key, transition] of parseTransitions) {
@@ -1835,6 +2090,12 @@ function registerUi(ctx: ClientContext): void {
   const surfaces: UiSurfaces = {
     ...(parsePort === undefined ? {} : { parse: parsePort }),
     parsedDocuments,
+    translations,
+    batches,
+    translationDestination,
+    batchDestination,
+    openTranslation,
+    openBatch,
     form,
     card,
     scholarlyCard,

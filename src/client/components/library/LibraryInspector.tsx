@@ -107,6 +107,8 @@ interface LibraryInspectorProps {
   readonly sessionId?: string
   readonly inspector: LibraryItemState | undefined
   readonly retry: () => void
+  readonly refreshWrittenItem?: (ref: string) => void
+  readonly awaitingReadback?: boolean
   readonly pageChild: (kind: ZoteroChildListingKind, offset: number) => void
   readonly childStates: Partial<Record<ChildKind, ChildLoadState>>
   readonly retryChild: (kind: ChildKind) => void
@@ -532,6 +534,8 @@ function LibraryInspectorBody({
   readPdf,
   openNote,
   restoreItem,
+  refreshWrittenItem,
+  awaitingReadback,
   writeItemTags,
   writeItemCollections,
   collectionTarget,
@@ -641,6 +645,10 @@ function LibraryInspectorBody({
     )
   }
   const detail = selection.detail
+  const refreshAfterWrite = () => {
+    if (refreshWrittenItem) refreshWrittenItem(detail.ref)
+    else retry()
+  }
   const listCommitUnverified = listCommitUnknown?.targetRef === detail.ref
   const identity = parseRefIdentity(detail.ref)
   const canRestore = userWriteEnabled === true && trashSelection === true && !!restoreItem
@@ -663,7 +671,7 @@ function LibraryInspectorBody({
     identity?.libraryType === 'user' &&
     identity.libraryId === '0'
   const removeTag = async (tag: string) => {
-    if (!canEditTags || tagSaving || listCommitUnverified) return
+    if (!canEditTags || tagSaving || awaitingReadback || listCommitUnverified) return
     setTagSaving(true)
     setWriteNotice(undefined)
     try {
@@ -675,7 +683,7 @@ function LibraryInspectorBody({
       if (!result.ok) setWriteNotice({ kind: 'alert', text: result.error.message })
       else if (result.value.kind === 'applied') {
         setWriteNotice({ kind: 'status', text: result.value.message })
-        retry()
+        refreshAfterWrite()
       } else {
         if (result.value.kind === 'committed-unverified')
           setListCommitUnknown({
@@ -690,6 +698,8 @@ function LibraryInspectorBody({
           kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
           text: result.value.message,
         })
+        if (result.value.kind === 'committed-unverified' || result.value.kind === 'partial')
+          refreshAfterWrite()
       }
     } catch (error) {
       setWriteNotice({
@@ -701,7 +711,7 @@ function LibraryInspectorBody({
     }
   }
   const saveCollectionChange = async (change: { add?: string[]; remove?: string[] }) => {
-    if (!canEditCollections || tagSaving || listCommitUnverified) return
+    if (!canEditCollections || tagSaving || awaitingReadback || listCommitUnverified) return
     setTagSaving(true)
     setWriteNotice(undefined)
     try {
@@ -713,7 +723,7 @@ function LibraryInspectorBody({
       if (!result.ok) setWriteNotice({ kind: 'alert', text: result.error.message })
       else if (result.value.kind === 'applied') {
         setWriteNotice({ kind: 'status', text: result.value.message })
-        retry()
+        refreshAfterWrite()
       } else {
         if (result.value.kind === 'committed-unverified')
           setListCommitUnknown({
@@ -728,6 +738,8 @@ function LibraryInspectorBody({
           kind: result.value.kind === 'committed-unverified' ? 'alert' : 'status',
           text: result.value.message,
         })
+        if (result.value.kind === 'committed-unverified' || result.value.kind === 'partial')
+          refreshAfterWrite()
       }
     } catch (error) {
       setWriteNotice({
@@ -910,7 +922,8 @@ function LibraryInspectorBody({
               t={t}
               ref={detail.ref}
               restore={restoreItem!}
-              refresh={retry}
+              refresh={refreshAfterWrite}
+              awaitingReadback={awaitingReadback}
               report={setWriteNotice}
             />
           )}
@@ -1082,7 +1095,7 @@ function LibraryInspectorBody({
                   <IconButton
                     size="sm"
                     icon={<IconCloseOutlineRegular size={11} />}
-                    disabled={tagSaving || listCommitUnverified}
+                    disabled={tagSaving || awaitingReadback || listCommitUnverified}
                     aria-label={t('libraryFilterRemove', {
                       label: collection.name ?? collection.ref,
                     })}
@@ -1098,7 +1111,7 @@ function LibraryInspectorBody({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={tagSaving || listCommitUnverified}
+                disabled={tagSaving || awaitingReadback || listCommitUnverified}
                 onClick={() => void saveCollectionChange({ add: [collectionTarget.ref] })}
               >
                 {t('libraryAddToCollection', { name: collectionTarget.name })}
@@ -1148,7 +1161,7 @@ function LibraryInspectorBody({
                   <IconButton
                     size="sm"
                     icon={<IconCloseOutlineRegular size={11} />}
-                    disabled={tagSaving || listCommitUnverified}
+                    disabled={tagSaving || awaitingReadback || listCommitUnverified}
                     aria-label={t('libraryFilterRemove', { label: tag })}
                     onClick={() => void removeTag(tag)}
                   />

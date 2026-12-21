@@ -15,6 +15,7 @@ export function LibraryRestoreActionLoader(props: {
     request: ZoteroLibraryRestoreRequestView,
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly refresh: () => void
+  readonly awaitingReadback?: boolean
   readonly report: (notice: { kind: 'status' | 'alert'; text: string }) => void
 }): ReactNode {
   const { module: ui, failed } = useLazyModule(loadLibraryWriteUi, 'LibraryRestoreAction')

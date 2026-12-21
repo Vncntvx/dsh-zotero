@@ -33,7 +33,7 @@ it('restores the selected Trash root and refreshes after verified restoration', 
   expect(report).toHaveBeenCalledExactlyOnceWith({ kind: 'status', text: 'Restored.' })
 })
 
-it('keeps an unverified restoration visible without refreshing or retrying', async () => {
+it('keeps an unverified restoration visible, refreshes once, and does not retry', async () => {
   const restore = vi.fn(async () => ({
     ok: true as const,
     value: {
@@ -57,11 +57,19 @@ it('keeps an unverified restoration visible without refreshing or retrying', asy
 
   fireEvent.click(screen.getByRole('button', { name: en.libraryRestoreItem }))
   await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(1))
-  expect(refresh).not.toHaveBeenCalled()
+  expect(refresh).toHaveBeenCalledExactlyOnceWith()
   expect(report).toHaveBeenCalledExactlyOnceWith({
     kind: 'alert',
     text: 'Verify the graph in Zotero.',
   })
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('Verify the graph in Zotero.')
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: en.libraryRestoreItem })).toHaveProperty(
+      'disabled',
+      true,
+    ),
+  )
 })
 
 it('retains a partial restore receipt with instance and per-item outcomes until dismissed', async () => {

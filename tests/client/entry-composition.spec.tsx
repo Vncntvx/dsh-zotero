@@ -6,23 +6,59 @@ import { TestClient } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/te
 import { remoteDefaultResponses } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/remote-default-responses.ts'
 import { RemoteMock, ok } from '@deepseek-ai/dsh-remote-mock'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionPanelActivity } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import * as feature from '../../src/client/index.ts'
-import {
-  clearParsedTranslationJobs,
-  parsedTranslationJobSnapshot,
-  startParsedTranslationJob,
-} from '../../src/client/components/library/parsed-translation-jobs.ts'
+import type { ParsedDocumentTabFace } from '../../src/client/components/library/ParsedDocumentTab.tsx'
 import { fakeWorld } from './helpers/apply-world.ts'
 
 it('boots the actual entry and withdraws its registered surfaces on unload', async () => {
-  clearParsedTranslationJobs()
   const ports = fakeWorld()
   const services = ports.ctx as Context
   const mock = RemoteMock.create()
   mock.load(remoteDefaultResponses)
+  const activities = new Map<string, SessionPanelActivity>()
+  const ownerSession = SessionId('entry')
+  const otherSession = SessionId('other-entry')
+  const registerRemotes = () => {
+    mock.stream('zotero/libraryChanges', () => {})
+    mock.stream('zotero/watchBatchParse', ([request], stream) => {
+      const { sessionId } = (request as { request: { sessionId: string } }).request
+      stream.push({
+        batch:
+          sessionId === ownerSession
+            ? {
+                operationId: '11111111-1111-4111-8111-111111111111',
+                revision: 1,
+                startedAt: 1,
+                state: 'running',
+                total: 3,
+                parsed: 1,
+                reused: 0,
+                failed: 0,
+                skipped: 0,
+              }
+            : null,
+      })
+    })
+    mock.unary('zotero/cancelBatchParse', async (args) => {
+      const request = args as { request?: { sessionId: string }; sessionId?: string }
+      expect((request.request ?? request).sessionId).toBe(ownerSession)
+      return ok({
+        operationId: '11111111-1111-4111-8111-111111111111',
+        state: 'stopping',
+        total: 3,
+        parsed: 1,
+        reused: 0,
+        failed: 0,
+        skipped: 0,
+        failures: [],
+      })
+    })
+  }
   const roster = ClientRoster.of([
     { name: '@deepseek-ai/dsh-client-modules', inject: ['loader'], immediately: true },
     { name: '@deepseek-ai/dsh-client-connection', inject: [], immediately: true },
@@ -69,6 +105,7 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
         'zotero-test-ports': {
           inject: ['slots'],
           apply: (ctx: Context) => {
+            registerRemotes()
             mock.unary('zotero/status', async () =>
               ok({ providerId: 'local', sourceProjection: { state: 'ready' }, connected: true }),
             )
@@ -92,7 +129,18 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
               'jobs',
             ] as const)
               ctx.provide(name, services[name] as never)
-            ctx.provide('locale', services.locale)
+            ctx.provide('locale', {
+              ...services.locale,
+              ...createSnapshotStore({ revision: 0 }),
+            } as unknown as typeof services.locale)
+            ctx.provide('sessionPanelActivities', {
+              register(activity) {
+                activities.set(activity.id, activity)
+                return () => {
+                  activities.delete(activity.id)
+                }
+              },
+            })
             ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
             ctx.slots.installLocale({
               ...createSnapshotStore({ revision: 0 }),
@@ -107,6 +155,17 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
                   'plugins.detail.section': { kind: 'list', scope: 'root' },
                   'plugins.row.config': { kind: 'keyed', scope: 'root' },
                   'shell.overlay': { kind: 'list', scope: 'root' },
+                  'sidebar.right.pane.tab': {
+                    kind: 'keyed',
+                    scope: 'session',
+                    inject: {
+                      hooks: {
+                        tabInfo: () => {
+                          throw new Error('This fixture does not render sidebar tabs')
+                        },
+                      },
+                    },
+                  },
                 },
               },
               (props: PropsRenderSlots<'plugins.bundle.config' | 'shell.overlay'>) => (
@@ -147,7 +206,48 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
     expect(client.ctx.slots.entries('plugins.bundle.config')).toHaveLength(count)
     expect(client.ctx.contextMenus.registeredKinds.getSnapshot()).toContain('file')
     let jobSignal: AbortSignal | undefined
-    startParsedTranslationJob({
+    const parsed = client.ctx.slots
+      .entriesOfSlot('sidebar.right.pane.tab')
+      .find((entry) => entry.options.key === 'dsh-zotero#parsed')
+    expect(parsed?.inject).toBeDefined()
+    const { translations: jobs } = parsed!.inject!() as unknown as ParsedDocumentTabFace
+    const batchActivity = activities.get('zotero-batch-parse')!
+    const batchAccess = client.ctx.remoteAccess.source(
+      'session',
+      ownerSession,
+      'zotero/watchBatchParse',
+    )
+    await vi.waitFor(() => expect(batchAccess.getSnapshot()).toBe(true))
+    const ownerBatch = batchActivity.observe(ownerSession)
+    const foreignBatch = batchActivity.observe(otherSession)
+    const releaseOwner = ownerBatch.subscribe(() => {})
+    const releaseForeign = foreignBatch.subscribe(() => {})
+    try {
+      await vi.waitFor(() => {
+        expect(
+          mock.log
+            .streams('zotero/watchBatchParse')
+            .map(({ args, state, pushed }) => ({ args, state, pushed })),
+        ).toMatchObject([
+          { args: [{ request: { sessionId: ownerSession } }], pushed: 1 },
+          { args: [{ request: { sessionId: otherSession } }], pushed: 1 },
+        ])
+        expect(ownerBatch.getSnapshot()[0]).toMatchObject({ status: 'running' })
+      })
+      expect(foreignBatch.getSnapshot()).toEqual([])
+      const row = ownerBatch.getSnapshot()[0]!
+      expect(row.text).toBe('batchProgressCount')
+      if (row.action?.kind === 'goto') row.action.onClick()
+      expect(ports.openResourceInCalls.at(-1)).toMatchObject({
+        sessionId: ownerSession,
+        params: { batchOperationId: row.id },
+      })
+      await expect(row.onStop?.()).resolves.toBe(true)
+    } finally {
+      releaseOwner()
+      releaseForeign()
+    }
+    jobs.start({
       sessionId: 'entry',
       artifactId: 'entry-paper',
       target: 'en',
@@ -159,10 +259,14 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
           signal.addEventListener('abort', () => reject(signal.reason), { once: true })
         }),
     })
-    expect(parsedTranslationJobSnapshot()).toHaveLength(1)
+    expect(jobs.getSnapshot()).toHaveLength(1)
+    const translation = activities.get('zotero-translations')!
+    expect(translation.observe(otherSession).getSnapshot()).toEqual([])
+    expect(translation.observe(ownerSession).getSnapshot()[0]).toMatchObject({ status: 'running' })
     await client.unload('dsh-zotero')
     expect(jobSignal?.aborted).toBe(true)
-    expect(parsedTranslationJobSnapshot()).toEqual([])
+    expect(jobs.getSnapshot()).toEqual([])
+    expect(activities.size).toBe(0)
     expect(client.ctx.slots.entries('plugins.bundle.config')).toEqual([])
     expect(client.ctx.get('remote.zotero')).toBeUndefined()
   } finally {

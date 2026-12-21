@@ -24,7 +24,13 @@ interface PanelFaceSlice {
   status: () => Promise<Wire>
   collectionPath: (request: Record<string, never>) => Promise<Wire>
   browse: (request: { kind: string }) => Promise<Wire>
-  search: (request: Record<string, never>) => Promise<Wire>
+  search: (request: {
+    scope: { kind: 'library' }
+    sort: 'title'
+    direction: 'asc'
+    offset: number
+    limit: number
+  }) => Promise<Wire>
   item: (request: { ref: string }) => Promise<Wire>
   childPage: (request: { kind: string }) => Promise<Wire>
   export: (request: Record<string, never>) => Promise<Wire>
@@ -107,7 +113,17 @@ describe('the library panel face', () => {
     expect((await panel.status()).ok).toBe(true)
     expect((await panel.collectionPath({})).ok).toBe(true)
     expect((await panel.browse({ kind: 'libraries' })).ok).toBe(true)
-    expect((await panel.search({})).ok).toBe(true)
+    expect(
+      (
+        await panel.search({
+          scope: { kind: 'library' },
+          sort: 'title',
+          direction: 'asc',
+          offset: 0,
+          limit: 50,
+        })
+      ).ok,
+    ).toBe(true)
     expect((await panel.item({ ref: 'zotero://user/0/item/I1' })).ok).toBe(true)
     expect((await panel.childPage({ kind: 'notes' })).ok).toBe(true)
     expect((await panel.export({})).ok).toBe(true)

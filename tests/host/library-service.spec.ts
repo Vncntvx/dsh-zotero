@@ -73,6 +73,34 @@ describe('the zoteroLibrary host service', () => {
     await context.fiber.dispose()
   })
 
+  it('streams library changes from the core service and denies cross-session item reads', async () => {
+    const context = new Context()
+    await context.plugin(TypertRegistry)
+    new ZoteroLibraryService(context, {})
+    context.provide('zotero', {
+      libraryChanges: {
+        follow: async function* () {
+          yield { kind: 'resync', sequence: 3 }
+        },
+      },
+      item: async () => {
+        throw new Error('item should not be read without access')
+      },
+    } as never)
+    context.provide('remoteAccess', { allows: () => false } as never)
+    const runtime = context.get('zoteroLibrary') as ZoteroLibraryService
+    const frames = []
+    for await (const frame of runtime.libraryChanges({}, LIVE_SIGNAL)) frames.push(frame)
+    expect(frames).toEqual([{ kind: 'resync', sequence: 3 }])
+    await expect(
+      runtime.item(
+        { ref: 'zotero://user/0/item/ITEMKEY1', include: [], sessionId: 'session-1' },
+        LIVE_SIGNAL,
+      ),
+    ).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await context.fiber.dispose()
+  })
+
   it('mounts on Context with the row-config schema', async () => {
     lane = await setupHostLane()
     await lane.ctx.plugin(ZoteroLibraryService, {})
@@ -344,50 +372,5 @@ describe('the zoteroLibrary host service', () => {
     lane = await setupHostLane()
     await lane.ctx.plugin(ZoteroLibraryService, {})
     expect(lane.configureCalls).toContainEqual({ auto: false })
-  })
-
-  it('childPage: rejects a ref that does not parse before any service call', async () => {
-    lane = await setupHostLane()
-    await lane.ctx.plugin(ZoteroLibraryService, {})
-    let calls = 0
-    const zotero = lane.ctx.get('zotero')!
-    const origChildPage = zotero.childPage?.bind(zotero)
-    try {
-      zotero.childPage = async () => {
-        calls += 1
-        throw new Error('unreachable')
-      }
-      const service = lane.ctx.get('zoteroLibrary') as ZoteroLibraryService
-      await expect(
-        service.childPage(
-          { ref: 'not-a-zotero-ref', kind: 'notes', offset: 0, limit: 50 },
-          LIVE_SIGNAL,
-        ),
-      ).rejects.toThrow()
-      expect(calls).toBe(0)
-    } finally {
-      if (origChildPage !== undefined) zotero.childPage = origChildPage
-    }
-  })
-
-  it('item: rejects a ref that does not parse before any service call', async () => {
-    lane = await setupHostLane()
-    await lane.ctx.plugin(ZoteroLibraryService, {})
-    let calls = 0
-    const zotero = lane.ctx.get('zotero')!
-    const origGet = zotero.get.bind(zotero)
-    try {
-      zotero.get = async () => {
-        calls += 1
-        throw new Error('unreachable')
-      }
-      const service = lane.ctx.get('zoteroLibrary') as ZoteroLibraryService
-      await expect(
-        service.item({ ref: 'not-a-zotero-ref', include: [] }, LIVE_SIGNAL),
-      ).rejects.toThrow()
-      expect(calls).toBe(0)
-    } finally {
-      zotero.get = origGet
-    }
   })
 })

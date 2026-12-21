@@ -32,6 +32,7 @@ export function LibraryRestoreAction({
   ref,
   restore,
   refresh,
+  awaitingReadback,
   report,
 }: {
   readonly t: TranslateNS<'zotero'>
@@ -40,12 +41,13 @@ export function LibraryRestoreAction({
     request: ZoteroLibraryRestoreRequestView,
   ) => Promise<RemoteResult<ZoteroLibraryWriteResultView>>
   readonly refresh: () => void
+  readonly awaitingReadback?: boolean
   readonly report: (notice: { kind: 'status' | 'alert'; text: string }) => void
 }) {
   const [saving, setSaving] = useState(false)
   const [receipt, setReceipt] = useState<string>()
   const submit = async () => {
-    if (saving) return
+    if (saving || awaitingReadback || receipt !== undefined) return
     setSaving(true)
     try {
       const result = await restore({ ref })
@@ -60,7 +62,7 @@ export function LibraryRestoreAction({
               : 'status',
           text: result.value.message,
         })
-        if (result.value.kind === 'restored') refresh()
+        if (['restored', 'committed-unverified', 'partial'].includes(result.value.kind)) refresh()
       }
     } catch (error) {
       report({ kind: 'alert', text: error instanceof Error ? error.message : String(error) })
@@ -74,7 +76,7 @@ export function LibraryRestoreAction({
         variant="outline"
         size="sm"
         icon={<IconRefreshOutlineRegular size={14} />}
-        disabled={saving}
+        disabled={saving || awaitingReadback || receipt !== undefined}
         onClick={() => void submit()}
       >
         {t('libraryRestoreItem')}

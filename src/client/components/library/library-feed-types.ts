@@ -8,6 +8,7 @@
 import type {
   ZoteroCollectionPathRequestView,
   ZoteroCollectionPathResultView,
+  SupportedLocalLibrary,
 } from '../../../contract.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
@@ -51,6 +52,11 @@ export interface LibraryFeedFace {
     request: ZoteroLibraryItemRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroItemDetailView>>
+  readonly holdItem?: (ref: string, signal: AbortSignal) => void
+  readonly readItem?: (
+    ref: string,
+    signal: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroItemDetailView>>
   readonly childPage: (
     request: ZoteroLibraryChildPageRequestView,
     signal?: AbortSignal,
@@ -60,6 +66,7 @@ export interface LibraryFeedFace {
    * panel's shared plane; a bare spec stub may omit it.
    */
   readonly invalidate?: () => void
+  readonly invalidateLibrary?: (library: SupportedLocalLibrary, refs?: readonly string[]) => void
   /**
    * Pins the shared plane's cache to one Zotero instance. Present when the
    * face is the panel's shared plane; a bare spec stub may omit it, in which
