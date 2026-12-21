@@ -2,7 +2,7 @@
 
 # 工具参考
 
-dsh-zotero 注册 24 个本地工具（9 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭；配置启用 `writeEnabled` 后才会注册，且仅操作个人库（`zotero://user/0/`）。当前会话的审批策略决定每次调用能否继续。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
+dsh-zotero 注册 25 个本地工具（10 个读工具和 15 个写工具）。科研工具处理会话及持久研究记录，文库工具调用本地 Zotero HTTP API。15 个写工具默认关闭；配置启用 `writeEnabled` 后才会注册，且仅操作个人库（`zotero://user/0/`）。当前会话的审批策略决定每次调用能否继续。单独启用的 Scholarly 组件提供 7 个学术检索工具。Enrichment 提供 `zotero_search_parsed`。个人库条目使用 `zotero://user/0/item/<KEY>`，群组库条目使用 `zotero://group/<ID>/item/<KEY>`。
 
 读工具返回声明的领域结果，并说明分页完整性。Native 输出超过内联预算时，返回有界回执和 Harness FileBlock；后台操作完成后，可通过 `job_output` 获取结果附件。
 
@@ -186,7 +186,7 @@ zotero_get_batch(refs=["zotero://user/0/item/ABCD1234", "zotero://user/0/item/EF
 
 ### 输出
 
-`{items}` 与输入同序。每项包含 `inputId`、`status`，搜索页不完整时附 `reason` 且状态为未匹配；匹配项和候选包含 `ref`、`citationKey`、`citationKeySource`（可用时）、`title`、作者、年份、DOI、来源、匹配方法和置信度；`citationKeyConflict` 显式标明冲突。`fieldDiff` 返回可比较的标题、DOI、年份、作者和来源差异，可用于审阅 Bib/TeX 修改。
+`{items}` 与输入同序。每项包含 `inputId` 和 `status`；搜索页不完整时附 `reason`，不标为匹配。`issues` 可标明并列、低置信、搜索不完整或引用键冲突；`candidateCount` 统计已发现候选，可能多于预览。匹配项和候选包含 `ref`、`citationKey`、`citationKeySource`（可用时）、题名、作者、年份、DOI、来源、匹配方法和置信度。`citationKeyConflict` 展示双方的键。`fieldDiff` 返回可比较的差异，供审阅 Bib/TeX 修改。
 
 ### 示例
 
@@ -195,6 +195,36 @@ zotero_match_references(references=[{inputId:"ref-1", bibKey:"doe2024", doi:"10.
 ```
 
 ---
+
+## zotero_resolve_ambiguity
+
+输出字段（按结果臂）：`kind`、`items`。
+
+需要用户确定本地 Zotero 对象时，插件在当前根会话中打开宿主选择卡。全部候选可翻页，每页最多 5 个选项；参考文献每次最多并列 5 道单选题，整批接受 1–50 条。候选来自 Zotero，按实际合集路径、保存搜索规则、引文信息或 PDF 元数据展示。已唯一确定的目标直接返回，无需等待回答。
+
+### 参数
+
+| 参数         | 类型   | 用途                                                                                   |
+| ------------ | ------ | -------------------------------------------------------------------------------------- |
+| `kind`       | string | 必填：`collection`、`savedSearch`、`references`、`pdfAttachment`。                     |
+| `name`       | string | 仅 `collection`、`savedSearch` 必填：名称。                                            |
+| `library`    | object | 仅 `collection`、`savedSearch` 可选：个人库或明确的群组库；省略时使用个人库。          |
+| `references` | array  | 仅 `references` 必填：1–50 条，沿用 `zotero_match_references` 的指纹与唯一 `inputId`。 |
+| `parentRef`  | string | 仅 `pdfAttachment` 必填：父条目 ref。                                                  |
+| `purpose`    | string | 仅 `pdfAttachment` 可选：版本选择说明，最多 512 字符。                                 |
+
+`items` 按输入顺序返回。`status` 为 `selected`、`notFound`、`needsEvidence`、`skipped`、`cancelled` 或 `stale`。成功项包含 `ref` 及 `selection`（`unique` 或 `user`）；未决项可含 `reason`。引文项还可含 `inputId`、`matchStatus`、`confidence`、`issues` 及 `citationKey`（`source`、`value`、`native`、`extra`）；人工指定不会覆盖机器判定。参考文献可用 Other 补充 `DOI:`、`Title:`、`Authors:`（分号分隔）、`Year:` 或 `Venue:`，每行一个字段。补充条件后重新检索，不把自由文本当作选中的 ref。
+
+用完整 `ref` 调用原操作。PDF 选择阶段只访问本地 Zotero 与本地文件，不下载链接或提交解析；页数和大小无法验证时注明原因。选择不授予写入许可。没有回答方、响应非法、超时或通道故障时返回结构化错误；子代理将需要作答的目标交回根会话。
+
+### 示例
+
+```text
+zotero_resolve_ambiguity(kind="collection", name="Reviews")
+zotero_resolve_ambiguity(kind="savedSearch", name="To read")
+zotero_resolve_ambiguity(kind="references", references=[{inputId:"r1", title:"A Paper"}])
+zotero_resolve_ambiguity(kind="pdfAttachment", parentRef="zotero://user/0/item/ABCD1234", purpose="Published version")
+```
 
 ## zotero_retrieve
 
@@ -941,8 +971,8 @@ zotero_batch_items(
    - 没有可复用授权时，每个请求均须在 Zotero 本地授权弹窗中确认（允许一次、始终允许或拒绝）。多个独立条目更新共用不超过 50 个对象的原生批次；回收站和恢复批次按子对象先于父对象的依赖顺序执行。一次性授权由一个请求独占；全部弹窗共用每分钟五次的滚动预算，超出时可取消地等待；
    - 开启 `writePersistKey` 时，“始终允许”签发的持久密钥会安全保存在宿主凭据管理器中；设置页「基础设置 → 写入」分组提供撤销入口，撤销在凭据原子修改中移除宿主保存的密钥，下一次写入会重新弹窗。
    - 审批通过后的整个操作有 15 分钟总时限，覆盖排队、授权、写入和核验。完整读改写周期跨传输重建串行执行；取消仍保留未知提交的核对要求。
-3. Shell 写入检测（命中已知命令形状即拒绝）：
-   - `tools/pre-execute` 只对静态可识别的命令形状拒绝写入本地 API 的 shell 命令。检测读取命令文本，以下路径无法检出：
+3. Shell 写入检测（静态识别命中即拒绝）：
+   - `tools/pre-execute` 命中静态可识别的写入命令时直接拒绝，Zotero 自身不发起审批；同一检测的最终 `ctx.tools.guard()` 在全部前置策略与宿主通用审批之后再次保证已识别的调用不进入工具执行体，即使前序策略提前完成 waterfall、改写为放行，或首次扫描后配置地址发生变化。宿主其他策略仍可能在最终 guard 之前请求通用审批；批准后 guard 仍会拒绝。检测读取命令文本，以下路径无法检出：
    - 写入脚本文件后再执行（`bash build.sh`），或任意脚本文件/二进制内的调用；
    - 运行时拼出端点或方法、且未形成已识别命令形状的解释器或动态程序调用，例如 `python -c '...'`、`node -e '...'`；命令文本同时含 local API 地址与 `.post(` 等写调用或 `method: 'patch'`、`method: "DELETE"` 赋值时会被识别；
    - 藏在环境变量、heredoc 或编码中的 URL；
@@ -950,7 +980,7 @@ zotero_batch_items(
    - `run_code` 的程序可在运行时构造网络请求，不经过 shell 文本检测；
    - 用户自有的任何二进制。
 
-   系统提示约束模型只使用写工具；命中已知命令形状的 shell 直写会被拒绝。若要 shell 完全无法触碰文献库，应让会话不带无约束 shell：按 agent 使用 `tools.restrict({ deny: ["bash"] })`，或使用不含 shell 的预设。
+   系统提示约束模型只使用写工具；命中已知命令形状的 shell 直写会被拒绝。若其他宿主策略先请求通用审批，用户可能先看到该提示；批准后最终 guard 仍返回 `ZOTERO_SHELL_WRITE_DENIED`。若要 shell 完全无法触碰文献库，应让会话不带无约束 shell：按 agent 使用 `tools.restrict({ deny: ["bash"] })`，或使用不含 shell 的预设。
 
 ---
 
@@ -986,6 +1016,11 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 | `ZOTERO_INVALID_REF`                       | ref 格式不符合 `zotero://` 语法规范或引用了不受支持的库                                         |
 | `ZOTERO_INVALID_ARGUMENT`                  | 参数违反领域约束规则（领域层、端点与共享 builder；工具手检使用 `INVALID_ARGS`）                 |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | 合集或保存搜索名称匹配到多个同名对象                                                            |
+| `ZOTERO_QUESTION_UNAVAILABLE`              | 没有可为当前根会话作答的结构化通道                                                              |
+| `ZOTERO_QUESTION_INVALID_ANSWER`           | 回答批次、标签或选择数量不符合当前问题                                                          |
+| `ZOTERO_QUESTION_TIMEOUT`                  | 结构化问题已超时                                                                                |
+| `ZOTERO_QUESTION_FAILED`                   | 结构化回答方故障                                                                                |
+| `ZOTERO_QUESTION_BUSY`                     | 同一会话已有进行中的 Zotero 选择                                                                |
 | `ZOTERO_TIMEOUT`                           | 提供方请求超时                                                                                  |
 | `ZOTERO_TRANSPORT_UNAVAILABLE`             | 已提交的传输配置无法构建；状态与后续读取均失败，直到下一次成功应用配置                          |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API 响应数据流超出读取上限                                                                      |
@@ -1031,14 +1066,18 @@ Remote 接口还提供按故障类别划分的 `zotero/*` reason，供宿主与�
 
 ## 学术文献检索组件工具 (`dsh-zotero/scholarly`)
 
+六个只读工具共用结构化结果字段：`cardFacts` 记录本次操作的计数、覆盖或模式，`indexCoverage` 记录逐索引应答结果，`anchor` 是引文关系的起点文献，`skipped` 是批量核验中跳过的原输入序号。字段随工具提供；`checks[].inputIndex` 与 `skipped` 从零开始编号。
+
 bundle 组件 `dsh-zotero/scholarly` 随包发布但默认关闭。在插件管理器「包含的组件」中启用该组件即挂载它，并提供 7 个模型工具：前 6 个为检索、阅读与核验工具（详见下文），第 7 个为写库工具 [`scholarly_save_to_zotero`](#scholarly_save_to_zotero)（详见上文[写入工具](#scholarly_save_to_zotero)）：
 
 其中 `scholarly_search`、`scholarly_read`、`scholarly_verify` 声明 `run_in_background`：结果要么是普通文本，要么是 `{ kind: "background", jobId }` / `{ kind: "promoted", jobId, timeoutMs, message }` 两种作业臂；用 `job_output` 取回结果、`job_kill` 取消。显式后台在 `enableRunInBackground=false` 或宿主未挂载 `jobs` 服务时被结构化拒绝；前台等待超过 `foregroundWaitMs` 自动提升为后台（`promoteOnTimeout=true`），作业结果文本由 `JobOutcome.result` 提供。
 
+搜索和引文列表将 `limit` 限定在 1 至配置的 `maxResults`；全文读取对越界的 `max_chars` 报参数错误。全文结果提示 `is_truncated` 时，下一次调用将 `next_start` 传给 `start`。
+
 ### scholarly_search
 
 超过前台等待预算时，执行转为后台并返回 `kind="promoted"`、`jobId`、`message`、`timeoutMs`；通过 `job_output` 获取最终结果。显式后台提交返回 `kind="background"`，最终业务结果不随这两种回执返回。
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`spill`、`text`、`timeoutMs`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`skipped`、`spill`、`text`、`timeoutMs`。
 跨 arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC 与 DBLP 的多源文献检索。支持主题短语路由、多路 RRF 融合去重，并自动检查当前本地 Zotero 库中的收藏状态。记录共享正式 DOI、PMID、PMCID 或 arXiv ID 时合并；预印本与正式版等已核实的版本关系合并为一条，各自元数据保留在 `versions` 中。按标题匹配时，标题词集合、第一作者与年份必须一致（年份相差不超过一年）。
 
 #### 参数
@@ -1066,7 +1105,7 @@ scholarly_search(query="transformer attention", limit=5)
 
 ### scholarly_get
 
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`papers`、`spill`、`text`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`papers`、`skipped`、`spill`、`text`。
 通过 DOI、arXiv ID、PMID、PMCID、含这些标识符的 URL 或精确标题直接聚合获取单篇论文的完整学术图谱元数据（作者、出版物、摘要、引用次数、开放获取全文链接与本地 Zotero 库匹配状态）。同一论文的预印本/正式版等版本关系保留在 `versions` 中，各自携带标题、年份、venue、DOI、摘要与撤稿状态。
 
 #### 参数
@@ -1089,7 +1128,7 @@ scholarly_get(id="10.1038/nature1234")
 
 ### scholarly_citations
 
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`papers`、`spill`、`text`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`papers`、`skipped`、`spill`、`text`。
 追踪论文引文网络：检索引用该文献的论文列表（citations）、该文献的参考文献列表（references）或相似关联文献（related）。
 
 #### 参数
@@ -1111,7 +1150,7 @@ scholarly_citations(id="2301.07041", direction="citations", limit=5)
 ### scholarly_read
 
 超过前台等待预算时，执行转为后台并返回 `kind="promoted"`、`jobId`、`message`、`timeoutMs`；通过 `job_output` 获取最终结果。显式后台提交返回 `kind="background"`，最终业务结果不随这两种回执返回。
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`spill`、`text`、`timeoutMs`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`skipped`、`spill`、`text`、`timeoutMs`。
 合法开放获取全文分层读取与段落级证据定位。支持目录大纲提取（outline）、章节精准读取（section）与基于自然语言问题的证据段落匹配（query）。
 
 #### 参数
@@ -1142,7 +1181,7 @@ scholarly_read(id="2301.07041", query="attention mechanism")
 
 ### scholarly_cite
 
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`papers`、`spill`、`text`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`papers`、`skipped`、`spill`、`text`。
 从 doi.org 通过内容协商（由 DOI 注册机构应答）获取标准引用格式。响应按请求格式解析成功并携带匹配 DOI 后，才会成为引用值。
 
 #### 参数
@@ -1173,7 +1212,7 @@ scholarly_cite(ids=["10.1038/nature1234"], format="bibtex")
 ### scholarly_verify
 
 超过前台等待预算时，执行转为后台并返回 `kind="promoted"`、`jobId`、`message`、`timeoutMs`；通过 `job_output` 获取最终结果。显式后台提交返回 `kind="background"`，最终业务结果不随这两种回执返回。
-输出字段（按结果臂）： `checks`、`citations`、`document`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`spill`、`text`、`timeoutMs`。
+输出字段（按结果臂）： `anchor`、`cardFacts`、`checks`、`citations`、`document`、`indexCoverage`、`issues`、`jobId`、`kind`、`message`、`papers`、`resultSessionId`、`skipped`、`spill`、`text`、`timeoutMs`。
 参考文献真实性与准确性核验工具。每条 entry 可以是完整参考文献，也可以是裸 DOI 或 `doi.org` URL。完整参考文献比较其提供的标题、年份与第一作者；裸 DOI 核对标识符解析结果与撤稿状态，标题/作者/年份标为 `not-compared`。工具将书目信息与 Crossref 官方注册数据库比较，报告伪造文献、DOI 错配、年份差错及撤稿状态；它核对注册表事实，不评估论文是否支持某个论断。
 
 #### 参数

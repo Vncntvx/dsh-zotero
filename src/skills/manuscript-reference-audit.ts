@@ -24,7 +24,7 @@ export const manuscriptReferenceAudit: ResearchSop = {
     {
       name: 'Reconcile identity',
       instruction:
-        'Use zotero_match_references with includeFieldDiff:true, at most 50 per batch. DOI or title is required; a bare BibTeX key is insufficient. Use zotero_get_batch for unique matched refs, standard fields. Permit one rerun only for changed input fingerprints supplied or resolved from evidence. Keep ambiguous/conflict unresolved.',
+        'Use zotero_match_references with includeFieldDiff:true, at most 50 per batch. DOI or title is required; a bare BibTeX key is insufficient. Use zotero_get_batch for unique matched refs. Use zotero_resolve_ambiguity if available for identities that block the requested work. Join by inputId and distinguish a user-designated ref or citation key from a verified match. Leave skipped, stale or unavailable decisions unresolved.',
     },
     {
       name: 'Audit support',
@@ -53,6 +53,15 @@ export const manuscriptReferenceAudit: ResearchSop = {
         includeFieldDiff: true,
       },
       purpose: 'Batch identity and field-diff audit',
+    },
+    {
+      tool: 'zotero_resolve_ambiguity',
+      args: {
+        kind: 'references',
+        references: [{ inputId: 'ref-1', title: EXAMPLE_TITLE }],
+      },
+      requires: 'Blocking identity ambiguity',
+      purpose: 'Review candidate references before continuing',
     },
     {
       tool: 'zotero_retrieve',

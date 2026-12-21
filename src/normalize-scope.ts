@@ -4,6 +4,7 @@ import { asRecord, asString, isObjectKey, numberField } from './json.js'
 export interface ScopeNameEntry {
   readonly key: string
   readonly name: string
+  readonly version?: number
   /** Parent collection key; present only for non-root collections. */
   readonly parentKey?: string
   /** Sub-collections Zotero counted (`meta.numCollections`); absent when unreported. */
@@ -27,9 +28,11 @@ export function normalizeScopeEntry(json: unknown): ScopeNameEntry {
   const parentKey = parent !== undefined && isObjectKey(parent) ? parent : undefined
   const childCount = numberField(meta, 'numCollections')
   const itemCount = numberField(meta, 'numItems')
+  const version = record?.version ?? data?.version
   return {
     key,
     name: asString(data?.name) ?? '',
+    ...(typeof version === 'number' && Number.isSafeInteger(version) ? { version } : {}),
     ...(parentKey !== undefined ? { parentKey } : {}),
     ...(childCount !== undefined ? { childCount } : {}),
     ...(itemCount !== undefined ? { itemCount } : {}),

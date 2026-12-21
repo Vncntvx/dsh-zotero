@@ -157,21 +157,22 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 
 ## 工具一览
 
-插件注册 24 个本地工具（9 个读工具 + 15 个写工具）与 7 个学术检索工具；启用 `dsh-zotero/enrichment` 时另有 1 个解析检索工具。本地 Agent 写入默认关闭，`userWriteEnabled` 用户写入也默认关闭；两者均仅写个人库，Agent 每次调用需审批，学术检索工具随 `dsh-zotero/scholarly` 组件启用。
+插件注册 25 个本地工具（10 个读工具 + 15 个写工具）与 7 个学术检索工具；启用 `dsh-zotero/enrichment` 时另有 1 个解析检索工具。本地 Agent 写入默认关闭，`userWriteEnabled` 用户写入也默认关闭；两者均仅写个人库，Agent 每次调用需审批，学术检索工具随 `dsh-zotero/scholarly` 组件启用。
 
-### 本地读取工具（9 个）
+### 本地读取工具（10 个）
 
-| 工具                      | 用途                                                         |
-| ------------------------- | ------------------------------------------------------------ |
-| `zotero_search`           | 按标题、作者、年份、标签或全文搜索文献，支持按分类与标签筛选 |
-| `zotero_browse`           | 浏览文献库结构，包括分类合集树、标签列表和保存的搜索         |
-| `zotero_get`              | 读取单篇文献的元数据详情、摘要、附件与笔记列表               |
-| `zotero_get_batch`        | 按顺序批量读取已知文献 ref，逐条报告结果                     |
-| `zotero_match_references` | 将 DOI/BibTeX/文献字段与本地条目对账                         |
-| `zotero_retrieve`         | 围绕问题从全文、笔记与批注中检索相关段落（批注保留页码）     |
-| `zotero_changes`          | 检查文献库最近的新增、修改或删除记录                         |
-| `zotero_export`           | 生成格式化引用、参考文献列表，或导出 BibTeX、RIS、CSL JSON   |
-| `zotero_research`         | 记录与读取会话内的科研产物、来源及修订历史                   |
+| 工具                       | 用途                                                         |
+| -------------------------- | ------------------------------------------------------------ |
+| `zotero_search`            | 按标题、作者、年份、标签或全文搜索文献，支持按分类与标签筛选 |
+| `zotero_browse`            | 浏览文献库结构，包括分类合集树、标签列表和保存的搜索         |
+| `zotero_get`               | 读取单篇文献的元数据详情、摘要、附件与笔记列表               |
+| `zotero_get_batch`         | 按顺序批量读取已知文献 ref，逐条报告结果                     |
+| `zotero_match_references`  | 将 DOI/BibTeX/文献字段与本地条目对账                         |
+| `zotero_resolve_ambiguity` | 用宿主选择卡确定合集、保存搜索、引文或 PDF 来源              |
+| `zotero_retrieve`          | 围绕问题从全文、笔记与批注中检索相关段落（批注保留页码）     |
+| `zotero_changes`           | 检查文献库最近的新增、修改或删除记录                         |
+| `zotero_export`            | 生成格式化引用、参考文献列表，或导出 BibTeX、RIS、CSL JSON   |
+| `zotero_research`          | 记录与读取会话内的科研产物、来源及修订历史                   |
 
 ### 学术检索工具（7 个，可选组件 `dsh-zotero/scholarly`）
 
@@ -191,7 +192,7 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 | ---------------------- | ---------------------------------------------- |
 | `zotero_search_parsed` | 检索已解析文档的 Markdown 段落并返回来源位置。 |
 
-15 个写入工具是这 24 个本地工具的一部分，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作，完整清单见[工具参考](docs/tools.md)。
+15 个写入工具是这 25 个本地工具的一部分，覆盖笔记、标签与合集归属、合集、条目、保存搜索、Trash 恢复、全库标签与批量操作，完整清单见[工具参考](docs/tools.md)。
 
 ## 说明文档
 
@@ -210,7 +211,7 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 | 文档                              | 内容                                               |
 | --------------------------------- | -------------------------------------------------- |
 | [系统架构](docs/architecture.md)  | 数据流、分层职责、组件边界与设计边界               |
-| [工具参考](docs/tools.md)         | 24 个本地工具与 7 个学术工具的参数、返回值与错误码 |
+| [工具参考](docs/tools.md)         | 25 个本地工具与 7 个学术工具的参数、返回值与错误码 |
 | [配置参考](docs/configuration.md) | 各设置命名空间的字段、默认值与热更新机制           |
 | [开发指南](docs/development.md)   | 构建、测试、调试与发布流程                         |
 

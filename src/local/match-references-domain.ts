@@ -13,6 +13,7 @@ import { ZoteroError, ZOTERO_INVALID_ARGUMENT, ZOTERO_UNEXPECTED } from '../erro
 import type { ZoteroHttpClient } from '../http-client.js'
 import { normalizeSearchItem } from '../normalize-search.js'
 import { libraryPrefix, parseRef, PERSONAL_LIBRARY } from '../refs.js'
+import { requireAgreedServerId } from './identity.js'
 import type { LocalApiLimits } from './limits.js'
 import { readPagesConcurrentlyFolded } from './pagination.js'
 import { buildSearchParams } from './search-query.js'
@@ -43,7 +44,7 @@ function authorsOf(input: ZoteroMatchReferenceInput): string[] {
   return (input.authors ?? []).map((author) => author.trim()).filter(Boolean)
 }
 
-function candidateOf(
+export function referenceCandidateOf(
   detail: ZoteroSearchItem,
   method: ZoteroMatchReferenceCandidate['matchMethod'],
   confidence: 'high' | 'medium' | 'low',
@@ -67,7 +68,7 @@ function candidateOf(
   }
 }
 
-function fieldDiffOf(
+export function referenceFieldDiffOf(
   input: ZoteroMatchReferenceInput,
   candidate: ZoteroMatchReferenceCandidate,
 ): ZoteroMatchReferenceResult['fieldDiff'] {
@@ -116,15 +117,19 @@ async function candidatesByDoi(
   deps: { client: ZoteroHttpClient; limits: LocalApiLimits },
   dois: ReadonlySet<string>,
   signal?: AbortSignal,
-): Promise<Map<string, ZoteroSearchItem[]>> {
+): Promise<{
+  matches: Map<string, ZoteroSearchItem[]>
+  serverId?: string
+  libraryVersion?: number
+}> {
   const matches = new Map([...dois].map((doi) => [doi, [] as ZoteroSearchItem[]]))
-  if (matches.size === 0) return matches
+  if (matches.size === 0) return { matches }
   // The sweep's scope is fixed: the whole top-level personal library, the
   // same listing the search layer spells for a `{kind:'library'}` scope and
   // the search request's own parameter serialization.
   const path = `${libraryPrefix(PERSONAL_LIBRARY)}/${itemsSegmentFor('top')}`
   const seenKeys = new Set<string>()
-  await readPagesConcurrentlyFolded(
+  const { serverId, libraryVersion } = await readPagesConcurrentlyFolded(
     deps.client,
     path,
     buildSearchParams({
@@ -161,26 +166,18 @@ async function candidatesByDoi(
       return null
     },
   )
-  return matches
+  return { matches, serverId, libraryVersion }
 }
 
-export async function matchReferences(
-  deps: {
-    search: (request: ZoteroSearchRequest, signal?: AbortSignal) => Promise<ZoteroSearchResult>
-    client: ZoteroHttpClient
-    limits: LocalApiLimits
-  },
-  request: ZoteroMatchReferencesRequest,
-  signal?: AbortSignal,
-): Promise<ZoteroMatchReferencesResult> {
-  if (request.references.length === 0 || request.references.length > MATCH_REFERENCES_MAX) {
+export function validateReferenceInputs(references: readonly ZoteroMatchReferenceInput[]): void {
+  if (references.length === 0 || references.length > MATCH_REFERENCES_MAX) {
     throw new ZoteroError(
       `references must contain 1-${MATCH_REFERENCES_MAX} entries`,
       ZOTERO_INVALID_ARGUMENT,
     )
   }
   const ids = new Set<string>()
-  for (const input of request.references) {
+  for (const input of references) {
     if (input.inputId.trim() === '' || ids.has(input.inputId.trim())) {
       throw new ZoteroError(
         'references.inputId values must be non-empty and unique',
@@ -192,30 +189,81 @@ export async function matchReferences(
       throw new ZoteroError('each reference must provide a DOI or title', ZOTERO_INVALID_ARGUMENT)
     }
   }
+}
 
+export async function matchReferences(
+  deps: {
+    search: (request: ZoteroSearchRequest, signal?: AbortSignal) => Promise<ZoteroSearchResult>
+    client: ZoteroHttpClient
+    limits: LocalApiLimits
+  },
+  request: ZoteroMatchReferencesRequest,
+  signal?: AbortSignal,
+  complete = false,
+): Promise<ZoteroMatchReferencesResult> {
+  validateReferenceInputs(request.references)
   const doiValues = new Set(
     request.references
       .map((input) => normalizeDoiForAlignment(clean(input.doi)))
       .filter((doi): doi is string => doi !== undefined),
   )
-  const doiMatches = await candidatesByDoi(deps, doiValues, signal)
-  const searches = new Map<string, Promise<ZoteroSearchResult>>()
+  const doi = await candidatesByDoi(deps, doiValues, signal)
+  const doiMatches = doi.matches
+  let { serverId, libraryVersion } = doi
+  if (complete && doiValues.size > 0 && libraryVersion === undefined)
+    throw new ZoteroError('Zotero did not version the DOI candidate listing.', ZOTERO_UNEXPECTED)
+  const searches = new Map<string, Promise<{ items: ZoteroSearchItem[]; incomplete: boolean }>>()
   const searchBy = (query: string, signal: AbortSignal) => {
     let search = searches.get(query)
     if (search === undefined) {
-      search = deps.search(
-        {
-          query,
-          mode: 'metadata',
-          scope: { kind: 'library' },
-          sort: 'dateModified',
-          direction: 'desc',
-          offset: 0,
-          limit: Math.min(20, deps.limits.maxSearchResults),
-          itemLevel: 'top',
-        },
-        signal,
-      )
+      const request: ZoteroSearchRequest = {
+        query,
+        mode: 'metadata',
+        scope: { kind: 'library' },
+        sort: 'dateModified',
+        direction: 'desc',
+        offset: 0,
+        limit: Math.min(20, deps.limits.maxSearchResults),
+        itemLevel: 'top',
+      }
+      search = complete
+        ? readPagesConcurrentlyFolded(
+            deps.client,
+            `${libraryPrefix(PERSONAL_LIBRARY)}/${itemsSegmentFor('top')}`,
+            buildSearchParams(request),
+            serverId,
+            signal,
+            { body: 'reference candidates', page: 'reference candidates' },
+            deps.limits.searchConcurrency,
+            (rows, _offset, observed) =>
+              rows.map((row) =>
+                normalizeSearchItem(row, { library: PERSONAL_LIBRARY, serverId: observed }),
+              ),
+          ).then((listing) => {
+            serverId = requireAgreedServerId(serverId, listing.serverId)
+            const items = listing.pages.flatMap((page) => page.value)
+            if (new Set(items.map((item) => parseRef(item.ref).key)).size !== items.length)
+              throw new ZoteroError(
+                'Zotero repeated a reference candidate across pages.',
+                ZOTERO_UNEXPECTED,
+              )
+            if (listing.libraryVersion === undefined)
+              throw new ZoteroError(
+                'Zotero did not version the reference candidate listing.',
+                ZOTERO_UNEXPECTED,
+              )
+            if (libraryVersion !== undefined && libraryVersion !== listing.libraryVersion)
+              throw new ZoteroError(
+                'The library changed during reference candidate discovery.',
+                ZOTERO_UNEXPECTED,
+              )
+            libraryVersion = listing.libraryVersion
+            return { items, incomplete: false }
+          })
+        : deps.search(request, signal).then((page) => ({
+            items: page.items,
+            incomplete: page.nextOffset !== undefined || page.total > page.returned,
+          }))
       searches.set(query, search)
     }
     return search
@@ -228,7 +276,7 @@ export async function matchReferences(
       let incompleteSearch = false
       const searchCandidates = async (query: string) => {
         const page = await searchBy(query, poolSignal)
-        if (page.nextOffset !== undefined || page.total > page.returned) incompleteSearch = true
+        if (page.incomplete) incompleteSearch = true
         return page
       }
       const doi = normalizeDoiForAlignment(clean(input.doi))
@@ -241,8 +289,9 @@ export async function matchReferences(
         doi !== undefined && candidates.some((item) => normalizeDoiForAlignment(item.doi) === doi)
       if (!hasExactDoi && clean(input.title) !== undefined && clean(input.title) !== firstQuery) {
         const titleResults = await searchCandidates(clean(input.title)!)
-        const byRef = new Map(candidates.map((item) => [item.ref, item]))
-        for (const item of titleResults.items) byRef.set(item.ref, item)
+        const keyOf = (item: ZoteroSearchItem) => (complete ? parseRef(item.ref).key : item.ref)
+        const byRef = new Map(candidates.map((item) => [keyOf(item), item]))
+        for (const item of titleResults.items) byRef.set(keyOf(item), item)
         candidates = [...byRef.values()]
       }
       const title = titleOf(input)
@@ -307,9 +356,16 @@ export async function matchReferences(
         .filter((entry) => entry.score > 0)
         .sort((a, b) => b.score - a.score)
       const first = scored[0]
+      const issues: NonNullable<ZoteroMatchReferenceResult['issues']> = []
+      if (incompleteSearch) issues.push('incompleteSearch')
+      if (first !== undefined && first.confidence !== 'high') issues.push('lowConfidence')
+      const tied = first === undefined ? [] : scored.filter((entry) => entry.score === first.score)
+      if (tied.length > 1) issues.push('tied')
+      if (first?.detail.citationKeyConflict !== undefined) issues.push('citationKeyConflict')
       const base = {
         inputId: input.inputId.trim(),
         ...(input.bibKey ? { bibKey: input.bibKey } : {}),
+        ...(issues.length === 0 ? {} : { issues }),
       }
       const incompleteReason = 'The candidate search was truncated; no unique match was selected.'
       if (first === undefined) {
@@ -317,14 +373,14 @@ export async function matchReferences(
           ? { ...base, status: 'ambiguous' as const, reason: incompleteReason }
           : { ...base, status: 'notFound' as const }
       }
-      const tied = scored.filter((entry) => entry.score === first.score)
-      const candidatesOut = scored
-        .slice(0, 5)
-        .map((entry) => candidateOf(entry.detail, entry.method, entry.confidence))
+      const candidatesOut = (complete ? scored : scored.slice(0, 5)).map((entry) =>
+        referenceCandidateOf(entry.detail, entry.method, entry.confidence),
+      )
       if (tied.length > 1) {
         return {
           ...base,
           status: 'ambiguous' as const,
+          candidateCount: scored.length,
           ...(incompleteSearch ? { reason: incompleteReason } : {}),
           candidates: candidatesOut,
         }
@@ -334,7 +390,10 @@ export async function matchReferences(
           ...base,
           status: 'conflict' as const,
           ...(incompleteSearch ? { reason: incompleteReason } : {}),
-          candidates: [candidateOf(first.detail, first.method, first.confidence)],
+          candidateCount: complete ? scored.length : 1,
+          candidates: complete
+            ? candidatesOut
+            : [referenceCandidateOf(first.detail, first.method, first.confidence)],
         }
       }
       if (incompleteSearch) {
@@ -342,16 +401,22 @@ export async function matchReferences(
           ...base,
           status: 'ambiguous' as const,
           reason: incompleteReason,
+          candidateCount: scored.length,
           candidates: candidatesOut,
         }
       }
       if (first.confidence === 'low' || first.confidence === 'medium') {
-        return { ...base, status: 'ambiguous' as const, candidates: candidatesOut }
+        return {
+          ...base,
+          status: 'ambiguous' as const,
+          candidateCount: scored.length,
+          candidates: candidatesOut,
+        }
       }
-      const selected = candidateOf(first.detail, first.method, first.confidence)
+      const selected = referenceCandidateOf(first.detail, first.method, first.confidence)
       const result: ZoteroMatchReferenceResult = { ...base, status: 'matched', selected }
       if (request.includeFieldDiff === true) {
-        const fieldDiff = fieldDiffOf(input, selected)
+        const fieldDiff = referenceFieldDiffOf(input, selected)
         if (fieldDiff !== undefined) result.fieldDiff = fieldDiff
       }
       return result

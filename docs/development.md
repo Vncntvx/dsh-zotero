@@ -60,6 +60,12 @@ git -C ../deepseek-harness show "dsh-v$pin:packages/core/agent/src/index.ts" | r
 
 ## 集成测试
 
+### 结构化消歧验收
+
+Web、Desktop 和 PTC 使用已发布的 DSH 原生提问组件。用同一隔离文库各放两个同名合集、同名规则不同的保存搜索、一条匹配分歧的引文和两个标题相同的 PDF。验证选项、键盘、翻页、跳过、取消、配置切换，以及后续只读取选中的完整 ref。检查普通读取和写入预检不会弹出消歧卡。
+
+运行 `npm run smoke:web-composition -- --structured-disambiguation --dsh /absolute/path/to/dsh/lib/bin.js`，使用环回合成模型与文库验证安装包的浏览器选择。
+
 ```sh
 npm run test:integration
 ```

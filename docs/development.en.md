@@ -60,6 +60,12 @@ A harness upgrade can change the style recipes mirrored by this repository. `npm
 
 ## Integration Tests
 
+### Structured disambiguation acceptance
+
+Web, Desktop, and PTC use the published DSH question provider. In one isolated library, prepare two same-name collections, two same-name saved searches with different rules, an ambiguous reference, and two same-title PDFs. Verify choices, keyboard interaction, paging, skip, cancellation, configuration changes, and that the next read uses only the selected full ref. Check that ordinary reads and write preflights never open a selection card.
+
+Run `npm run smoke:web-composition -- --structured-disambiguation --dsh /absolute/path/to/dsh/lib/bin.js` against a synthetic loopback model and library for the browser selection from the packed plugin.
+
 ```sh
 npm run test:integration
 ```

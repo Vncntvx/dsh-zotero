@@ -9,6 +9,7 @@ import {
   errorMessageOf,
   isNotFoundError,
   isUnreachableCause,
+  writeLibraryUnsupportedMessage,
   writeNoteTooLongMessage,
 } from '../../src/errors.js'
 
@@ -146,4 +147,8 @@ describe('writeNoteTooLongMessage', () => {
       'The note markdown exceeds the 1200-character bound; shorten it or split the note.',
     )
   })
+})
+
+it('names the unsupported write library in the refusal message', () => {
+  expect(writeLibraryUnsupportedMessage({ type: 'group', id: 7 })).toContain('zotero://group/7')
 })

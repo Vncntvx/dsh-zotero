@@ -8,28 +8,29 @@ import { invalidArgs } from '../errors.js'
 import { MATCH_REFERENCES_MAX } from '../local/match-references-domain.js'
 import { projectMatchReferencesMeta } from '../presentation-meta.js'
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'
-import type { ZoteroMatchReferencesRequest } from '../types.js'
+import type { ZoteroMatchReferenceCandidate, ZoteroMatchReferencesRequest } from '../types.js'
 import type { ZoteroService } from '../service.js'
 
-const PARAMETERS = {
-  references: {
-    type: 'array',
-    required: true,
-    description: `Reference fingerprints; provide a unique inputId and DOI or title. Maximum ${MATCH_REFERENCES_MAX}.`,
-    items: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        inputId: { type: 'string', required: true },
-        bibKey: { type: 'string' },
-        doi: { type: 'string' },
-        title: { type: 'string' },
-        authors: { type: 'array', items: { type: 'string' } },
-        year: { type: 'integer' },
-        venue: { type: 'string' },
-      },
+export const REFERENCE_INPUTS_PARAM = {
+  type: 'array',
+  description: `Reference fingerprints; provide a unique inputId and DOI or title. Maximum ${MATCH_REFERENCES_MAX}.`,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      inputId: { type: 'string', required: true },
+      bibKey: { type: 'string' },
+      doi: { type: 'string' },
+      title: { type: 'string' },
+      authors: { type: 'array', items: { type: 'string' } },
+      year: { type: 'integer' },
+      venue: { type: 'string' },
     },
   },
+} as const
+
+const PARAMETERS = {
+  references: { ...REFERENCE_INPUTS_PARAM, required: true },
   includeFieldDiff: {
     type: 'boolean',
     default: false,
@@ -110,6 +111,14 @@ const OUTPUT = {
           },
           bibKey: { type: 'string' },
           reason: { type: 'string' },
+          issues: {
+            type: 'array',
+            items: {
+              type: 'string',
+              enum: ['tied', 'lowConfidence', 'incompleteSearch', 'citationKeyConflict'],
+            },
+          },
+          candidateCount: { type: 'integer' },
           selected: CANDIDATE,
           candidates: { type: 'array', items: CANDIDATE },
           fieldDiff: {
@@ -138,25 +147,38 @@ function buildRequest(args: Args): ZoteroMatchReferencesRequest {
   }
 }
 
+export function describeReferenceCandidate(candidate: ZoteroMatchReferenceCandidate): string {
+  return [
+    candidate.ref,
+    candidate.title,
+    candidate.authors?.join(', '),
+    candidate.year,
+    candidate.doi && `DOI ${candidate.doi}`,
+    candidate.venue,
+    candidate.citationKey && `citationKey=${candidate.citationKey}`,
+    candidate.citationKeyConflict &&
+      `citationKey conflict: native=${candidate.citationKeyConflict.native}; extra=${candidate.citationKeyConflict.extra}`,
+    `${candidate.matchMethod}, ${candidate.confidence}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function renderMatchReferences(_args: Args, value: Output): ContentBlock[] {
   return [
     {
       type: 'text',
       text: value.items
-        .map((item) => {
-          const selected = item.selected
-          const candidates = item.candidates ?? []
-          const mapped = selected ?? (candidates.length === 1 ? candidates[0] : undefined)
-          if (mapped === undefined)
-            return `${item.inputId}: ${item.status}${item.reason ? ` — ${item.reason}` : ''}`
-          const identity = [
-            mapped.ref,
-            mapped.citationKey && `citationKey=${mapped.citationKey}`,
-            mapped.title,
+        .flatMap((item) => {
+          const candidates = item.selected ? [item.selected] : (item.candidates ?? [])
+          const shown =
+            item.candidateCount === undefined
+              ? ''
+              : ` (${candidates.length} of ${item.candidateCount} discovered candidates)`
+          return [
+            `${item.inputId}: ${item.status}${shown}${item.reason ? ` — ${item.reason}` : ''}`,
+            ...candidates.map((candidate) => `  - ${describeReferenceCandidate(candidate)}`),
           ]
-            .filter(Boolean)
-            .join(' · ')
-          return `${item.inputId}: ${item.status} -> ${identity} (${mapped.matchMethod}, ${mapped.confidence})${item.reason ? ` — ${item.reason}` : ''}`
         })
         .join('\n'),
     },

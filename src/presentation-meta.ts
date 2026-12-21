@@ -476,7 +476,8 @@ export function projectMatchReferencesMeta(value: ZoteroMatchReferencesResult): 
     ...(item.reason === undefined ? {} : { reason: item.reason }),
     ...(item.bibKey === undefined ? {} : { bibKey: item.bibKey }),
     ...(item.selected === undefined ? {} : { selected: item.selected }),
-    ...(item.candidates === undefined ? {} : { candidates: item.candidates.slice(0, 3) }),
+    ...(item.candidates === undefined ? {} : { candidates: item.candidates }),
+    ...(item.candidateCount === undefined ? {} : { candidateCount: item.candidateCount }),
     ...(item.fieldDiff === undefined ? {} : { fieldDiff: item.fieldDiff }),
   }))
   return boundedPresentationMeta(

@@ -25,7 +25,7 @@ export const literatureIntake: ResearchSop = {
     {
       name: 'Verify and deduplicate',
       instruction:
-        'Use scholarly_verify in batches of 40, then zotero_match_references in batches of 50 with unique inputId. Independent verification batches may run concurrently within the tool budget when the host permits. Rejoin by inputId before building the import plan. Keep DOI/title/authors/year provenance. Skip matched works; ambiguous/conflict or incomplete local scans block import for that work. A NOT FOUND local result means not held, not externally false; external UNVERIFIED remains unresolved.',
+        'Use scholarly_verify in batches of 40, then zotero_match_references in batches of 50 with unique inputId. Independent verification batches may run concurrently within the tool budget when the host permits. Rejoin by inputId before building the import plan. Use zotero_resolve_ambiguity if available for material local identities; a user-designated ref does not permit an insertion. Keep DOI/title/authors/year provenance. Skip matched works; ambiguous/conflict or incomplete local scans block import for that work. A NOT FOUND local result means not held, not externally false; external UNVERIFIED remains unresolved.',
     },
     {
       name: 'Prepare import',
@@ -56,6 +56,15 @@ export const literatureIntake: ResearchSop = {
       },
       requires: 'Local core available',
       purpose: 'Deduplicate against local holdings, batches of 50',
+    },
+    {
+      tool: 'zotero_resolve_ambiguity',
+      args: {
+        kind: 'references',
+        references: [{ inputId: 'selected-1', title: EXAMPLE_TITLE }],
+      },
+      requires: 'Local core available and material identity ambiguity',
+      purpose: 'Resolve a material local identity before import',
     },
     {
       tool: 'scholarly_save_to_zotero',

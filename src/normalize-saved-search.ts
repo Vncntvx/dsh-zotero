@@ -1,6 +1,15 @@
 import type { ZoteroSavedSearchCondition } from './types.js'
 import { asRecord, asString } from './json.js'
 
+/** Keep the actual values and operators visible when two rule sets differ. */
+export function describeConditions(conditions: readonly ZoteroSavedSearchCondition[]): string {
+  return (
+    conditions
+      .map(({ condition, operator, value }) => `${condition} ${operator} ${JSON.stringify(value)}`)
+      .join('\n') || 'No conditions'
+  )
+}
+
 /** Return undefined when any saved-search condition row is malformed. */
 export function normalizeSavedSearchConditions(
   value: unknown,

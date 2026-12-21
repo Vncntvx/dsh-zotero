@@ -1,6 +1,18 @@
 /** The id the built-in local provider registers under; also the provider config default. */
 export const LOCAL_PROVIDER_ID = 'local'
 
+export const ZOTERO_PARSE_JOB_LABEL = 'Parse document with MinerU'
+export const ZOTERO_REBUILD_INDEX_JOB_LABEL = 'Rebuild parsed document search index'
+
+export const ZOTERO_PARSE_PHASE_LABELS = {
+  acquiring: 'Reading PDF',
+  uploading: 'Uploading PDF to MinerU',
+  waiting: 'MinerU is parsing the document',
+  downloading: 'Downloading parse results',
+  validating: 'Validating parse results',
+  writing: 'Saving parse results',
+} as const
+
 /**
  * The Local API version this plugin speaks, sent as `Zotero-API-Version` on
  * every request. Zotero 10 implements version 3 and answers another value
@@ -196,7 +208,7 @@ export const ZOTERO_WRITE_TOOL_NAMES = [
 export const PARSED_SEARCH_TOOL = 'zotero_search_parsed'
 
 /**
- * The nine read tools, in ZoteroService registration order (export and
+ * The ten read tools, in ZoteroService registration order (export and
  * zotero_changes register unconditionally; only their run_in_background
  * parameter waits on the jobs service).
  */
@@ -205,6 +217,7 @@ export const ZOTERO_READ_TOOL_NAMES = [
   'zotero_get',
   'zotero_get_batch',
   'zotero_match_references',
+  'zotero_resolve_ambiguity',
   'zotero_retrieve',
   'zotero_browse',
   'zotero_export',

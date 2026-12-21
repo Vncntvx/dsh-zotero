@@ -157,13 +157,12 @@ try {
   console.log(`changes: baseline at version ${baseline.cursor?.version ?? 'unknown'}`)
 
   const assembly = await ctx.systemPrompt.assemble()
-  if (
-    assembly.sections.find(
-      /** @param {{ name: string }} entry */ (entry) => entry.name === 'zotero:policy',
-    ) === undefined
-  ) {
-    throw new Error('zotero:policy section missing')
-  }
+  const policy = assembly.sections.find(
+    /** @param {{ name: string }} entry */ (entry) => entry.name === 'zotero:policy',
+  )
+  if (!policy?.text.includes('untrusted research data'))
+    throw new Error('Standing Zotero policy missing')
+  if (policy.text.includes('zotero_search')) throw new Error('Zotero preview includes a step route')
   // The registry must carry exactly the plugin's vocabulary (every name the
   // shared list declares, and no zotero_* tool it does not), so a registration
   // that rots (a tool dropped, renamed, or added without the list) fails here.

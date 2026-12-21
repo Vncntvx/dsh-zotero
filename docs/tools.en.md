@@ -2,7 +2,7 @@
 
 # Tool Reference
 
-dsh-zotero registers 24 local tools (9 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default; enabling `writeEnabled` registers them, and they operate only on the personal library (`zotero://user/0/`). The current session's approval policy determines whether each call proceeds. The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
+dsh-zotero registers 25 local tools (10 read tools and 15 write tools). The research tool works on session and durable research records. Library tools use the local Zotero HTTP API. The 15 write tools are off by default; enabling `writeEnabled` registers them, and they operate only on the personal library (`zotero://user/0/`). The current session's approval policy determines whether each call proceeds. The separately enabled Scholarly component adds 7 scholarly retrieval tools. Enrichment provides `zotero_search_parsed`. Item refs use `zotero://user/0/item/<KEY>` for the personal library and `zotero://group/<ID>/item/<KEY>` for group libraries.
 
 Read tools return their declared domain result and describe page completeness. When Native output exceeds the inline budget, it returns a bounded receipt and a Harness FileBlock; retrieve a completed background result with `job_output`.
 
@@ -186,7 +186,7 @@ Reconcile BibTeX, DOI, or reference fields against the local Zotero library, usi
 
 ### Output
 
-`{items}` follows the input order. Each row has `inputId` and `status`; incomplete search pages include `reason` and leave the row unmatched; matches and candidates include `ref`, `citationKey`, optional `citationKeySource`, title, authors, year, DOI, venue, match method, and confidence; `citationKeyConflict` explicitly flags conflicts. `fieldDiff` reports comparable differences in title, DOI, year, authors, and venue for reviewing Bib/TeX changes.
+`{items}` follows the input order. Each row has `inputId` and `status`; incomplete search pages include `reason` and leave the row unmatched. Where available, `issues` identifies tied, low-confidence, incomplete, or citekey-conflicting results, and `candidateCount` counts discovered candidates, even when more exist than the preview returns. Matches and candidates include `ref`, `citationKey`, optional `citationKeySource`, title, authors, year, DOI, venue, match method, and confidence. `citationKeyConflict` shows both keys. `fieldDiff` reports comparable differences for reviewing Bib/TeX changes.
 
 ### Example
 
@@ -195,6 +195,36 @@ zotero_match_references(references=[{inputId:"ref-1", bibKey:"doe2024", doi:"10.
 ```
 
 ---
+
+## zotero_resolve_ambiguity
+
+Output fields by result arm: `kind`, `items`.
+
+When a local Zotero target needs a human decision, the plugin opens the host's choice card in the current root session. All candidates are reachable, with up to 5 options per page. A reference batch accepts 1–50 inputs and presents up to 5 single-choice questions together. Zotero supplies the candidates; the card shows collection paths, saved-search rules, bibliographic details, or PDF metadata. A unique verified target needs no answer.
+
+### Parameters
+
+| Parameter    | Type   | Use                                                                                                              |
+| ------------ | ------ | ---------------------------------------------------------------------------------------------------------------- |
+| `kind`       | string | Required: `collection`, `savedSearch`, `references`, or `pdfAttachment`.                                         |
+| `name`       | string | Required only for `collection` or `savedSearch`: the target name.                                                |
+| `library`    | object | Optional only for `collection` or `savedSearch`: personal or explicit group library; defaults to personal.       |
+| `references` | array  | Required only for `references`: 1–50 fingerprints with unique `inputId` values, as in `zotero_match_references`. |
+| `parentRef`  | string | Required only for `pdfAttachment`: the parent item ref.                                                          |
+| `purpose`    | string | Optional only for `pdfAttachment`: context for choosing a version, up to 512 characters.                         |
+
+`items` is returned in input order. Each `status` is `selected`, `notFound`, `needsEvidence`, `skipped`, `cancelled`, or `stale`. A success includes `ref` and `selection` (`unique` or `user`); an unresolved row can include `reason`. Reference rows can also include `inputId`, `matchStatus`, `confidence`, `issues`, and `citationKey` (`source`, `value`, `native`, `extra`). A user designation preserves the machine match verdict. For references, Other accepts one `DOI:`, `Title:`, `Authors:` (semicolon-separated), `Year:`, or `Venue:` field per line. This reruns discovery; it cannot supply a selected ref.
+
+Use the complete `ref` in the original operation. PDF selection reads local Zotero and local files; it never downloads a link or submits parsing. Unverified page counts or byte sizes have an explicit reason. A selection grants no write permission. Missing answerers, invalid responses, expiry, and transport faults are structured errors. Delegated agents return decisions that need a human to the root session.
+
+### Examples
+
+```text
+zotero_resolve_ambiguity(kind="collection", name="Reviews")
+zotero_resolve_ambiguity(kind="savedSearch", name="To read")
+zotero_resolve_ambiguity(kind="references", references=[{inputId:"r1", title:"A Paper"}])
+zotero_resolve_ambiguity(kind="pdfAttachment", parentRef="zotero://user/0/item/ABCD1234", purpose="Published version")
+```
 
 ## zotero_retrieve
 
@@ -942,7 +972,7 @@ Write tools are off by default. Enable `writeEnabled` to register them; they ope
    - With `writePersistKey` on, the persistent key issued by Always Allow is stored safely in the host credentials manager; the settings page's "General → Writing" group can revoke it, and the next write asks again.
    - An approved operation has one 15-minute deadline, including the operation queue, authorization, writes and verification. The full read-modify-write cycle is serialized across transport rebuilds. Revocation atomically removes the stored secret; commit-unknown results retain their reconciliation status on cancellation.
 3. Shell write detection (denies on a recognized command shape):
-   - `tools/pre-execute` denies shell commands whose static text matches a recognized write shape against the local API. Detection reads command text only; these paths escape it:
+   - `tools/pre-execute` denies shell commands whose static text matches a recognized write shape, so Zotero itself requests no approval; the final `ctx.tools.guard()` for the same detector ensures a recognized call never enters its tool body after every earlier policy and host approval, including when an earlier policy ends the waterfall, rewrites the denial to allow, or the configured address changes after the first scan. Another host policy may still request generic approval before the final guard; approving it still leads to refusal. Detection reads command text only; these paths escape it:
    - writing a request into a script file and then running it (`bash build.sh`), or any call inside a script file or binary;
    - an interpreter or dynamic program call that assembles the endpoint or method at runtime without a recognized shape, such as `python -c '...'` or `node -e '...'`; text that places a local API address next to a write call such as `.post(` or a `method: 'patch'` / `method: "DELETE"` assignment is recognized;
    - a URL hidden in an environment variable, a heredoc, or an encoding;
@@ -950,7 +980,7 @@ Write tools are off by default. Enable `writeEnabled` to register them; they ope
    - a `run_code` program that constructs a request at runtime, outside shell-text inspection;
    - any binary of the user's own.
 
-   The system prompt keeps the model on the write tools; shell writes matching the command shapes above are denied. To make the library entirely unreachable from the shell, run the session without an unconstrained shell: use `tools.restrict({ deny: ["bash"] })` per agent, or a preset without a shell.
+   The system prompt keeps the model on the write tools; shell writes matching the command shapes above are denied. Another host policy may request generic approval first, so the user can see that prompt; after approval, the final guard still returns `ZOTERO_SHELL_WRITE_DENIED`. To make the library entirely unreachable from the shell, run the session without an unconstrained shell: use `tools.restrict({ deny: ["bash"] })` per agent, or a preset without a shell.
 
 ---
 
@@ -986,6 +1016,11 @@ Remote interfaces also expose `zotero/*` reasons grouped by failure class for th
 | `ZOTERO_INVALID_REF`                       | Ref format violates the `zotero://` grammar or targets an unsupported library                                                                                              |
 | `ZOTERO_INVALID_ARGUMENT`                  | Argument violates domain constraints (domain layers, endpoints, and shared builders; tool hand checks use `INVALID_ARGS`)                                                  |
 | `ZOTERO_SCOPE_AMBIGUOUS`                   | A collection or saved-search name matches several same-name objects                                                                                                        |
+| `ZOTERO_QUESTION_UNAVAILABLE`              | No structured answerer can answer for the current root session                                                                                                             |
+| `ZOTERO_QUESTION_INVALID_ANSWER`           | The answer batch, label, or selection count does not match the question                                                                                                    |
+| `ZOTERO_QUESTION_TIMEOUT`                  | The structured question expired                                                                                                                                            |
+| `ZOTERO_QUESTION_FAILED`                   | The structured answerer failed                                                                                                                                             |
+| `ZOTERO_QUESTION_BUSY`                     | A Zotero choice is already active in this session                                                                                                                          |
 | `ZOTERO_TIMEOUT`                           | Provider request timed out                                                                                                                                                 |
 | `ZOTERO_TRANSPORT_UNAVAILABLE`             | A committed transport configuration cannot be built; status and later reads fail until the next successful application                                                     |
 | `ZOTERO_RESPONSE_TOO_LARGE`                | API response stream exceeds the read cap                                                                                                                                   |
@@ -1035,10 +1070,14 @@ The bundle component `dsh-zotero/scholarly` ships with the package and is off by
 
 `scholarly_search`, `scholarly_read`, and `scholarly_verify` also declare `run_in_background`: a result is either plain text or one of the two job arms `{ kind: "background", jobId }` / `{ kind: "promoted", jobId, timeoutMs, message }`; collect it with `job_output` and cancel it with `job_kill`. An explicit background request is refused with a structured error while `enableRunInBackground=false` or when no `jobs` service is mounted; a foreground wait that exceeds `foregroundWaitMs` is promoted when `promoteOnTimeout=true`, and the job result text is served from `JobOutcome.result`.
 
+The six read-only tools share structured result fields: `cardFacts` records operation counts, coverage, or mode; `indexCoverage` records each index response; `anchor` identifies the source work in citation traversal; and `skipped` lists original reference positions omitted from verification. Tools return the fields they produce. `checks[].inputIndex` and `skipped` are zero-based.
+
+Search and citation listings clamp `limit` to 1 through the configured `maxResults`. Full-text reads reject an out-of-range `max_chars`. When the result reports `is_truncated`, pass `next_start` as the next call's `start`.
+
 ### scholarly_search
 
 When the foreground wait budget expires, execution continues in the background and returns `kind="promoted"`, `jobId`, `message` and `timeoutMs`. Read the final result through `job_output`. Explicit background submission returns `kind="background"`; neither receipt contains the completed business result.
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `spill`, `text`, `timeoutMs`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `skipped`, `spill`, `text`, `timeoutMs`.
 Multi-source literature retrieval across arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP. It supports phrase-based topic routing, multi-source RRF fusion, and automatic local-library status checks. Fusion merges records that share a published DOI, PMID, PMCID, or arXiv ID. A verified version relationship, such as a preprint and its published version, becomes one entry whose variants keep their own metadata in `versions`; title-based matching requires the same token set, first author, and publication years within one year.
 
 #### Parameters
@@ -1066,7 +1105,7 @@ scholarly_search(query="transformer attention", limit=5)
 
 ### scholarly_get
 
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `papers`, `spill`, `text`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `papers`, `skipped`, `spill`, `text`.
 Aggregate the complete scholarly graph metadata of one paper by DOI, arXiv ID, PMID, PMCID, a URL containing one of those identifiers, or an exact title (authors, venue, abstract, citation count, open-access full-text link, and local Zotero library match status). Preprint/published version relationships are retained in `versions`, with each variant's title, year, venue, DOI, abstract, and retraction state.
 
 #### Parameters
@@ -1089,7 +1128,7 @@ When an index cannot answer (rate limited, timed out, service error), the result
 
 ### scholarly_citations
 
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `papers`, `spill`, `text`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `papers`, `skipped`, `spill`, `text`.
 Trace a paper's citation graph: the list of papers citing this work (citations), this paper's reference list (references), or semantically related papers (related).
 
 #### Parameters
@@ -1111,7 +1150,7 @@ scholarly_citations(id="2301.07041", direction="citations", limit=5)
 ### scholarly_read
 
 When the foreground wait budget expires, execution continues in the background and returns `kind="promoted"`, `jobId`, `message` and `timeoutMs`. Read the final result through `job_output`. Explicit background submission returns `kind="background"`; neither receipt contains the completed business result.
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `spill`, `text`, `timeoutMs`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `skipped`, `spill`, `text`, `timeoutMs`.
 Tiered reading of lawful open-access full text with passage-level evidence location. Supports outline extraction (`outline`), section-targeted reading (`section`), and evidence-passage matching from a natural-language question (`query`).
 
 #### Parameters
@@ -1142,7 +1181,7 @@ The retrieval tools (`scholarly_search` / `scholarly_get` / `scholarly_citations
 
 ### scholarly_cite
 
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `papers`, `spill`, `text`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `papers`, `skipped`, `spill`, `text`.
 Fetch standard citation formats from doi.org through content negotiation (answered by the DOI registration agencies). The response must parse as the requested format and carry the requested DOI before it becomes a citation value.
 
 #### Parameters
@@ -1173,7 +1212,7 @@ scholarly_cite(ids=["10.1038/nature1234"], format="bibtex")
 ### scholarly_verify
 
 When the foreground wait budget expires, execution continues in the background and returns `kind="promoted"`, `jobId`, `message` and `timeoutMs`. Read the final result through `job_output`. Explicit background submission returns `kind="background"`; neither receipt contains the completed business result.
-Output fields by result arm: `checks`, `citations`, `document`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `spill`, `text`, `timeoutMs`.
+Output fields by result arm: `anchor`, `cardFacts`, `checks`, `citations`, `document`, `indexCoverage`, `issues`, `jobId`, `kind`, `message`, `papers`, `resultSessionId`, `skipped`, `spill`, `text`, `timeoutMs`.
 Reference truthfulness and accuracy verification. Each entry may be a full bibliographic reference or a bare DOI / `doi.org` URL. Full references compare the supplied title, year, and first author; bare DOIs check identifier resolution and retraction state, with title/authors/year reported as `not-compared`. The tool compares registry facts against Crossref and reports fabricated references, mismatched DOIs, wrong years, and retraction status. It does not assess whether a paper supports a claim.
 
 #### Parameters

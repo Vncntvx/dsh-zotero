@@ -157,21 +157,22 @@ After installation, open a new conversation and replace `[research topic]` in th
 
 ## Tools
 
-The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieval tools; enabling `dsh-zotero/enrichment` adds 1 parsed-search tool. Agent writes and `userWriteEnabled` owner writes are off by default; both target only the personal library, and each Agent write-tool call needs approval. Scholarly tools follow the `dsh-zotero/scholarly` component.
+The plugin registers 25 local tools (10 read + 15 write) and 7 scholarly retrieval tools; enabling `dsh-zotero/enrichment` adds 1 parsed-search tool. Agent writes and `userWriteEnabled` owner writes are off by default; both target only the personal library, and each Agent write-tool call needs approval. Scholarly tools follow the `dsh-zotero/scholarly` component.
 
-### Local read tools (9)
+### Local read tools (10)
 
-| Tool                      | Purpose                                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `zotero_search`           | Search papers by title, author, year, tag, or full text, with collection and tag filters                  |
-| `zotero_browse`           | Browse the library structure, including the collection tree, tag list, and saved searches                 |
-| `zotero_get`              | Read the metadata detail, abstract, attachments, and note list of a single paper                          |
-| `zotero_get_batch`        | Read known paper refs in order and report each result independently                                       |
-| `zotero_match_references` | Reconcile DOI, BibTeX, and reference fields against local items                                           |
-| `zotero_retrieve`         | Find passages relevant to a question in full text, notes, and annotations (annotations keep page numbers) |
-| `zotero_changes`          | Check recent additions, modifications, and deletions in the library                                       |
-| `zotero_export`           | Generate formatted citations or a bibliography, or export BibTeX, RIS, or CSL JSON                        |
-| `zotero_research`         | Record and read research artifacts, sources, and revision history in the session                          |
+| Tool                       | Purpose                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `zotero_search`            | Search papers by title, author, year, tag, or full text, with collection and tag filters                  |
+| `zotero_browse`            | Browse the library structure, including the collection tree, tag list, and saved searches                 |
+| `zotero_get`               | Read the metadata detail, abstract, attachments, and note list of a single paper                          |
+| `zotero_get_batch`         | Read known paper refs in order and report each result independently                                       |
+| `zotero_match_references`  | Reconcile DOI, BibTeX, and reference fields against local items                                           |
+| `zotero_resolve_ambiguity` | Choose a collection, saved search, reference, or PDF in the host question card                            |
+| `zotero_retrieve`          | Find passages relevant to a question in full text, notes, and annotations (annotations keep page numbers) |
+| `zotero_changes`           | Check recent additions, modifications, and deletions in the library                                       |
+| `zotero_export`            | Generate formatted citations or a bibliography, or export BibTeX, RIS, or CSL JSON                        |
+| `zotero_research`          | Record and read research artifacts, sources, and revision history in the session                          |
 
 ### Scholarly retrieval tools (7, optional component `dsh-zotero/scholarly`)
 
@@ -191,7 +192,7 @@ The plugin registers 24 local tools (9 read + 15 write) and 7 scholarly retrieva
 | ---------------------- | ------------------------------------------------------------------ |
 | `zotero_search_parsed` | Search parsed Markdown passages and return their source locations. |
 
-The 15 write tools are part of those 24 local tools and cover notes, tags and collection membership, collections, items, saved searches, Trash restore, library-wide tags, and batch operations; see the [tool reference](docs/tools.en.md).
+The 15 write tools are part of those 25 local tools and cover notes, tags and collection membership, collections, items, saved searches, Trash restore, library-wide tags, and batch operations; see the [tool reference](docs/tools.en.md).
 
 ## Documentation
 
@@ -210,7 +211,7 @@ The 15 write tools are part of those 24 local tools and cover notes, tags and co
 | Document                                            | Covers                                                                                  |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [Architecture](docs/architecture.en.md)             | Data flow, layer responsibilities, component boundaries, and design boundaries          |
-| [Tool reference](docs/tools.en.md)                  | Parameters, return values, and error codes for the 24 local tools and 7 scholarly tools |
+| [Tool reference](docs/tools.en.md)                  | Parameters, return values, and error codes for the 25 local tools and 7 scholarly tools |
 | [Configuration reference](docs/configuration.en.md) | Fields, defaults, and hot-reload behavior of each settings namespace                    |
 | [Development guide](docs/development.en.md)         | Build, test, debug, and release workflow                                                |
 

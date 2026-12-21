@@ -139,6 +139,11 @@ describe('zotero_match_references', () => {
         ],
       },
     ])
+    const text = result.content
+      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      .join('\n')
+    expect(text).toContain('zotero://user/0/item/ABCD1234')
+    expect(text).toContain('zotero://user/0/item/BBBB2222')
   })
 
   it('keeps the model-visible limit and the upper bound on the domain constant', async () => {
