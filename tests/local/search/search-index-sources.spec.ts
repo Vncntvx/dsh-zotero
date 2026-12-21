@@ -388,3 +388,10 @@ describe('searchRowsByKeys claims and cancellation', () => {
     expect(getJson).not.toHaveBeenCalled()
   })
 })
+
+it('reports wire-proven attachment presence before probing children', () => {
+  expect(
+    attachmentPresenceOf({}, { itemType: 'journalArticle', bestAttachmentRef: 'A1' } as never),
+  ).toBe(true)
+  expect(attachmentPresenceOf({}, { itemType: 'journalArticle' } as never)).toBe('inventory')
+})

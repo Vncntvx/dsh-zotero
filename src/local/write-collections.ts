@@ -15,7 +15,7 @@ import { asRecord, asString, isNonNegativeSafeInteger, isObjectKey } from '../js
 import { ZOTERO_LIBRARY_VERSION_HEADER } from '../constants.js'
 import { numericHeader } from './wire.js'
 import { requireUpdateField } from '../write-item-rules.js'
-import { formatRef, isRefString, libraryPrefix, parseRef, PERSONAL_LIBRARY } from '../refs.js'
+import { isRefString, libraryPrefix, parseRef, PERSONAL_LIBRARY } from '../refs.js'
 import { readAllPages } from './pagination.js'
 import type { WriteDomainDeps } from './write-deps.js'
 import { collectionRef } from './write-refs.js'
@@ -313,14 +313,19 @@ export async function updateCollection(
   const name = request.name !== undefined ? requireNonBlank('name', request.name) : undefined
   const serverId = await ensureServerId(deps, signal)
   const ref = requireWritableRefAtServer(request.collection, ['collection'], serverId)
-  const { version } = await readRecordForWrite(deps, 'collection', ref.key, serverId, signal)
+  const { data, version } = await readRecordForWrite(deps, 'collection', ref.key, serverId, signal)
+  const previousParentKey = asString(data?.parentCollection)
+  const previousParentRef =
+    previousParentKey === undefined ? undefined : collectionRef(previousParentKey, serverId)
   const patch: Record<string, unknown> = {}
   if (name !== undefined) patch.name = name
+  let nextParentRef: string | undefined
   if (request.parent !== undefined) {
     if (request.parent === null) patch.parentCollection = false
     else {
       const parent = requireWritableRefAtServer(request.parent, ['collection'], serverId)
       patch.parentCollection = parent.key
+      nextParentRef = collectionRef(parent.key, serverId)
     }
   }
   const outcome = await patchRecordForWrite(
@@ -330,7 +335,12 @@ export async function updateCollection(
     patch,
     signal,
   )
-  if (outcome.status === 'unverified') return outcome.value
+  if (outcome.status === 'unverified')
+    return {
+      ...outcome.value,
+      ...(nextParentRef === undefined ? {} : { parentRef: nextParentRef }),
+      ...(previousParentRef === undefined ? {} : { previousParentRef }),
+    }
   const { libraryVersion } = outcome
   deps.onCollectionsChanged?.()
   return {
@@ -338,7 +348,8 @@ export async function updateCollection(
     ref: collectionRef(ref.key, serverId),
     version: libraryVersion,
     ...(name !== undefined ? { name } : {}),
-    ...(request.parent && request.parent !== null ? { parentRef: formatRef(request.parent) } : {}),
+    ...(nextParentRef === undefined ? {} : { parentRef: nextParentRef }),
+    ...(previousParentRef === undefined ? {} : { previousParentRef }),
     libraryVersion,
     serverId,
   }

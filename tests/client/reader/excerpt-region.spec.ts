@@ -140,7 +140,9 @@ it('rejects regions over the node, depth or text budgets', () => {
   huge.textContent = 'x'.repeat(1_000_002)
   root.replaceChildren(huge)
   expect(excerptRegion(root, select(huge))).toBeUndefined()
-})
+  // The 4,050-node arm walks jsdom's per-node getComputedStyle under coverage,
+  // which takes seconds on a loaded CI worker; the default 5s budget is tight.
+}, 30_000)
 
 it('copies math svg shapes, filters attributes and skips unsafe descendants', async () => {
   const root = document.createElement('div')

@@ -166,6 +166,11 @@ export async function deleteAnnotation(
     return {
       kind: 'deleted',
       ref: refStringFor(PERSONAL_LIBRARY, 'annotation', key, serverId),
+      ...(snapshot.parentItem === undefined
+        ? {}
+        : {
+            parentRef: refStringFor(PERSONAL_LIBRARY, 'attachment', snapshot.parentItem, serverId),
+          }),
       libraryVersion,
     }
   } catch (error) {

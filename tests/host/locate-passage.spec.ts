@@ -201,7 +201,7 @@ it('replays a stale checkpoint through the unit contract and locates the annotat
   // starts the fold at `init` and the log replays from there.
   const projection = createSourceLedgerProjection()
   const { definition } = projection
-  expect(definition.stateVersion).toBe(8)
+  expect(definition.stateVersion).toBe(9)
   expect(definition.stateSchema.safeParse({ invalid: true }).success).toBe(false)
   const header = buildSessionHeader(SessionId('locate-replay'))
   const zero = SessionLogOffset(0)

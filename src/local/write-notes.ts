@@ -170,7 +170,7 @@ export async function updateNote(
     deps,
     localRef,
     signal,
-    () => ({}),
+    (data) => ({ parentItem: asString(data.parentItem) }),
     async ({ snapshot, serverId, resultRef, send }) => {
       if (snapshot.itemType !== 'note') {
         throw new ZoteroError('The target item is not a Zotero note.', ZOTERO_INVALID_ARGUMENT)
@@ -184,13 +184,28 @@ export async function updateNote(
       } catch (error) {
         return receiptOfCommitUnknown(error, { kind: 'note', key: localRef.key, serverId })
       }
-      return { kind: 'applied', ref: resultRef, version: libraryVersion, libraryVersion, serverId }
+      return {
+        kind: 'applied',
+        ref: resultRef,
+        version: libraryVersion,
+        libraryVersion,
+        ...noteParentRef(snapshot.parentItem, serverId),
+        serverId,
+      }
     },
   )
 }
 
 function noteWriteState(data: Record<string, unknown>) {
-  return { html: asString(data.note), deleted: data.deleted === true || data.deleted === 1 }
+  return {
+    html: asString(data.note),
+    parentItem: asString(data.parentItem),
+    deleted: data.deleted === true || data.deleted === 1,
+  }
+}
+
+function noteParentRef(parentItem: string | undefined, serverId: string) {
+  return parentItem === undefined ? {} : { parentItem: itemRef(parentItem, serverId) }
 }
 
 export async function modifyNote(
@@ -211,7 +226,14 @@ export async function modifyNote(
       if (snapshot.deleted) throw new ZoteroError('The note is in the Trash.', ZOTERO_NOT_FOUND)
       if (snapshot.version !== expectedVersion)
         throw new ZoteroError(WRITE_CONFLICT_MESSAGE, ZOTERO_WRITE_CONFLICT)
-      const receipt = { kind: 'note' as const, key: item.key, serverId }
+      const parentRef =
+        snapshot.parentItem === undefined ? undefined : itemRef(snapshot.parentItem, serverId)
+      const receipt = {
+        kind: 'note' as const,
+        key: item.key,
+        serverId,
+        ...(parentRef === undefined ? {} : { parentRef }),
+      }
       let libraryVersion: number
       if (request.operation === 'delete') {
         try {
@@ -238,6 +260,7 @@ export async function modifyNote(
             ref: resultRef,
             version: expectedVersion,
             libraryVersion: expectedVersion,
+            ...noteParentRef(snapshot.parentItem, serverId),
             serverId,
           }
         try {
@@ -259,7 +282,14 @@ export async function modifyNote(
           })
         if (!verified) return committedUnverified({ ...receipt, version: libraryVersion })
       }
-      return { kind: 'applied', ref: resultRef, version: libraryVersion, libraryVersion, serverId }
+      return {
+        kind: 'applied',
+        ref: resultRef,
+        version: libraryVersion,
+        libraryVersion,
+        ...noteParentRef(snapshot.parentItem, serverId),
+        serverId,
+      }
     },
   )
 }

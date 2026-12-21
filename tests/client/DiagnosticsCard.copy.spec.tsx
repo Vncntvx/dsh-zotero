@@ -48,8 +48,22 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain('zotero: - · - · connected')
     expect(text).toContain('#1')
     expect(text).toContain('transport.built')
-    await act(async () => write.resolve())
-    await waitFor(() => expect(screen.getByText(zh.copied)).toBeTruthy(), { timeout: 3000 })
+    // Freeze the feedback timer and drain the whole clipboard continuation
+    // chain inside this act flush: the host helper awaits its inner write and
+    // the lane awaits the helper before it paints the done phase. A real-timer
+    // wait races the 1.5s feedback window when CI workers stall.
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        write.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(screen.getByText(zh.copied)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('leaves the copy button inert when the clipboard is unavailable', async () => {
@@ -110,8 +124,19 @@ describe('DiagnosticsCard copy', () => {
     expect(text).toContain(zh.diagnosticsDebugOn)
     expect(text).toContain('(×3)')
     expect(text).toContain('{"errorCode":"ZOTERO_TIMEOUT"}')
-    await act(async () => write.resolve())
-    expect(await screen.findByText(zh.copied)).toBeTruthy()
+    // Same freeze-and-drain as the first copy test: the done label is transient.
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        write.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(screen.getByText(zh.copied)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

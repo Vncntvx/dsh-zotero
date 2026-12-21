@@ -66,6 +66,12 @@ export interface FulltextEnhancer {
     signal?: AbortSignal,
     observe?: FulltextPublicationObserver,
   ): Promise<FulltextLookupResult>
+  /** Inspect a committed artifact only if the caller already proved the local bytes. */
+  lookupLocalArtifactFacts?(
+    attachmentRef: string,
+    fingerprint: string,
+    signal: AbortSignal,
+  ): Promise<{ readonly artifactId: ArtifactId; readonly pageCount?: number } | undefined>
 }
 
 /** Revalidate the publication that supplied the original read. */

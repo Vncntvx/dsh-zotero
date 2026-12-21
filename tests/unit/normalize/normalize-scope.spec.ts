@@ -26,7 +26,7 @@ describe('normalizeScopeEntry', () => {
         version: 1,
         data: { key: 'COLL1234', version: 1, name: 'LLM Papers' },
       }),
-    ).toEqual({ key: 'COLL1234', name: 'LLM Papers' })
+    ).toEqual({ key: 'COLL1234', name: 'LLM Papers', version: 1 })
   })
 
   it('tolerates a missing name and rejects a broken key', () => {

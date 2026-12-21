@@ -31,8 +31,8 @@ import {
   ZOTERO_SCHEMA_VERSION_HEADER,
   ZOTERO_VERSION_HEADER,
 } from '../constants.js'
-import { serverIdFromHeaders } from './identity.js'
-import { refStringFor, libraryPrefix, PERSONAL_LIBRARY } from '../refs.js'
+import { assertServedObjectKey, serverIdFromHeaders } from './identity.js'
+import { refStringFor, libraryPrefix, parseSupportedRef, PERSONAL_LIBRARY } from '../refs.js'
 import { listingRevision, readAllPages } from './pagination.js'
 import { numericHeader } from './wire.js'
 import { asRecord, asString } from '../json.js'
@@ -59,6 +59,8 @@ import { createSearchIndexCaches, type SearchIndexCaches } from './search-index.
 import { getItem as getItemDomain, getChildPage as getChildPageDomain } from './detail.js'
 import { getBatch as getBatchDomain } from './get-batch-domain.js'
 import { matchReferences as matchReferencesDomain } from './match-references-domain.js'
+import { pdfCandidates } from './pdf-candidates.js'
+import type { NamedAmbiguityTarget } from '../ambiguity.js'
 import { retrieve as retrieveDomain } from './retrieve.js'
 import { getAttachmentLocation as attachmentLocationDomain } from './attachment-location.js'
 import { createWslMountsMemo } from './path-resolution.js'
@@ -154,6 +156,7 @@ import type {
   ZoteroRetrieveRequest,
   ZoteroRetrieveResult,
   ZoteroSearchOptions,
+  ZoteroSearchItem,
   ZoteroSearchRequest,
   ZoteroSearchResult,
   ZoteroStatus,
@@ -605,6 +608,7 @@ export class LocalApiProvider implements ZoteroProvider {
   async matchReferences(
     request: ZoteroMatchReferencesRequest,
     signal?: AbortSignal,
+    complete = false,
   ): Promise<ZoteroMatchReferencesResult> {
     return matchReferencesDomain(
       {
@@ -614,7 +618,52 @@ export class LocalApiProvider implements ZoteroProvider {
       },
       request,
       signal,
+      complete,
     )
+  }
+
+  namedCandidates(target: NamedAmbiguityTarget, signal: AbortSignal) {
+    return this.directory.namedCandidates(target, signal)
+  }
+
+  pdfCandidates(parent: string, signal: AbortSignal, selected?: string) {
+    return pdfCandidates(
+      {
+        client: this.client,
+        pathResolution: { wslMounts: this.wslMounts },
+        concurrency: Math.min(2, this.getLimits().graphConcurrency),
+        enhancer: this.getFulltextEnhancer(),
+      },
+      parent,
+      signal,
+      selected,
+    )
+  }
+
+  /** Fresh identity evidence for a selection, independent of the search snapshots. */
+  async referenceSelection(
+    ref: string,
+    signal: AbortSignal,
+  ): Promise<ZoteroSearchItem | undefined> {
+    const { key, serverId } = parseSupportedRef(ref, ['item'])
+    const { json, headers } = await this.client.getJson<unknown>(
+      `${libraryPrefix(PERSONAL_LIBRARY)}/items/${key}`,
+      undefined,
+      { serverId, signal },
+    )
+    assertServedObjectKey(json, key, 'reference candidate')
+    const data = asRecord(asRecord(json)?.data)
+    if (
+      data === undefined ||
+      data.deleted === true ||
+      data.deleted === 1 ||
+      ['attachment', 'note', 'annotation'].includes(String(data.itemType))
+    )
+      return undefined
+    return normalizeSearchItem(json, {
+      library: PERSONAL_LIBRARY,
+      serverId: serverIdFromHeaders(headers),
+    })
   }
 
   /** One paged child listing; the domain owns the ref/window/cap rules. */

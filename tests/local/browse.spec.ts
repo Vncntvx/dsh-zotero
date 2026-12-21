@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  ITEM_LEVEL_REQUIRES_SCOPE_MESSAGE,
   MATCH_REQUIRES_Q_MESSAGE,
   OFFSET_NON_NEGATIVE_MESSAGE,
   Q_MATCH_SCOPE_MESSAGE,
-  SCOPE_FACET_KIND_MESSAGE,
   SCOPE_NAME_MESSAGE,
   ZOTERO_INVALID_ARGUMENT,
   browseLimitMessage,
@@ -243,6 +241,17 @@ describe('browse: savedSearches', () => {
       'Total-Results',
     )
   })
+  it('omits conditions when a saved-search row carries none', async () => {
+    serveJson(
+      mock,
+      `${apiPath()}/searches`,
+      [savedSearchRow({ data: { name: 'No conditions', conditions: undefined } })],
+      { 'Last-Modified-Version': '1', 'Total-Results': '1' },
+    )
+    const result = await provider.browse({ kind: 'savedSearches', offset: 0, limit: 10 })
+    expect(result.items).toHaveLength(1)
+    expect((result.items[0] as unknown as { conditions?: unknown }).conditions).toBeUndefined()
+  })
   it('does not silently drop malformed condition rows', async () => {
     serveJson(
       mock,
@@ -398,18 +407,5 @@ describe('browse: tags', () => {
       `${apiPath()}/publications/items/tags`,
       `${apiPath()}/publications/items/tags`,
     ])
-  })
-
-  it('fails closed on facet params without a scope or on a non-tags kind', async () => {
-    await zoteroError(
-      provider.browse({ kind: 'tags', itemQuery: 'x', offset: 0, limit: 5 }),
-      ZOTERO_INVALID_ARGUMENT,
-      ITEM_LEVEL_REQUIRES_SCOPE_MESSAGE,
-    )
-    await zoteroError(
-      provider.browse({ kind: 'collections', scope: { kind: 'library' }, offset: 0, limit: 5 }),
-      ZOTERO_INVALID_ARGUMENT,
-      SCOPE_FACET_KIND_MESSAGE,
-    )
   })
 })

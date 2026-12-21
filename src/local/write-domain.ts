@@ -605,6 +605,7 @@ export async function createItem(
 export function annotationWriteState(data: Record<string, unknown>) {
   return {
     annotationType: data.annotationType,
+    parentItem: asString(data.parentItem),
     deleted: data.deleted === true || data.deleted === 1,
   }
 }
@@ -699,6 +700,8 @@ export async function updateItem(
       // write would land on a target the user never reviewed.
       assertApprovedInstance(request.approvedServerId, snapshot.serverId)
       assertCurrentTextAnnotation(snapshot, approvedVersion)
+      const parentRef =
+        snapshot.parentItem === undefined ? undefined : itemRef(snapshot.parentItem, serverId)
       const patch: Record<string, unknown> = {}
       const changed: string[] = []
       for (const [field, value] of updates) {
@@ -734,6 +737,7 @@ export async function updateItem(
           kind: 'annotation',
           key: localRef.key,
           serverId,
+          ...(parentRef === undefined ? {} : { parentRef }),
         })
       }
       return {
@@ -742,6 +746,7 @@ export async function updateItem(
         version: libraryVersion,
         changed,
         libraryVersion,
+        ...(parentRef === undefined ? {} : { parentRef }),
         serverId,
       }
     },

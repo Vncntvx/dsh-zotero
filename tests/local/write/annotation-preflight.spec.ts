@@ -191,3 +191,37 @@ describe('annotation preflight', () => {
     expect(mock.requests.every(({ method }) => method === 'GET')).toBe(true)
   })
 })
+
+describe('annotation write validation and no-op outcomes', () => {
+  it('rejects a clear request and an empty tag selection before reading the item', async () => {
+    const { deps } = writeDeps(mock)
+    await expect(
+      updateItem(deps, {
+        item,
+        expectedVersion: 10,
+        clear: { annotationComment: true } as never,
+      }),
+    ).rejects.toMatchObject({ code: 'ZOTERO_INVALID_ARGUMENT' })
+    await expect(
+      updateItem(deps, {
+        item,
+        expectedVersion: 10,
+        set: { annotationComment: 'New' },
+        tagChanges: { add: [], remove: [] },
+      }),
+    ).rejects.toMatchObject({ code: 'ZOTERO_INVALID_ARGUMENT' })
+    expect(mock.requests).toHaveLength(0)
+  })
+
+  it('reports an unchanged annotation patch without sending a write', async () => {
+    serveItemRead(mock, { version: 10, data: annotation })
+    const { deps } = writeDeps(mock)
+    const result = await updateItem(deps, {
+      item,
+      expectedVersion: 10,
+      set: { annotationComment: 'Replace me' },
+    })
+    expect(result).toMatchObject({ kind: 'applied', unchanged: true, changed: [] })
+    expect(mock.requests.every(({ method }) => method === 'GET')).toBe(true)
+  })
+})

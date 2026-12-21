@@ -19,6 +19,7 @@ import {
   ZOTERO_INVALID_REF,
   ZOTERO_NOT_FOUND,
   ZOTERO_SCOPE_AMBIGUOUS,
+  ZOTERO_SOURCE_PAGE_STALE,
   ZOTERO_UNEXPECTED,
   ZoteroError,
 } from '../errors.js'
@@ -40,7 +41,13 @@ import type { ScopeNameEntry } from '../normalize-scope.js'
 import { matchScopeName, nearScopeCandidates, normalizeScopeEntry } from '../normalize-scope.js'
 import type { ZoteroHttpClient } from '../http-client.js'
 import { assertServerIdMatches, serverIdFromHeaders, type LocalReadContext } from './identity.js'
-import { requireArrayBody, requireLibraryVersionHeader } from './pagination.js'
+import {
+  readPagesConcurrentlyFolded,
+  requireArrayBody,
+  requireLibraryVersionHeader,
+  requireTotalResults,
+} from './pagination.js'
+import { ZOTERO_TOTAL_RESULTS_HEADER } from '../constants.js'
 import type {
   SupportedLocalLibrary,
   ZoteroItemLevel,
@@ -49,6 +56,10 @@ import type {
   ZoteroResolvedScope,
 } from '../types.js'
 import { itemsSegmentFor, publicationsItemsPath } from './scope-paths.js'
+import type { NamedAmbiguityTarget, NamedCandidate } from '../ambiguity.js'
+import { asRecord } from '../json.js'
+import { normalizeSavedSearchConditions } from '../normalize-saved-search.js'
+import { assertServedObjectKey } from './identity.js'
 
 /** A cached full listing of one scope endpoint, with the identity header it was served under. */
 interface ScopeListing {
@@ -56,6 +67,7 @@ interface ScopeListing {
   readonly serverId?: string
   /** Fetch time; a cached listing older than the TTL is re-fetched. */
   readonly fetchedAt: number
+  readonly libraryVersion: number
 }
 
 interface ScopeListingOperation extends SharedOperation<ScopeListing> {
@@ -241,7 +253,7 @@ export class ScopeDirectory {
     const operation: ScopeListingOperation = {
       controller: new AbortController(),
       generation,
-      promise: Promise.resolve({ entries: [], fetchedAt: 0 }),
+      promise: Promise.resolve({ entries: [], fetchedAt: 0, libraryVersion: 0 }),
       waiters: 0,
       settled: false,
     }
@@ -289,14 +301,41 @@ export class ScopeDirectory {
     // The navigation listings fence on the library version; the scope
     // directory reads the same endpoints, so it demands the same honest
     // version instead of trusting a headerless answer.
-    requireLibraryVersionHeader(headers, `${ctx.library.type} ${plural}`)
-    const entries = rows.map((row) => normalizeScopeEntry(row))
-    const servedBy = serverIdFromHeaders(headers, ctx.serverId)
+    const libraryVersion = requireLibraryVersionHeader(headers, `${ctx.library.type} ${plural}`)
+    let entries = rows.map((row) => normalizeScopeEntry(row))
+    let servedBy = serverIdFromHeaders(headers, ctx.serverId)
     assertServerIdMatches(servedBy, ctx.serverId)
+    if (headers.has(ZOTERO_TOTAL_RESULTS_HEADER)) {
+      const total = requireTotalResults(headers, plural)
+      if (rows.length > total)
+        throw new ZoteroError(
+          'Zotero returned more scope rows than it reported.',
+          ZOTERO_UNEXPECTED,
+        )
+      if (rows.length < total) {
+        const paged = await readPagesConcurrentlyFolded(
+          this.client,
+          `${prefix}/${plural}`,
+          new URLSearchParams(),
+          servedBy,
+          signal,
+          { body: plural, page: plural },
+          this.graphConcurrencyOf(),
+          (rows) => rows.map(normalizeScopeEntry),
+        )
+        if (paged.total !== total || paged.libraryVersion !== libraryVersion)
+          throw new ZoteroError(
+            'The scope directory changed during discovery.',
+            ZOTERO_SOURCE_PAGE_STALE,
+          )
+        servedBy = paged.serverId
+        entries = paged.pages.flatMap(({ value }) => value)
+      }
+    }
     const listing: ScopeListing =
       servedBy === undefined
-        ? { entries, fetchedAt: Date.now() }
-        : { entries, serverId: servedBy, fetchedAt: Date.now() }
+        ? { entries, fetchedAt: Date.now(), libraryVersion }
+        : { entries, serverId: servedBy, fetchedAt: Date.now(), libraryVersion }
     const baseKey = cacheKey(ctx.library, plural)
     const key = `${baseKey}:${identityKey(ctx.serverId)}`
     // A response from an older request must not replace a listing already
@@ -466,10 +505,10 @@ export class ScopeDirectory {
     if (matched.length > 1) {
       const list = matched
         .slice(0, 5)
-        .map((entry) => refStringFor(effectiveLibrary, kind, entry.key))
+        .map((entry) => refStringFor(effectiveLibrary, kind, entry.key, listing.serverId))
         .join(', ')
       throw new ZoteroError(
-        `More than one ${label} matches "${refOrName}". Pick one of: ${list}`,
+        `More than one ${label} matches "${refOrName}". Showing ${Math.min(5, matched.length)} of ${matched.length}: ${list}. Use zotero_resolve_ambiguity to review all candidates.`,
         ZOTERO_SCOPE_AMBIGUOUS,
       )
     }
@@ -477,6 +516,85 @@ export class ScopeDirectory {
     const hint =
       near.length > 0 ? ` Possible matches: ${near.map((entry) => entry.name).join(', ')}` : ''
     throw new ZoteroError(`No ${label} named "${refOrName}" was found.${hint}`, ZOTERO_NOT_FOUND)
+  }
+
+  /** Fresh matches from one directory snapshot; no question is raised here. */
+  async namedCandidates(
+    target: NamedAmbiguityTarget,
+    signal: AbortSignal,
+  ): Promise<NamedCandidate[]> {
+    const { kind, name, library } = target
+    const plural = kind === 'collection' ? 'collections' : 'searches'
+    const listing = await this.scopeListingOf(plural, { library }, signal, { force: true })
+    const entries = new Map(listing.entries.map((entry) => [entry.key, entry]))
+    if (entries.size !== listing.entries.length)
+      throw new ZoteroError('Zotero repeated a scope key.', ZOTERO_UNEXPECTED)
+    const matches = matchScopeName(listing.entries, name)
+    return mapWithConcurrency(
+      matches,
+      this.graphConcurrencyOf(),
+      async (entry, poolSignal) => {
+        const ref = refStringFor(
+          library,
+          kind === 'collection' ? kind : 'search',
+          entry.key,
+          listing.serverId,
+        )
+        const candidate = {
+          ref,
+          name: entry.name,
+          ...(entry.version === undefined ? {} : { version: entry.version }),
+        }
+        if (kind === 'collection') {
+          const ancestors = [entry.name]
+          const ancestorKeys: string[] = []
+          const visited = new Set([entry.key])
+          let parent = entry.parentKey
+          while (parent !== undefined) {
+            const node = entries.get(parent)
+            if (node === undefined || visited.has(parent))
+              return {
+                ...candidate,
+                reason: 'Zotero returned an incomplete or cyclic collection path.',
+              }
+            visited.add(parent)
+            ancestorKeys.push(parent)
+            ancestors.push(node.name)
+            parent = node.parentKey
+          }
+          return { ...candidate, path: ancestors.reverse(), ancestorKeys: ancestorKeys.reverse() }
+        }
+        const { json, headers } = await this.client.getJson<unknown>(
+          `${libraryPrefix(library)}/searches/${entry.key}`,
+          undefined,
+          { serverId: listing.serverId, signal: poolSignal },
+        )
+        assertServedObjectKey(json, entry.key, 'saved search')
+        const serverId = serverIdFromHeaders(headers)
+        assertServerIdMatches(serverId, listing.serverId)
+        const record = asRecord(json)
+        const data = asRecord(record?.data)
+        const version = record?.version ?? data?.version
+        if (
+          requireLibraryVersionHeader(headers, 'saved search') !== listing.libraryVersion ||
+          data?.name !== entry.name
+        )
+          throw new ZoteroError(
+            'The saved search changed during candidate discovery.',
+            ZOTERO_SOURCE_PAGE_STALE,
+          )
+        const conditions = normalizeSavedSearchConditions(data?.conditions ?? record?.conditions)
+        return {
+          ...candidate,
+          ref: refStringFor(library, 'search', entry.key, serverId ?? listing.serverId),
+          ...(typeof version === 'number' && Number.isSafeInteger(version) ? { version } : {}),
+          ...(conditions === undefined
+            ? { reason: 'Zotero did not return valid saved-search conditions.' }
+            : { conditions }),
+        }
+      },
+      { signal },
+    )
   }
 
   /**

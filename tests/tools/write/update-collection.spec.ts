@@ -134,7 +134,7 @@ describe('zotero_update_collection', () => {
     expect(result.value).toMatchObject({
       kind: 'applied',
       ref: SERVED_COLLECTION_REF,
-      parentRef: PARENT_REF,
+      parentRef: `${PARENT_REF}?server=${SERVER_ID}`,
     })
     expect(result.value).not.toHaveProperty('name')
     const patch = lane.mock.requests.find((request) => request.method === 'PATCH')
@@ -143,7 +143,7 @@ describe('zotero_update_collection', () => {
       kind: 'applied',
       ref: SERVED_COLLECTION_REF,
       version: 6,
-      parentRef: PARENT_REF,
+      parentRef: `${PARENT_REF}?server=${SERVER_ID}`,
     })
   })
 

@@ -470,19 +470,24 @@ export async function getChildPage(
     if (request.kind !== 'annotations') {
       throw new ZoteroError('An attachment ref serves annotations only.', ZOTERO_INVALID_ARGUMENT)
     }
-    const row = await deps.client.getJson<unknown>(
-      `${libraryPrefix(library)}/items/${ref.key}`,
-      undefined,
-      {
-        signal,
-        serverId: ref.serverId,
-      },
-    )
-    const serverId = serverIdFromHeaders(row.headers, ref.serverId)
-    assertServerIdMatches(serverId, ref.serverId)
-    assertServedObjectKey(row.json, ref.key)
-    const itemType = asString(asRecord(asRecord(row.json)?.data)?.itemType) ?? ''
-    assertAttachmentTarget(itemType, ref.key)
+    const row = request.verifiedParent
+      ? undefined
+      : await deps.client.getJson<unknown>(
+          `${libraryPrefix(library)}/items/${ref.key}`,
+          undefined,
+          {
+            signal,
+            serverId: ref.serverId,
+          },
+        )
+    const serverId =
+      row === undefined ? ref.serverId : serverIdFromHeaders(row.headers, ref.serverId)
+    if (row !== undefined) {
+      assertServerIdMatches(serverId, ref.serverId)
+      assertServedObjectKey(row.json, ref.key)
+      const itemType = asString(asRecord(asRecord(row.json)?.data)?.itemType) ?? ''
+      assertAttachmentTarget(itemType, ref.key)
+    }
     const fetched = await fetchChildPage(deps, {
       key: ref.key,
       library,
@@ -513,7 +518,7 @@ export async function getChildPage(
     window: page,
   })
   let serverId = fetched.serverId ?? ref.serverId
-  if (fetched.total === 0 && page.offset === 0) {
+  if (!request.verifiedParent && fetched.total === 0 && page.offset === 0) {
     // A missing parent must still surface as the typed 404; a parent that
     // exists with no children stays an empty page.
     const parent = await deps.client.getJson<unknown>(
