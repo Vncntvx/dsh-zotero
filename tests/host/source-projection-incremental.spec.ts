@@ -11,6 +11,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
  * refold would make a long session's trail quadratic.
  */
 
+import { SessionId, buildSessionHeader } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type {
@@ -126,7 +127,10 @@ interface Trail {
 function trail(inherited = 0): Trail {
   const projection = createSourceLedgerProjection()
   const { definition } = projection
-  let state = definition.init({} as never, inherited as never)
+  let state = definition.init(
+    buildSessionHeader(SessionId(`trail-${inherited}`)),
+    inherited as never,
+  )
   return {
     projection,
     state: () => state,
@@ -211,8 +215,8 @@ describe('the incremental literature-trail fold', () => {
 
   it('keeps one fold per session while two sessions interleave', () => {
     const { definition } = createSourceLedgerProjection()
-    let first = definition.init({} as never, 0 as never)
-    let second = definition.init({} as never, 0 as never)
+    let first = definition.init(buildSessionHeader(SessionId('trail-first')), 0 as never)
+    let second = definition.init(buildSessionHeader(SessionId('trail-second')), 0 as never)
     for (const entry of searchEvents('a1', [REF('AAAA1111')])) {
       first = definition.apply(first, entry)
     }
@@ -360,10 +364,11 @@ describe('the incremental literature-trail fold', () => {
     expect(counts).toEqual({ 50: 100, 100: 200, 200: 400, 400: 800 })
   })
 
-  it('folds inherited events while keeping only durable ledger state', () => {
+  it('folds inherited events while keeping session metadata with the durable ledger state', () => {
     const session = trail(3)
     session.fold(searchEvents('c1', [REF('AAAA1111')]))
-    expect(Object.keys(session.state())).toEqual(['ledger'])
+    expect(Object.keys(session.state())).toEqual(['ledger', 'session'])
+    expect(session.state().session?.inherited).toBe(3)
     expect(session.view().sources).toHaveLength(1)
   })
 })

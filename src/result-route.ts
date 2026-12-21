@@ -4,10 +4,22 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ResultDelivery } from './result-delivery.js'
-import { isFileAttachmentRef } from './result-delivery.js'
+import { isFileAttachmentRef, receiptSchema } from './result-delivery.js'
 import { announcedReceipt, attachmentIdOf } from './result-receipt.js'
 import { asRecord, parseNonNegativeSafeInteger } from './json.js'
+import { SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { isEvidenceCardTool } from './sources/tool-card-result.js'
 import { errnoCodeOf, errorMessageOf } from './errors.js'
+
+function jsonResult(value: unknown, status = 200): Response {
+  return Response.json(value, { status, headers: { 'cache-control': 'no-store' } })
+}
+
+function attachmentFrom(blocks: unknown[], index: number): unknown {
+  const files = blocks.filter((block) => asRecord(block)?.type === 'file')
+  const attachment = asRecord(files[index])?.attachment
+  return announcedReceipt(blocks, attachmentIdOf(attachment)) === undefined ? undefined : attachment
+}
 
 export async function readResult(
   ctx: Context,
@@ -21,6 +33,7 @@ export async function readResult(
   // it would otherwise surface as an unclassified 500.
   const seq = parseNonNegativeSafeInteger(query.get('seq'))
   const index = parseNonNegativeSafeInteger(query.get('index'))
+  const jobView = query.get('view') === 'scholarly-job'
   if (!rawId || seq === undefined || seq < 1 || index === undefined)
     return new Response('Invalid result coordinates', { status: 400 })
   const sessionId = rawId as SessionId
@@ -34,24 +47,170 @@ export async function readResult(
     const message = asRecord(data?.message)
     const content = message?.content ?? data?.content
     const blocks = Array.isArray(content) ? content : []
-    const files = blocks.filter((block) => asRecord(block)?.type === 'file')
     const meta = asRecord(data?.meta)
-    const attachmentRecord = asRecord(asRecord(files[index])?.attachment)
-    let attachment: unknown = attachmentRecord
-    // Standard blocks remain readable after replay/fork without a running job registry.
-    const announcedId = attachmentIdOf(attachmentRecord)
-    if (announcedReceipt(blocks, announcedId) === undefined) attachment = undefined
+    const resultEvent = target.type === 'tool/result' || target.type === 'tool/ptc-dispatch'
+    const callId = target.type === 'tool/result' ? message?.toolCallId : data?.subCallId
+    const validCard =
+      resultEvent &&
+      message?.isError !== true &&
+      data?.isError !== true &&
+      typeof meta?.cardTool === 'string' &&
+      isEvidenceCardTool(meta.cardTool) &&
+      (target.type !== 'tool/ptc-dispatch' || data?.name === meta.cardTool)
+    let attachment = attachmentFrom(blocks, index)
+    if (
+      validCard &&
+      index === 0 &&
+      attachment === undefined &&
+      typeof callId === 'string' &&
+      isFileAttachmentRef(meta.cardFile)
+    ) {
+      const receipt = await delivery.scholarlyCardReceipt(sessionId, callId)
+      if (
+        receipt === undefined ||
+        (receipt.tool === meta.cardTool &&
+          receipt.file.attachmentId === meta.cardFile.attachmentId &&
+          receipt.file.bytes === meta.cardFile.bytes &&
+          receipt.file.name === meta.cardFile.name)
+      )
+        attachment = meta.cardFile
+    }
+    const background = meta?.kind === 'background' || meta?.kind === 'promoted'
+    const inspectJob = jobView || (index === 0 && background && validCard)
+    if (inspectJob) {
+      if (
+        !resultEvent ||
+        index !== 0 ||
+        message?.isError === true ||
+        data?.isError === true ||
+        typeof callId !== 'string'
+      )
+        return jsonResult({ status: 'unknown' }, 404)
+      if (
+        typeof meta?.jobId !== 'string' ||
+        typeof meta.resultSessionId !== 'string' ||
+        (meta.kind !== 'background' && meta.kind !== 'promoted')
+      )
+        return jsonResult({ status: 'unknown' })
+      let receipt: Awaited<ReturnType<ResultDelivery['scholarlyCardReceipt']>> | undefined
+      try {
+        receipt = await delivery.scholarlyCardReceipt(meta.resultSessionId, callId)
+      } catch (error) {
+        ctx.logger?.warn?.(`zotero scholarly card receipt lookup failed: ${errorMessageOf(error)}`)
+      }
+      using observation = await ctx.sessionQuery.observeSession(sessionId, {
+        signal: request.signal,
+        projectionMode: 'none',
+      })
+      const jobId = meta.jobId
+      let settled: { status: string; detail?: string } | undefined
+      let recorded =
+        receipt?.jobId === jobId &&
+        isEvidenceCardTool(receipt.tool) &&
+        (!validCard || receipt.tool === meta.cardTool) &&
+        (target.type !== 'tool/ptc-dispatch' || receipt.tool === data?.name)
+          ? receipt
+          : undefined
+      for (let end = Number(observation.cursor) + 1; end > 0;) {
+        const start = Math.max(0, end - 256)
+        request.signal.throwIfAborted()
+        const events = await observation.data.readEvents(
+          SessionLogOffset(start),
+          SessionLogOffset(end),
+        )
+        for (let i = events.length - 1; i >= 0; i--) {
+          const event = events[i]!
+          if (
+            recorded === undefined &&
+            (event.type === 'tool/result' || event.type === 'tool/ptc-dispatch')
+          ) {
+            const content =
+              event.type === 'tool/result' ? event.data.message.content : event.data.content
+            if (Array.isArray(content)) {
+              for (const block of content) {
+                const candidate = asRecord(block)?.attachment
+                if (asRecord(block)?.type !== 'file' || !isFileAttachmentRef(candidate)) continue
+                const announced = announcedReceipt(content, attachmentIdOf(candidate))
+                if (
+                  announced?.jobId === jobId &&
+                  announced.callId === callId &&
+                  announced.sessionId === meta.resultSessionId &&
+                  typeof announced.tool === 'string' &&
+                  isEvidenceCardTool(announced.tool) &&
+                  (!validCard || announced.tool === meta.cardTool) &&
+                  (target.type !== 'tool/ptc-dispatch' || announced.tool === data?.name)
+                ) {
+                  const parsed = receiptSchema.safeParse(announced)
+                  if (parsed.success) {
+                    recorded = parsed.data
+                    break
+                  }
+                }
+              }
+            }
+          }
+          if (settled === undefined && event.type === 'job/settled') {
+            const job = event.data
+            if (
+              job.jobId === jobId &&
+              job.owner === meta.resultSessionId &&
+              job.kind === 'scholarly' &&
+              job.toolCall?.callId === callId
+            )
+              settled = job
+          }
+          if (settled !== undefined && (recorded !== undefined || settled.status !== 'completed'))
+            break
+        }
+        if (settled !== undefined && (recorded !== undefined || settled.status !== 'completed'))
+          break
+        end = start
+      }
+      if (settled?.status !== 'completed') recorded = undefined
+      if (jobView)
+        return jsonResult({
+          status: settled?.status ?? 'unknown',
+          detail: settled?.detail,
+          hasResult: recorded !== undefined,
+          card: recorded?.facts?.card,
+        })
+      attachment = recorded?.file
+    }
     // An original background acknowledgement is also a durable owning-call coordinate.
     if (
+      !inspectJob &&
       !attachment &&
       index === 0 &&
-      target.type === 'tool/result' &&
+      resultEvent &&
       typeof meta?.resultSessionId === 'string' &&
-      typeof message?.toolCallId === 'string' &&
+      typeof callId === 'string' &&
       ['background', 'promoted'].includes(String(meta.kind))
     ) {
-      const receipt = await delivery.receipt(meta.resultSessionId, message.toolCallId)
-      if (receipt && receipt.jobId === meta.jobId) attachment = receipt.file
+      const receipt =
+        validCard || target.type === 'tool/ptc-dispatch'
+          ? await delivery.scholarlyCardReceipt(meta.resultSessionId, callId)
+          : await delivery.receipt(meta.resultSessionId, callId)
+      if (
+        receipt &&
+        receipt.jobId === meta.jobId &&
+        (!validCard || receipt.tool === meta.cardTool) &&
+        (target.type !== 'tool/ptc-dispatch' || receipt.tool === data?.name)
+      ) {
+        // A fork may only open results whose settlement it actually inherited.
+        if (sessionId !== meta.resultSessionId && isEvidenceCardTool(receipt.tool)) {
+          const url = new URL(request.url)
+          url.searchParams.set('view', 'scholarly-job')
+          const status = await readResult(
+            ctx,
+            delivery,
+            new Request(url, { signal: request.signal }),
+          )
+          const outcome = asRecord(await status.json())
+          if (outcome?.status !== 'completed' || outcome.hasResult !== true)
+            return new Response('Result file not found', { status: 404 })
+        }
+        attachment = receipt.file
+      }
     }
     if (
       !isFileAttachmentRef(attachment) ||

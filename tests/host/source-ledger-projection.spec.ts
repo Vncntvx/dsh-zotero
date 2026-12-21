@@ -5,6 +5,7 @@
  * projection state survives a JSON round trip.
  */
 
+import { SessionId, buildSessionHeader } from '@deepseek-ai/dsh-session'
 import { describe, expect, it } from 'vitest'
 
 import { emptyLedgerState, factsOf, foldLedgerEvent } from '../../src/sources/event-ledger.js'
@@ -17,9 +18,11 @@ const event = createEventFactory()
 describe('the projection lifecycle', () => {
   it('initializes, folds, and serves through the registered definition', () => {
     const { definition } = createSourceLedgerProjection()
-    const initial = definition.init({} as never, 0 as never)
+    const header = buildSessionHeader(SessionId('projection-lifecycle'))
+    const initial = definition.init(header, 0 as never)
     expect(initial).toEqual({
       ledger: { pending: {} },
+      session: { id: 'projection-lifecycle', formatVersion: header.version, inherited: 0 },
     })
 
     const called = definition.apply(

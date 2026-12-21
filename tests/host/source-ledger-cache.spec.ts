@@ -1,4 +1,4 @@
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionId, buildSessionHeader, type SessionEvent } from '@deepseek-ai/dsh-session'
 /**
  * The incremental ledger's cache contracts: scalar aggregates invalidate the
  * view, the page-view cache is bounded by the wire view plus the current
@@ -18,6 +18,7 @@ import { REF, searchIndex, settledBlock } from './support/source-ledger-arms.js'
 import { createEventFactory } from './support/source-ledger-events.js'
 
 const event = createEventFactory()
+const header = () => buildSessionHeader(SessionId('source-ledger-cache'))
 
 function searchPair(callId: string): SessionEvent[] {
   return [
@@ -150,7 +151,7 @@ describe('the lazy projection fold', () => {
   it('folds nothing before the first view, then only new blocks', () => {
     const spy = vi.spyOn(SourceWorkspaceIndex.prototype, 'apply')
     const projection = createSourceLedgerProjection()
-    let state = projection.definition.init({} as never, 0 as never)
+    let state = projection.definition.init(header(), 0 as never)
     for (const next of searchPair('lazy-1')) state = projection.definition.apply(state, next)
     expect(spy).not.toHaveBeenCalled()
 
@@ -168,7 +169,7 @@ describe('the lazy projection fold', () => {
     (kind) => {
       const projection = createSourceLedgerProjection()
       const factory = createEventFactory()
-      let state = projection.definition.init({} as never, 0 as never)
+      let state = projection.definition.init(header(), 0 as never)
       projection.definition.wire.view(state)
       const spy = vi.spyOn(SourceWorkspaceIndex.prototype, 'apply')
       try {

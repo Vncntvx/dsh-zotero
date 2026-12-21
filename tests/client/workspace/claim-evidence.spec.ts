@@ -68,3 +68,12 @@ it('creates a claim only when the statement is valid and the claim cap allows it
   expect(linkClaim(full, '', 'Another claim', link())).toBeUndefined()
   expect(linkClaim([], 'existing-id', 'Another claim', link())).toBeUndefined()
 })
+
+it('leaves sibling claims untouched when replacing one link among several', () => {
+  const first: Claim = { id: crypto.randomUUID(), text: 'One', evidence: [link()] }
+  const second: Claim = { id: crypto.randomUUID(), text: 'Two', evidence: [link()] }
+  const replacement = { ...link('refutes') }
+  const updated = linkClaim([first, second], first.id, '', replacement)
+  expect(updated?.[0]?.evidence).toEqual([replacement])
+  expect(updated?.[1]).toBe(second)
+})

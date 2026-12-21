@@ -6,6 +6,7 @@
 
 import { RESULT_RECEIPT_PREFIX } from './constants.js'
 import { isRecord } from './json.js'
+import { isEvidenceCardTool } from './sources/tool-card-result.js'
 
 /** One parsed receipt line: the persisted-result announcement a file block carries. */
 type ResultReceipt = Record<string, unknown>
@@ -47,7 +48,7 @@ export function parseReceiptLine(text: string): ResultReceipt | undefined {
     if (value['delivery'] !== 'file' || value['version'] !== 1) return undefined
     if (
       typeof value['tool'] !== 'string' ||
-      (!value['tool'].startsWith('zotero_') && !SCHOLARLY_RESULT_TOOLS.has(value['tool'])) ||
+      (!value['tool'].startsWith('zotero_') && !isEvidenceCardTool(value['tool'])) ||
       value['tool'].length > 64
     )
       return undefined

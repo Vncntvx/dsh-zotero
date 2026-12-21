@@ -1,7 +1,7 @@
 import { validateResearchRows } from './research-validation.js'
 import { asRecord } from '../json.js'
 import { serverIdOf } from './evidence-match.js'
-import type { ToolBlockLike } from './block-types.js'
+import type { SettledToolBlock, ToolBlockLike } from './block-types.js'
 import { evidenceItemsOf } from './presenters.js'
 import { receiptOf } from './receipt.js'
 import {
@@ -18,8 +18,10 @@ import {
   researchSource,
   researchSearchAttempt,
   type ResearchCommit,
+  type ResearchEvent,
   type ResearchHistory,
   type ResearchRow,
+  type ResearchRevisionOrigin,
   type ResearchSearchAttempt,
   type ResearchSource,
   type ResearchSubmission,
@@ -38,6 +40,22 @@ type Snapshot = {
   readonly commit: ResearchCommit
   readonly rows: ReadonlyMap<string, ResearchRow>
   readonly seq: number
+  readonly origin?: ResearchRevisionOrigin | undefined
+}
+
+function eventOf(block: SettledToolBlock): ResearchEvent | undefined {
+  if (block.location === undefined || block.location.inherited) return undefined
+  return {
+    ...block.location,
+    callId: block.callId,
+    seq: block.seq,
+    settledAt: block.time,
+    ...(block.callSeq === undefined ? {} : { callSeq: block.callSeq }),
+  }
+}
+
+function titleKey(source: ResearchSource): string {
+  return JSON.stringify([source.originSessionId, source.serverId, source.ref])
 }
 type Artifact = {
   readonly heads: Set<string>
@@ -59,6 +77,7 @@ export function sourceIdFor(originSessionId: string, sourceId: string): string {
 interface UnsupportedArtifact {
   readonly kind: ResearchCommit['kind']
   readonly stage: string
+  readonly origin?: ResearchRevisionOrigin | undefined
 }
 
 export class ResearchIndex {
@@ -69,13 +88,14 @@ export class ResearchIndex {
   private readonly unsupportedOrder: string[] = []
   readonly sources = new Map<string, ResearchSource>()
   readonly searches = new Map<string, ResearchSearchAttempt>()
-  private readonly origins = new Map<string, string>()
   private readonly scopes = new Map<string, 'session' | 'workspace' | 'profile'>()
   private readonly backgroundAcks = new Map<
     string,
-    { tool: string; jobId: string; query: string | undefined }
+    { tool: string; jobId: string; query: string | undefined; event?: ResearchEvent | undefined }
   >()
   private readonly absorbedCalls = new Set<string>()
+  private readonly observedSources = new Map<string, string | null>()
+  private readonly titles = new Map<string, string | null>()
   revision = 0
   private sessionId?: string
 
@@ -83,19 +103,25 @@ export class ResearchIndex {
     return this.artifacts.size
   }
 
-  bindSession(sessionId: string): void {
+  bindSession(sessionId: string, assignOrigins = true): void {
     if (this.sessionId === sessionId) return
     this.sessionId = sessionId
+    if (!assignOrigins) return
     const sources = [...this.sources.values()]
     this.sources.clear()
-    for (const source of sources)
+    for (const source of sources) {
       this.addSource({ ...source, originSessionId: source.originSessionId ?? sessionId })
+      this.rememberSourceAlias(
+        source.id,
+        sourceIdFor(source.originSessionId ?? sessionId, source.id),
+      )
+    }
     for (const [id, attempt] of this.searches)
       if (attempt.sessionId === undefined) this.searches.set(id, { ...attempt, sessionId })
   }
 
-  addSource(source: ResearchSource): void {
-    const originSessionId = source.originSessionId ?? this.sessionId
+  addSource(source: ResearchSource, sessionId: string | null | undefined = this.sessionId): void {
+    const originSessionId = source.originSessionId ?? sessionId ?? undefined
     const normalized =
       originSessionId === undefined
         ? source
@@ -105,10 +131,40 @@ export class ResearchIndex {
             originSessionId,
           }
     this.sources.set(normalized.id, normalized)
+    const title = normalized.title ?? (normalized.kind === 'metadata' ? normalized.text : undefined)
+    if (title !== undefined) {
+      const key = titleKey(normalized)
+      const existing = this.titles.get(key)
+      this.titles.set(key, existing === undefined || existing === title ? title : null)
+    }
   }
 
   source(id: string): ResearchSource | undefined {
-    return this.sources.get(id)
+    return this.sources.get(id) ?? this.sources.get(this.observedSources.get(id) ?? '')
+  }
+
+  restoreSource(source: ResearchSource): void {
+    this.addSource(source, null)
+    if (source.originSessionId !== undefined)
+      this.rememberSourceAlias(source.id, sourceIdFor(source.originSessionId, source.id))
+  }
+
+  private rememberSourceAlias(id: string, canonical: string): void {
+    if (id === canonical) return
+    const previous = this.observedSources.get(id)
+    this.observedSources.set(
+      id,
+      previous === undefined || previous === canonical ? canonical : null,
+    )
+  }
+
+  titleOf(source: ResearchSource): string | undefined {
+    if (source.title) return source.title
+    const ownTitle = source.kind === 'metadata' ? source.text : undefined
+    if (ownTitle) return ownTitle
+    if (!(source.serverId || /^10\.\d{4,9}\//u.test(source.ref.replace(/^doi:/iu, ''))))
+      return undefined
+    return this.titles.get(titleKey(source)) ?? undefined
   }
 
   restore(
@@ -118,12 +174,16 @@ export class ResearchIndex {
     originSessionId?: string,
     seq = 0,
     scope?: 'session' | 'workspace' | 'profile',
+    origin?: ResearchRevisionOrigin,
   ): void {
     for (const source of sources) this.addSource(source)
     for (const attempt of searches) this.searches.set(attempt.callId, attempt)
-    if (originSessionId !== undefined) this.origins.set(commit.artifactId, originSessionId)
     if (scope !== undefined) this.scopes.set(commit.artifactId, scope)
-    this.add(commit, seq)
+    this.add(
+      commit,
+      seq,
+      origin ?? (originSessionId === undefined ? undefined : { sessionId: originSessionId }),
+    )
   }
 
   /**
@@ -137,6 +197,7 @@ export class ResearchIndex {
       readonly commit: ResearchCommit
       readonly seq: number
       readonly originSessionId?: string
+      readonly origin?: ResearchRevisionOrigin | undefined
       readonly scope?: 'session' | 'workspace' | 'profile'
     }[],
   ): boolean {
@@ -169,7 +230,15 @@ export class ResearchIndex {
     const restored = new Set<string>()
     for (let cursor = 0; cursor < ready.length; cursor += 1) {
       const entry = pending[ready[cursor]!]!
-      this.restore(entry.commit, [], [], entry.originSessionId, entry.seq, entry.scope)
+      this.restore(
+        entry.commit,
+        [],
+        [],
+        entry.originSessionId,
+        entry.seq,
+        entry.scope,
+        entry.origin,
+      )
       const restoredKey = keyOf(entry.commit.artifactId, entry.commit.revision)
       if (this.get(entry.commit.artifactId, entry.commit.revision) === undefined) continue
       if (restored.has(restoredKey)) continue
@@ -184,25 +253,29 @@ export class ResearchIndex {
   }
 
   mergeObservations(other: ResearchIndex): void {
-    for (const source of other.sources.values()) this.addSource(source)
+    for (const source of other.sources.values()) this.restoreSource(source)
+    for (const [id, canonical] of other.observedSources) {
+      if (canonical === null) this.observedSources.set(id, null)
+      else this.rememberSourceAlias(id, canonical)
+    }
     for (const [id, attempt] of other.searches) this.searches.set(id, attempt)
   }
 
   mergeArtifacts(other: ResearchIndex, scope?: 'session' | 'workspace' | 'profile'): void {
     this.mergeObservations(other)
     const pending = [...other.artifacts.values()].flatMap(({ revisions }) =>
-      [...revisions.values()].map(({ commit, seq }) => ({
+      [...revisions.values()].map(({ commit, seq, origin }) => ({
         commit,
         seq,
-        originSessionId: other.originSessionId(commit.artifactId),
+        ...(origin === undefined ? {} : { origin }),
         scope: scope ?? other.scopes.get(commit.artifactId),
       })),
     )
     this.restoreCommits(pending)
   }
 
-  originSessionId(id: string): string | undefined {
-    return this.origins.get(id)
+  originSessionId(id: string, revision?: string): string | undefined {
+    return this.get(id, revision)?.origin?.sessionId
   }
 
   apply(block: ToolBlockLike): void {
@@ -219,6 +292,7 @@ export class ResearchIndex {
     const meta = asRecord(receipt?.['facts'] ?? block.meta)
     const tool = receipt?.['tool'] ?? block.name
     if (typeof tool !== 'string') return
+    const event = eventOf(block)
     const isBackgroundAck =
       block.name === tool &&
       scholarlyTools.has(tool) &&
@@ -229,6 +303,7 @@ export class ResearchIndex {
         tool,
         jobId: meta['jobId'] as string,
         query: block.args.text('query'),
+        event,
       })
       return
     }
@@ -241,19 +316,24 @@ export class ResearchIndex {
     }
     if (tool === 'zotero_research') {
       if (block.isError) return
-      if (typeof meta?.['researchOriginSessionId'] === 'string')
+      if (block.location === undefined && typeof meta?.['researchOriginSessionId'] === 'string')
         this.bindSession(meta['researchOriginSessionId'])
       const parsed = researchCommit.safeParse(meta?.['researchCommit'])
       if (parsed.success) {
-        if (typeof meta?.['researchOriginSessionId'] === 'string')
-          this.origins.set(parsed.data.artifactId, meta['researchOriginSessionId'])
+        const sessionId = event?.sessionId ?? meta?.['researchOriginSessionId']
         if (
           meta?.['researchScope'] === 'session' ||
           meta?.['researchScope'] === 'workspace' ||
           meta?.['researchScope'] === 'profile'
         )
           this.scopes.set(parsed.data.artifactId, meta['researchScope'])
-        this.add(parsed.data, block.seq)
+        this.add(
+          parsed.data,
+          block.seq,
+          typeof sessionId === 'string'
+            ? { sessionId, callId: block.callId, ...(event === undefined ? {} : { event }) }
+            : undefined,
+        )
       } else {
         // An unsupported or corrupt persisted record stays visible as a
         // needs-review artifact.
@@ -279,7 +359,9 @@ export class ResearchIndex {
         failed: block.isError,
         ...(typeof returned === 'number' && { returned }),
         ...(query && { query }),
-        ...(this.sessionId === undefined ? {} : { sessionId: this.sessionId }),
+        ...((event?.sessionId ?? this.sessionId) && {
+          sessionId: event?.sessionId ?? this.sessionId,
+        }),
         observedAt: block.time,
       })
       if (parsedAttempt.success) this.searches.set(callId, parsedAttempt.data)
@@ -296,6 +378,7 @@ export class ResearchIndex {
         rows.push({
           kind: 'fulltext',
           ref: item?.ref ?? attachmentRef ?? sourceLabel,
+          title: item?.title?.slice(0, 500),
           text,
           attachmentRef,
           start,
@@ -353,6 +436,20 @@ export class ResearchIndex {
             text: candidate.title.slice(0, 4000),
             identityStatus: row.status,
           })
+    } else if (
+      tool === 'zotero_resolve_ambiguity' &&
+      meta['kind'] === 'references' &&
+      Array.isArray(meta['items'])
+    ) {
+      for (const raw of meta['items']) {
+        const item = asRecord(raw)
+        if (
+          item?.status === 'selected' &&
+          item.selection === 'user' &&
+          typeof item.ref === 'string'
+        )
+          rows.push({ kind: 'metadata', ref: item.ref, identityStatus: 'user-designated' })
+      }
     } else if (scholarlyTools.has(tool) && Array.isArray(meta['researchSources'])) {
       rows.push(...meta['researchSources'].slice(0, RESEARCH_MAX_ROWS))
     }
@@ -362,11 +459,20 @@ export class ResearchIndex {
       const sourceRow = asRecord(row)
       const attachmentRef = sourceRow?.['attachmentRef']
       const ref = sourceRow?.['ref']
+      const originSessionId =
+        event?.sessionId ??
+        receipt?.['sessionId'] ??
+        (block.location?.inherited ? undefined : this.sessionId)
       const parsed = researchSource.safeParse({
         ...sourceRow,
         id: `${callId}:${at}`,
         callId,
-        ...(this.sessionId === undefined ? {} : { originSessionId: this.sessionId }),
+        ...(typeof originSessionId === 'string' ? { originSessionId } : {}),
+        ...(event === undefined ? {} : { event }),
+        ...(block.name === 'job_output' &&
+          this.backgroundAcks.get(callId)?.event && {
+            producerEvent: this.backgroundAcks.get(callId)?.event,
+          }),
         originTool: tool,
         ...(typeof attachmentRef === 'string' || typeof ref === 'string'
           ? {
@@ -377,7 +483,14 @@ export class ResearchIndex {
           : {}),
         observedAt: block.time,
       })
-      if (parsed.success) this.addSource(parsed.data)
+      if (parsed.success) {
+        this.addSource(parsed.data, block.location?.inherited ? null : this.sessionId)
+        if (parsed.data.originSessionId !== undefined)
+          this.rememberSourceAlias(
+            parsed.data.id,
+            sourceIdFor(parsed.data.originSessionId, parsed.data.id),
+          )
+      }
     }
     this.revision++
   }
@@ -406,6 +519,7 @@ export class ResearchIndex {
           status: commit.status,
           gaps: commit.gaps,
           seq,
+          ...(snapshot.origin === undefined ? {} : { origin: snapshot.origin }),
         })
       }
     }
@@ -551,7 +665,7 @@ export class ResearchIndex {
     return undefined
   }
 
-  private noteUnsupported(value: unknown): void {
+  private noteUnsupported(value: unknown, origin?: ResearchRevisionOrigin): void {
     const record = asRecord(value)
     const id = typeof record?.['artifactId'] === 'string' ? record['artifactId'] : undefined
     if (id === undefined || this.artifacts.has(id) || this.unsupported.has(id)) return
@@ -561,15 +675,15 @@ export class ResearchIndex {
         ? record['stage']
         : undefined
     if (!kind.success || stage === undefined) return
-    this.unsupported.set(id, { kind: kind.data, stage })
+    this.unsupported.set(id, { kind: kind.data, stage, origin })
     this.unsupportedOrder.push(id)
     this.revision++
   }
 
-  private add(commit: ResearchCommit, seq: number): void {
+  private add(commit: ResearchCommit, seq: number, origin?: ResearchRevisionOrigin): void {
     // Reject a persisted record outside the current version at restore time.
     if ((commit as { readonly version?: unknown }).version !== 2) {
-      this.noteUnsupported(commit)
+      this.noteUnsupported(commit, origin)
       return
     }
     if (this.get(commit.artifactId, commit.revision) || this.validate(commit, true) !== undefined)
@@ -584,7 +698,7 @@ export class ResearchIndex {
       revisions: new Map<string, Snapshot>(),
       revisionOrder: [],
     }
-    artifact.revisions.set(commit.revision, { commit, rows: this.rowsFor(commit), seq })
+    artifact.revisions.set(commit.revision, { commit, rows: this.rowsFor(commit), seq, origin })
     artifact.revisionOrder.push(commit.revision)
     if (current === undefined) this.artifactOrder.push(commit.artifactId)
     for (const parent of commit.parents) artifact.heads.delete(parent)
@@ -651,13 +765,17 @@ export class ResearchIndex {
         heads: [],
         rowCount: 0,
         status: 'needs-review',
+        ...(unsupported.origin && { originSessionId: unsupported.origin.sessionId }),
         ...(this.scopes.get(id) === undefined ? {} : { scope: this.scopes.get(id) }),
-        ...(this.origins.get(id) === undefined ? {} : { originSessionId: this.origins.get(id) }),
       }
     }
     const heads = [...artifact.heads].sort()
     const snapshot = artifact.revisions.get(heads[0]!)!
     const { commit, rows } = snapshot
+    const headOrigins = heads.flatMap((revision) => {
+      const origin = artifact.revisions.get(revision)?.origin
+      return origin === undefined ? [] : [{ revision, origin }]
+    })
     return {
       id,
       kind: commit.kind,
@@ -665,7 +783,10 @@ export class ResearchIndex {
       heads,
       rowCount: rows.size,
       ...(this.scopes.get(id) === undefined ? {} : { scope: this.scopes.get(id) }),
-      ...(this.origins.get(id) === undefined ? {} : { originSessionId: this.origins.get(id) }),
+      ...(headOrigins.length === 0 ? {} : { headOrigins }),
+      ...(heads.length === 1 && snapshot.origin
+        ? { originSessionId: snapshot.origin.sessionId }
+        : {}),
       status:
         heads.length > 1
           ? 'conflict'

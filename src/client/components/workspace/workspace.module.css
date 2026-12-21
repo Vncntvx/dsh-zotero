@@ -1067,3 +1067,14 @@ textarea.claimControl {
     padding: 4px 8px;
   }
 }
+.researchReview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.researchReview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

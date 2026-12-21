@@ -30,6 +30,14 @@ interface ToolBlockError {
 export interface SettledToolBlock {
   readonly kind: 'tool-result'
   readonly seq: number
+  readonly callSeq?: number | undefined
+  readonly location?:
+    | {
+        readonly sessionId: string
+        readonly formatVersion: number
+        readonly inherited?: true | undefined
+      }
+    | undefined
   readonly time: number
   readonly callId: string
   readonly name: string

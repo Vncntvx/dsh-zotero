@@ -10,9 +10,15 @@ import {
   researchCommit,
   researchSearchAttempt,
   researchSource,
+  researchRevisionOrigin,
   researchStatus,
 } from './sources/research-model.js'
-import type { ResearchCommit, ResearchHistory } from './sources/research-model.js'
+import type {
+  ResearchCommit,
+  ResearchEvent,
+  ResearchHistory,
+  ResearchRevisionOrigin,
+} from './sources/research-model.js'
 import { ResearchIndex } from './sources/research-index.js'
 
 export type DurableResearchScope = 'workspace' | 'profile'
@@ -28,7 +34,8 @@ const storedRecord = z.discriminatedUnion('kind', [
     scopeId: z.string().min(1).max(256),
     kind: z.literal('commit'),
     id: z.string().min(1).max(512),
-    originSessionId: z.string().min(1).max(256),
+    originSessionId: z.string().min(1).max(256).optional(),
+    origin: researchRevisionOrigin.optional(),
     seq: z.number().int().nonnegative(),
     hash: z.hash('sha256'),
     value: researchCommit,
@@ -170,7 +177,7 @@ type LegacyResearchDomain = Domain<typeof legacyResearchDomain>
 type StoredResearchRecord = z.infer<typeof storedRecord>
 type StoredCommit = {
   readonly id: string
-  readonly originSessionId: string
+  readonly origin?: ResearchRevisionOrigin | undefined
   readonly hash: string
   readonly value: ResearchCommit
 }
@@ -250,6 +257,7 @@ function storedRecordsForCommit(
   sessionId: string,
   commit: ResearchCommit,
   index: ResearchIndex,
+  origin?: ResearchRevisionOrigin,
 ): { readonly dependencies: StoredResearchRecord[]; readonly commit: StoredCommit } {
   const dependencies: StoredResearchRecord[] = []
   const rows = rowsFor(commit, index)
@@ -261,13 +269,13 @@ function storedRecordsForCommit(
     const source = index.source(sourceId)
     if (source) {
       callIds.add(source.callId)
-      const value = { ...source, originSessionId: source.originSessionId ?? sessionId }
+      const value = sourceId === source.id ? source : { ...source, id: sourceId }
       dependencies.push({
         version: 1,
         scope,
         scopeId,
         kind: 'source',
-        id: source.id,
+        id: sourceId,
         hash: contentHash(value),
         value,
       })
@@ -295,7 +303,7 @@ function storedRecordsForCommit(
     dependencies,
     commit: {
       id: `${commit.artifactId}:${commit.revision}`,
-      originSessionId: sessionId,
+      origin,
       hash: contentHash(commit),
       value: commit,
     },
@@ -314,11 +322,20 @@ function storedCommitRecord(
     scopeId,
     kind: 'commit',
     id: commit.id,
-    originSessionId: commit.originSessionId,
+    ...(commit.origin && { origin: commit.origin, originSessionId: commit.origin.sessionId }),
     seq,
     hash: commit.hash,
     value: commit.value,
   }
+}
+
+function revisionOriginOf(record: Extract<StoredResearchRecord, { kind: 'commit' }>) {
+  return (
+    record.origin ??
+    (record.originSessionId === undefined
+      ? undefined
+      : { sessionId: record.originSessionId, legacy: true as const })
+  )
 }
 
 export class ResearchStore {
@@ -446,13 +463,26 @@ export class ResearchStore {
       const end = Math.max(0, total - offset)
       const entries = await this.historyEntries(domain, scope, scopeId, artifactId, start, end)
       return {
-        items: entries.reverse().map(({ revision, parents, status, gaps, seq }) => ({
-          revision,
-          parents,
-          status,
-          gaps,
-          seq,
-        })),
+        items: entries.reverse().map(({ id, revision, parents, status, gaps, seq }) => {
+          const record = domain.table('records').get(recordKey(scope, scopeId, 'commit', id))
+          if (
+            record?.kind !== 'commit' ||
+            record.value.artifactId !== artifactId ||
+            record.value.revision !== revision ||
+            record.seq !== seq ||
+            record.hash !== contentHash(record.value)
+          )
+            throw new ToolContextUnavailableError('Stored research revision provenance is invalid.')
+          const origin = revisionOriginOf(record)
+          return {
+            revision,
+            parents,
+            status,
+            gaps,
+            seq,
+            ...(origin === undefined ? {} : { origin }),
+          }
+        }),
         total,
         revision: state.revision,
       }
@@ -480,15 +510,53 @@ export class ResearchStore {
     sessionId: string,
     commit: ResearchCommit,
     index: ResearchIndex,
+    callId?: string,
   ): Promise<void> {
     await this.serial(async () => {
       const domain = await this.domain()
       await this.recover(domain, scope, scopeId)
       const state = this.scopeState(domain, scope, scopeId)
-      const generated = storedRecordsForCommit(scope, scopeId, sessionId, commit, index)
+      const generated = storedRecordsForCommit(scope, scopeId, sessionId, commit, index, {
+        sessionId,
+        ...(callId === undefined ? {} : { callId }),
+      })
       await this.publishRecords(domain, scope, scopeId, state, {
         dependencies: generated.dependencies,
         commits: [generated.commit],
+      })
+    })
+  }
+
+  async confirmOrigin(
+    scope: DurableResearchScope,
+    scopeId: string,
+    commit: ResearchCommit,
+    event: ResearchEvent,
+    legacy = false,
+    authorized?: () => boolean,
+  ): Promise<void> {
+    await this.serial(async () => {
+      const domain = await this.domain()
+      await this.recover(domain, scope, scopeId)
+      const records = domain.table('records')
+      const key = recordKey(scope, scopeId, 'commit', `${commit.artifactId}:${commit.revision}`)
+      const record = records.get(key)
+      if (authorized?.() === false) return
+      const previous = record?.kind === 'commit' ? revisionOriginOf(record) : undefined
+      if (
+        record?.kind !== 'commit' ||
+        previous?.event ||
+        (legacy
+          ? previous !== undefined && !previous.legacy
+          : previous?.callId !== event.callId || previous.sessionId !== event.sessionId) ||
+        record.hash !== contentHash(commit) ||
+        record.hash !== contentHash(record.value)
+      )
+        return
+      await records.put(key, {
+        ...record,
+        originSessionId: event.sessionId,
+        origin: { sessionId: event.sessionId, callId: event.callId, event },
       })
     })
   }
@@ -545,13 +613,14 @@ export class ResearchStore {
     const dependencies: StoredResearchRecord[] = []
     const storedCommits: StoredCommit[] = []
     for (const commit of commits) {
-      const origin = sourceIndex.originSessionId(commit.artifactId) ?? sessionId
+      const origin = sourceIndex.get(commit.artifactId, commit.revision)?.origin
       const generated = storedRecordsForCommit(
         destinationScope,
         destinationId,
-        origin,
+        origin?.sessionId ?? sessionId,
         commit,
         sourceIndex,
+        origin,
       )
       const existingCommit = domain
         .table('records')
@@ -806,6 +875,25 @@ export class ResearchStore {
   }
 
   private assertSameRecord(existing: StoredResearchRecord, candidate: StoredResearchRecord): void {
+    if (existing.kind === 'source' && candidate.kind === 'source') {
+      const {
+        event: _existingEvent,
+        producerEvent: _existingProducer,
+        title: _existingTitle,
+        ...previous
+      } = existing.value
+      const {
+        event: _candidateEvent,
+        producerEvent: _candidateProducer,
+        title: _candidateTitle,
+        ...next
+      } = candidate.value
+      if (
+        existing.hash === contentHash(existing.value) &&
+        stableJson(previous) === stableJson(next)
+      )
+        return
+    }
     if (
       existing.kind !== candidate.kind ||
       existing.hash !== candidate.hash ||
@@ -1010,7 +1098,7 @@ export class ResearchStore {
     if (state.nextSeq <= maxSeq || state.revision !== commits.length)
       throw new ToolContextUnavailableError('Stored research scope sequence is inconsistent.')
     const index = new ResearchIndex()
-    for (const source of sources) index.addSource(source)
+    for (const source of sources) index.restoreSource(source)
     for (const attempt of searches) index.searches.set(attempt.callId, attempt)
     const restored = index.restoreCommits(
       commits
@@ -1018,7 +1106,7 @@ export class ResearchStore {
         .map((record) => ({
           commit: record.value,
           seq: record.seq,
-          originSessionId: record.originSessionId,
+          origin: revisionOriginOf(record),
           scope,
         })),
     )
@@ -1085,7 +1173,7 @@ export class ResearchStore {
         throw new ToolContextUnavailableError(
           'Stored research source record is missing or invalid.',
         )
-      index.addSource(record.value)
+      index.restoreSource(record.value)
     }
     for (const id of searchIds) {
       const record = domain.table('records').get(recordKey(scope, scopeId, 'search', id))
@@ -1101,7 +1189,7 @@ export class ResearchStore {
         .map((record) => ({
           commit: record.value,
           seq: record.seq,
-          originSessionId: record.originSessionId,
+          origin: revisionOriginOf(record),
           scope,
         })),
     )

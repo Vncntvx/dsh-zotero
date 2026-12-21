@@ -149,6 +149,7 @@ describe('research store paging performance', () => {
     const pageSize = 64
     const entryCount = 130
     const historyPages = new Map<string, unknown>()
+    const records = new Map<string, unknown>()
     let historyPageReads = 0
     for (let page = 0; page < Math.ceil(entryCount / pageSize); page += 1) {
       const entries = Array.from(
@@ -173,6 +174,22 @@ describe('research store paging performance', () => {
         page,
         entries,
       })
+      for (const entry of entries) {
+        const value = commit(artifactId, 'EvidenceSet', entry.revision, [
+          { op: 'upsert', rowId: 'finding', row: { fields: { claim: String(entry.seq) } } },
+        ])
+        records.set(storageKey(scope, scopeId, 'commit', entry.id), {
+          version: 1,
+          scope,
+          scopeId,
+          kind: 'commit',
+          id: entry.id,
+          originSessionId: 'benchmark-session',
+          seq: entry.seq,
+          hash: contentHash(value),
+          value,
+        })
+      }
     }
     const artifactIndex = {
       version: 1,
@@ -201,6 +218,7 @@ describe('research store paging performance', () => {
       ],
       ['artifacts', new Map([[storageKey(scope, scopeId, 'artifact', artifactId), artifactIndex]])],
       ['history_pages', historyPages],
+      ['records', records],
     ])
     const domain = {
       global: { get: () => ({ resetComplete: true }) },

@@ -119,6 +119,185 @@ it('reads the persisted receipt of an original background acknowledgement', asyn
     data: { format: 'csv' },
   })
 })
+
+it('reads a card-only attachment from its recorded result without a matching receipt', async () => {
+  const { ctx, file, readEvent, delivery, request } = await setup()
+  readEvent.mockResolvedValue({
+    target: {
+      type: 'tool/result',
+      data: {
+        message: { content: [], toolCallId: 'call', isError: false },
+        meta: { cardTool: 'scholarly_get', cardFile: file, delivery: 'inline' },
+      },
+    },
+  } as never)
+  const response = await readResult(ctx, delivery, request())
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ data: { format: 'csv' } })
+})
+
+it('refuses a card file that disagrees with the receipt stored for its call', async () => {
+  const { ctx, file, storage, readEvent, delivery, request } = await setup()
+  storage.scholarlyCards.set(
+    await resultReceiptKey('original', 'call'),
+    resultReceipt({
+      tool: 'scholarly_get',
+      sessionId: 'original',
+      callId: 'call',
+      createdAt: 0,
+      file: { ...file, bytes: file.bytes + 1 },
+    }),
+  )
+  readEvent.mockResolvedValue({
+    target: {
+      type: 'tool/result',
+      data: {
+        message: { content: [], toolCallId: 'call', isError: false },
+        meta: { cardTool: 'scholarly_get', cardFile: file, delivery: 'inline' },
+      },
+    },
+  } as never)
+  expect(
+    (await readResult(ctx, delivery, request('sessionId=original&seq=2&index=0'))).status,
+  ).toBe(404)
+})
+
+it('reports an old background acknowledgement without stored job identity as unknown', async () => {
+  const { ctx, readEvent, delivery, request } = await setup()
+  readEvent.mockResolvedValue({
+    target: {
+      type: 'tool/result',
+      data: {
+        message: { content: [], toolCallId: 'call', isError: false },
+        meta: { kind: 'background', jobId: 'job' },
+      },
+    },
+  } as never)
+  const response = await readResult(
+    ctx,
+    delivery,
+    request('sessionId=fork&seq=2&index=0&view=scholarly-job'),
+  )
+  expect(response.status).toBe(200)
+  await expect(response.json()).resolves.toEqual({ status: 'unknown' })
+})
+
+it('opens a scholarly PTC result only when the fork inherited the matching settlement', async () => {
+  const { ctx, storage, file, readEvent, delivery, request } = await setup()
+  const receipt = resultReceipt({
+    delivery: 'file',
+    version: 1,
+    tool: 'scholarly_search',
+    sessionId: 'original',
+    callId: 'sub',
+    jobId: 'job',
+    summary: 'Stored',
+    createdAt: 0,
+    file,
+    facts: { card: { version: 1, returned: 3 } },
+  })
+  storage.receipts.set(await resultReceiptKey('original', 'sub'), receipt)
+  readEvent.mockResolvedValue({
+    target: {
+      type: 'tool/ptc-dispatch',
+      data: {
+        name: 'scholarly_search',
+        subCallId: 'sub',
+        content: [],
+        meta: {
+          cardTool: 'scholarly_search',
+          kind: 'promoted',
+          jobId: 'job',
+          resultSessionId: 'original',
+        },
+      },
+    },
+  } as never)
+  const readEvents = vi.fn(async () => [] as unknown[])
+  Object.assign(ctx.sessionQuery, {
+    observeSession: vi.fn(async () => ({
+      cursor: 9,
+      data: { readEvents },
+      [Symbol.dispose]() {},
+    })),
+  })
+  const status = () =>
+    readResult(ctx, delivery, request('sessionId=fork&seq=2&index=0&view=scholarly-job'))
+  expect(await (await status()).json()).toMatchObject({ status: 'unknown', hasResult: false })
+  expect((await readResult(ctx, delivery, request())).status).toBe(404)
+  readEvents.mockResolvedValue([
+    {
+      type: 'job/settled',
+      data: {
+        jobId: 'job',
+        owner: 'original',
+        kind: 'scholarly',
+        status: 'completed',
+        toolCall: { callId: 'sub' },
+      },
+    },
+  ])
+  expect(await (await status()).json()).toMatchObject({
+    status: 'completed',
+    hasResult: true,
+    card: { returned: 3 },
+  })
+  expect((await readResult(ctx, delivery, request())).status).toBe(200)
+})
+
+it('recovers a scholarly attachment from a recorded job output after receipt retention expires', async () => {
+  const { ctx, file, readEvent, delivery, request } = await setup()
+  const receipt = resultReceipt({
+    delivery: 'file',
+    version: 1,
+    tool: 'scholarly_verify',
+    sessionId: 'original',
+    callId: 'call',
+    jobId: 'job',
+    summary: 'Stored',
+    createdAt: 0,
+    file,
+  })
+  readEvent.mockResolvedValue({
+    target: {
+      type: 'tool/result',
+      data: {
+        message: { toolCallId: 'call', content: [] },
+        meta: {
+          cardTool: 'scholarly_verify',
+          kind: 'background',
+          jobId: 'job',
+          resultSessionId: 'original',
+        },
+      },
+    },
+  } as never)
+  Object.assign(ctx.sessionQuery, {
+    observeSession: vi.fn(async () => ({
+      cursor: 9,
+      [Symbol.dispose]() {},
+      data: {
+        readEvents: async () => [
+          {
+            type: 'job/settled',
+            data: {
+              jobId: 'job',
+              owner: 'original',
+              kind: 'scholarly',
+              status: 'completed',
+              toolCall: { callId: 'call' },
+            },
+          },
+          {
+            type: 'tool/result',
+            data: { message: { content: renderDelivered(receipt, () => []) } },
+          },
+        ],
+      },
+    })),
+  })
+  expect((await readResult(ctx, delivery, request())).status).toBe(200)
+})
 it('reports a vanished event as 404 and a storage failure as 500, and propagates cancellation', async () => {
   const { ctx, readEvent, delivery, request } = await setup()
   // A missing event is permanent: the client drops the handle.

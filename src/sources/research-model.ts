@@ -38,6 +38,24 @@ const message = z.string().min(1).max(4000)
 const revision = z.hash('sha256')
 const scalar = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()])
 
+export const researchEvent = z.strictObject({
+  sessionId: key,
+  callId: key,
+  seq: z.number().int().nonnegative(),
+  callSeq: z.number().int().nonnegative().optional(),
+  formatVersion: z.number().int().nonnegative(),
+  settledAt: z.number().nonnegative(),
+})
+export type ResearchEvent = z.infer<typeof researchEvent>
+
+export const researchRevisionOrigin = z.strictObject({
+  sessionId: key,
+  callId: key.optional(),
+  event: researchEvent.optional(),
+  legacy: z.literal(true).optional(),
+})
+export type ResearchRevisionOrigin = z.infer<typeof researchRevisionOrigin>
+
 const researchStagePlan = z.strictObject({
   id: key,
   sop: key,
@@ -70,10 +88,13 @@ const researchStagePlan = z.strictObject({
 })
 
 export const researchSource = z.strictObject({
-  id: key,
+  id: z.string().min(1).max(512),
   callId: key,
   originSessionId: key.optional(),
   originTool: key.optional(),
+  event: researchEvent.optional(),
+  producerEvent: researchEvent.optional(),
+  title: z.string().min(1).max(500).optional(),
   serverId: key.optional(),
   ref: z.string().min(1).max(2048),
   identityStatus: z.string().max(50).optional(),
@@ -116,7 +137,7 @@ export const researchSource = z.strictObject({
 })
 
 const sourceLink = z.strictObject({
-  sourceId: key,
+  sourceId: z.string().min(1).max(512),
   quote: message.optional(),
   relation: z.enum(['supports', 'refutes', 'limits', 'uncertain']).optional(),
 })
@@ -169,6 +190,10 @@ export const researchSummary = z.strictObject({
   rowCount: z.number().int().nonnegative(),
   scope: z.enum(['session', 'workspace', 'profile']).optional(),
   originSessionId: key.optional(),
+  headOrigins: z
+    .array(z.strictObject({ revision, origin: researchRevisionOrigin }))
+    .max(16)
+    .optional(),
 })
 
 export type ResearchSubmission = z.infer<typeof researchSubmission>
@@ -192,9 +217,12 @@ export const researchHistory = z.strictObject({
   status: researchStatus,
   gaps: z.array(message).max(20),
   seq: z.number().int().nonnegative(),
+  origin: researchRevisionOrigin.optional(),
 })
 export type ResearchHistory = z.infer<typeof researchHistory>
-export const researchHeader = researchCommit.omit({ changes: true })
+export const researchHeader = researchCommit.omit({ changes: true }).extend({
+  origin: researchRevisionOrigin.optional(),
+})
 export type ResearchHeader = z.infer<typeof researchHeader>
 export type ResearchRow = z.infer<typeof researchRow>
 export const researchDetail = researchRow.extend({

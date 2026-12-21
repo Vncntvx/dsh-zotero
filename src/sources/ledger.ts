@@ -738,27 +738,10 @@ export class SourceWorkspaceIndex {
       }
     }
     if (target.kind === 'research') {
-      const artifact = this.research.get(target.id, target.revision)
-      if (artifact === undefined) return undefined
-      const { changes: _changes, ...header } = artifact.commit
-      return {
-        workspace: {
-          ...summary,
-          sources: [],
-          exports: [],
-          research: [],
-          researchHeader: header,
-          researchRows: [...artifact.rows].slice(offset, offset + limit).map(([rowId, row]) => ({
-            ...row,
-            rowId,
-            observations: (row.sources ?? []).flatMap(({ sourceId }) => {
-              const source = this.research.source(sourceId)
-              return source === undefined ? [] : [{ ...source, id: sourceId }]
-            }),
-          })),
-        },
-        total: artifact.rows.size,
-      }
+      return pageResearchArtifacts(this.research, target, offset, limit, {
+        ...summary,
+        research: [],
+      })
     }
     if (target.kind === 'session') {
       return {
@@ -1517,8 +1500,8 @@ export function pageResearchArtifacts(
   >,
   offset: number,
   limit: number,
+  empty = new SourceWorkspaceIndex().workspace([], { windowed: false }),
 ): { readonly workspace: SourceWorkspace; readonly total: number } | undefined {
-  const empty = new SourceWorkspaceIndex().workspace([], { windowed: false })
   if (target.kind === 'research-list') {
     const { items: artifacts, total } = research.summaryPage(offset, limit)
     return pageResearchSummaries(artifacts, total, empty)
@@ -1531,17 +1514,30 @@ export function pageResearchArtifacts(
   const artifact = research.get(target.id, target.revision)
   if (artifact === undefined) return undefined
   const { changes: _changes, ...header } = artifact.commit
-  const rows = [...artifact.rows].slice(offset, offset + limit).map(([rowId, row]) => ({
+  const rowIds = target.rowIds === undefined ? undefined : new Set(target.rowIds)
+  const selected = [...artifact.rows].filter(([id]) => rowIds === undefined || rowIds.has(id))
+  const rows = selected.slice(offset, offset + limit).map(([rowId, row]) => ({
     ...row,
     rowId,
     observations: (row.sources ?? []).flatMap(({ sourceId }) => {
       const source = research.source(sourceId)
-      return source === undefined ? [] : [{ ...source, id: sourceId }]
+      return source === undefined
+        ? []
+        : [{ ...source, id: sourceId, title: research.titleOf(source) }]
     }),
   }))
   return {
-    workspace: { ...empty, sources: [], exports: [], researchHeader: header, researchRows: rows },
-    total: artifact.rows.size,
+    workspace: {
+      ...empty,
+      sources: [],
+      exports: [],
+      researchHeader: {
+        ...header,
+        ...(artifact.origin === undefined ? {} : { origin: artifact.origin }),
+      },
+      researchRows: rows,
+    },
+    total: selected.length,
   }
 }
 

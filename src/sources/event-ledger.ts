@@ -34,7 +34,9 @@ import { SCHOLARLY_RESEARCH_TOOLS } from './research-index.js'
 interface LedgerBlockFact {
   readonly callId: string
   readonly seq: number
+  readonly callSeq?: number | undefined
   readonly time: number
+  readonly location?: SettledToolBlock['location']
   readonly name: string
   readonly argsRaw: string
   readonly callTime: number
@@ -70,6 +72,11 @@ export interface SourceLedgerState {
 /** The projection state: the complete durable fold. */
 export interface SourceLedgerProjectionState {
   readonly ledger: SourceLedgerState
+  readonly session?: {
+    readonly id: string
+    readonly formatVersion: number
+    readonly inherited: number
+  }
 }
 
 export function emptyLedgerState(): SourceLedgerState {
@@ -145,6 +152,7 @@ const TRAIL_TOOL_NAMES: ReadonlySet<string> = new Set([
   'zotero_get',
   'zotero_get_batch',
   'zotero_match_references',
+  'zotero_resolve_ambiguity',
   'zotero_retrieve',
   'zotero_search_parsed',
   'zotero_export',
@@ -198,7 +206,9 @@ export function settledBlockOf(fact: LedgerBlockFact): SettledToolBlock {
   return {
     kind: 'tool-result',
     seq: fact.seq,
+    ...(fact.callSeq === undefined ? {} : { callSeq: fact.callSeq }),
     time: fact.time,
+    ...(fact.location === undefined ? {} : { location: fact.location }),
     callId: fact.callId,
     name: fact.name,
     args: PartialArguments.fromText(fact.argsRaw),
@@ -239,6 +249,7 @@ function record(
   state: SourceLedgerState,
   block: SettledToolBlock,
   tracked: boolean,
+  location?: SettledToolBlock['location'],
 ): SourceLedgerState {
   if (!belongsInTrail(block)) return state
   const receipt = receiptOf(block)
@@ -272,7 +283,9 @@ function record(
   const fact: LedgerBlockFact = {
     callId: block.callId,
     seq: block.seq,
+    ...(block.callSeq === undefined ? {} : { callSeq: block.callSeq }),
     time: block.time,
+    ...(location === undefined ? {} : { location }),
     name: block.name,
     argsRaw: block.call?.argsRaw ?? '',
     callTime: block.callTime ?? block.time,
@@ -306,6 +319,14 @@ function record(
  * @returns the next state, or the same reference when nothing changed.
  */
 export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): SourceLedgerState {
+  return foldLocatedLedgerEvent(state, event, undefined)
+}
+
+export function foldLocatedLedgerEvent(
+  state: SourceLedgerState,
+  event: SessionEvent,
+  location?: SettledToolBlock['location'],
+): SourceLedgerState {
   const raw = asEvent(event)
   switch (raw.type) {
     case 'turn/start':
@@ -377,6 +398,7 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
       const block: SettledToolBlock = {
         kind: 'tool-result',
         seq: raw.seq,
+        callSeq: pending.seq,
         time: raw.time,
         callId,
         name: pending.name,
@@ -393,7 +415,7 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
       }
       const pendingNext = { ...state.pending }
       delete pendingNext[callId]
-      return record({ ...state, pending: pendingNext }, block, false)
+      return record({ ...state, pending: pendingNext }, block, false, location)
     }
     case 'tool/ptc-dispatch-start': {
       const callId = asString(raw.data['subCallId'])
@@ -426,6 +448,7 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
       const block: SettledToolBlock = {
         kind: 'tool-result',
         seq: raw.seq,
+        callSeq: state.pending[callId]?.seq ?? raw.seq,
         time: raw.time,
         callId,
         name,
@@ -442,7 +465,7 @@ export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): 
       }
       const pendingNext = { ...state.pending }
       delete pendingNext[callId]
-      return record({ ...state, pending: pendingNext }, block, true)
+      return record({ ...state, pending: pendingNext }, block, true, location)
     }
     default:
       return state

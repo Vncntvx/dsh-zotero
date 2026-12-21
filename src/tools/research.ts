@@ -139,7 +139,7 @@ function result(
   data: unknown,
   commit?: ResearchCommit,
   activation?: string,
-  provenance?: { scope: ResearchScope; originSessionId: string },
+  provenance?: { scope: ResearchScope; originSessionId: string; recordedScopeId?: string },
 ): {
   result: Record<string, JsonValue>
   commit?: Record<string, JsonValue>
@@ -311,6 +311,9 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             : {
                 researchScope: value.provenance.scope,
                 researchOriginSessionId: value.provenance.originSessionId,
+                ...(typeof value.provenance.recordedScopeId === 'string' && {
+                  researchRecordedScopeId: value.provenance.recordedScopeId,
+                }),
               }),
         }),
       },
@@ -502,9 +505,18 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             const error = index.validate(commit) ?? validateResearchStage(commit, index)
             if (error !== undefined) throw new ToolArgsError([error])
           }
+          let recordedScopeId: string | undefined
           if (scope !== 'session') {
             const location = await resolveResearchLocation(ctx, session, scope)
-            await service.researchStore.save(scope, location.id, sessionId, commit, index)
+            await service.researchStore.save(
+              scope,
+              location.id,
+              sessionId,
+              commit,
+              index,
+              exec.callId,
+            )
+            recordedScopeId = location.id
           }
           return result(
             {
@@ -515,7 +527,11 @@ export function registerResearchTool(ctx: Context, service: ZoteroService): void
             },
             commit,
             undefined,
-            { scope, originSessionId: sessionId },
+            {
+              scope,
+              originSessionId: sessionId,
+              ...(recordedScopeId === undefined ? {} : { recordedScopeId }),
+            },
           )
         }
         if (input.action === 'promote' || input.action === 'import') {

@@ -147,14 +147,20 @@ describe('ResearchArtifacts', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: mockT('sourcePageMore') }))
-    const item = (await screen.findByText(/handoff · EvidenceSet/)).closest('li')!
+    const item = (await screen.findByText('handoff')).closest('li')!
     const toggle = within(item).getByRole('button', { name: mockT('researchHistory') })
     fireEvent.click(toggle)
-    fireEvent.click(await screen.findByRole('button', { name: 'bbbbbbbb · partial' }))
+    const revise = `bbbbbbbb · ${mockT('researchStatusPartial')}`
+    fireEvent.click(await screen.findByRole('button', { name: revise }))
     expect(await screen.findByText('Later paper pending')).toBeTruthy()
-    expect(screen.getByText(/scope · aaaaaaaa question/)).toBeTruthy()
-    const observation = screen.getByText(/paper · fulltext limits/).closest('details')!
-    fireEvent.click(within(observation).getByText(/paper · fulltext limits/))
+    expect(
+      screen.getByRole('button', { name: `${mockT('researchOpenRevision')} · aaaaaaaa` }),
+    ).toBeTruthy()
+    const summary = screen.getByText(
+      new RegExp(`paper · ${mockT('researchSourceFulltext')} ${mockT('researchRelationLimits')}`),
+    )
+    const observation = summary.closest('details')!
+    fireEvent.click(summary)
     expect(within(observation).getByText(mockT('researchObservedQuote'))).toBeTruthy()
     expect(within(observation).getByText(mockT('researchInstanceMatched'))).toBeTruthy()
     fireEvent.click(within(observation).getByRole('button', { name: mockT('researchOpenSource') }))
@@ -165,7 +171,7 @@ describe('ResearchArtifacts', () => {
     })
     expect(await screen.findByRole('alert')).toBeTruthy()
     fireEvent.click(toggle)
-    expect(screen.queryByRole('button', { name: 'bbbbbbbb · partial' })).toBeNull()
+    expect(screen.queryByRole('button', { name: revise })).toBeNull()
     view.rerender(
       <ResearchArtifacts
         artifacts={[{ ...stage, heads: [head], id: 'first' }]}

@@ -22,7 +22,7 @@ import {
   emptyLedgerState,
   appendedFactOf,
   factsOf,
-  foldLedgerEvent,
+  foldLocatedLedgerEvent,
   pendingBlocksOf,
   settledBlockOf,
   type SourceLedgerProjectionState,
@@ -42,7 +42,15 @@ const blockFactSchema = z
   .object({
     callId: z.string().min(1),
     seq: z.number().int().nonnegative(),
+    callSeq: z.number().int().nonnegative().optional(),
     time: z.number(),
+    location: z
+      .strictObject({
+        sessionId: z.string(),
+        formatVersion: z.number().int(),
+        inherited: z.literal(true).optional(),
+      })
+      .optional(),
     name: z.string().min(1),
     argsRaw: z.string(),
     callTime: z.number(),
@@ -118,6 +126,13 @@ export const ledgerStateSchema: z.ZodType<SourceLedgerState> = z
 const stateSchema = z
   .object({
     ledger: ledgerStateSchema,
+    session: z
+      .strictObject({
+        id: z.string(),
+        formatVersion: z.number().int(),
+        inherited: z.number().int(),
+      })
+      .optional(),
   })
   .strict()
 
@@ -213,13 +228,25 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
   const definition: SourceLedgerProjectionDefinition = {
     key: SOURCE_LEDGER_KEY,
     // Rebuild checkpoints from durable events to recover the current evidence coordinates.
-    stateVersion: 8,
+    stateVersion: 9,
     stateSchema,
-    init: () => ({
+    init: (header, inherited) => ({
       ledger: emptyLedgerState() satisfies SourceLedgerState,
+      ...(header && {
+        session: { id: String(header.id), formatVersion: header.version, inherited },
+      }),
     }),
     apply: (state, event) => {
-      const ledger = foldLedgerEvent(state.ledger, event)
+      const session = state.session
+      const location =
+        session === undefined
+          ? undefined
+          : {
+              sessionId: session.id,
+              formatVersion: session.formatVersion,
+              ...(event.seq < session.inherited ? { inherited: true as const } : {}),
+            }
+      const ledger = foldLocatedLedgerEvent(state.ledger, event, location)
       if (ledger === state.ledger) return state
       const next = { ...state, ledger }
       const chain = currentChain(state)

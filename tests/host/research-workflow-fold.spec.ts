@@ -118,7 +118,7 @@ it('rebuilds scholarly receipts from init and preserves them across a persisted 
     // The persisted-cache version gate is host-owned (`sessionData` returns a
     // row whose `ver` differs from `stateVersion` to `init`); the plugin owns
     // the version it stamps and the schema that must refuse unusable state.
-    expect(definition.stateVersion).toBe(8)
+    expect(definition.stateVersion).toBe(9)
     expect(definition.stateSchema.safeParse({ invalid: true }).success).toBe(false)
     const full = fold(header, zero, 0)
     // A persisted row is the state encoded as plain JSON and decoded through the
@@ -137,10 +137,11 @@ it('rebuilds scholarly receipts from init and preserves them across a persisted 
     const sources = (state: typeof prefix) => [
       ...projection.researchOf(definition.stateSchema.parse(state)).sources.keys(),
     ]
-    expect(sources(full)).toEqual(['valid:0'])
+    const sourceId = `source:${owner.length}:${owner}:7:valid:0`
+    expect(sources(full)).toEqual([sourceId])
     const child = buildSessionHeader(SessionId('scholarly-child'), { isSeeded: true })
     const fork = fold(child, SessionLogOffset(events.length), 0)
-    expect(sources(fork)).toEqual(['valid:0'])
+    expect(sources(fork)).toEqual([sourceId])
     // A reopened Session with an empty tail adds nothing: the unit invents no sources.
     const end = SessionLogOffset(events.length)
     expect(sources(fold(child, end, end))).toEqual([])

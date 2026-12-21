@@ -22,7 +22,7 @@ import type { ToolDefinition, ToolExecution, ToolExecutionToken } from '@deepsee
 import { snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import type { ResolvedConfig } from './config.js'
-import { RESULT_RECEIPT_PREFIX } from './constants.js'
+import { PARSED_SEARCH_TOOL, RESULT_RECEIPT_PREFIX } from './constants.js'
 import { SCHOLARLY_RESULT_TOOLS } from './result-receipt.js'
 import { bytesToHex } from './sha256-hex.js'
 import {
@@ -52,7 +52,7 @@ const resultDomain = defineDomain({
   version: 1,
   layout: 'per-record',
   invalidRecords: 'backup-and-skip',
-  tables: { receipts: domainTable(receiptSchema) },
+  tables: { receipts: domainTable(receiptSchema), scholarly_cards: domainTable(receiptSchema) },
 })
 type Receipt = z.infer<typeof receiptSchema>
 type PreparedResult = { result: DeliveredResult; content?: ContentBlock[] }
@@ -202,7 +202,7 @@ function fitReceiptWithinBudget(
   config: ResolvedConfig,
 ): ContentBlock[] | undefined {
   let content = receiptContentWithinBudget(receipt, config)
-  for (const field of ['items', 'notesPreview', 'annotationsPreview']) {
+  for (const field of ['cardData', 'items', 'notesPreview', 'annotationsPreview']) {
     if (content !== undefined) break
     if (receipt.facts?.[field] !== undefined) {
       delete receipt.facts[field]
@@ -283,7 +283,7 @@ export class ResultDelivery {
     )
     return promise
   }
-  private async receipts() {
+  private async resultDomain() {
     this.assertActive()
     // The facility is resolved per call and the opened domain is cached
     // against it: a storageDomain replacement must be picked up instead of
@@ -307,7 +307,10 @@ export class ResultDelivery {
         }
       })
     }
-    return (await this.domain).table('receipts')
+    return await this.domain
+  }
+  private async receipts() {
+    return (await this.resultDomain()).table('receipts')
   }
   async prepare(
     exec: ToolExecution,
@@ -326,12 +329,13 @@ export class ResultDelivery {
     signal: AbortSignal,
     jobId?: string,
     facts?: JsonValue | (() => JsonValue | undefined),
+    cardOnly = false,
   ): Promise<PreparedResult> {
     this.assertActive()
     const dedupeKey = JSON.stringify([exec.agent?.session?.header.id, exec.callId])
     const running = this.publishing.get(dedupeKey)
     if (running) return await running
-    const task = this.track(this.publish(exec, data, render, signal, jobId, facts))
+    const task = this.track(this.publish(exec, data, render, signal, jobId, facts, cardOnly))
     this.publishing.set(dedupeKey, task)
     try {
       return await task
@@ -349,9 +353,14 @@ export class ResultDelivery {
     signal: AbortSignal,
     jobId?: string,
     facts?: JsonValue | (() => JsonValue | undefined),
+    cardOnly = false,
   ): Promise<PreparedResult> {
     const config = this.config()
-    if (jobId === undefined) {
+    const parsedFacts =
+      exec.name === PARSED_SEARCH_TOOL && typeof facts === 'function'
+        ? asRecord(facts())
+        : undefined
+    if (!cardOnly && jobId === undefined) {
       const inline = await inlineJson(data, config.maxInlineResultBytes, signal)
       if (inline !== undefined) {
         const content = render(data)
@@ -361,8 +370,13 @@ export class ResultDelivery {
           estimateContent(content) <= config.maxInlineResultTokens &&
           new TextEncoder().encode(JSON.stringify(content)).byteLength <=
             config.maxInlineResultBytes
-        )
-          return { result: { delivery: 'inline', data } }
+        ) {
+          if (parsedFacts === undefined || parsedFacts.cardData !== undefined)
+            return { result: { delivery: 'inline', data } }
+          // The canonical result fits the model budget but the complete card
+          // would not fit Session metadata. Save a presentation attachment only.
+          cardOnly = true
+        }
       }
     }
     const attachments = this.ctx.get('attachments')
@@ -372,13 +386,18 @@ export class ResultDelivery {
         'Complete result delivery requires attachments and an owning Session.',
       )
     const table = await this.receipts()
+    const scholarlyCards =
+      cardOnly || (jobId !== undefined && SCHOLARLY_RESULT_TOOLS.has(exec.name))
+        ? (await this.resultDomain()).table('scholarly_cards')
+        : undefined
     const key = await resultReceiptKey(sessionId, exec.callId)
-    const existing = table.get(key)
+    const existing = scholarlyCards?.get(key) ?? table.get(key)
     const projected =
       typeof facts === 'function'
         ? facts()
         : (facts ?? this.outputs.get(exec.name)?.presentationMeta?.(exec.arguments, data))
     const projection = asRecord(projected) === undefined ? undefined : { ...asRecord(projected) }
+    if (projection !== undefined) delete projection.cardData
     const record = asRecord(data)
     if (projection && typeof record?.outputFile === 'string')
       Object.assign(projection, {
@@ -402,7 +421,11 @@ export class ResultDelivery {
       file: plannedFile,
       ...(asRecord(projection) ? { facts: projection } : {}),
     })
-    if (fitReceiptWithinBudget(estimatedReceipt, config) === undefined)
+    if (
+      !cardOnly &&
+      scholarlyCards === undefined &&
+      fitReceiptWithinBudget(estimatedReceipt, config) === undefined
+    )
       throw new ZoteroError(
         'Result reference exceeds the configured inline budget.',
         ZOTERO_OUTPUT_TOO_LARGE,
@@ -454,41 +477,108 @@ export class ResultDelivery {
       file: saved,
       ...(asRecord(projection) ? { facts: projection } : {}),
     })
-    const content = fitReceiptWithinBudget(receipt, config)
-    if (content === undefined) {
+    const content = cardOnly ? undefined : fitReceiptWithinBudget(receipt, config)
+    if (!cardOnly && scholarlyCards === undefined && content === undefined) {
       throw new ZoteroError(
         'Result reference exceeds the configured inline budget.',
         ZOTERO_OUTPUT_TOO_LARGE,
       )
     }
     const commit = this.committing.then(async () => {
-      await table.put(key, receipt)
-      if (jobId) await table.put(await resultReceiptKey('job', sessionId, jobId), receipt)
-      await this.pruneTable(table, sessionId)
+      if (cardOnly) {
+        await scholarlyCards!.put(key, receipt)
+        await this.pruneTable(scholarlyCards!, sessionId)
+      } else {
+        if (scholarlyCards !== undefined) await scholarlyCards.put(key, receipt)
+        await table.put(key, receipt)
+        if (jobId) await table.put(await resultReceiptKey('job', sessionId, jobId), receipt)
+        await this.pruneTable(table, sessionId)
+      }
     })
     this.committing = commit.catch(() => {})
     await commit
-    return { result: receipt, content }
+    return { result: receipt, ...(content === undefined ? {} : { content }) }
   }
-  wrap(definition: ToolDefinition): ToolDefinition {
+
+  wrapScholarlyCard(definition: ToolDefinition): ToolDefinition {
     const output = definition.output
-    this.outputs.set(definition.name, output)
-    const contentByCall = new WeakMap<ToolExecutionToken, ContentBlock[]>()
-    const deliveryByArguments = new WeakMap<object, DeliveredResult>()
+    const projections = new WeakMap<object, JsonValue>()
     return {
       ...definition,
       output: {
         ...output,
         presentationMeta: (args, value) => {
           const key = asRecord(args)
-          const delivered = key === undefined ? undefined : deliveryByArguments.get(key)
+          const meta = key === undefined ? undefined : projections.get(key)
+          if (key !== undefined) projections.delete(key)
+          return {
+            ...asRecord(meta ?? output.presentationMeta?.(args, value)),
+            cardTool: definition.name,
+          } as JsonValue
+        },
+      },
+      execute: async (args, exec) => {
+        const value = snapshotJsonValue(await definition.execute(args, exec)) as
+          JsonValue | undefined
+        if (value === undefined)
+          throw new ToolOutputError(definition.name, ['Result must be lossless JSON data.'])
+        if (isJobArm(value)) return value
+        const key = asRecord(exec.arguments)
+        const meta = asRecord(output.presentationMeta?.(exec.arguments, value))
+        if (key === undefined || meta === undefined || !meta.card || meta.cardData !== undefined)
+          return value
+        if (exec.agent?.session === undefined) return value
+        try {
+          const { result } = await this.prepareResult(
+            exec,
+            value,
+            (data) => output.render(args, data),
+            exec.signal,
+            undefined,
+            () => meta as JsonValue,
+            true,
+          )
+          if (result.delivery === 'file')
+            projections.set(key, { ...meta, cardFile: result.file } as JsonValue)
+        } catch (error) {
+          exec.signal.throwIfAborted()
+          this.diagnostics?.warn('delivery.card-failed', errorMessageOf(error), { tool: exec.name })
+          projections.set(key, { ...meta, cardFileFailed: true } as JsonValue)
+        }
+        return value
+      },
+    }
+  }
+  wrap(definition: ToolDefinition): ToolDefinition {
+    const output = definition.output
+    this.outputs.set(definition.name, output)
+    const contentByCall = new WeakMap<ToolExecutionToken, ContentBlock[]>()
+    const deliveryByArguments = new WeakMap<
+      object,
+      { result: DeliveredResult; cardOnly: boolean }
+    >()
+    return {
+      ...definition,
+      output: {
+        ...output,
+        presentationMeta: (args, value) => {
+          const key = asRecord(args)
+          const prepared = key === undefined ? undefined : deliveryByArguments.get(key)
           if (key !== undefined) deliveryByArguments.delete(key)
+          const delivered = prepared?.result
           if (delivered?.delivery === 'file')
-            return {
-              ...(asRecord(delivered.facts) ?? {}),
-              delivery: 'file',
-              file: delivered.file,
-            } as JsonValue
+            return prepared!.cardOnly
+              ? ({
+                  ...(asRecord(delivered.facts) ?? {}),
+                  delivery: 'inline',
+                  cardTool: definition.name,
+                  cardFile: delivered.file,
+                } as JsonValue)
+              : ({
+                  ...(asRecord(delivered.facts) ?? {}),
+                  delivery: 'file',
+                  file: delivered.file,
+                } as JsonValue)
           const meta = output.presentationMeta?.(args, value)
           return delivered?.delivery === 'inline'
             ? ({ ...(asRecord(meta) ?? {}), delivery: 'inline' } as JsonValue)
@@ -522,7 +612,11 @@ export class ResultDelivery {
               () => output.presentationMeta?.(args, value),
             )
             const key = asRecord(exec.arguments)
-            if (key !== undefined) deliveryByArguments.set(key, delivered)
+            if (key !== undefined)
+              deliveryByArguments.set(key, {
+                result: delivered,
+                cardOnly: delivered.delivery === 'file' && content === undefined,
+              })
             if (content !== undefined) {
               contentByCall.set(exec.token, content)
               if (exec.parent)
@@ -536,6 +630,14 @@ export class ResultDelivery {
   }
   async receipt(sessionId: string, callId: string): Promise<Receipt | undefined> {
     return (await this.receipts()).get(await resultReceiptKey(sessionId, callId))
+  }
+
+  async scholarlyCardReceipt(sessionId: string, callId: string): Promise<Receipt | undefined> {
+    const key = await resultReceiptKey(sessionId, callId)
+    return (
+      (await this.resultDomain()).table('scholarly_cards').get(key) ??
+      (await this.receipts()).get(key)
+    )
   }
 
   /** FIFO retention counts deliveries, keeping their call and job aliases together. */

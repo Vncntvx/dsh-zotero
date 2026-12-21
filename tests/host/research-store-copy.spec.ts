@@ -99,7 +99,7 @@ it('recovers an interrupted ancestry copy and keeps indexed operations scoped', 
     [base.revision],
   )
   index.restore(base, [], [], 'source-session', 0, 'workspace')
-  index.restore(head, [], [], 'source-session', 1, 'workspace')
+  index.restore(head, [], [], 'revision-session', 1, 'workspace')
 
   await expect(
     store.copyArtifact('profile', 'default', 'import-session', 'evidence', undefined, index),
@@ -107,7 +107,10 @@ it('recovers an interrupted ancestry copy and keeps indexed operations scoped', 
   expect((await store.load('profile', 'default')).size).toBe(1)
 
   await store.copyArtifact('profile', 'default', 'import-session', 'evidence', undefined, index)
-  expect((await store.load('profile', 'default')).history('evidence')).toHaveLength(2)
+  expect((await store.historyPage('profile', 'default', 'evidence', 0, 2)).items).toMatchObject([
+    { revision: head.revision, origin: { sessionId: 'revision-session' } },
+    { revision: base.revision, origin: { sessionId: 'source-session' } },
+  ])
   await store.copyArtifact('profile', 'default', 'import-session', 'evidence', undefined, index)
   expect((await store.load('profile', 'default')).history('evidence')).toHaveLength(2)
   await store.close()

@@ -6,7 +6,7 @@ dsh-zotero connects the Zotero library to DSH. The agent searches, reads, and ci
 
 ## Searching and Reading in Conversation
 
-The agent has nine read-only tools. Parameters and error codes are in the [tool reference](tools.en.md).
+The agent has ten read-only tools. Parameters and error codes are in the [tool reference](tools.en.md).
 
 - `zotero_search` matches title, author, and year by default, and `everything` mode searches the full-text index as well. The scope can be the whole library, My Publications, a collection, or a saved search. The first page also scans note bodies; matching items are listed separately in `supplemental` and do not count toward the pagination total.
 - `zotero_browse` reads the collection tree, tag list, and saved searches; the page size is bounded by `maxBrowseResults`, and the response carries the total and paging cursor.
@@ -36,7 +36,9 @@ Research Workflows provide 18 professional SOPs and five composite workflows; th
 
 ## Checking the Literature Trail
 
-The literature trail sits at the top of the conversation and groups literature found and read in the current session by item, with filters for session, workspace, and profile research artifacts. Tool-call data comes from a host projection folded over the full session log, so a long session preserves early items. The trail shows the corresponding status when the projection is missing, loading, or failed. Durable artifacts name their originating session, and a source whose Zotero instance or attachment fingerprint cannot be verified keeps its evidence with a marked status.
+The literature trail sits at the top of the conversation and groups literature found and read in the current session by item, with filters for session, workspace, and profile research artifacts. Tool-call data comes from a host projection folded over the full session log, so a long session preserves early items. The trail shows the corresponding status when the projection is missing, loading, or failed. Revisions and individual evidence observations name their own sources. Evidence remains visible with a status when its Zotero instance or attachment fingerprint cannot be verified.
+
+Expand a research artifact to see its revision history, observed evidence, and recording time. Choose **Open original session** to view an accessible conversation in the right sidebar, or **View submission call** or **View evidence call** to inspect the corresponding tool record. Closing the review returns to the trail. If the original record cannot be read or matched uniquely, the saved quotation remains available.
 
 The literature trail records the results of read tools and exports. Agent writes are recorded on approval cards, while owner Remote writes return through the direct operation path; scholarly retrieval results appear after being saved to the library.
 
@@ -63,7 +65,7 @@ The navigation area supports multi-library switching (personal and group librari
 
 The manager shows how many parsed documents are available for full-text search and flags unreadable documents or stale entries. The icon beside the search status rebuilds the index from local Markdown. The manager shows progress and lets users cancel, with a brief notification when the operation finishes.
 
-“Batch parse PDFs” can find PDFs in a personal or group library by bibliographic title, author, or publication. The list uses the Zotero parent item for the title, authors, publication, and year when available. Select across pages or select the whole library and exclude individual attachments. Review the library, count, and what goes to MinerU before submitting. Valid existing results are reused. The host processes one PDF at a time. The manager shows progress while the batch is active. Open the dialog to see the current document and failure details or to cancel remaining work. The PDF listing requires a stable instance identifier from the Zotero Local API, available since Zotero 10.
+“Batch parse PDFs” can find PDFs in a personal or group library by bibliographic title, author, or publication. The list uses the Zotero parent item for the title, authors, publication, and year when available. Select across pages or select the whole library and exclude individual attachments. Review the library, count, and what goes to MinerU before submitting. The host reuses valid results and processes the remaining PDFs one at a time. The manager and the owning Session panel show the processed count, including parsed, reused, and failed PDFs. The Session island counts active tasks. After closing the manager, use the Session panel to open batch details or stop the entire batch. Stopping prevents submission of the next PDF. The plugin cannot withdraw tasks already submitted to MinerU, and saved results remain readable. “Stop and archive” also stops the Session's entire batch. The PDF listing requires a stable instance identifier from the Zotero Local API, available since Zotero 10.
 
 The item list pages through results and can switch between metadata and full-text search modes, sort by five fields in either direction, and filter by item type, year range, and attachment presence. Below the collection tree, a resizable tag pane searches tags by name and supports multi-select. Choose whether items must match all or any selected tags; drag the divider above the tag list to resize the pane. In narrow layouts, open **Tree / tags** to reach it. After the year, each row names its item type, venue, and authors: the type label follows the panel's language, with Zotero's localized name used for a custom type the panel does not know, and the authors come from the structured creator list. The selected row is highlighted. A PDF badge marks items whose best attachment is a PDF.
 
@@ -78,6 +80,8 @@ Citation copying uses the same data source and configured default style and lang
 The panel belongs to the current tab's conversation. Local attachments open in its right reader, while URL attachments open in a new browser tab. If the host refuses an open request, the panel shows an inline hint.
 
 The panel loads data once the connection is confirmed. When offline, the area below the toolbar displays troubleshooting guidance until the connection is restored.
+
+After a write this plugin submits (a conversation write tool, or a write from the panel or Reader) finishes, an open literature panel refreshes its list, collections, tags, and open item detail from the change stream; item details reread through the shared resource provider when affected. Edits made directly in the Zotero client are not pushed; retry the list or reopen the item to read the latest content.
 
 Wide screens show two columns (navigation, list) until an item is selected, which opens the detail column beside them; narrow screens switch to segmented navigation. The panel remembers the selected item and current segment per Zotero instance.
 
@@ -119,6 +123,8 @@ Each Agent write-tool call passes a capability check, session approval, and a pl
 
 ## Scholarly Retrieval (Optional Component)
 
+Expand a scholarly tool card in conversation to inspect paper versions, index coverage, citation direction, full-text windows, reference checks, or registry citations. Copy or download resolved citations in the requested format. For a background call, the original card shows the job status and opens the recorded result when available.
+
 Scholarly retrieval is provided by the `dsh-zotero/scholarly` component, shipped with the package and off by default. The full surface has seven external tools: six cover index retrieval, open-access full text, and citation checks, while `scholarly_save_to_zotero` also requires `writeEnabled`. Index searches query allowlisted academic platforms, and open-access PDF retrieval accesses public HTTP(S) hosts (with support for local proxy fake-IP mappings, while plain HTTP requires a verified public address). While the component is enabled, the client displays an outbound notice listing the destination hosts; it discloses again after observing the component off and back on.
 
 - Search covers arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP. Results are fused by relevance when they share a DOI, PMID, PMCID, or arXiv ID, or when their title tokens, first author, and publication year match. Preprint and published variants retain their own metadata, and each result is annotated with its local-library status.
@@ -129,6 +135,8 @@ Scholarly retrieval is provided by the `dsh-zotero/scholarly` component, shipped
 External retrieval runs through agent tool calls. The literature panel supports downloading PDFs from existing URL attachments when `allowUrlPdfRead` is enabled.
 
 ## Document Enrichment (Optional Component)
+
+The parsed-document search card reports coverage of the stored artifacts in the requested scope. Expand it to read or copy recorded passages, or open their exact positions in the matching parsed artifact.
 
 Document parsing is provided by the `dsh-zotero/enrichment` component, shipped with the package and off by default. The component supports user-submitted PDF parsing, read-only reuse of existing Markdown artifacts, and local semantic ranking with model management. Users can submit a specific Zotero PDF attachment or public PDF URL from the literature panel; the client displays an egress disclosure while the component is enabled; it discloses again after observing the component off and back on.
 

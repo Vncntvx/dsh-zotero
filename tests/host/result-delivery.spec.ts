@@ -13,11 +13,94 @@ import { setupHostLane, type HostLane } from '../helpers/lanes/host-lane.ts'
 import { resultStorage } from '../helpers/result-storage.ts'
 import { attachment, item, annotationRow } from '../helpers/server/objects.ts'
 import { serveItemGraph } from '../helpers/server/serve.ts'
+import { defineZoteroTool } from '../../src/define-tool.ts'
+import { SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR } from '../../src/scholarly/tools/common.ts'
 
 let lane: HostLane | undefined
 afterEach(async () => {
   await lane?.ctx.fiber.dispose()
   await lane?.teardown()
+})
+
+it('records scholarly detail as a private attachment without rewriting the tool transcript', async () => {
+  lane = await setupHostLane()
+  const storage = resultStorage(lane.ctx)
+  const delivery = new ResultDelivery(lane.ctx, () => resolveConfig({}))
+  const abstract = '长文本'.repeat(8000)
+  const paper = { title: 'A paper', abstract }
+  lane.ctx.tools.register(
+    delivery.wrapScholarlyCard(
+      defineZoteroTool({
+        name: 'scholarly_get',
+        description: 'Return one scholarly work',
+        parameters: { id: { type: 'string', required: true } },
+        output: SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
+        async execute() {
+          return { text: 'Registry result', papers: [paper], cardFacts: { returned: 1 } }
+        },
+      }),
+    ),
+  )
+  const result = await lane.runTool('scholarly_get', { id: '10.1234/example' })
+  expect(result.isError).toBe(false)
+  if (result.isError) throw new Error('scholarly result failed')
+  expect(result.content).toEqual([{ type: 'text', text: 'Registry result' }])
+  expect(result.value).toMatchObject({ papers: [paper] })
+  expect(result.meta).toMatchObject({
+    card: { version: 1, returned: 1 },
+    cardFile: { name: 'scholarly_get-result.json' },
+  })
+  expect(result.meta).not.toHaveProperty('cardData')
+  expect(storage.receipts.size).toBe(0)
+  expect(storage.scholarlyCards.size).toBe(1)
+  const [body] = storage.files.values()
+  expect(JSON.parse(Buffer.from(body!).toString())).toMatchObject({ data: { papers: [paper] } })
+})
+
+it('keeps the parsed-search model result inline when only its full card needs a file', async () => {
+  lane = await setupHostLane()
+  const storage = resultStorage(lane.ctx)
+  const delivery = new ResultDelivery(lane.ctx, () => resolveConfig({}))
+  const generation = '11111111-1111-4111-8111-111111111111'
+  const passages = Array.from({ length: 20 }, (_, index) => ({
+    artifactId: index.toString(16).padStart(64, 'b'),
+    sourceId: 'a'.repeat(64),
+    generation,
+    mode: 'free' as const,
+    fingerprint: 'f'.repeat(64),
+    start: index * 100,
+    end: index * 100 + 80,
+    text: `Passage ${index} ${'evidence '.repeat(7)}`,
+    heading: `Heading ${index}`,
+  }))
+  registerParsedSearchTool(
+    lane.ctx,
+    async () => ({
+      query: 'evidence',
+      queryTerms: ['evidence'],
+      passages,
+      coverage: { status: 'complete', discovered: 20, searchable: 20, stale: 0, missing: 0 },
+    }),
+    (definition) => delivery.wrap(definition),
+  )
+  const result = await lane.runTool('zotero_search_parsed', {
+    query: 'evidence',
+    scope: { kind: 'artifacts', artifactIds: passages.map((row) => row.artifactId) },
+  })
+  expect(result.isError).toBe(false)
+  if (result.isError) throw new Error('parsed search failed')
+  expect((result.value as { passages: unknown }).passages).toEqual(passages)
+  expect(result.content).toMatchObject([
+    { type: 'text', text: expect.stringContaining('Artifact ') },
+  ])
+  expect(result.content.some((block) => block.type === 'file')).toBe(false)
+  expect(result.meta).toMatchObject({
+    card: { version: 1 },
+    total: 20,
+    delivery: 'inline',
+    cardFile: expect.any(Object),
+  })
+  expect([...storage.scholarlyCards.values()]).toHaveLength(1)
 })
 
 it.each([1200, 3200])(

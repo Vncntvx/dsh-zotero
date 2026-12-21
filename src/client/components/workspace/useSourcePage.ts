@@ -41,6 +41,7 @@ interface PagerState {
   readonly pages: readonly ZoteroSourcePageResultView[]
   readonly request?: ZoteroSourcePageRequestView
   readonly error?: string
+  readonly stale?: true
 }
 
 export function useSourcePage(
@@ -92,7 +93,7 @@ export function useSourcePage(
   })
   const [state, setState] = useState(initial)
   if (state.key !== key) setState(initial())
-  const { pages, request, error } = state
+  const { pages, request, error, stale } = state
   const last = pages.at(-1)
   const shown = last ? Math.max(offset, last.offset + last.limit) : offset
   const loadMore = () => {
@@ -113,7 +114,17 @@ export function useSourcePage(
         setState({ key, pages: [...pages, result.value] })
       } catch (error) {
         if (controller.signal.aborted) return
-        setState({ key, pages, error: laneFailureOf(error) })
+        const stale =
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'zotero/source-page-stale'
+        setState({
+          key,
+          pages,
+          error: laneFailureOf(error),
+          ...(stale && { stale: true as const }),
+        })
       }
     })()
     return () => controller.abort()
@@ -127,6 +138,6 @@ export function useSourcePage(
     hasMore: enabled && shown < (research ? (last?.total ?? total) : total),
     shown,
     loadMore,
-    retry: loadMore,
+    retry: stale ? () => setState({ key, pages: [], request: requestAt(offset) }) : loadMore,
   }
 }

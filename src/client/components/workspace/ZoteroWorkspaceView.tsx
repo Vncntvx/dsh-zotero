@@ -34,6 +34,7 @@ import { ExportsPage } from './ExportsPage.tsx'
 import { EvidenceOverview } from './EvidenceOverview.tsx'
 import { SourceAuditPanel } from './SourceAuditPanel.tsx'
 import { ResearchArtifacts } from './ResearchArtifacts.tsx'
+import type { ResearchOriginFace } from './ResearchOrigin.tsx'
 import { useSourcePage, type SourcePageCall } from './useSourcePage.ts'
 import css from './workspace.module.css'
 
@@ -63,6 +64,7 @@ interface ZoteroWorkspaceViewProps {
   readonly sessionId?: string
   /** The bounded-list pager; absent leaves every list at the view's head. */
   readonly sourcePage?: SourcePageCall
+  readonly researchOrigin?: ResearchOriginFace | undefined
   /** Open one URL attachment's PDF into the right reader; absent keeps the resolved-path fallback. */
   readonly openPdf?: (ref: string, evidence?: PdfEvidenceTarget) => Promise<void>
   /** Composer prefill; absent on surfaces without an input. */
@@ -168,6 +170,7 @@ export function ZoteroWorkspaceView({
   exportCitation,
   sessionId,
   sourcePage,
+  researchOrigin,
   openPdf,
   setDraft,
   onRefresh,
@@ -381,6 +384,8 @@ export function ZoteroWorkspaceView({
         currentServerId={connection.kind === 'connected' ? connection.data.serverId : undefined}
         sessionId={sessionId}
         sourcePage={sourcePage}
+        originFace={researchOrigin}
+        openProtocol={openProtocol}
         openPdf={openPdf}
         workspaceRevision={workspace.detailsRevision}
         t={t}

@@ -13,7 +13,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SourcesTab, type SourcesTabProps } from '../../../src/client/components/SourcesTab.tsx'
+import {
+  SourcesTab,
+  stateOf,
+  type SourcesTabProps,
+} from '../../../src/client/components/SourcesTab.tsx'
 import { zh } from '../../../src/client/locales.ts'
 import { ZOTERO_SOURCE_PROJECTION_FAILED } from '../../../src/contract.ts'
 import { statusView } from '../../helpers/status-view.ts'
@@ -369,5 +373,24 @@ describe('sources states', () => {
     await act(async () => {})
     expect(screen.getByText(`${zh.filterAll} 1`)).toBeDefined()
     view.unmount()
+  })
+})
+
+describe('stateOf', () => {
+  it('projects remote failures, connected and unavailable views', () => {
+    expect(stateOf({ ok: false, error: { message: 'down' } } as never, '10:00')).toEqual({
+      kind: 'remote-error',
+      message: 'down',
+    })
+    expect(stateOf({ ok: true, value: { connected: true } } as never, '10:00')).toEqual({
+      kind: 'connected',
+      data: { connected: true },
+      checkedAt: '10:00',
+    })
+    expect(stateOf({ ok: true, value: { connected: false } } as never, '10:00')).toEqual({
+      kind: 'unavailable',
+      data: { connected: false },
+      checkedAt: '10:00',
+    })
   })
 })

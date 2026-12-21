@@ -1,21 +1,23 @@
-import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq, buildSessionHeader } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { describe, expect, it } from 'vitest'
 import { RESULT_RECEIPT_PREFIX } from '../../src/constants.js'
 import { createSourceLedgerProjection } from '../../src/session-projection/source-ledger.js'
+import { sourceIdFor } from '../../src/sources/research-index.js'
 import type { ResearchCommit, ResearchRow } from '../../src/sources/research-model.js'
 import { createEventFactory } from './support/source-ledger-events.js'
 import { resultReceipt } from '../helpers/result-receipts.js'
 
 const hash = (n: number) => n.toString(16).padStart(64, '0')
 const change = (rowId: string, row: ResearchRow) => ({ op: 'upsert' as const, rowId, row })
+const header = () => buildSessionHeader(SessionId('research-workflow'))
 
 describe('research handoffs', () => {
   it('only indexes a Scholarly background result when a matching collection settles', () => {
     const event = createEventFactory()
     const projection = createSourceLedgerProjection()
-    let state = projection.definition.init({} as never, 0 as never)
+    let state = projection.definition.init(header(), 0 as never)
     type Event = Parameters<typeof projection.definition.apply>[1]
     const append = (...events: Event[]) => {
       for (const entry of events) state = projection.definition.apply(state, entry)
@@ -74,13 +76,15 @@ describe('research handoffs', () => {
     })
     collect('first-collection', 'read-job')
     collect('second-collection', 'read-job')
-    expect([...projection.researchOf(state).sources.keys()]).toEqual(['producer:0'])
+    expect([...projection.researchOf(state).sources.keys()]).toEqual([
+      sourceIdFor('research-workflow', 'producer:0'),
+    ])
   })
 
   it('replays evidence and invalidates only the stages that used the changed screening rows', () => {
     const event = createEventFactory()
     const projection = createSourceLedgerProjection()
-    const initial = () => projection.definition.init({} as never, 0 as never)
+    const initial = () => projection.definition.init(header(), 0 as never)
     let state = initial()
     const log: Parameters<typeof projection.definition.apply>[1][] = []
     const append = (...events: typeof log) => {
@@ -232,7 +236,7 @@ describe('research handoffs', () => {
   it('keeps competing successful revisions and ignores failed or duplicate results', () => {
     const event = createEventFactory()
     const projection = createSourceLedgerProjection()
-    let state = projection.definition.init({} as never, 0 as never)
+    let state = projection.definition.init(header(), 0 as never)
     const settle = (n: number, parents: string[], isError = false) => {
       const meta = {
         researchCommit: {
