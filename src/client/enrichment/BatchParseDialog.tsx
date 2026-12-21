@@ -39,8 +39,10 @@ interface Props {
   canStart: boolean
   canSelect: boolean
   canCancel: boolean
+  addressedBatch?: string | undefined
   status: BatchParseStatus
   onClose(): void
+  onChooseAgain?(): void
   t: TranslateNS<'zotero'>
 }
 
@@ -51,8 +53,10 @@ export function BatchParseDialog({
   canStart,
   canSelect,
   canCancel,
+  addressedBatch,
   status,
   onClose,
+  onChooseAgain,
   t,
 }: Props) {
   const [libraries, setLibraries] = useState<readonly Library[]>()
@@ -72,11 +76,17 @@ export function BatchParseDialog({
   const request = useRef<ZoteroStartBatchParseRequestView | null>(null)
   const rows = useRef<HTMLUListElement>(null)
   const { batch, offset: failureOffset } = status
+  const replaced =
+    addressedBatch !== undefined &&
+    status.phase === 'ready' &&
+    batch?.operationId !== addressedBatch
   const error = formError ?? status.error
   const active = batchIsActive(batch)
-  const showingResult = !!batch && (active || !choosingAgain)
-  const choosing = batch !== undefined && !showingResult && canSelect
-  const connected = deployment.connected
+  const showingResult =
+    !replaced && !!batch && (addressedBatch !== undefined || active || !choosingAgain)
+  const choosing =
+    !replaced && addressedBatch === undefined && batch !== undefined && !showingResult && canSelect
+  const connected = deployment.connected && status.phase === 'ready'
   const selected = selection.all ? (catalog?.total ?? 0) - selection.refs.size : selection.refs.size
   const libraryName = (entry: Library) =>
     entry.library.type === 'user' ? t('batchPersonal') : entry.name
@@ -173,7 +183,7 @@ export function BatchParseDialog({
     setSubmitting(true)
     setError(undefined)
     try {
-      status.accept(typedRemoteResult(await remote.startBatchParse(request.current)))
+      typedRemoteResult(await remote.startBatchParse(request.current))
       request.current = null
       setReview(false)
       setChoosingAgain(false)
@@ -188,10 +198,8 @@ export function BatchParseDialog({
     setSubmitting(true)
     setError(undefined)
     try {
-      status.accept(
-        typedRemoteResult(
-          await remote.cancelBatchParse({ sessionId, operationId: batch.operationId }),
-        ),
+      typedRemoteResult(
+        await remote.cancelBatchParse({ sessionId, operationId: batch.operationId }),
       )
     } catch (cause) {
       setError(messageOf(cause))
@@ -213,7 +221,7 @@ export function BatchParseDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             {t('parseClose')}
           </Button>
-          {batch && active && canCancel && (
+          {!replaced && batch && active && canCancel && (
             <Button
               type="button"
               variant="outline"
@@ -231,6 +239,7 @@ export function BatchParseDialog({
               onClick={() => {
                 resetCatalog()
                 setChoosingAgain(true)
+                onChooseAgain?.()
                 setError(undefined)
               }}
             >
@@ -283,7 +292,12 @@ export function BatchParseDialog({
       }
     >
       <div className={`${css.surface} ${css.body} ${css.batchBody}`}>
-        {!connected && <p role="status">{t('parseOffline')}</p>}
+        {replaced && <p role="status">{t('batchResultReplaced')}</p>}
+        {(!deployment.connected || status.phase === 'offline') && (
+          <p role="status">{t('parseOffline')}</p>
+        )}
+        {status.phase === 'denied' && <p role="status">{t('parsePermission')}</p>}
+        {status.phase === 'unavailable' && <p role="status">{t('parsedManagerUnavailable')}</p>}
         {deployment.error && (
           <p className={css.error} role="alert">
             {documentParseText(deployment.error)}
@@ -299,7 +313,7 @@ export function BatchParseDialog({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={!connected}
+                disabled={!deployment.connected}
                 onClick={reconnect}
               >
                 {t('parseReconnect')}
@@ -321,7 +335,9 @@ export function BatchParseDialog({
             </div>
           </div>
         )}
-        {batch === undefined && !error && connected && <p role="status">{t('parseChecking')}</p>}
+        {status.phase === 'loading' && deployment.connected && (
+          <p role="status">{t('parseChecking')}</p>
+        )}
         {!canSelect && !showingResult && <p role="status">{t('parsePermission')}</p>}
         {choosing && review && library && (
           <>

@@ -34,11 +34,9 @@ import { ParsedManagerToolbar } from './parsed-manager/ParsedManagerToolbar.tsx'
 import { ParsedManagerRow } from './parsed-manager/ParsedManagerRow.tsx'
 import { ParsedManagerDeleteDialog } from './parsed-manager/ParsedManagerDeleteDialog.tsx'
 import { ParsedIndexStatus } from './parsed-manager/ParsedIndexStatus.tsx'
-import {
-  cancelParsedTranslationJob,
-  parsedTranslationJobSnapshot,
-  subscribeParsedTranslationJobs,
-} from '../components/library/parsed-translation-jobs.ts'
+import type { ParsedTranslationJobs } from '../components/library/parsed-translation-jobs.ts'
+import type { BatchParseSource } from './batch-parse-source.ts'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { BatchParseDialog } from './BatchParseDialog.tsx'
 import { batchDone } from './batch-done.ts'
 import { batchIsActive, useBatchParseStatus } from './use-batch-parse-status.ts'
@@ -55,6 +53,11 @@ const SEARCH_DEBOUNCE_MS = 250
 const EMPTY_SELECTION: ReadonlySet<string> = new Set()
 
 export interface ParsedManagerTabFace {
+  readonly translations: ParsedTranslationJobs
+  readonly batches: BatchParseSource
+  readonly batchDestination?: SnapshotStore<
+    { readonly sessionId: string; readonly operationId: string } | undefined
+  >
   readonly management: ParsedDocumentManagementRemote
   readonly parse: DocumentParseSurfacePort
   /** Open a stored artifact as the existing parsed-document tab. */
@@ -94,15 +97,16 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   const batchSelectAllowed = props.useAccess('zotero/batchPdfCatalog')
   const batchStartAllowed = props.useAccess('zotero/startBatchParse')
   const batchStatusAllowed = props.useAccess('zotero/batchParseStatus')
+  const batchWatchAllowed = props.useAccess('zotero/watchBatchParse')
   const batchCancelAllowed = props.useAccess('zotero/cancelBatchParse')
   const deployment = useSyncExternalStore<DocumentParseDeployment>(
     parse.deployment.subscribe,
     parse.deployment.getSnapshot,
   )
   const translationJobs = useSyncExternalStore(
-    subscribeParsedTranslationJobs,
-    parsedTranslationJobSnapshot,
-  ).filter((job) => job.status === 'running')
+    props.translations.subscribe,
+    props.translations.getSnapshot,
+  ).filter((job) => job.sessionId === sessionId && job.status === 'running')
   const sessionRemoved = props.useSession((snapshot) => snapshot.removed)
   const parseSurface = useDocumentParseSurface(
     parse,
@@ -128,20 +132,45 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   const [revision, setRevision] = useState(0)
   const [indexRevision, setIndexRevision] = useState(0)
   const [batchOpen, setBatchOpen] = useState(false)
+  const [addressedBatch, setAddressedBatch] = useState<string>()
+  const navigation = tab.navigation.params
+  const requestedBatch =
+    navigation && 'batchOperationId' in navigation ? navigation.batchOperationId : undefined
+  const openedNavigation = useRef<typeof navigation>(undefined)
+  useEffect(() => {
+    const source = props.batchDestination
+    if (!source || tab.visible === false) return
+    const receive = () => {
+      const command = source.getSnapshot()
+      if (command === undefined || command.sessionId !== sessionId) return
+      setAddressedBatch(command.operationId)
+      setBatchOpen(true)
+      source.set(undefined)
+    }
+    receive()
+    return source.subscribe(receive)
+  }, [props.batchDestination, sessionId, tab.visible])
+  useEffect(() => {
+    if (!requestedBatch || tab.visible === false || openedNavigation.current === navigation) return
+    openedNavigation.current = navigation
+    setAddressedBatch(requestedBatch)
+    setBatchOpen(true)
+  }, [navigation, requestedBatch, tab.visible])
   const refresh = useCallback(() => setRevision((previous) => previous + 1), [])
   const batchStatus = useBatchParseStatus(
+    props.batches,
     management.maintenance,
     sessionId,
     deployment.mounted &&
-      deployment.connected &&
-      batchStatusAllowed &&
+      batchWatchAllowed &&
       !!sessionId &&
       !sessionRemoved &&
       tab.visible !== false,
+    batchOpen && batchStatusAllowed ? (addressedBatch ?? true) : false,
   )
   const batch = batchStatus.batch
   const openBatch = () => {
-    if (batch !== undefined && !batchIsActive(batch)) batchStatus.refresh()
+    setAddressedBatch(undefined)
     setBatchOpen(true)
   }
   const settledBatch = useRef<string | null>(null)
@@ -370,7 +399,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
         urlParseDisabled={parseSurface.openUrl === undefined}
         onOpenUrl={() => parseSurface.openUrl?.()}
         onOpenBatch={
-          management.maintenance && batchStatusAllowed && !sessionRemoved ? openBatch : undefined
+          management.maintenance && batchWatchAllowed && !sessionRemoved ? openBatch : undefined
         }
         onRefresh={() => {
           refresh()
@@ -416,7 +445,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
                   <IconButton
                     icon={<IconCloseOutlineRegular size={14} />}
                     aria-label={props.t('parsedTranslationCancel')}
-                    onClick={() => cancelParsedTranslationJob(job.id)}
+                    onClick={() => props.translations.cancel(sessionId, job.id)}
                   />
                 </span>
               </Tooltip>
@@ -438,15 +467,12 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
           t={props.t}
         />
       )}
-      {batch && batchIsActive(batch) && batchStatusAllowed && !sessionRemoved && !batchOpen && (
+      {batch && batchIsActive(batch) && batchWatchAllowed && !sessionRemoved && !batchOpen && (
         <section className={css.batchActivity} aria-label={props.t('batchProgress')}>
           <div className={css.listBar}>
-            <StateDot
-              state={deployment.connected && !batchStatus.error ? 'ongoing' : 'idle'}
-              size={12}
-            />
+            <StateDot state={batchStatus.phase === 'ready' ? 'ongoing' : 'idle'} size={12} />
             <span className={css.listBarText} role="status">
-              {deployment.connected && !batchStatus.error
+              {batchStatus.phase === 'ready'
                 ? props.t('batchProgressCount', { done: batchDone(batch), total: batch.total })
                 : props.t('batchProgressPaused')}
             </span>
@@ -599,17 +625,19 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
         t={props.t}
       />
       {parseSurface.dialog}
-      {batchOpen && management.maintenance && batchStatusAllowed && !sessionRemoved && (
+      {batchOpen && management.maintenance && batchWatchAllowed && !sessionRemoved && (
         <BatchParseDialog
           key={`batch:${sessionId}`}
           remote={management.maintenance}
           sessionId={sessionId}
           deployment={deployment}
           canStart={batchStartAllowed}
+          addressedBatch={addressedBatch}
           canSelect={batchSelectAllowed}
           canCancel={batchCancelAllowed}
           status={batchStatus}
           onClose={() => setBatchOpen(false)}
+          onChooseAgain={() => setAddressedBatch(undefined)}
           t={props.t}
         />
       )}

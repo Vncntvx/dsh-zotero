@@ -1,64 +1,68 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ZoteroBatchParseView, ZoteroDocumentMaintenanceRemote } from '../../contract.ts'
 import { messageOf } from '../error-text.ts'
+import { EMPTY_BATCH_SESSION, type BatchParseSource } from './batch-parse-source.ts'
 import { typedRemoteResult } from './parse-controller.ts'
 
-export function batchIsActive(batch: ZoteroBatchParseView | null | undefined) {
+export function batchIsActive(batch: Pick<ZoteroBatchParseView, 'state'> | null | undefined) {
   return batch?.state === 'running' || batch?.state === 'stopping'
 }
 
-/** The manager owns this read while visible, including when the dialog closes. */
 export function useBatchParseStatus(
+  source: BatchParseSource | undefined,
   remote: ZoteroDocumentMaintenanceRemote | undefined,
   sessionId: string,
   enabled: boolean,
+  details: boolean | string,
 ) {
-  const [batch, setBatch] = useState<ZoteroBatchParseView | null>()
-  const [error, setError] = useState<string>()
-  const [offset, setOffset] = useState(0)
-  const [epoch, setEpoch] = useState(0)
-  const reading = useRef<AbortController | null>(null)
-  useEffect(() => {
-    if (!enabled || !remote) return
-    const abort = new AbortController()
-    reading.current = abort
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const read = async () => {
-      try {
-        const result = typedRemoteResult(
-          await remote.batchParseStatus({ sessionId, offset }, abort.signal),
-        )
-        if (abort.signal.aborted) return
-        setBatch(result)
-        setError(undefined)
-        if (batchIsActive(result)) timer = setTimeout(() => void read(), 1000)
-      } catch (cause) {
-        if (!abort.signal.aborted) setError(messageOf(cause))
-      }
-    }
-    void read()
-    return () => {
-      abort.abort()
-      clearTimeout(timer)
-    }
-  }, [enabled, epoch, offset, remote, sessionId])
+  const observation = useMemo(
+    () => (enabled ? source?.observe(sessionId) : undefined) ?? EMPTY_BATCH_SESSION,
+    [source, sessionId, enabled],
+  )
+  const { batch, phase, error } = useSyncExternalStore(
+    observation.subscribe,
+    observation.getSnapshot,
+  )
+  const [page, setPage] = useState({ operationId: '', offset: 0 })
+  const [receipt, setReceipt] = useState<{
+    operationId: string
+    offset: number
+    failures?: ZoteroBatchParseView['failures']
+    error?: string
+  }>()
+  const operationId = batch?.operationId
+  const failed = batch?.failed ?? 0
+  const offset = page.operationId === operationId ? page.offset : 0
+  const mayRead = details === true || (typeof details === 'string' && details === operationId)
 
-  const refresh = () => {
-    reading.current?.abort()
-    setError(undefined)
-    setEpoch((value) => value + 1)
-  }
+  useEffect(() => {
+    if (!mayRead || !remote || !operationId || phase !== 'ready' || failed <= offset) return
+    const abort = new AbortController()
+    void remote
+      .batchParseStatus({ sessionId, operationId, offset }, abort.signal)
+      .then((result) => {
+        if (abort.signal.aborted) return
+        const view = typedRemoteResult(result)
+        if (view === null || view.operationId !== operationId) return
+        setReceipt({ operationId, offset, failures: view.failures })
+      })
+      .catch((error: unknown) => {
+        if (!abort.signal.aborted) setReceipt({ operationId, offset, error: messageOf(error) })
+      })
+    return () => abort.abort()
+  }, [mayRead, remote, sessionId, operationId, offset, failed, phase])
+
+  const failurePage =
+    mayRead && receipt && receipt.operationId === operationId && receipt.offset === offset
+      ? receipt
+      : undefined
   return {
-    batch,
-    error,
+    batch: batch == null ? batch : { ...batch, failures: failurePage?.failures ?? [] },
+    phase,
+    error: error ?? failurePage?.error,
     offset,
-    setOffset,
-    refresh,
-    accept(next: ZoteroBatchParseView) {
-      setBatch(next)
-      setOffset(0)
-      refresh()
-    },
+    setOffset: (next: number) => setPage({ operationId: operationId ?? '', offset: next }),
+    refresh: observation.refresh,
   }
 }
 

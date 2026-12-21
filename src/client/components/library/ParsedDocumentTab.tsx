@@ -53,6 +53,7 @@ import {
   parseParsedTabAddress,
   type ParsedTabTarget,
   type ParsedTextLane,
+  type ParsedTranslationDestination,
 } from '../../parsed-tab.ts'
 import {
   findParsedPassage,
@@ -91,13 +92,8 @@ import {
 } from '../../reader/rendered-range.ts'
 import { loadLatestParsedTranslation, loadParsedTranslation } from './parsed-translation-storage.ts'
 import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
-import {
-  cancelParsedTranslationForDocument,
-  findParsedTranslationJob,
-  startParsedTranslationJob,
-  subscribeParsedTranslationJobs,
-  type ParsedTranslationJobView,
-} from './parsed-translation-jobs.ts'
+import type { ParsedTranslationJobs, ParsedTranslationJobView } from './parsed-translation-jobs.ts'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ParsedDocumentExcerpt, type ParsedExcerpt } from './ParsedDocumentExcerpt.tsx'
 import {
   useDocumentParseSurface,
@@ -155,6 +151,16 @@ function translationStatusText(
 
 export type { ParsedArtifactRead } from '../../parsed-documents.ts'
 export interface ParsedDocumentTabFace {
+  readonly translations: ParsedTranslationJobs
+  readonly translationDestination?: SnapshotStore<
+    | {
+        readonly sessionId: string
+        readonly artifactId: string
+        readonly fingerprint?: string
+        readonly destination?: ParsedTranslationDestination
+      }
+    | undefined
+  >
   readonly contextMenus: Pick<ContextMenus, 'register' | 'open' | 'close' | 'active'>
   readonly refresh: (address: string) => void
   /**
@@ -579,9 +585,64 @@ function ParsedDocumentView(
   const passage = navigation && 'parsedPassage' in navigation ? navigation.parsedPassage : undefined
   const hasPassage = passage !== undefined
   const requestedLane = passage?.textLane
-  const citedTarget = requestedLane?.kind === 'translation' ? requestedLane.target : undefined
-  const citedEngine = requestedLane?.kind === 'translation' ? requestedLane.engine : undefined
-  const citedRevision = requestedLane?.revision
+  const navigationTranslation =
+    navigation && 'translation' in navigation ? navigation.translation : undefined
+  const navigationTarget = navigationTranslation?.target
+  const navigationEngine = navigationTranslation?.engine
+  const navigationRevision = navigationTranslation?.revision
+  const navigationFingerprint = navigationTranslation?.fingerprint
+  const [requestedTranslation, setRequestedTranslation] = useState<
+    ParsedTranslationDestination | undefined
+  >(navigationTranslation)
+  const destination = requestedTranslation
+  useEffect(() => {
+    setRequestedTranslation(
+      navigationTarget === undefined ||
+        navigationEngine === undefined ||
+        navigationRevision === undefined
+        ? undefined
+        : {
+            target: navigationTarget,
+            engine: navigationEngine,
+            revision: navigationRevision,
+            ...(navigationFingerprint === undefined ? {} : { fingerprint: navigationFingerprint }),
+          },
+    )
+  }, [navigationTarget, navigationEngine, navigationRevision, navigationFingerprint])
+  useEffect(() => {
+    const source = props.translationDestination
+    if (!source || documentArtifactId === undefined) return
+    const receive = () => {
+      const command = source.getSnapshot()
+      if (
+        command === undefined ||
+        command.sessionId !== props.sessionId ||
+        command.artifactId !== documentArtifactId ||
+        (command.fingerprint ?? '') !== (documentFingerprint ?? '')
+      )
+        return
+      source.set(undefined)
+      setRequestedTranslation(
+        command.destination === undefined
+          ? undefined
+          : {
+              ...command.destination,
+              ...(command.destination.fingerprint === undefined && command.fingerprint !== undefined
+                ? { fingerprint: command.fingerprint }
+                : {}),
+            },
+      )
+    }
+    receive()
+    return source.subscribe(receive)
+  }, [props.translationDestination, props.sessionId, documentArtifactId, documentFingerprint])
+  const citedTarget =
+    requestedLane?.kind === 'translation' ? requestedLane.target : destination?.target
+  const citedEngine =
+    requestedLane?.kind === 'translation' ? requestedLane.engine : destination?.engine
+  const citedRevision = requestedLane?.revision ?? destination?.revision
+  const destinationMismatch =
+    destination !== undefined && destination.fingerprint !== documentFingerprint
   useEffect(
     () => tabInfo?.tab.actions?.bindCommands({ refresh: reload }),
     [tabInfo?.tab.actions, reload],
@@ -621,6 +682,18 @@ function ParsedDocumentView(
   }, [documentArtifactId, document, documentView])
   useEffect(() => {
     if (documentArtifactId === undefined) return
+    if (destination !== undefined) {
+      setDocumentTranslation((current) =>
+        current?.revision === destination.revision ? current : undefined,
+      )
+      appliedTranslationJob.current = undefined
+    }
+    if (destinationMismatch) {
+      setDocumentTranslation(undefined)
+      setDocumentView('original')
+      setDocumentTranslationRestoreFailed(true)
+      return
+    }
     let cancelled = false
     const identity = {
       artifactId: documentArtifactId,
@@ -631,14 +704,37 @@ function ParsedDocumentView(
       : loadLatestParsedTranslation(identity)
     void load.then((result) => {
       if (cancelled) return
+      const liveResult = props.translations.find(
+        props.sessionId,
+        documentArtifactId,
+        documentFingerprint,
+        citedRevision,
+      )
+      if (
+        liveResult?.result !== undefined &&
+        (citedTarget === undefined ||
+          (citedTarget === liveResult.target && citedEngine === liveResult.engine))
+      )
+        return
       if (result.kind === 'invalid' || result.kind === 'unavailable') {
         // Report the stored record as a restore failure and keep its bytes.
         setDocumentTranslationRestoreFailed(true)
+        if (destination) setDocumentView('original')
         return
       }
-      if (result.kind === 'missing') return
+      if (result.kind === 'missing') {
+        if (destination) {
+          setDocumentTranslation(undefined)
+          setDocumentView('original')
+          setDocumentTranslationRestoreFailed(true)
+        }
+        return
+      }
       const saved = result.translation
-      if (citedEngine && saved.engine !== citedEngine) return
+      if (citedEngine && saved.engine !== citedEngine) {
+        if (destination) setDocumentTranslationRestoreFailed(true)
+        return
+      }
       const target = ZOTERO_READER_TRANSLATION_LANGUAGES.find((code) => code === saved.target)
       if (target === undefined) return
       setDocumentTranslation({
@@ -655,11 +751,26 @@ function ParsedDocumentView(
     return () => {
       cancelled = true
     }
-  }, [documentArtifactId, documentFingerprint, citedTarget, citedEngine, citedRevision, hasPassage])
+  }, [
+    documentArtifactId,
+    documentFingerprint,
+    citedTarget,
+    citedEngine,
+    citedRevision,
+    hasPassage,
+    destination,
+    destinationMismatch,
+    props.sessionId,
+    props.translations,
+  ])
   useEffect(() => {
-    if (documentArtifactId === undefined) return
+    if (documentArtifactId === undefined || destinationMismatch) return
     const apply = (job: ParsedTranslationJobView | undefined) => {
-      if (job === undefined) return
+      if (job === undefined) {
+        setDocumentTranslationProgress(undefined)
+        setDocumentTranslationDownload(undefined)
+        return
+      }
       if (job.status === 'running') {
         setDocumentTranslationProgress({ done: job.done, total: job.total })
         setDocumentTranslationDownload(job.download)
@@ -696,11 +807,28 @@ function ParsedDocumentView(
         }
       }
     }
-    apply(findParsedTranslationJob(documentArtifactId, documentFingerprint, citedRevision))
-    return subscribeParsedTranslationJobs(() =>
-      apply(findParsedTranslationJob(documentArtifactId, documentFingerprint, citedRevision)),
-    )
-  }, [documentArtifactId, documentFingerprint, citedTarget, citedEngine, citedRevision, hasPassage])
+    const read = () =>
+      apply(
+        props.translations.find(
+          props.sessionId,
+          documentArtifactId,
+          documentFingerprint,
+          citedRevision,
+        ),
+      )
+    read()
+    return props.translations.subscribe(read)
+  }, [
+    documentArtifactId,
+    documentFingerprint,
+    citedTarget,
+    citedEngine,
+    citedRevision,
+    hasPassage,
+    destinationMismatch,
+    props.sessionId,
+    props.translations,
+  ])
   useEffect(() => {
     setLocateError(false)
     return () => pdfJump.current?.abort()
@@ -971,7 +1099,10 @@ function ParsedDocumentView(
     if (passage.textRange || passage.markdownRange) {
       if (
         passage.fingerprint !== document.metadata.fingerprint ||
-        passage.attachmentRef !== document.metadata.sourceRef
+        (passage.sourceId !== undefined && passage.sourceId !== document.metadata.sourceId) ||
+        (passage.generation !== undefined && passage.generation !== document.metadata.generation) ||
+        (passage.attachmentRef !== undefined &&
+          passage.attachmentRef !== document.metadata.sourceRef)
       ) {
         setPassageStatus('parsedPassageChanged')
         return
@@ -1202,8 +1333,15 @@ function ParsedDocumentView(
     ? translationStatusText(t, documentTranslationProgress, documentTranslationDownload)
     : undefined
   const cancelDocumentTranslation = () => {
-    if (documentArtifactId !== undefined)
-      cancelParsedTranslationForDocument(documentArtifactId, documentFingerprint)
+    if (documentArtifactId !== undefined) {
+      const viewed = props.translations.find(
+        props.sessionId,
+        documentArtifactId,
+        documentFingerprint,
+        citedRevision,
+      )
+      if (viewed) props.translations.cancel(props.sessionId, viewed.id)
+    }
     setDocumentTranslationProgress(undefined)
     setDocumentTranslationDownload(undefined)
   }
@@ -1212,13 +1350,14 @@ function ParsedDocumentView(
     const model = engine === 'model' ? translate : undefined
     const browser = engine === 'browser' ? browserTranslator : undefined
     if ((engine === 'model' && !model) || (engine === 'browser' && !browser)) return
+    setRequestedTranslation(undefined)
     setDocumentTranslationPickerOpen(false)
     setDocumentTranslationProgress({ done: 0, total: 0 })
     setDocumentTranslationDownload(undefined)
     const cacheKey = `${target}:${engine}`
     const cache = documentTranslationCache.current.get(cacheKey) ?? new Map<string, string>()
     documentTranslationCache.current.set(cacheKey, cache)
-    startParsedTranslationJob({
+    props.translations.start({
       sessionId: props.sessionId,
       artifactId: document.metadata.artifactId,
       ...(document.metadata.fingerprint === undefined

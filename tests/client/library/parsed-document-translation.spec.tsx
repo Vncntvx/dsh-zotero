@@ -7,7 +7,6 @@ import {
   clearParsedTranslation,
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
-import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import type { ResolvedReaderConfig } from '../../../src/contract.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { mockT } from '../helpers/mock-translate.ts'
@@ -24,7 +23,6 @@ afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
-  clearParsedTranslationJobs()
   await clearParsedTranslation({
     artifactId: METADATA.artifactId,
     fingerprint: METADATA.fingerprint,
@@ -125,6 +123,11 @@ it('translates the whole Markdown document and switches between source and trans
   sourceScroll.scrollTop = 400
   fireEvent.scroll(sourceScroll)
   expect(translationScroll.scrollTop).toBe(300)
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+
+  translationScroll.scrollTop = 100
+  fireEvent.scroll(translationScroll)
+  expect(sourceScroll.scrollTop).toBeCloseTo(133.333, 2)
 
   fireEvent.click(screen.getByRole('tab', { name: mockT('parsedViewTranslation') }))
   const translationPanel = screen.getByRole('tabpanel')
@@ -354,47 +357,4 @@ it('restores the original scroll position after unmounting its Markdown', async 
 
   expect(within(originalPanel()!).getByText('Selected paragraph 0.')).toBeDefined()
   expect(scroller.scrollTop).toBe(137)
-})
-
-it('raises a failed translation as a shell notice instead of a panel banner', async () => {
-  const actions = composer()
-  const runtime = await parsedRuntime(
-    documentRead('# Heading\n\nOne paragraph.', { title: 'Paper' }),
-  )
-  owned.push(runtime)
-  const translate = vi.fn(async () => {
-    throw new Error('model unavailable')
-  })
-  const readerSnapshot = { status: 'ready' as const, value: config }
-  const readerConfig = {
-    subscribe: () => () => {},
-    getSnapshot: () => readerSnapshot,
-  }
-  const session = {
-    removed: false,
-    subagent: null,
-    running: false,
-    openState: 'open',
-    blank: false,
-  }
-  const defaults = runtime.props({ actions })
-  render(
-    <ParsedDocumentTab
-      {...({
-        ...defaults,
-        readerConfig,
-        translate,
-        useRemoteAccess: () => true,
-        useSession: (selector: (snapshot: typeof session) => unknown) => selector(session),
-      } as typeof defaults)}
-    />,
-  )
-  await screen.findByText('One paragraph.')
-  fireEvent.click(screen.getByRole('button', { name: mockT('parsedTranslateDocument') }))
-  fireEvent.click(
-    await screen.findByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
-  )
-
-  await waitFor(() => expect(runtime.notify).toHaveBeenCalledWith(mockT('parsedTranslationFailed')))
-  expect(screen.queryByText(mockT('parsedTranslationFailed'))).toBeNull()
 })

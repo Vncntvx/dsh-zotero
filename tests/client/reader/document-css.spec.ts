@@ -74,3 +74,19 @@ it('prevents snapshot rules from styling the shadow host', () => {
     snapshotDocumentCss(':host{display:none}:host-context(main) p{color:red}p{color:blue}'),
   ).toBe('p{color:blue}')
 })
+
+it('snapshots inline declarations, turns camel case and drops raw or image sources', () => {
+  expect(snapshotInlineStyle('color:red;font-size:12px;--custom: 1')).toEqual({
+    color: 'red',
+    fontSize: '12px',
+    '--custom': '1',
+  })
+  expect(snapshotInlineStyle('background:image-set(url(https://example.org/a.png))')).toEqual({})
+  expect(
+    snapshotInlineStyle('color: red !important; background: url(https://example.org/a.png)'),
+  ).toEqual({ color: 'red', background: 'url(about:invalid)' })
+  expect(neutralizeInlineStyle('color:red;font-size:12px')).toBe('color:red;font-size:12px')
+  expect(neutralizeInlineStyle('background:image(url(https://example.org/a.png))')).toBe('')
+  expect(snapshotDocumentCss([' ', 'p{color:red}', ''])).toBe('p{color:red}')
+  expect(snapshotDocumentCss('p{color:rgb(1,2,3)}')).toContain('p{color:rgb(1,2,3)}')
+})

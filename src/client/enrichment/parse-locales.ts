@@ -1,3 +1,9 @@
+import {
+  ZOTERO_PARSE_JOB_LABEL,
+  ZOTERO_PARSE_PHASE_LABELS,
+  ZOTERO_REBUILD_INDEX_JOB_LABEL,
+} from '../../constants.ts'
+
 export function formatParseFileLimit(bytes: number): string {
   const megabytes = bytes / (1024 * 1024)
   return `${Number.isInteger(megabytes) ? megabytes : megabytes.toFixed(1)} MB`
@@ -5,7 +11,7 @@ export function formatParseFileLimit(bytes: number): string {
 
 /** Standalone locale additions; the composition root merges these into its locale map. */
 export const parseEn = {
-  parseTitle: 'Parse document with MinerU',
+  parseTitle: ZOTERO_PARSE_JOB_LABEL,
   parseClose: 'Close',
   parseTarget: 'Selected document',
   parseUrl: 'Public PDF URL',
@@ -25,6 +31,12 @@ export const parseEn = {
   parseCancel: 'Cancel parsing',
   parseCancelRequested: 'Cancelling…',
   parseInProgress: 'Parsing in progress',
+  parseReadingPdf: ZOTERO_PARSE_PHASE_LABELS.acquiring,
+  parseUploadingPdf: ZOTERO_PARSE_PHASE_LABELS.uploading,
+  parseMineruRunning: ZOTERO_PARSE_PHASE_LABELS.waiting,
+  parseDownloadingResult: ZOTERO_PARSE_PHASE_LABELS.downloading,
+  parseValidatingResult: ZOTERO_PARSE_PHASE_LABELS.validating,
+  parseSavingResult: ZOTERO_PARSE_PHASE_LABELS.writing,
   parseCloseHint:
     'Parsing is in progress in the background. To stop, please click "Cancel Parsing".',
   parseChecking: 'Checking existing artifacts…',
@@ -58,7 +70,7 @@ export const parseEn = {
   indexLoading: 'Checking full-text search…',
   indexOffline: 'Reconnect to check full-text search',
   indexUnavailable: 'Full-text search status unavailable',
-  indexRebuild: 'Rebuild full-text search index',
+  indexRebuild: ZOTERO_REBUILD_INDEX_JOB_LABEL,
   indexWaiting: 'Preparing to rebuild full-text search…',
   indexRunning: 'Rebuilding full-text search · {done}/{total}',
   indexStopping: 'Cancelling the search rebuild…',
@@ -69,6 +81,7 @@ export const parseEn = {
   batchProgress: 'Batch parsing progress',
   batchProgressCount: 'Batch parsing · {done}/{total} processed',
   batchProgressPaused: 'Batch progress unavailable',
+  batchResultReplaced: 'This parsing batch is no longer available.',
   batchViewProgress: 'View progress',
   batchLibrary: 'Zotero library',
   batchPersonal: 'My Library',
@@ -91,7 +104,7 @@ export const parseEn = {
     '{done}/{total} processed · {parsed} parsed · {reused} reused · {failed} failed · {skipped} skipped',
   batchCurrent: 'Processing {title}',
   batchCloseHint:
-    'PDFs are processed one at a time in the background. You can reopen this dialog to check progress.',
+    'PDFs are processed one at a time. Check progress or stop the batch in the Session panel.',
   batchNew: 'New batch',
   batchResultFailed: 'Batch stopped',
 } as const
@@ -115,6 +128,12 @@ export const parseZh: Record<keyof typeof parseEn, string> = {
   parseCancel: '取消解析',
   parseCancelRequested: '正在取消…',
   parseInProgress: '正在解析',
+  parseReadingPdf: '读取 PDF',
+  parseUploadingPdf: '上传 PDF 到 MinerU',
+  parseMineruRunning: 'MinerU 正在解析文档',
+  parseDownloadingResult: '下载解析结果',
+  parseValidatingResult: '校验解析结果',
+  parseSavingResult: '保存解析产物',
   parseCloseHint: '解析正在后台进行，如需停止请点击「取消解析」',
   parseChecking: '正在检查已有产物…',
   parseSubmitting: '正在提交…',
@@ -146,7 +165,7 @@ export const parseZh: Record<keyof typeof parseEn, string> = {
   indexLoading: '正在检查全文检索状态…',
   indexOffline: '重新连接后可查看全文检索状态',
   indexUnavailable: '暂时无法查看全文检索状态',
-  indexRebuild: '重建全文检索索引',
+  indexRebuild: '重建已解析文档的全文检索索引',
   indexWaiting: '正在准备重建全文检索…',
   indexRunning: '正在重建全文检索 · {done}/{total} 篇',
   indexStopping: '正在取消重建…',
@@ -157,6 +176,7 @@ export const parseZh: Record<keyof typeof parseEn, string> = {
   batchProgress: '批量解析进度',
   batchProgressCount: '批量解析 · 已处理 {done}/{total} 份',
   batchProgressPaused: '暂时无法更新批量解析进度',
+  batchResultReplaced: '此解析批次已被替换或不再可用',
   batchViewProgress: '查看进度',
   batchLibrary: 'Zotero 文献库',
   batchPersonal: '我的文献库',
@@ -178,7 +198,7 @@ export const parseZh: Record<keyof typeof parseEn, string> = {
   batchSummary:
     '已处理 {done}/{total} 份 · 解析 {parsed} · 复用 {reused} · 失败 {failed} · 跳过 {skipped}',
   batchCurrent: '正在处理《{title}》',
-  batchCloseHint: 'PDF 在后台逐份处理。可关闭此窗口，稍后重新打开查看进度',
+  batchCloseHint: 'PDF 在后台逐份处理，可在会话面板查看进度或停止整批',
   batchNew: '新建批次',
   batchResultFailed: '批量解析已停止',
 }

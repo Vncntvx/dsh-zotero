@@ -123,6 +123,7 @@ import {
 } from './parse-jobs.js'
 import { resolveMineruToken } from './credentials.js'
 import { sourceKeyOf, stampMatches } from './source-stamp.js'
+import { artifactIdOf } from '../contract.js'
 import { canonicalSourceIdentityOf } from './identity.js'
 import { ParsedIndex } from './parsed-index.js'
 import { registerParsedSearchTool } from './search-parsed-tool.js'
@@ -671,6 +672,31 @@ export class EnrichmentService extends ZoteroRemoteService {
       lookup: async (input, signal, observe) => await this.lookup(input, signal, observe),
       lookupArtifact: async (artifactId, signal, observe) =>
         await this.lookupArtifact(artifactId, signal, observe),
+      lookupLocalArtifactFacts: async (attachmentRef, fingerprint, signal) => {
+        const cfg = resolveEnrichmentConfig(this.config)
+        const store = await this.storeFactory(cfg, false)
+        const generation = store.stableGeneration
+        if (generation === undefined) return undefined
+        const record = await store.sourceRecord(
+          sourceKeyOf(canonicalSourceIdentityOf(attachmentRef)),
+        )
+        if (record === undefined) return undefined
+        const metadata = await store.metadataFor(record)
+        signal.throwIfAborted()
+        if (
+          metadata?.contentFingerprint !== fingerprint ||
+          store.stableGeneration !== generation ||
+          resolveEnrichmentConfig(this.config).outputDir !== cfg.outputDir
+        )
+          return undefined
+        const artifactId = artifactIdOf(record.cacheKey)
+        return artifactId === undefined
+          ? undefined
+          : {
+              artifactId,
+              ...(metadata.pageCount === undefined ? {} : { pageCount: metadata.pageCount }),
+            }
+      },
     }
 
     // This component ships its own settings page; the schema-generated page
@@ -1144,7 +1170,16 @@ export class EnrichmentService extends ZoteroRemoteService {
     signal: AbortSignal,
   ): Promise<ZoteroBatchParseView | null> {
     signal.throwIfAborted()
-    return this.parsing.batchParseStatus(request.sessionId, request.offset, this.ctx)
+    return this.parsing.batchParseStatus(
+      request.sessionId,
+      request.offset,
+      this.ctx,
+      request.operationId,
+    )
+  }
+
+  watchBatchParse(request: ZoteroSessionRequestView, signal: AbortSignal) {
+    return this.parsing.watchBatchParse(request.sessionId, signal, this.ctx)
   }
 
   async cancelBatchParse(
@@ -1312,6 +1347,7 @@ export class EnrichmentService extends ZoteroRemoteService {
     return {
       metadata: {
         sourceId: meta.sourceId,
+        generation: meta.generation,
         ...(input.source.kind === 'local' ? { sourceRef: input.source.attachmentRef } : {}),
         targetLabel,
         mode: meta.mode,

@@ -29,6 +29,42 @@ export async function readCompleteResult(
   return value['data']
 }
 
+export type RecordedJobStatus =
+  'running' | 'stopping' | 'completed' | 'failed' | 'killed' | 'unknown'
+
+export interface RecordedJobResult {
+  readonly status: RecordedJobStatus
+  readonly detail?: string
+  readonly hasResult: boolean
+  readonly card?: Record<string, unknown>
+}
+
+export async function readRecordedJob(
+  sessionId: string,
+  seq: number,
+  signal: AbortSignal,
+): Promise<RecordedJobResult> {
+  const query = new URLSearchParams({
+    sessionId,
+    seq: String(seq),
+    index: '0',
+    view: 'scholarly-job',
+  })
+  const response = await fetch(`/api/zotero/result?${query}`, { signal })
+  if (!response.ok) throw new Error(`Job result read failed (${response.status})`)
+  const value: unknown = await response.json()
+  if (!isRecord(value)) throw new Error('Invalid job status')
+  const { status } = value
+  if (status !== 'completed' && status !== 'failed' && status !== 'killed' && status !== 'unknown')
+    throw new Error('Invalid job status')
+  return {
+    status,
+    detail: typeof value.detail === 'string' ? value.detail : undefined,
+    hasResult: value.hasResult === true,
+    card: isRecord(value.card) ? value.card : undefined,
+  }
+}
+
 /** Preserve native export text, including whitespace; citation mode owns per-ref HTML. */
 export function rawExportText(data: Record<string, unknown>): string | undefined {
   if (typeof data['text'] === 'string') return data['text']

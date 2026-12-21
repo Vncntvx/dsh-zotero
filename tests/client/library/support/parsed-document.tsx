@@ -25,6 +25,7 @@ import {
 import { attachmentRef } from '../../../helpers/server/keys.ts'
 import { mockT } from '../../helpers/mock-translate.ts'
 import { observable, parseJobs, parseRemote } from '../../helpers/parse-ports.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 export const SESSION = 'parsed-session'
 export const REF = attachmentRef('PDF00001')
@@ -137,11 +138,23 @@ export function composer() {
   }
 }
 
+import { createParsedTranslationJobs } from '../../../../src/client/components/library/parsed-translation-jobs.ts'
+
 export async function parsedRuntime(
   read: ParsedArtifactRead,
   options?: ConstructorParameters<typeof ParsedDocuments>[3],
   initialAccess = true,
 ) {
+  const translations = createParsedTranslationJobs()
+  const translationDestination = createSnapshotStore<
+    | {
+        readonly sessionId: string
+        readonly artifactId: string
+        readonly fingerprint?: string
+        readonly destination?: import('../../../../src/client/parsed-tab.ts').ParsedTranslationDestination
+      }
+    | undefined
+  >(undefined)
   const menu = await contextMenuRuntime()
   const access = observable(initialAccess)
   const failures = vi.fn()
@@ -187,6 +200,7 @@ export async function parsedRuntime(
       item?: ParsedDocumentTabProps['item']
       title?: string
       passage?: import('../../../../src/client/parsed-tab.ts').ParsedPassage
+      translation?: import('../../../../src/client/parsed-tab.ts').ParsedTranslationDestination
       locatePdf?: ParsedDocumentTabProps['locatePdf']
       itemRef?: string
       address?: string
@@ -195,6 +209,8 @@ export async function parsedRuntime(
     ({
       t: mockT,
       contextMenus: menu.menus,
+      translations,
+      translationDestination,
       sessionId: SESSION,
       refresh: (address: string) => documents.refresh(address),
       documents,
@@ -217,6 +233,7 @@ export async function parsedRuntime(
             params: {
               title: options.title ?? 'Paper',
               ...(options.passage ? { parsedPassage: options.passage } : {}),
+              ...(options.translation ? { translation: options.translation } : {}),
               ...(options.itemRef ? { item: options.itemRef } : {}),
             },
           },
@@ -246,6 +263,7 @@ export async function parsedRuntime(
   return {
     contextMenus: menu.menus,
     source,
+    translationDestination,
     access,
     documents,
     failures,
@@ -257,6 +275,7 @@ export async function parsedRuntime(
     mount: (options?: Parameters<typeof props>[0]) =>
       render(<ParsedDocumentTab {...props(options)} />),
     async dispose() {
+      translations.dispose()
       abort.abort()
       await Promise.all([settled, menu.dispose()])
     },

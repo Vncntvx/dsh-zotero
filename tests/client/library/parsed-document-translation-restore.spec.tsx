@@ -9,7 +9,6 @@ import {
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
 import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
-import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { documentRead, METADATA, parsedRuntime } from './support/parsed-document.tsx'
 
@@ -18,7 +17,6 @@ afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
-  clearParsedTranslationJobs()
   await clearParsedTranslation({
     artifactId: METADATA.artifactId,
     fingerprint: METADATA.fingerprint,
@@ -98,4 +96,38 @@ it('reports a translation store it cannot read instead of a cache miss', async (
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe(mockT('parsedTranslationRestoreFailed'))
   expect(screen.getByText('Source text.')).toBeTruthy()
+})
+
+it('opens the exact translation revision named by the activity instead of the newest save', async () => {
+  const artifact = { artifactId: METADATA.artifactId, fingerprint: METADATA.fingerprint }
+  const revision = '647c80f9-9edd-4edc-a428-087a931a0612'
+  const translation = {
+    fingerprint: artifact.fingerprint,
+    target: 'en',
+    engine: 'model',
+    revision,
+  } as const
+  await saveParsedTranslation({ ...artifact, ...translation, text: 'Activity result.' })
+  const otherRevision = '9a01060c-4b25-4e9a-a746-0440e55449e2'
+  await saveParsedTranslation({
+    ...artifact,
+    target: 'en',
+    engine: 'browser',
+    revision: otherRevision,
+    text: 'Other result.',
+  })
+  const runtime = await parsedRuntime(documentRead('Source text.'))
+  owned.push(runtime)
+  runtime.mount({ translation })
+  expect(await screen.findByText('Activity result.')).toBeTruthy()
+  expect(screen.queryByText('Other result.')).toBeNull()
+  runtime.translationDestination.set({
+    sessionId: 'parsed-session',
+    artifactId: artifact.artifactId,
+    fingerprint: artifact.fingerprint,
+    destination: { target: 'en', engine: 'browser', revision: otherRevision },
+  })
+  expect(await screen.findByText('Other result.')).toBeTruthy()
+  expect(screen.queryByText('Activity result.')).toBeNull()
+  expect(runtime.translationDestination.getSnapshot()).toBeUndefined()
 })

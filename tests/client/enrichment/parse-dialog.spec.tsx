@@ -97,8 +97,7 @@ describe('ParseDocumentDialog confirmation', () => {
     expect(screen.getByRole('dialog', { name: parseEn.parseTitle })).toBeDefined()
     expect(screen.getByText(PARSE_SELECTION.label!)).toBeDefined()
     expect(screen.getByText(parseEn.parseModeFree)).toBeDefined()
-    // The provider's product name comes from the dictionary, so a copy review
-    // sees it with the rest of the dialog.
+    // The provider's product name comes from the dictionary, like the rest of the dialog copy.
     expect(screen.getByText(parseEn.parseProviderValue)).toBeDefined()
     expect(screen.getByText(/10 MB.*20 pages/)).toBeDefined()
     // The pre-submit form carries one limits line and one cancel hint, not a
@@ -171,22 +170,11 @@ describe('ParseDocumentDialog job controls', () => {
     expect(world.remote.startDocumentParse).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the roster phase as one status line, then a single cancelling line', async () => {
+  it('shows one cancelling line after a kill is admitted', async () => {
     const world = mount()
     await settle()
     fireEvent.click(screen.getByRole('button', { name: parseEn.parseConfirm }))
     await settle()
-    act(() =>
-      world.state.publish({
-        rows: { [PARSE_SESSION]: [parseJob({ progress: 'MinerU 解析中' })] },
-        observed: {},
-      }),
-    )
-    // The real phase is the whole status line: no vague prefix stacked on it,
-    // and no percentage the host never reported.
-    expect(screen.getByRole('status').textContent).toBe('MinerU 解析中')
-    expect(screen.queryByText(parseEn.parseRunning)).toBeNull()
-    expect(screen.queryByRole('progressbar')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: parseEn.parseCancel }))
     await settle()
     expect(world.jobs.kill).toHaveBeenCalledWith(PARSE_SESSION, PARSE_JOB)
@@ -194,22 +182,31 @@ describe('ParseDocumentDialog job controls', () => {
     expect(screen.getByText(parseEn.parseCloseHint)).toBeDefined()
   })
 
-  it('keeps a terminal job status instead of a stale roster phase', async () => {
+  it('keeps completion visible after a cancellation request', async () => {
     const world = mount()
     await settle()
     fireEvent.click(screen.getByRole('button', { name: parseEn.parseConfirm }))
     await settle()
+    fireEvent.click(screen.getByRole('button', { name: parseEn.parseCancel }))
+    await settle()
     act(() =>
       world.state.publish({
         rows: {
-          [PARSE_SESSION]: [parseJob({ status: 'completed', progress: 'MinerU 解析中' })],
+          [PARSE_SESSION]: [parseJob({ status: 'completed', progress: 'Opaque host status' })],
         },
         observed: {},
       }),
     )
     const result = document.querySelector('[aria-live="polite"]')!
     expect(result.querySelector('[role="status"]')?.textContent).toBe(parseEn.parseCompleted)
-    expect(screen.queryByText('MinerU 解析中')).toBeNull()
+    world.remote.documentParseReceipt.mockResolvedValueOnce({
+      ok: true,
+      value: { kind: 'completed', receipt: parseReceipt() },
+    })
+    fireEvent.click(screen.getByRole('button', { name: parseEn.parseReconnect }))
+    await settle()
+    act(() => world.state.publish({ rows: {}, observed: {} }))
+    expect(result.querySelector('[role="status"]')?.textContent).toBe(parseEn.parseCompleted)
   })
 
   it('survives StrictMode effect replay and unmount cleanup without a kill', async () => {

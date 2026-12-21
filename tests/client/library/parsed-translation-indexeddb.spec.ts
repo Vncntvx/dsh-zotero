@@ -189,3 +189,60 @@ it('leaves the store untouched when no oldest records are requested', async () =
   await persistence.removeOldest(-1)
   expect(await persistence.load(record.key)).toEqual(record)
 })
+
+function failingStore(mode: 'tx-error' | 'tx-abort' | 'request-error'): IDBFactory {
+  const request = {
+    onupgradeneeded: null,
+    onsuccess: null,
+    onerror: null,
+    onblocked: null,
+    result: undefined as unknown,
+    error: new Error('open failed'),
+  }
+  const db = {
+    onversionchange: null,
+    objectStoreNames: { contains: () => true },
+    transaction() {
+      const tx: Record<string, unknown> = { error: undefined as unknown, objectStore: undefined }
+      tx.objectStore = () => ({
+        get: () => {
+          const getRequest = {
+            onsuccess: null as unknown,
+            onerror: null as unknown,
+            error: null as unknown,
+            result: undefined,
+          }
+          if (mode === 'request-error')
+            queueMicrotask(() => (getRequest.onerror as (() => void) | null)?.())
+          else if (mode === 'tx-abort')
+            queueMicrotask(() => (tx.onabort as (() => void) | null)?.())
+          else queueMicrotask(() => (tx.onerror as (() => void) | null)?.())
+          return getRequest
+        },
+      })
+      return tx
+    },
+  }
+  return {
+    open() {
+      queueMicrotask(() => {
+        request.result = db
+        ;(request.onupgradeneeded as (() => void) | null)?.()
+        ;(request.onsuccess as (() => void) | null)?.()
+      })
+      return request as unknown as IDBOpenDBRequest
+    },
+  } as unknown as IDBFactory
+}
+
+it('reports transaction errors, aborts and request errors', async () => {
+  await expect(
+    createIndexedDbPersistence({ factory: failingStore('tx-error') }).load('k'),
+  ).rejects.toThrow('IndexedDB transaction failed.')
+  await expect(
+    createIndexedDbPersistence({ factory: failingStore('tx-abort') }).load('k'),
+  ).rejects.toThrow('IndexedDB transaction aborted.')
+  await expect(
+    createIndexedDbPersistence({ factory: failingStore('request-error') }).load('k'),
+  ).rejects.toThrow('IndexedDB request failed.')
+})

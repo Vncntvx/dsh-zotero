@@ -180,6 +180,7 @@ export async function storedMetadata(
     ...(currentArtifactId !== undefined ? { currentArtifactId } : {}),
     metadata: {
       sourceId: meta.sourceId,
+      generation: meta.generation,
       targetLabel: meta.identity,
       mode: meta.mode,
       artifactId: cacheKey,

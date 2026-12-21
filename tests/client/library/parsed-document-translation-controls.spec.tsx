@@ -55,4 +55,9 @@ it('renders translation choices through the content control with an accessible d
   expect(document.getElementById(descriptionId!)?.textContent).toContain(
     mockT('parsedTranslationModelDescription'),
   )
+  fireEvent.click(screen.getByRole('button', { name: mockT('cancel') }))
+  expect(
+    screen.queryByRole('button', { name: new RegExp(mockT('parsedTranslationModel')) }),
+  ).toBeNull()
+  expect(screen.getByText('Source text.')).toBeTruthy()
 })

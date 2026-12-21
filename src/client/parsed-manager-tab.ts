@@ -9,6 +9,12 @@ export const PARSED_MANAGER_TAB_KIND = 'zotero-parsed-manager'
 /** The address glob the manager tab matches. */
 export const PARSED_MANAGER_TAB_PATTERN = 'dsh-resource://zotero-parsed-manager/**'
 
+declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
+  interface SidebarRightResourceParamsMap {
+    'zotero-parsed-manager': { readonly batchOperationId?: string }
+  }
+}
+
 const PREFIX = 'dsh-resource://zotero-parsed-manager/'
 
 interface ParsedManagerTabTarget {

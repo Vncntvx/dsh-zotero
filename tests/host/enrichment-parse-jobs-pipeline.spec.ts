@@ -218,9 +218,26 @@ describe('parse job real document pipeline', () => {
     const firstRequest = parseRequest()
     const first = await host.helper.startDocumentParse(firstRequest, parseSignal())
     await entered.promise
-    const second = await host.helper.startDocumentParse(parseRequest('parse-other'), parseSignal())
-    expect(second.generation).toBe(first.generation)
-    blocked.resolve()
+    const secondRequest = parseRequest('parse-other')
+    const second = await host.helper.startDocumentParse(secondRequest, parseSignal())
+    try {
+      expect(second.generation).toBe(first.generation)
+      expect(
+        host.ctx.jobs.get(JobId(second.jobId), SessionId(secondRequest.sessionId)).progress,
+      ).toBe('Reading PDF')
+      await expect(
+        host.helper.documentParseReceipt(
+          { sessionId: secondRequest.sessionId, operationId: secondRequest.operationId },
+          parseSignal(),
+        ),
+      ).resolves.toMatchObject({
+        kind: 'pending',
+        jobId: second.jobId,
+        phase: 'acquiring',
+      })
+    } finally {
+      blocked.resolve()
+    }
     expect(
       (await host.ctx.jobs.wait(JobId(first.jobId), 5000, SessionId('parse-owner'))).status,
     ).toBe('completed')

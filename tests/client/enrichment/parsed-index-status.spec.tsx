@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { en } from '../../../src/client/locales.ts'
+import { en, zh } from '../../../src/client/locales.ts'
 import { ParsedIndexStatus } from '../../../src/client/enrichment/parsed-manager/ParsedIndexStatus.tsx'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
@@ -62,7 +62,7 @@ it('shows real rebuild progress and cancels the owning job', async () => {
     return { ok: true, value: 'requested' } as const
   })
   const notify = vi.fn()
-  render(
+  const surface = (t: typeof en | typeof zh) => (
     <ParsedIndexStatus
       remote={remote}
       jobs={{ kill } as never}
@@ -72,10 +72,17 @@ it('shows real rebuild progress and cancels the owning job', async () => {
       cancelAllowed
       connected
       notify={notify}
-      t={makeTranslate(en)}
-    />,
+      t={makeTranslate(t)}
+    />
   )
+  const view = render(surface(en))
   await screen.findByText('Rebuilding full-text search · 3/4')
+  const statusReads = remote.parsedIndexStatus.mock.calls.length
+  view.rerender(surface(zh))
+  expect(screen.getByRole('status').textContent).toBe('正在重建全文检索 · 3/4 篇')
+  view.rerender(surface(en))
+  expect(screen.getByRole('status').textContent).toBe('Rebuilding full-text search · 3/4')
+  expect(remote.parsedIndexStatus).toHaveBeenCalledTimes(statusReads)
   expect(screen.queryByText('Stale search entries (1)')).not.toBeNull()
   fireEvent.click(screen.getByRole('button', { name: en.indexCancel }))
   await vi.waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith(en.indexCancelled))

@@ -11,7 +11,11 @@ import {
 } from '../tools/validate.js'
 import { invalidArgs } from '../errors.js'
 import { parseSupportedRef } from '../refs.js'
-import { boundedPresentationMeta } from '../presentation-meta.js'
+import {
+  boundedPresentationMeta,
+  MAX_PRESENTATION_META_BYTES,
+  presentationMetaBytes,
+} from '../presentation-meta.js'
 import type { ToolWrapper } from '../result-delivery.js'
 import type { ParsedIndex, ParsedScope } from './parsed-index.js'
 
@@ -71,7 +75,7 @@ export function registerParsedSearchTool(
       defineZoteroTool({
         name: PARSED_SEARCH_TOOL,
         description:
-          'Find lexical evidence in stored MinerU Markdown in an explicit Zotero library, collection, or set of artifact ids. Give up to three alternate phrasings for the same question. Results provide up to three verbatim passages per source with UTF-16 offsets and coverage of stored artifacts. Use zotero_retrieve with the artifactId to read surrounding text.',
+          'Find lexical evidence in stored MinerU Markdown by library, collection or artifact IDs. Supply up to three alternate phrasings. Report coverage and retain artifactId, generation and verbatim UTF-16 offsets for each passage used.',
         parameters: {
           query: { ...text, required: true },
           queryVariants: { type: 'array', items: text },
@@ -128,9 +132,10 @@ export function registerParsedSearchTool(
             const evidenceRefs = [
               ...new Set(passages.map((p) => p.itemRef ?? p.attachmentRef ?? p.artifactId)),
             ].slice(0, 12)
-            return boundedPresentationMeta(
+            const meta = boundedPresentationMeta(
               {
                 mode: 'parsedSearch',
+                card: { version: 1 },
                 coverage,
                 total: passages.length,
                 evidenceRefs,
@@ -140,6 +145,9 @@ export function registerParsedSearchTool(
                   ...(p.attachmentRef === undefined ? {} : { attachmentRef: p.attachmentRef }),
                   preview: p.text.slice(0, 160),
                   previewTruncated: p.text.length > 160,
+                  heading: p.heading,
+                  ...(p.itemRef === undefined ? {} : { itemRef: p.itemRef }),
+                  ...(p.text.length <= 160 ? { text: p.text } : {}),
                   matchKind: 'lexical',
                   textFormat: 'markdown',
                   start: p.start,
@@ -157,6 +165,9 @@ export function registerParsedSearchTool(
               },
               ['items'],
             )
+            if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return meta
+            const inline = { ...meta, cardData: { coverage, passages } }
+            return presentationMetaBytes(inline) <= MAX_PRESENTATION_META_BYTES ? inline : meta
           },
           render(_args, result) {
             const { coverage, passages } = result

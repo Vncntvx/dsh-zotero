@@ -188,9 +188,10 @@ function terminal(job: JobView | undefined): boolean {
   return job !== undefined && ['completed', 'failed', 'killed'].includes(job.status)
 }
 
-/** Progress is the jobs roster's projection; it is never inferred from a local timer. */
-export function documentParseProgress(state: DocumentParseState): string | undefined {
-  return state.job?.progress ? documentParseText(state.job.progress) : undefined
+/** Raw roster text is only a change signal; the receipt owns the phase. */
+function receiptSignal(job: JobView | undefined): string | undefined {
+  if (job === undefined || (!terminal(job) && job.progress === undefined)) return
+  return JSON.stringify([job.id, job.status, job.progress])
 }
 
 /**
@@ -212,7 +213,7 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
   private releaseObservation?: () => void
   private unsubscribeJobs?: () => void
   private observedId?: string
-  private terminalRead?: string
+  private receiptReadKey?: string
   private disposed = false
 
   constructor(
@@ -279,7 +280,7 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     }
     this.patch({ open: true, targetLabel: documentParseLabel(selection.target, selection.label) })
     this.refreshGate()
-    this.attachJobs()
+    this.attachJobs(false)
     void this.refresh()
   }
 
@@ -297,7 +298,13 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     if (this.disposed) return
     this.stopReads()
     this.detachJobs()
-    this.patch({ open: false, checking: false })
+    this.patch({
+      open: false,
+      checking: false,
+      job: undefined,
+      observationError: undefined,
+      ...(this.state.receipt?.kind === 'pending' ? { receipt: undefined } : {}),
+    })
   }
 
   dispose(): void {
@@ -346,7 +353,6 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     }
     const epoch = this.epoch
     const sequence = ++this.startSequence
-    this.terminalRead = undefined
     this.stopReads()
     this.releaseObservation?.()
     this.releaseObservation = undefined
@@ -374,7 +380,7 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
       if (!this.current(epoch) || sequence !== this.startSequence) return
       this.patch({ operation, submitting: false })
       if (this.state.open) {
-        this.attachJobs()
+        this.attachJobs(false)
         await this.readReceipt()
       }
     } catch (error) {
@@ -451,12 +457,13 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
       failure: undefined,
       job: undefined,
       observationError: undefined,
+      ...(this.state.receipt?.kind === 'pending' ? { receipt: undefined } : {}),
       ...(newGeneration
         ? { operation: undefined, artifact: undefined, receipt: undefined, cancelRequested: false }
         : {}),
     })
     this.refreshGate()
-    this.attachJobs()
+    this.attachJobs(false)
     if (this.state.open) void this.refresh()
   }
 
@@ -512,14 +519,15 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     }
   }
 
-  private async readReceipt(): Promise<void> {
+  private async readReceipt(background = false): Promise<void> {
     const operation = this.state.operation
     if (!operation || !this.canRead()) return
     const epoch = this.epoch
     const sequence = ++this.receiptSequence
     this.receiptAbort?.abort()
     const abort = (this.receiptAbort = new AbortController())
-    this.patch({ checking: true, failure: undefined })
+    const key = (this.receiptReadKey = receiptSignal(this.state.job))
+    if (!background) this.patch({ checking: true, failure: undefined })
     try {
       const receipt = typedRemoteResult(
         await this.remote.documentParseReceipt(
@@ -528,21 +536,42 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
         ),
       )
       if (!this.current(epoch) || sequence !== this.receiptSequence || !this.state.open) return
+      const currentJob = this.state.job
+      if (
+        receipt.kind === 'pending' &&
+        currentJob?.id === receipt.jobId &&
+        currentJob.status === 'running' &&
+        currentJob.progress !== undefined &&
+        receiptSignal(currentJob) !== key
+      )
+        return
       this.patch({
         receipt,
         checking: false,
+        failure: undefined,
         ...(receipt.kind === 'pending'
           ? { operation: { ...operation, generation: receipt.generation, jobId: receipt.jobId } }
           : {}),
       })
       this.attachJobs()
     } catch (error) {
-      if (this.current(epoch) && sequence === this.receiptSequence && this.state.open)
+      if (
+        this.current(epoch) &&
+        sequence === this.receiptSequence &&
+        this.state.open &&
+        (!background || receiptSignal(this.state.job) === key)
+      )
         this.patchFailure(error, { checking: false })
+    } finally {
+      if (this.current(epoch) && sequence === this.receiptSequence) {
+        this.receiptAbort = undefined
+        if (this.state.checking) this.patch({ checking: false })
+        this.refreshReceiptForJob()
+      }
     }
   }
 
-  private attachJobs(): void {
+  private attachJobs(recheck = true): void {
     if (!this.canRead() || !this.jobs) return
     if (!this.unsubscribeJobs) {
       this.unsubscribeJobs = this.jobs.state.subscribe(() => this.readJobs())
@@ -557,10 +586,10 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
         id as Parameters<IJobs['observe']>[1],
       )
     }
-    this.readJobs()
+    this.readJobs(recheck)
   }
 
-  private readJobs(): void {
+  private readJobs(recheck = true): void {
     if (!this.canRead() || !this.jobs) return
     const operation = this.state.operation
     if (!operation?.jobId) return
@@ -568,12 +597,19 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     const job = snapshot.rows[this.selection.sessionId]?.find(
       (row) => row.id === operation.jobId && row.owner === this.selection.sessionId,
     )
+    if (!job && this.state.job) this.receiptReadKey = undefined
     this.patch({ job, observationError: snapshot.observed[operation.jobId]?.error })
-    const key = job && `${job.id}:${job.status}`
-    if (terminal(job) && key !== this.terminalRead) {
-      this.terminalRead = key
-      void this.readReceipt()
-    }
+    if (recheck) this.refreshReceiptForJob()
+  }
+
+  private refreshReceiptForJob(): void {
+    const { job, receipt } = this.state
+    if (receipt !== undefined && receipt.kind !== 'pending') return
+    const key = receiptSignal(job)
+    if (key === undefined || key === this.receiptReadKey) return
+    // Coalesce running updates into the next read; settlement supersedes any running read.
+    if (terminal(job) || (job?.status === 'running' && !this.receiptAbort))
+      void this.readReceipt(true)
   }
 
   private stopReads(): void {
@@ -581,6 +617,8 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     this.receiptSequence++
     this.readAbort?.abort()
     this.receiptAbort?.abort()
+    this.receiptAbort = undefined
+    this.receiptReadKey = undefined
   }
 
   private detachJobs(): void {
@@ -598,7 +636,6 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
     this.epoch++
     this.stopReads()
     this.detachJobs()
-    this.terminalRead = undefined
   }
 
   private patchFailure(error: unknown, patch: Partial<DocumentParseState>): void {

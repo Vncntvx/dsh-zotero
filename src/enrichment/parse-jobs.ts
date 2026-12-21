@@ -4,6 +4,7 @@ import type { ParsedArtifactStore, SourceIndexRecord } from './artifact-store.js
 import { findInCauseChain } from '../cause-chain.js'
 /** Session-owned explicit parsing jobs; the UI observes jobs without owning their lifetime. */
 import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { assertCanonicalDirectory } from '../fs-guards.js'
@@ -13,11 +14,11 @@ import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
+import type {} from '@deepseek-ai/dsh-workspace'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import {
   JobId,
   JobError,
-  type JobHandle,
   type JobHooks,
   type JobOutcome,
   type JobRegistry,
@@ -31,14 +32,22 @@ import {
   ZoteroDocumentArtifactResultView,
   ZoteroDocumentParseReceiptRequestView,
   ZoteroDocumentParseReceiptResultView,
+  type ZoteroParsePhase,
   ZoteroParseReceiptView,
+  type ZoteroParseReceiptState,
   ZoteroParseTargetView,
   ZoteroStartDocumentParseRequestView,
   ZoteroStartDocumentParseResultView,
   type ZoteroBatchParseView,
+  type ZoteroBatchParseFrame,
   type ZoteroBatchPdfView,
   type ZoteroParsedIndexStatusView,
 } from '../contract.js'
+import {
+  ZOTERO_PARSE_JOB_LABEL,
+  ZOTERO_PARSE_PHASE_LABELS,
+  ZOTERO_REBUILD_INDEX_JOB_LABEL,
+} from '../constants.js'
 import type { EnrichmentPreferences } from '../enrichment-preferences.js'
 import {
   errorMessageOf,
@@ -58,13 +67,12 @@ import { raceWithSignal } from '../race-signal.js'
 import {
   zoteroDocumentArtifactRequestSchema,
   zoteroDocumentParseReceiptRequestSchema,
-  zoteroDocumentParseReceiptResultSchema,
+  zoteroParseReceiptStateSchema,
   zoteroStartDocumentParseRequestSchema,
 } from '../wire-schemas.js'
 import { resolveEnrichmentConfig } from './config.js'
 import { PARSE_TOTAL_TIMEOUT_MS } from './limits.js'
 import type { ParseDocumentResult } from './parse-document.js'
-import type { ParsePhase } from './parse-once.js'
 import type { MetadataResult } from './artifact-metadata.js'
 import { MineruHttpError, sanitizedErrorDetail } from './transport.js'
 import { isMineruApiHost } from './hosts.js'
@@ -86,7 +94,6 @@ declare module '@deepseek-ai/dsh-jobs' {
 }
 
 export const PARSE_JOB_KIND = 'zotero-enrichment'
-export const PARSE_JOB_LABEL = '文档解析 · MinerU'
 /**
  * One completion-notice waiter's lifetime, and the cadence at which its
  * successor is armed. These are slices, not job bounds: a queued reparse waits
@@ -100,16 +107,6 @@ const PARSE_NOTICE_REARM_MS = PARSE_TOTAL_TIMEOUT_MS / 2
 export const PARSE_CANCELLED_MESSAGE = 'Document parsing was cancelled.'
 export const PARSE_FAILED_MESSAGE =
   'Document parsing failed. Retry the operation to resume its generation.'
-/** Real phase labels for the jobs roster; no invented percentages. */
-const PARSE_JOB_PHASES: Readonly<Record<ParsePhase, string>> = {
-  acquiring: '读取 PDF',
-  uploading: '上传 PDF 到 MinerU',
-  waiting: 'MinerU 解析中',
-  downloading: '下载解析结果',
-  validating: '校验解析结果',
-  writing: '保存解析产物',
-}
-type ParseJobPhase = ParsePhase
 
 /**
  * The failed receipt's line: the request's own reason, not only its code.
@@ -125,8 +122,6 @@ function failureMessageOf(error: unknown): string {
   return sanitizedErrorDetail(errorMessageOf(error)) ?? PARSE_FAILED_MESSAGE
 }
 
-type ReceiptState = ZoteroDocumentParseReceiptResultView
-
 /** Only hashes and bounded public receipts cross this durable boundary. */
 export interface ParseJobRecord {
   readonly version: 2
@@ -139,7 +134,7 @@ export interface ParseJobRecord {
   readonly action: 'parse' | 'reparse'
   readonly generation: string
   readonly jobId: string
-  readonly state: ReceiptState
+  readonly state: ZoteroParseReceiptState
 }
 export interface ParseJobPersistence {
   get(
@@ -177,7 +172,7 @@ const recordSchema = z
     action: z.enum(['parse', 'reparse']),
     generation: z.uuid(),
     jobId: z.string().min(1).max(256),
-    state: zoteroDocumentParseReceiptResultSchema,
+    state: zoteroParseReceiptStateSchema,
   })
   .strict()
 
@@ -399,7 +394,7 @@ export interface ParseJobExecution {
   readonly generation: string
   readonly isCurrentGeneration: () => Promise<boolean>
   readonly signal: AbortSignal
-  readonly onProgress: (phase: ParseJobPhase) => void
+  readonly onProgress: (phase: ZoteroParsePhase) => void
 }
 export interface EnrichmentParseJobsDeps {
   readonly config: () => EnrichmentPreferences
@@ -438,6 +433,7 @@ export interface EnrichmentParseJobsDeps {
 interface Operation {
   readonly replayed?: true
   record: ParseJobRecord
+  readonly phase?: ZoteroParsePhase | undefined
   readonly owner: SessionId
   readonly config: EnrichmentPreferences
   readonly registry: JobRegistry
@@ -459,8 +455,12 @@ function mineruBlocksBatch(error: unknown): boolean {
 }
 
 type Batch = {
+  owner: Agent
   id: string
   binding: string
+  revision: number
+  startedAt: number
+  finishedAt?: number
   total: number
   state: ZoteroBatchParseView['state']
   parsed: number
@@ -470,7 +470,7 @@ type Batch = {
   current?: ZoteroBatchPdfView
   error?: string
   controller: AbortController
-  stopCurrent?: () => void
+  operation?: Operation
   done: Promise<void>
 }
 
@@ -497,17 +497,17 @@ function batchView(batch: Batch, offset = 0): ZoteroBatchParseView {
   }
 }
 
-function stopBatch(batch: Batch): void {
-  if (batch.state !== 'running') return
-  batch.state = 'stopping'
-  batch.controller.abort(cancelled())
-  batch.stopCurrent?.()
+interface ParseWaiter {
+  check(): void
+  report(phase: ZoteroParsePhase): void
 }
+
 interface SharedGeneration {
   readonly generation: string
   readonly controller: AbortController
-  readonly waiters: Map<JobHandle, () => void>
+  readonly waiters: Set<ParseWaiter>
   readonly promise: Promise<{ readonly result: ParseDocumentResult; readonly target: ParseTarget }>
+  phase?: ZoteroParsePhase
   settled: boolean
 }
 
@@ -535,6 +535,9 @@ export class EnrichmentParseJobs {
   private disposal: Promise<void> | undefined
   private readonly operations = new Map<string, Operation>()
   private readonly batches = new Map<SessionId, Batch>()
+  private readonly activeBatches = new Set<Batch>()
+  private readonly batchListeners = new Map<SessionId, Set<() => void>>()
+  private readonly batchStreams = new AbortController()
   private activeRebuild?: IndexRebuild
   private readonly rebuildResults = new LRUCache<SessionId, IndexRebuild>({ max: 64 })
   private readonly removingGenerations = new Set<string>()
@@ -596,11 +599,37 @@ export class EnrichmentParseJobs {
       if (this.activeRebuild?.owner === agent.session.id) this.activeRebuild.cancel()
       this.rebuildResults.delete(agent.session.id)
       const batch = this.batches.get(agent.session.id)
-      if (batch !== undefined) {
-        stopBatch(batch)
+      if (batch?.owner === agent) {
+        this.stopBatch(batch)
         this.batches.delete(agent.session.id)
+        this.publishBatch(agent.session.id)
       }
     })
+    ctx.on(
+      'workspace/session-activity',
+      async ({ sessionId }, next) => {
+        const activities = await next()
+        const batch = this.batches.get(sessionId)
+        if (batch?.state !== 'running' && batch?.state !== 'stopping') return activities
+        const child = batch.operation?.record.jobId
+        const item = { id: batch.id, label: `Zotero · MinerU (${batch.total} PDFs)` }
+        const jobs = activities.find((activity) => activity.kind === 'job')
+        if (jobs === undefined) return [...activities, { kind: 'job', items: [item] }]
+        return activities.map((activity) =>
+          activity === jobs
+            ? { ...jobs, items: [...(jobs.items ?? []).filter(({ id }) => id !== child), item] }
+            : activity,
+        )
+      },
+      { prepend: true },
+    )
+    const stopForArchive = ({ sessionId }: { sessionId: SessionId }): void => {
+      const batch = this.batches.get(sessionId)
+      if (batch !== undefined) this.stopBatch(batch)
+    }
+    ctx.on('workspace/session-stop', stopForArchive)
+    // A new batch can enter while the archive's durable write is pending.
+    ctx.on('workspace/session-archived', stopForArchive)
   }
 
   private open(): void {
@@ -716,7 +745,7 @@ export class EnrichmentParseJobs {
     method: string,
     signal: AbortSignal,
     currentCtx: Context,
-  ): Promise<JobRegistry> {
+  ): Promise<{ registry: JobRegistry; agent: Agent }> {
     this.open()
     this.authorize(sessionId, method, currentCtx)
     const registry = currentCtx.get('jobs')
@@ -742,7 +771,32 @@ export class EnrichmentParseJobs {
         ZOTERO_ENRICHMENT_JOBS_UNAVAILABLE,
       )
     }
-    return registry
+    return { registry, agent: resolved.agent }
+  }
+
+  private checkBatchOwner(batch: Batch, currentCtx: Context): void {
+    const sessionId = batch.owner.session.id
+    if (
+      currentCtx.get('agents')?.get(sessionId) !== batch.owner ||
+      currentCtx.get('workspaceRegistry')?.archivedSessionIds.includes(sessionId)
+    ) {
+      this.stopBatch(batch)
+    }
+    batch.controller.signal.throwIfAborted()
+  }
+
+  private publishBatch(sessionId: SessionId): void {
+    const batch = this.batches.get(sessionId)
+    if (batch !== undefined) batch.revision++
+    for (const wake of this.batchListeners.get(sessionId) ?? []) wake()
+  }
+
+  private stopBatch(batch: Batch): void {
+    if (batch.state !== 'running') return
+    batch.state = 'stopping'
+    batch.controller.abort(cancelled())
+    if (this.batches.get(batch.owner.session.id) === batch)
+      this.publishBatch(batch.owner.session.id)
   }
 
   async startDocumentParse(
@@ -782,9 +836,18 @@ export class EnrichmentParseJobs {
     currentCtx: Context,
   ): Promise<ZoteroBatchParseView> {
     const owner = SessionId(session)
-    await this.owner(owner, 'startBatchParse', signal, currentCtx)
+    const { agent } = await this.owner(owner, 'startBatchParse', signal, currentCtx)
     const previous = this.batches.get(owner)
     if (previous?.id === operationId && previous.binding === binding) return batchView(previous)
+    if (
+      currentCtx.get('agents')?.get(owner) !== agent ||
+      currentCtx.get('workspaceRegistry')?.archivedSessionIds.includes(owner)
+    ) {
+      throw new ZoteroError(
+        'The session can no longer start a parsing batch.',
+        ZOTERO_ENRICHMENT_OPERATION_CONFLICT,
+      )
+    }
     if (
       previous?.id === operationId ||
       previous?.state === 'running' ||
@@ -797,8 +860,11 @@ export class EnrichmentParseJobs {
     const config = this.config()
     const targets = select()
     const batch: Batch = {
+      owner: agent,
       id: operationId,
       binding,
+      revision: 0,
+      startedAt: Date.now(),
       total: targets.length,
       state: 'running',
       parsed: 0,
@@ -809,7 +875,11 @@ export class EnrichmentParseJobs {
       done: Promise.resolve(),
     }
     this.batches.set(owner, batch)
-    batch.done = this.runBatch(batch, owner, targets, config, currentCtx)
+    this.publishBatch(owner)
+    this.activeBatches.add(batch)
+    batch.done = this.runBatch(batch, owner, targets, config, currentCtx).finally(() => {
+      this.activeBatches.delete(batch)
+    })
     return batchView(batch)
   }
 
@@ -830,7 +900,7 @@ export class EnrichmentParseJobs {
     currentCtx: Context,
   ): Promise<{ jobId: string }> {
     const owner = SessionId(session)
-    const registry = await this.owner(owner, 'rebuildParsedIndex', signal, currentCtx)
+    const { registry } = await this.owner(owner, 'rebuildParsedIndex', signal, currentCtx)
     if (this.activeRebuild !== undefined) {
       if (this.activeRebuild.owner === owner && this.activeRebuild.root === root)
         return { jobId: this.activeRebuild.result.jobId }
@@ -844,7 +914,7 @@ export class EnrichmentParseJobs {
     try {
       jobId = registry.start({
         kind: 'zotero-index',
-        label: 'Rebuild Zotero full-text index',
+        label: ZOTERO_REBUILD_INDEX_JOB_LABEL,
         owner,
         run: (job): JobHooks => {
           const controller = new AbortController()
@@ -859,7 +929,7 @@ export class EnrichmentParseJobs {
             done: Promise.resolve().then(async (): Promise<JobOutcome> => {
               try {
                 await rebuild(controller.signal, authorize, (done, total) =>
-                  job.updateProgress(`FTS5 ${done}/${total}`),
+                  job.updateProgress(`Rebuilding full-text search · ${done}/${total}`),
                 )
                 entry.result = { jobId: job.id, state: 'completed' }
                 return { status: 'completed' }
@@ -896,10 +966,56 @@ export class EnrichmentParseJobs {
     session: string,
     offset: number,
     currentCtx: Context,
+    operationId?: string,
   ): ZoteroBatchParseView | null {
     this.authorizeManagement(session, 'batchParseStatus', currentCtx)
     const batch = this.batches.get(SessionId(session))
+    if (operationId !== undefined && batch?.id !== operationId)
+      throw new ZoteroError('No matching parsing batch belongs to this session.', ZOTERO_NOT_FOUND)
     return batch === undefined ? null : batchView(batch, offset)
+  }
+
+  async *watchBatchParse(
+    session: string,
+    signal: AbortSignal,
+    currentCtx: Context,
+  ): AsyncGenerator<ZoteroBatchParseFrame> {
+    this.authorizeManagement(session, 'watchBatchParse', currentCtx)
+    const lifetime = AbortSignal.any([signal, this.batchStreams.signal])
+    const sessionId = SessionId(session)
+    const listeners = this.batchListeners.get(sessionId) ?? new Set<() => void>()
+    let wake!: () => void
+    const notify = () => wake()
+    listeners.add(notify)
+    this.batchListeners.set(sessionId, listeners)
+    try {
+      while (!lifetime.aborted) {
+        const changed = new Promise<void>((resolve) => {
+          wake = resolve
+        })
+        this.authorizeManagement(session, 'watchBatchParse', currentCtx)
+        const batch = this.batches.get(sessionId)
+        if (batch === undefined) yield { batch: null }
+        else {
+          const { failures: _failures, current, ...summary } = batchView(batch)
+          yield {
+            batch: {
+              ...summary,
+              revision: batch.revision,
+              startedAt: batch.startedAt,
+              ...(batch.finishedAt === undefined ? {} : { finishedAt: batch.finishedAt }),
+              ...(current === undefined ? {} : { current: { title: current.title } }),
+            },
+          }
+        }
+        await raceWithSignal(changed, lifetime)
+      }
+    } catch (error) {
+      if (!lifetime.aborted) throw error
+    } finally {
+      listeners.delete(notify)
+      if (listeners.size === 0) this.batchListeners.delete(sessionId)
+    }
   }
 
   cancelBatchParse(
@@ -911,7 +1027,7 @@ export class EnrichmentParseJobs {
     const batch = this.batches.get(SessionId(session))
     if (batch === undefined || batch.id !== operationId)
       throw new ZoteroError('No matching parsing batch belongs to this session.', ZOTERO_NOT_FOUND)
-    stopBatch(batch)
+    this.stopBatch(batch)
     return batchView(batch)
   }
 
@@ -925,9 +1041,10 @@ export class EnrichmentParseJobs {
     const { signal } = batch.controller
     try {
       for (const target of targets) {
-        signal.throwIfAborted()
+        this.checkBatchOwner(batch, currentCtx)
         this.authorize(sessionId, 'startBatchParse', currentCtx)
         batch.current = target
+        this.publishBatch(sessionId)
         let code: string
         let message: string
         let blocked = false
@@ -943,9 +1060,8 @@ export class EnrichmentParseJobs {
             currentCtx,
             'startBatchParse',
             config,
+            batch,
           )
-          batch.stopCurrent = operation.cancel
-          if (signal.aborted) operation.cancel()
           await operation.done
           const state = operation.record.state
           if (state.kind === 'completed') {
@@ -953,7 +1069,7 @@ export class EnrichmentParseJobs {
             else batch.parsed += 1
             continue
           }
-          signal.throwIfAborted()
+          if (state.kind !== 'failed') signal.throwIfAborted()
           code = state.kind === 'pending' ? ZOTERO_ENRICHMENT_TASK_FAILED : state.code
           message = state.kind === 'pending' ? PARSE_FAILED_MESSAGE : state.message
           blocked = operation.batchBlocked === true
@@ -963,9 +1079,11 @@ export class EnrichmentParseJobs {
           code = error instanceof ZoteroError ? error.code : ZOTERO_ENRICHMENT_TASK_FAILED
           message = failureMessageOf(error)
         } finally {
-          delete batch.stopCurrent
+          if (batch.operation !== undefined) await batch.operation.done
+          delete batch.operation
         }
         batch.failures.push({ target, code, message })
+        signal.throwIfAborted()
         if (
           blocked ||
           code === ZOTERO_ENRICHMENT_CREDENTIAL_UNRESOLVED ||
@@ -975,13 +1093,15 @@ export class EnrichmentParseJobs {
         )
           throw new Error(message)
       }
-      batch.state = 'completed'
+      batch.state = signal.aborted ? 'cancelled' : 'completed'
     } catch (error) {
       batch.state = signal.aborted ? 'cancelled' : 'failed'
       if (!signal.aborted) batch.error = failureMessageOf(error)
     } finally {
       delete batch.current
       batch.skipped = batch.total - batch.parsed - batch.reused - batch.failures.length
+      batch.finishedAt = Date.now()
+      if (this.batches.get(sessionId) === batch) this.publishBatch(sessionId)
     }
   }
 
@@ -991,6 +1111,7 @@ export class EnrichmentParseJobs {
     currentCtx: Context,
     method: 'startDocumentParse' | 'startBatchParse',
     config: EnrichmentPreferences,
+    batch?: Batch,
   ): Promise<{ operation: Operation; replay: boolean }> {
     signal.throwIfAborted()
     this.open()
@@ -999,7 +1120,8 @@ export class EnrichmentParseJobs {
     const request = { ...parsed, target: resolved.target }
     const target = parseTargetOf(request.target)
     const sessionId = SessionId(request.sessionId)
-    const registry = await this.owner(sessionId, method, signal, currentCtx)
+    if (batch !== undefined) this.checkBatchOwner(batch, currentCtx)
+    const { registry } = await this.owner(sessionId, method, signal, currentCtx)
     const key = parseDigest(JSON.stringify([sessionId, request.operationId]))
     const binding = parseDigest(JSON.stringify([target.target, snapshotKey(config)]))
     const existing = this.operations.get(key)
@@ -1038,6 +1160,7 @@ export class EnrichmentParseJobs {
         method,
         retry ? existing : undefined,
         revoked,
+        batch,
       ).then((operation) => {
         this.assertGenerationAvailable(operation.record.generation, revoked)
         return operation
@@ -1068,6 +1191,7 @@ export class EnrichmentParseJobs {
     method: 'startDocumentParse' | 'startBatchParse',
     retry: Operation | undefined,
     revoked: ReadonlySet<string>,
+    batch?: Batch,
   ): Promise<Operation> {
     const owner = parseDigest(request.sessionId)
     let saved =
@@ -1096,7 +1220,7 @@ export class EnrichmentParseJobs {
     if (saved !== undefined && (request.action !== 'retry' || saved.state.kind === 'completed')) {
       this.assertGenerationAvailable(saved.generation, revoked)
       // A process restart never resumes a task as a side effect of RPC replay.
-      const state: ReceiptState =
+      const state: ZoteroParseReceiptState =
         saved.state.kind === 'pending'
           ? {
               kind: 'cancelled',
@@ -1124,12 +1248,13 @@ export class EnrichmentParseJobs {
     this.authorize(SessionId(request.sessionId), method, currentCtx)
     const generation = request.action === 'reparse' ? randomUUID() : (previous ?? randomUUID())
     this.assertGenerationAvailable(generation, revoked)
+    if (batch !== undefined) this.checkBatchOwner(batch, currentCtx)
     let operation!: Operation
     let jobId: JobId
     try {
       jobId = registry.start({
         kind: PARSE_JOB_KIND,
-        label: PARSE_JOB_LABEL,
+        label: ZOTERO_PARSE_JOB_LABEL,
         owner: SessionId(request.sessionId),
         outputLimitBytes: 16384,
         run: (job): JobHooks => {
@@ -1137,6 +1262,7 @@ export class EnrichmentParseJobs {
           const cancel = (): void => {
             if (!controller.signal.aborted) controller.abort(cancelled())
           }
+          if (batch !== undefined) signal.addEventListener('abort', cancel, { once: true })
           const record: ParseJobRecord = {
             version: 2,
             owner,
@@ -1165,13 +1291,22 @@ export class EnrichmentParseJobs {
             try {
               this.open()
               this.authorize(SessionId(request.sessionId), method, currentCtx)
+              if (batch !== undefined) this.checkBatchOwner(batch, currentCtx)
               if (currentCtx.get('agents')?.get(SessionId(request.sessionId)) === undefined)
                 throw cancelled()
             } catch (error) {
               controller.abort(error)
             }
           }
-          const waiting = this.wait(shared, job, controller.signal, check).then(
+          let phase: ZoteroParsePhase | undefined
+          const waiter: ParseWaiter = {
+            check,
+            report(next) {
+              phase = next
+              job.updateProgress(ZOTERO_PARSE_PHASE_LABELS[next])
+            },
+          }
+          const waiting = this.wait(shared, waiter, controller.signal).then(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           )
@@ -1191,7 +1326,7 @@ export class EnrichmentParseJobs {
                   value.target,
                   value.result,
                 )
-                const completed: ReceiptState = { kind: 'completed', receipt }
+                const completed: ZoteroParseReceiptState = { kind: 'completed', receipt }
                 await this.deps.persistence.put(config, { ...effective, state: completed })
                 operation.record = { ...effective, state: completed }
                 return { status: 'completed', result: JSON.stringify(receipt) }
@@ -1202,7 +1337,7 @@ export class EnrichmentParseJobs {
                 if (method === 'startBatchParse') operation.batchBlocked = mineruBlocksBatch(error)
                 controller.abort(error)
                 await waiting
-                const state: ReceiptState = {
+                const state: ZoteroParseReceiptState = {
                   kind: wasCancelled ? 'cancelled' : 'failed',
                   code: error instanceof ZoteroError ? error.code : ZOTERO_ENRICHMENT_TASK_FAILED,
                   message: wasCancelled ? PARSE_CANCELLED_MESSAGE : failureMessageOf(error),
@@ -1220,17 +1355,22 @@ export class EnrichmentParseJobs {
               }
             })
             .finally(() => {
+              if (batch !== undefined) signal.removeEventListener('abort', cancel)
               this.owned.delete(operation)
               this.trimTerminal()
             })
           operation = {
             record: effective,
+            get phase() {
+              return phase
+            },
             owner: SessionId(request.sessionId),
             config,
             registry,
             cancel,
             done,
           }
+          if (batch !== undefined) batch.operation = operation
           this.owned.add(operation)
           return { cancel, done }
         },
@@ -1322,7 +1462,7 @@ export class EnrichmentParseJobs {
       return current
     const generation = proposed
     const controller = new AbortController()
-    const waiters = new Map<JobHandle, () => void>()
+    const waiters = new Set<ParseWaiter>()
     const lane = parseDigest(JSON.stringify([target.sourceId, config.outputDir]))
     const predecessor = this.tails.get(lane) ?? Promise.resolve()
     let entry!: SharedGeneration
@@ -1336,20 +1476,21 @@ export class EnrichmentParseJobs {
         await this.deps.persistence.putGeneration(config, source, generation)
         if (this.generations.get(source) !== generation) throw cancelled()
         controller.signal.throwIfAborted()
-        for (const check of [...waiters.values()]) check()
+        for (const waiter of [...waiters]) waiter.check()
         controller.signal.throwIfAborted()
+        const onProgress = (phase: ZoteroParsePhase): void => {
+          if (entry.phase === phase) return
+          entry.phase = phase
+          for (const waiter of waiters) waiter.report(phase)
+        }
+        onProgress('acquiring')
         const resolved = await resolveParseTarget(
           target,
           this.deps.resolveAttachment,
           controller.signal,
         )
-        for (const check of [...waiters.values()]) check()
+        for (const waiter of [...waiters]) waiter.check()
         controller.signal.throwIfAborted()
-        const onProgress = (phase: ParseJobPhase): void => {
-          const text = PARSE_JOB_PHASES[phase]
-          if (text !== undefined) for (const job of waiters.keys()) job.updateProgress(text)
-        }
-        onProgress('acquiring')
         const result = await this.deps.execute({
           input: resolved.input,
           config,
@@ -1394,13 +1535,12 @@ export class EnrichmentParseJobs {
   /** An independent waiter leaves synchronously; the last one awaits real shared cleanup. */
   private async wait(
     shared: SharedGeneration,
-    job: JobHandle,
+    waiter: ParseWaiter,
     signal: AbortSignal,
-    check: () => void,
   ): Promise<Awaited<SharedGeneration['promise']>> {
-    shared.waiters.set(job, check)
+    shared.waiters.add(waiter)
     const leave = (): boolean => {
-      shared.waiters.delete(job)
+      shared.waiters.delete(waiter)
       if (shared.waiters.size !== 0) return false
       if (!shared.settled && !shared.controller.signal.aborted) shared.controller.abort(cancelled())
       return true
@@ -1413,6 +1553,7 @@ export class EnrichmentParseJobs {
     try {
       if (signal.aborted) abort()
       signal.throwIfAborted()
+      if (shared.phase !== undefined) waiter.report(shared.phase)
       return await raceWithSignal(shared.promise, signal)
     } catch (error) {
       // The last cancellation waits through publication: a successfully
@@ -1505,6 +1646,8 @@ export class EnrichmentParseJobs {
         message: PARSE_CANCELLED_MESSAGE,
       }
     }
+    if (record.state.kind === 'pending' && active?.phase !== undefined)
+      return { ...record.state, phase: active.phase }
     return record.state
   }
 
@@ -1528,7 +1671,8 @@ export class EnrichmentParseJobs {
     this.noticeCadences.clear()
     const rebuild = this.activeRebuild
     rebuild?.cancel()
-    for (const batch of this.batches.values()) stopBatch(batch)
+    this.batchStreams.abort()
+    for (const batch of this.activeBatches) this.stopBatch(batch)
     for (const operation of this.owned) {
       if (operation.record.state.kind !== 'pending') continue
       operation.cancel()
@@ -1548,7 +1692,7 @@ export class EnrichmentParseJobs {
       await this.reads.dispose()
       await Promise.allSettled([...this.admissions.values()].map(({ task }) => task))
       await Promise.allSettled([...this.owned].map(({ done }) => done))
-      await Promise.allSettled([...this.batches.values()].map(({ done }) => done))
+      await Promise.allSettled([...this.activeBatches].map(({ done }) => done))
       this.batches.clear()
       await rebuild?.done
       this.rebuildResults.clear()

@@ -50,6 +50,15 @@ async function mount() {
 }
 
 describe('parsed passage menu', () => {
+  it('tracks a keyboard selection update on document keyup', async () => {
+    const { view } = await mount()
+    await select()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }))
+    })
+    expect(view.queryByRole('menu')).toBeTruthy()
+  })
+
   it('reports an unknown blob once and withholds the draft action', async () => {
     const { runtime, actions } = await mount()
     const passage = screen.getByText('Selected passage')

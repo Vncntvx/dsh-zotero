@@ -6,16 +6,12 @@ vi.mock('../../../src/client/components/library/parsed-translation-storage.ts', 
   }),
 }))
 
-import {
-  clearParsedTranslationJobs,
-  findParsedTranslationJob,
-  startParsedTranslationJob,
-} from '../../../src/client/components/library/parsed-translation-jobs.ts'
+import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 
 it('marks the result unavailable when the save itself rejects', async () => {
-  clearParsedTranslationJobs()
+  const jobs = createParsedTranslationJobs()
   const settled = vi.fn()
-  startParsedTranslationJob({
+  jobs.start({
     sessionId: 'session',
     artifactId: 'paper',
     fingerprint: 'version',
@@ -25,9 +21,8 @@ it('marks the result unavailable when the save itself rejects', async () => {
     onSettled: settled,
     run: async () => ({ text: 'Translated', segments: [] }),
   })
-  await expect
-    .poll(() => findParsedTranslationJob('paper', 'version')?.persisted)
-    .toBe('unavailable')
+  await expect.poll(() => jobs.find('session', 'paper', 'version')?.persisted).toBe('unavailable')
   expect(settled).toHaveBeenCalledExactlyOnceWith('completed')
-  expect(findParsedTranslationJob('paper', 'version')?.status).toBe('completed')
+  expect(jobs.find('session', 'paper', 'version')?.status).toBe('completed')
+  jobs.dispose()
 })

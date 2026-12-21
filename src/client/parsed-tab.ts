@@ -27,6 +27,8 @@ export interface ParsedPassage {
   readonly region?: PdfArtifactRegion
   readonly fingerprint: string
   readonly attachmentRef?: string
+  readonly generation?: string
+  readonly sourceId?: string
   readonly textRange?: TextRange
   readonly markdownRange?: TextRange
   readonly textPrefix?: string
@@ -41,12 +43,18 @@ export interface ParsedTextLane {
   readonly segment?: number
 }
 
+export type ParsedTranslationDestination = Pick<ParsedTextLane, 'target' | 'engine'> & {
+  readonly revision: string
+  readonly fingerprint?: string
+}
+
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightResourceParamsMap {
     'zotero-parsed': {
       readonly title?: string
       readonly item?: string
       readonly parsedPassage?: ParsedPassage
+      readonly translation?: ParsedTranslationDestination
     }
   }
 }

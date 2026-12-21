@@ -63,6 +63,14 @@ const sprite=document.createElementNS('http://www.w3.org/2000/svg','svg');sprite
 import {PdfPickerDialog} from './src/client/components/PdfPickerDialog.tsx';
 import {ParseDocumentDialog} from './src/client/enrichment/ParseDocumentDialog.tsx';
 import {ParsedDocumentTab} from './src/client/components/library/ParsedDocumentTab.tsx';
+import {createParsedTranslationJobs} from './src/client/components/library/parsed-translation-jobs.ts';
+import {registerTranslationActivity} from './src/client/enrichment/translation-activity.ts';
+import {registerBatchParseActivity} from './src/client/enrichment/batch-parse-activity.ts';
+import {createBatchParseSource} from './src/client/enrichment/batch-parse-source.ts';
+import {SessionPanelActivityHub} from '@deepseek-ai/dsh-client-ui-session-panel/src/client/activities.ts';
+import {ActivitySection} from '@deepseek-ai/dsh-client-ui-session-panel/src/client/ActivitySection.tsx';
+import {islandSource} from '@deepseek-ai/dsh-client-ui-session-panel/src/client/island.ts';
+import {en as sessionPanelEn} from '@deepseek-ai/dsh-client-ui-session-panel/src/client/locales.ts';
 import {ParsedDocuments} from './src/client/parsed-documents.ts';
 import {Context} from '@deepseek-ai/cordis';
 import * as renderer from '@deepseek-ai/dsh-client-ui-renderer/client';
@@ -80,16 +88,16 @@ window.fixtureReady=(async()=>{
 const ctx=new Context();renderer.apply(ctx);
 ctx.provide('sessions',{list:createSnapshotStore({phase:'ready',ids:[],byId:{}})});
 const remoteListeners=new Map();ctx.provide('remote',{$on:(name,listener)=>{remoteListeners.set(name,listener);return()=>remoteListeners.delete(name)}});
-ctx.provide('remoteAccess',{source:()=>{throw Error('Unexpected session access in an absent-session overlay')}});
+ const fixtureAccess=createSnapshotStore(true);ctx.provide('remoteAccess',{source:()=>fixtureAccess});
 uiSession.apply(ctx);
 const dictionaries=new Map();
-ctx.provide('locale',{register:(name,value)=>{dictionaries.set(name,value);return()=>dictionaries.delete(name)},bind:name=>key=>dictionaries.get(name)?.en?.[key]??key});
+ ctx.provide('locale',{subscribe:()=>()=>{},register:(name,value)=>{dictionaries.set(name,value);return()=>dictionaries.delete(name)},bind:name=>key=>dictionaries.get(name)?.en?.[key]??key});
 ctx.provide('shortcuts',{catalog:createSnapshotStore([])});
 ctx.slots.installLocale({...createSnapshotStore({revision:0}),bind:name=>key=>dictionaries.get(name)?.en?.[key]??key});
 ctx.slots.register({name:'root',children:{'shell.overlay':{kind:'list',scope:'root'}}},props=>props.renderSlot('shell.overlay',{}));
 await ctx.plugin(menu,{});
-const source=value=>{const listeners=new Set();return {getSnapshot:()=>value,subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},publish:v=>{value=v;for(const f of listeners)f()}}};
-const access=source(true), snapshot=source({status:'loading'});
+const source=value=>{const listeners=new Set();const set=v=>{value=v;for(const f of listeners)f()};return {getSnapshot:()=>value,subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},set,publish:set}};
+ const access=source(true), snapshot=source({status:'loading'}), translations=createParsedTranslationJobs();
 const sessionId='fixture',ref='zotero://user/0/attachment/PDF00001';
 const address='dsh-resource://zotero-parsed/fixture/'+encodeURIComponent(ref);
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
@@ -104,21 +112,82 @@ const documents=new ParsedDocuments(read,()=>access,console.error); const stop=n
 (async()=>{for await(const frame of documents.open(address,{signal:stop.signal})){snapshot.publish(frame.ok?{status:'live',value:frame.value}:{status:'failed',failure:frame.error,value:snapshot.getSnapshot().value})}})();
 let root=createRoot(document.getElementById('app'));
 let renderCount=0;
+const translationActivityDestination=source(undefined), batchActivityDestination=source(undefined);
+const openTranslation=(id,job)=>{
+ const destination=job.status==='completed'?{revision:job.revision,target:job.target,engine:job.engine,...(job.fingerprint===undefined?{}:{fingerprint:job.fingerprint})}:undefined;
+ translationActivityDestination.publish({sessionId:id,artifactId:job.artifactId,...(job.fingerprint===undefined?{}:{fingerprint:job.fingerprint}),...(destination===undefined?{}:{destination})});
+ ctx.sidebarRight.openResourceIn(id,'dsh-resource://zotero-parsed/artifact/'+encodeURIComponent(id)+'/'+encodeURIComponent(job.artifactId),{params:{title:job.title,...(destination===undefined?{}:{translation:destination})}});
+};
+const openBatch=(id,batch)=>{batchActivityDestination.publish({sessionId:id,operationId:batch.operationId});ctx.sidebarRight.openResourceIn(id,'dsh-resource://zotero-parsed-manager/'+encodeURIComponent(id),{params:{batchOperationId:batch.operationId}})};
 const tFor=locale=>(key,args={})=>(locale==='zh'?{...zh,...parseZh}:{...en,...parseEn})[key]?.replace(/\\{(\\w+)\\}/g,(_,key)=>String(args[key]??''))??key;
-const readerSnapshot={status:'ready',value:{defaultTranslationTarget:'en',translationEngine:'model',translationProvider:'fixture',translationModel:'deterministic',translationConcurrency:2}};
+ const activities=new SessionPanelActivityHub(), island=islandSource(activities);
+ ctx.provide('sessionPanelActivities',activities);
+ ctx.provide('sidebarRight',{openResourceIn:(id,address,{params})=>{window.activityNavigation={id,address,params}}});
+ ctx.locale.register('zotero',{en:{...en,...parseEn}});
+ registerTranslationActivity(ctx,translations,openTranslation);
+ const batchId='11111111-1111-4111-8111-111111111111';
+ const batch={operationId:batchId,state:'running',total:4,parsed:1,reused:0,failed:0,skipped:0,revision:1,startedAt:Date.now()};
+ const batchFrame=source({batch:null});
+ window.showFixtureBatch=()=>batchFrame.publish({batch});
+ ctx.remote.zotero={cancelBatchParse:async request=>{
+ if(request.sessionId!==sessionId||request.operationId!==batchId)throw Error('Wrong batch stop');
+ batchFrame.publish({batch:{...batch,state:'cancelled',revision:2,skipped:3,finishedAt:Date.now()}});return {ok:true};
+ }};
+ const batches=createBatchParseSource({access:()=>fixtureAccess,connected:fixtureAccess,available:fixtureAccess,follow:async(id,signal,frame)=>{
+ if(id!==sessionId){frame({batch:null});return}
+ const unsubscribe=batchFrame.subscribe(()=>frame(batchFrame.getSnapshot()));frame(batchFrame.getSnapshot());
+ await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));unsubscribe();
+ }});
+ registerBatchParseActivity(ctx,batches,openBatch);
+ ctx.effect(()=>activities.hold(sessionId));
+ const panelT=(key,args={})=>(sessionPanelEn[key]??key).replace(/\\{(\\w+)\\}/g,(_,key)=>String(args[key]??''));
+ function FixtureActivities(){
+ const items=useSyncExternalStore(activities.items.subscribe,activities.items.getSnapshot);
+ const parts=useSyncExternalStore(island.subscribe,island.getSnapshot);
+ return <>{['zotero-translations','zotero-batch-parse'].map(id=><section key={id}><output data-fixture-activity-count={id}>{parts.get(sessionId)?.find(part=>part.id===id)?.count??0}</output><ActivitySection activityId={id} sectionTitle={id} items={items.get(sessionId)?.get(id)??[]} fold={false} canHover={false} dismissOverlay={()=>{}} renderSlot={(_slot,_props,options)=>options?.fallback??null} useContextMenu={()=>({getTriggerProps:()=>({})})} t={panelT}/></section>)}</>;
+ }
+ const readerSnapshot={status:'ready',value:{defaultTranslationTarget:'en',translationEngine:'model',translationProvider:'fixture',translationModel:'deterministic',translationConcurrency:2}};
 const listMetrics={forJournal:name=>name==='Nature'?{status:'ready',fetchedAt:1,official:[{field:'sci',value:'Q1'},{field:'sciif',value:'4.0'},{field:'sciUp',value:'1'}],custom:[]}:undefined,retry:()=>{},retrying:false};
-window.showFixture=(mode,locale='en')=>{renderCount++;const t=tFor(locale);let component;
-if(mode.startsWith('list')){
+ const parseJobId='zotero-enrichment-fixture';
+ const parseCapabilities=source({mounted:true,connected:true,mode:'free',revision:'1',maxFileBytes:10485760,maxPages:20,startAllowed:true,readAllowed:true,cancelAllowed:true,sessionAllowed:true});
+ const parseSelection={sessionId,target:{kind:'attachment',ref},label:'A long selected attachment.pdf'};
+ const parseState=source({rows:{},observed:{}});
+ const parseRow={id:parseJobId,kind:'zotero-enrichment',label:'Parse document with MinerU',owner:sessionId,status:'running',startedAt:1,progress:'Opaque host progress',output:{earliest:0,total:0}};
+ let parseCancelled=false;
+ window.parseCalls={start:0,receipt:0,observe:0,kill:0};
+ const parseRemote={
+   documentArtifact:async()=>({ok:true,value:{kind:'missing'}}),
+   startDocumentParse:async({operationId})=>{
+     window.parseCalls.start++;
+     parseState.publish({rows:{[sessionId]:[parseRow]},observed:{}});
+     return {ok:true,value:{operationId,jobId:parseJobId,generation:'fixture-generation',status:'started'}};
+   },
+   documentParseReceipt:async()=>{
+     window.parseCalls.receipt++;
+     return {ok:true,value:parseCancelled?{kind:'cancelled',code:'PARSE_CANCELLED',message:'Fixture cancelled'}:{kind:'pending',jobId:parseJobId,generation:'fixture-generation',phase:'waiting'}};
+   },
+ };
+ const parseJobs={state:parseState,watchRows:()=>()=>{},observe:()=>{window.parseCalls.observe++;return()=>{}},kill:async()=>{
+   window.parseCalls.kill++;
+   parseCancelled=true;
+   parseState.publish({rows:{[sessionId]:[{...parseRow,status:'killed',progress:undefined}]},observed:{}});
+   return {ok:true,value:{outcome:'requested'}};
+ }};
+ window.showFixture=(mode,locale='en')=>{renderCount++;const t=tFor(locale);let component;
+ if(mode==='activities')component=<FixtureActivities/>;
+ else if(mode.startsWith('list')){
 const density=mode.includes('Compact')?'compact':'comfortable',titleLines=mode.endsWith('1')?1:2;
 const items=['Nature','Journal of detailed experimental evidence in interdisciplinary research',undefined].map((venue,i)=>({ref:'zotero://user/0/item/PAPER00'+i,title:i===2?'':('A long literature title with detailed research findings and methodological evidence '.repeat(3)),itemType:'journalArticle',creatorSummary:'Researcher A; Researcher B; Researcher C; Researcher D; Researcher E',year:2026,venue,publicationTitle:i===0?venue:undefined,bestAttachmentType:'application/pdf',bestAttachmentRef:ref}));
 component=<div className={libraryCss.panel}><LibraryPreferencesContext.Provider value={{preferences:{...LIBRARY_DEFAULTS,listDensity:density,titleLines}}}><LibraryItemList t={t} journalMetrics={listMetrics} list={{phase:'ready',items,total:3,offset:0,limit:20}} selection={{kind:'library'}} offset={0} gotoOffset={()=>{throw Error('Unexpected page')}} selectedRef={items[0].ref} selectItem={value=>window.selected=value} retry={()=>{throw Error('Unexpected retry')}} parsedArtifact={{sessionId,read:async()=>({ok:true,value:{kind:'probed',results:[{ref,state:'ready'}]}})}}/></LibraryPreferencesContext.Provider></div>;
 }
 else if(mode==='picker')component=<PdfPickerDialog open onClose={()=>{}} title="Choose a PDF with a long paper title" t={t} options={Array.from({length:40},(_,i)=>({key:String(i),title:'Attachment '+i+' with a long title that should truncate.pdf',action:'Read PDF',onSelect:()=>{window.chosen=i}}))}/>;
-else if(mode==='parse')component=<ParseDocumentDialog open selection={{sessionId,target:{kind:'attachment',ref},label:'A long selected attachment.pdf'}} remote={{documentArtifact:async()=>({ok:true,value:{kind:'missing'}}),startDocumentParse:async()=>{throw Error('No upload from UI fixture')},documentParseReceipt:async()=>({ok:true,value:{kind:'missing'}})}} capabilities={source({mounted:true,connected:true,mode:'free',revision:'1',maxFileBytes:10485760,maxPages:20,startAllowed:true,readAllowed:true,cancelAllowed:true,sessionAllowed:true})} onClose={()=>{}} t={t}/>;
-else component=<ParsedDocumentTab key={renderCount} contextMenus={ctx.contextMenus} t={t} sessionId={sessionId} refresh={value=>documents.refresh(value)} useResource={()=>useSyncExternalStore(snapshot.subscribe,snapshot.getSnapshot)} useAccess={()=>true} useRemoteAccess={()=>true} useSession={select=>select({removed:false,subagent:null,running:false,openState:'open',blank:false})} readerConfig={{subscribe:()=>()=>{},getSnapshot:()=>readerSnapshot}} translate={async ({text})=>text.replaceAll('Selected','Translated')} useTabInfo={()=>({tab:{navigation:{address,params:{title:'Paper with a sufficiently long title to exercise the narrow toolbar'}},actions:{bindCommands:()=>()=>{}}}})} inputActions={{insertQuote:text=>{window.inserted.push(text);return true},persistDraft:()=>{}}}/>;
+ else if(mode==='parse'||mode==='parseActive')component=<ParseDocumentDialog open selection={parseSelection} remote={parseRemote} jobs={mode==='parseActive'?parseJobs:undefined} capabilities={parseCapabilities} onClose={()=>{}} t={t}/>;
+ else component=<ParsedDocumentTab key={renderCount} translations={translations} translationDestination={translationActivityDestination} contextMenus={ctx.contextMenus} t={t} sessionId={sessionId} refresh={value=>documents.refresh(value)} useResource={()=>useSyncExternalStore(snapshot.subscribe,snapshot.getSnapshot)} useAccess={()=>true} useRemoteAccess={()=>true} useSession={select=>select({removed:false,subagent:null,running:false,openState:'open',blank:false})} readerConfig={{subscribe:()=>()=>{},getSnapshot:()=>readerSnapshot}} translate={async ({text})=>{if(mode==='detachedTranslation')await fixtureTranslationGate;return text.replaceAll('Selected','Translated')}} useTabInfo={()=>({tab:{navigation:{address,params:{title:'Paper with a sufficiently long title to exercise the narrow toolbar'}},actions:{bindCommands:()=>()=>{}}}})} inputActions={{insertQuote:text=>{window.inserted.push(text);return true},persistDraft:()=>{}}}/>;
 root.render(<>{component}{ctx.slots.renderSlot('root',{})}</>)};
 window.changeGeneration=()=>{generation++;figuresReady=new Promise(resolve=>{window.releaseFigures=resolve});documents.refresh(address)};window.failRefresh=()=>{fail=true;documents.refresh(address)};
-window.showFixture('picker');
+ let fixtureTranslationGate; window.holdFixtureTranslation=()=>{fixtureTranslationGate=new Promise(resolve=>{window.releaseFixtureTranslation=resolve})};
+ window.hasFixtureTranslation=(status)=>{const job=translations.getSnapshot()[0];return job?.status===status&&(status!=='completed'||job.persisted==='saved')};
+ window.showFixture('picker');
 })();
 `,
   },
@@ -140,7 +209,10 @@ const sheets = pinThemeSheets(
   pin,
 )
 const theme = sheets.files.map(sheets.read).join('\n')
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_EXECUTABLE,
+})
 const results = []
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 300 } })
@@ -304,6 +376,22 @@ try {
       }
     }
   }
+  await page.evaluate(() => window.showFixture('parseActive', 'en'))
+  await page.getByRole('button', { name: 'Submit PDF to MinerU', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'MinerU is parsing the document' }).waitFor()
+  const beforeSwitch = await page.evaluate(() => window.parseCalls)
+  await page.evaluate(() => window.showFixture('parseActive', 'zh'))
+  await page.getByRole('dialog', { name: '使用 MinerU 解析文档' }).waitFor()
+  await page.getByRole('status').filter({ hasText: 'MinerU 正在解析文档' }).waitFor()
+  await page.evaluate(() => window.showFixture('parseActive', 'en'))
+  await page.getByRole('status').filter({ hasText: 'MinerU is parsing the document' }).waitFor()
+  const afterSwitch = await page.evaluate(() => window.parseCalls)
+  if (afterSwitch.start !== 1 || JSON.stringify(afterSwitch) !== JSON.stringify(beforeSwitch))
+    throw new Error('Changing language restarted or read the active parse')
+  await page.getByRole('button', { name: 'Cancel parsing', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Cancelled' }).waitFor()
+  if ((await page.evaluate(() => window.parseCalls.kill)) !== 1)
+    throw new Error('The parse did not cancel exactly once')
   await page.evaluate(() => window.showFixture('document', 'zh'))
   await page.getByRole('heading', { name: 'Generation 1', exact: true, level: 1 }).first().waitFor()
   const figure = page.getByRole('img', { name: 'figure', exact: true }).first()
@@ -396,6 +484,60 @@ try {
       await page.getByText('Translated passage', { exact: true }).waitFor()
     }
   }
+  await page.evaluate(() => {
+    window.holdFixtureTranslation()
+    window.showFixture('detachedTranslation', 'zh')
+  })
+  await page.getByRole('button', { name: /翻译全文|重新翻译/ }).click()
+  await page.getByRole('button', { name: /模型/ }).click()
+  await page.waitForFunction(() => window.hasFixtureTranslation('running'))
+  await page.evaluate(() => window.showFixture('activities'))
+  const activityCount = page.locator('[data-fixture-activity-count="zotero-translations"]')
+  await page.waitForFunction(
+    () => document.querySelector('[data-fixture-activity-count]')?.textContent === '1',
+  )
+  await page.evaluate(() => window.releaseFixtureTranslation())
+  await page.waitForFunction(
+    () => !window.hasFixtureTranslation('running') && window.hasFixtureTranslation('completed'),
+  )
+  await page.waitForFunction(
+    () => document.querySelector('[data-fixture-activity-count]')?.textContent === '0',
+  )
+  await activityCount.waitFor()
+  await page
+    .locator(
+      '[data-session-panel-activities="zotero-translations"] [data-activity-status="done"] > button',
+    )
+    .first()
+    .click()
+  if (!(await page.evaluate(() => window.activityNavigation?.params.translation?.revision)))
+    throw new Error('The activity did not open the exact translation revision')
+  await page.evaluate(() => window.showFixture('document', 'zh'))
+  await page.getByText('Translated passage', { exact: true }).waitFor()
+  await page.evaluate(() => {
+    window.showFixtureBatch()
+    window.showFixture('activities')
+  })
+  const batchSection = page.locator('[data-session-panel-activities="zotero-batch-parse"]')
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-fixture-activity-count="zotero-batch-parse"]')?.textContent ===
+      '1',
+  )
+  await batchSection.locator('[data-activity-row] > button').first().click()
+  if (
+    (await page.evaluate(() => window.activityNavigation?.params.batchOperationId)) !==
+    '11111111-1111-4111-8111-111111111111'
+  )
+    throw new Error('The native activity opened a different parsing batch')
+  const stop = batchSection.locator('[data-stop-capable="true"] > button').last()
+  await stop.click()
+  await stop.click()
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-fixture-activity-count="zotero-batch-parse"]')?.textContent ===
+      '0',
+  )
   if (errors.length) throw new Error(errors.join('\n'))
   writeFileSync(
     join(output, 'report.json'),
@@ -410,6 +552,10 @@ try {
           'selection keyboard dismiss',
           'new document text published before its figures',
           'failed refresh retains previous document',
+          'active parse phase switches between English and Chinese without restarting the job',
+          'full-document translation completes and saves when its tab is closed',
+          'native session activity leaves the island on completion and opens the exact translation revision',
+          'native session activity opens and cancels the owning batch with the host stop control',
         ],
       },
       null,

@@ -1,6 +1,7 @@
 /** Batch and index management through the pinned Harness Gateway. */
 import { randomUUID } from 'node:crypto'
 import { JobId } from '@deepseek-ai/dsh-jobs'
+import type { ZoteroBatchParseFrame } from '../../src/contract.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { attachment, listingVersionHeaders } from '../helpers/server/objects.ts'
 import { serveJson } from '../helpers/server/serve.ts'
@@ -16,6 +17,64 @@ let fixture: EndpointFixture | undefined
 afterEach(async () => {
   await fixture?.dispose()
   fixture = undefined
+})
+
+it('streams authorized batch snapshots without exposing failure pages or admitting another parse', async () => {
+  const world = (fixture = await endpointFixture({ holdResult: true }))
+  const abort = new AbortController()
+  const open = (sessionId: string) =>
+    world.ctx.typertGateway.stream({
+      namespace: 'zotero',
+      method: 'watchBatchParse',
+      args: { request: { sessionId } },
+      peer: world.guest,
+      signal: abort.signal,
+    })
+  world.grant(OWNER, ['watchBatchParse', 'batchParseStatus'])
+  await expect(open(OTHER)).rejects.toMatchObject({ code: 'remote-access/denied' })
+  const iterator = ((await open(OWNER)) as AsyncIterable<ZoteroBatchParseFrame>)[
+    Symbol.asyncIterator
+  ]()
+  try {
+    expect(await iterator.next()).toEqual({ done: false, value: { batch: null } })
+    const headers = { ...listingVersionHeaders(), 'Total-Results': '1' }
+    serveJson(world.lane.mock, '/api/users/0/collections', [], headers)
+    serveJson(world.lane.mock, '/api/users/0/items', [attachment()], headers)
+    const catalog = (await world.invoke('batchPdfCatalog', {
+      sessionId: OWNER,
+      kind: 'pdfs',
+      source: { library: { type: 'user', id: 0 } },
+      query: '',
+      offset: 0,
+    })) as { catalogId: string }
+    const operationId = randomUUID()
+    await world.invoke('startBatchParse', {
+      sessionId: OWNER,
+      operationId,
+      catalogId: catalog.catalogId,
+      selection: { all: true, refs: [] },
+    })
+    const running = await iterator.next()
+    expect(running.value).toMatchObject({ batch: { operationId, state: 'running', total: 1 } })
+    expect(running.value.batch).not.toHaveProperty('failures')
+    expect(running.value.batch.current).not.toHaveProperty('ref')
+    await expect(
+      world.invoke(
+        'batchParseStatus',
+        { sessionId: OWNER, operationId: randomUUID(), offset: 0 },
+        world.guest,
+      ),
+    ).rejects.toThrow('No matching')
+
+    world.grant(OWNER, ['batchParseStatus'])
+    world.http.releaseResult()
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'remote-access/denied' })
+    expect(world.http.calls.filter(({ init }) => init.method === 'POST')).toHaveLength(1)
+  } finally {
+    world.http.releaseResult()
+    abort.abort()
+    await iterator.return?.()
+  }
 })
 
 it('authorizes batch actions by session and publishes a selected PDF to FTS5 through the existing MinerU path', async () => {

@@ -8,17 +8,18 @@ import { BatchParseDialog } from '../../../src/client/enrichment/BatchParseDialo
 import { useBatchParseStatus } from '../../../src/client/enrichment/use-batch-parse-status.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
-import { CATALOG, maintenance, pdfs } from './support/document-maintenance.ts'
+import { CATALOG, maintenance, pdfs, testBatchSource } from './support/document-maintenance.ts'
 import { SESSION, world } from './support/parsed-manager-world.tsx'
-import type { ComponentProps } from 'react'
+import { useMemo, type ComponentProps } from 'react'
 
 afterEach(cleanup)
 
 function Dialog(props: Omit<ComponentProps<typeof BatchParseDialog>, 'status'>) {
+  const source = useMemo(() => testBatchSource(props.remote), [props.remote])
   return (
     <BatchParseDialog
       {...props}
-      status={useBatchParseStatus(props.remote, props.sessionId, props.deployment.connected)}
+      status={useBatchParseStatus(source, props.remote, props.sessionId, true, true)}
     />
   )
 }
@@ -163,25 +164,18 @@ it('reloads an expired selection snapshot before submitting another selection', 
 
 it('reconnects to a failed batch and shows skipped work and the failure reason', async () => {
   const remote = maintenance()
-  remote.batchParseStatus
-    .mockResolvedValueOnce({
-      ok: false,
-      error: new RemoteError('gateway/internal', 'Lost connection', {}),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      value: {
-        operationId: CATALOG,
-        state: 'failed',
-        total: 4,
-        parsed: 1,
-        reused: 0,
-        failed: 1,
-        skipped: 2,
-        error: 'Quota exhausted',
-        failures: [],
-      },
-    })
+  remote.failBatchStream(new RemoteError('gateway/internal', 'Lost connection', {}))
+  remote.publishBatch({
+    operationId: CATALOG,
+    state: 'failed',
+    total: 4,
+    parsed: 1,
+    reused: 0,
+    failed: 1,
+    skipped: 2,
+    error: 'Quota exhausted',
+    failures: [],
+  })
   world({ maintenance: remote })
   fireEvent.click(screen.getByRole('button', { name: en.batchTitle }))
   const ui = within(await screen.findByRole('dialog', { name: en.batchTitle }))
@@ -248,14 +242,12 @@ it('surfaces a cancellation failure and then waits for a retried cancellation', 
     failures: [],
   }
   const cancelling = deferred<Awaited<ReturnType<typeof remote.cancelBatchParse>>>()
-  remote.batchParseStatus.mockResolvedValue({ ok: true, value: batch })
+  remote.publishBatch(batch)
   remote.cancelBatchParse
     .mockReturnValueOnce(cancelling.promise)
     .mockImplementationOnce(async () => {
       const stopping = { ...batch, state: 'stopping' as const }
-      remote.batchParseStatus
-        .mockResolvedValueOnce({ ok: true, value: stopping })
-        .mockResolvedValue({ ok: true, value: { ...batch, state: 'cancelled', skipped: 1 } })
+      remote.publishBatch(stopping)
       return { ok: true, value: stopping }
     })
   world({ maintenance: remote })
@@ -272,7 +264,8 @@ it('surfaces a cancellation failure and then waits for a retried cancellation', 
   fireEvent.click(cancel)
   await ui.findByText(en.parseStopping)
   expect(cancel.disabled).toBe(true)
-  await ui.findByText(en.parseKilled, {}, { timeout: 2500 })
+  act(() => remote.publishBatch({ ...batch, state: 'cancelled', skipped: 1 }))
+  await ui.findByText(en.parseKilled)
   expect(ui.queryByRole('button', { name: en.parseCancel })).toBeNull()
 })
 
@@ -315,9 +308,8 @@ it('returns to a fresh listing after an ambiguous submission and finds a batch c
   const checkbox = await ui.findByRole<HTMLInputElement>('checkbox', { name: 'PDF 1' })
   expect(checkbox.checked).toBe(false)
   fireEvent.click(ui.getByText(en.parseClose, { selector: 'button' }))
-  remote.batchParseStatus.mockResolvedValue({
-    ok: true,
-    value: {
+  act(() =>
+    remote.publishBatch({
       operationId: remote.startBatchParse.mock.calls[0]![0].operationId,
       state: 'completed',
       total: 1,
@@ -326,8 +318,8 @@ it('returns to a fresh listing after an ambiguous submission and finds a batch c
       failed: 0,
       skipped: 0,
       failures: [],
-    },
-  })
+    }),
+  )
   open()
   await screen.findByText(en.parseCompleted)
   expect(screen.getByText(/1\/1 processed/)).toBeTruthy()

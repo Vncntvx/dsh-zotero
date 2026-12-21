@@ -11,7 +11,7 @@ import {
   ZOTERO_JOBS_LIMIT_REACHED,
   ZOTERO_NOT_FOUND,
 } from '../../src/errors.js'
-import { PARSE_JOB_KIND, PARSE_JOB_LABEL } from '../../src/enrichment/parse-jobs.js'
+import { PARSE_JOB_KIND } from '../../src/enrichment/parse-jobs.js'
 import { deferred } from '../helpers/sync.js'
 import {
   parseJobsFixture,
@@ -46,13 +46,17 @@ describe('explicit parsing admission and receipts', () => {
     expect(fixture.ctx.jobs.get(JobId(result.jobId), SessionId(request.sessionId))).toMatchObject({
       owner: request.sessionId,
       kind: PARSE_JOB_KIND,
-      label: PARSE_JOB_LABEL,
+      label: 'Parse document with MinerU',
       status: 'running',
     })
     const registration = fixture.owners[0]!.agent.session.snapshotEvents().find(
       (event) => event.type === 'job/registered',
     )
-    expect(registration?.data).toMatchObject({ jobId: result.jobId, owner: request.sessionId })
+    expect(registration?.data).toMatchObject({
+      jobId: result.jobId,
+      owner: request.sessionId,
+      label: 'Parse document with MinerU',
+    })
     expect(registration?.data).not.toHaveProperty('toolCall')
     task.resolve()
     expect((await settled(fixture, result.jobId)).status).toBe('completed')

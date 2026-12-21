@@ -30,6 +30,7 @@ import { raceWithSignal } from '../race-signal.js'
 import { deadline } from '@deepseek-ai/dsh-timeout'
 import { ZOTERO_ENRICHMENT_TASK_FAILED, ZOTERO_INVALID_ARGUMENT, ZoteroError } from '../errors.js'
 import type { EnrichmentMode } from '../enrichment-preferences.js'
+import type { ZoteroParsePhase } from '../contract.js'
 import type { ParsedArtifact, ParsedArtifactMeta } from './types.js'
 import { MINERU_ENDPOINTS, PRO_MODEL_VERSION } from './hosts.js'
 import { MineruClient } from './transport.js'
@@ -73,9 +74,6 @@ export interface ParseOnceDeps {
   }
 }
 
-export type ParsePhase =
-  'acquiring' | 'uploading' | 'waiting' | 'downloading' | 'validating' | 'writing'
-
 interface ParseOnceInput {
   /** Stable identity (attachment ref or URL); also the cache-key input. */
   readonly identity: string
@@ -97,7 +95,7 @@ interface ParseOnceInput {
   /** Resolved precise-API token; present only in pro mode. */
   readonly token?: string
   readonly signal?: AbortSignal
-  readonly onProgress?: (phase: ParsePhase) => void
+  readonly onProgress?: (phase: ZoteroParsePhase) => void
 }
 
 function sha256(text: string | Uint8Array): string {
@@ -307,7 +305,7 @@ async function downloadResult(
   state: Extract<PollState, { kind: 'done' }>,
   client: MineruClient,
   combined: AbortSignal,
-  onProgress: ((phase: ParsePhase) => void) | undefined,
+  onProgress: ((phase: ZoteroParsePhase) => void) | undefined,
   archives: ArchiveProcessor,
 ): Promise<{
   markdown: string

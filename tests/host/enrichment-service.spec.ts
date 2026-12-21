@@ -55,7 +55,11 @@ describe('EnrichmentService composition', () => {
     })
     expect(setFulltextEnhancer).toHaveBeenCalledWith(service.enhancer)
     expect(setEvidenceRanker).toHaveBeenCalledWith(service.liveEvidenceRanker)
-    expect(Object.keys(service.enhancer)).toEqual(['lookup', 'lookupArtifact'])
+    expect(Object.keys(service.enhancer)).toEqual([
+      'lookup',
+      'lookupArtifact',
+      'lookupLocalArtifactFacts',
+    ])
     await world.ctx.fiber.dispose()
     expect(setFulltextEnhancer).toHaveBeenLastCalledWith(undefined)
     expect(setEvidenceRanker).toHaveBeenLastCalledWith(undefined)

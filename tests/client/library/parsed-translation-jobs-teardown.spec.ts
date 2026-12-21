@@ -1,17 +1,13 @@
 import { expect, it, vi } from 'vitest'
-import {
-  clearParsedTranslationJobs,
-  parsedTranslationJobSnapshot,
-  startParsedTranslationJob,
-  subscribeParsedTranslationJobs,
-} from '../../../src/client/components/library/parsed-translation-jobs.ts'
+import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 
 it('settles in-flight jobs as cancelled on teardown without a late failure notice', async () => {
   let signal: AbortSignal | undefined
   let settled = 0
   let updates = 0
-  const stop = subscribeParsedTranslationJobs(() => (updates += 1))
-  startParsedTranslationJob({
+  const jobs = createParsedTranslationJobs()
+  const stop = jobs.subscribe(() => (updates += 1))
+  jobs.start({
     sessionId: 'session',
     artifactId: 'paper',
     fingerprint: 'version',
@@ -25,11 +21,11 @@ it('settles in-flight jobs as cancelled on teardown without a late failure notic
         runSignal.addEventListener('abort', () => reject(runSignal.reason), { once: true })
       }),
   })
-  clearParsedTranslationJobs()
+  jobs.dispose()
   const notified = updates
   await vi.waitFor(() => {
     expect(signal?.aborted).toBe(true)
-    expect(parsedTranslationJobSnapshot()).toEqual([])
+    expect(jobs.getSnapshot()).toEqual([])
   })
   expect(settled).toBe(0)
   // The abort rejection handler must see `cancelled`, not `running`, so it

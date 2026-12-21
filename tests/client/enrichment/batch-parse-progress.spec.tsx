@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { ZoteroBatchParseView } from '../../../src/contract.ts'
 import { en } from '../../../src/client/locales.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { CATALOG, maintenance, pdfs } from './support/document-maintenance.ts'
 import { SESSION, world } from './support/parsed-manager-world.tsx'
 
@@ -29,8 +30,10 @@ it('reopens a running batch, cancels, pages failures, and can start a new select
   }))
   remote.cancelBatchParse.mockImplementation(async () => {
     state = 'cancelled'
+    remote.publishBatch(view(0))
     return { ok: true, value: view(0) }
   })
+  remote.publishBatch(view(0))
   world({ maintenance: remote })
   function open() {
     fireEvent.click(screen.getByRole('button', { name: en.batchTitle }))
@@ -52,6 +55,42 @@ it('reopens a running batch, cancels, pages failures, and can start a new select
   expect(remote.startBatchParse).not.toHaveBeenCalled()
 })
 
+it('routes a newly activated batch to the already mounted manager', async () => {
+  const remote = maintenance()
+  const first = {
+    operationId: CATALOG,
+    state: 'running' as const,
+    total: 1,
+    parsed: 0,
+    reused: 0,
+    failed: 0,
+    skipped: 0,
+    failures: [],
+  }
+  const secondId = 'a7a08c5f-c61f-4b5e-ab59-42c4b5e8f5aa'
+  const second = { ...first, operationId: secondId, total: 4 }
+  remote.publishBatch(first)
+  remote.cancelBatchParse.mockResolvedValue({ ok: true, value: { ...second, state: 'stopping' } })
+  const destination = createSnapshotStore<
+    { readonly sessionId: string; readonly operationId: string } | undefined
+  >(undefined)
+  world({ maintenance: remote, batchDestination: destination })
+  await screen.findByText(/0\/1 processed/)
+  act(() => {
+    remote.publishBatch(second)
+    destination.set({ sessionId: SESSION, operationId: secondId })
+  })
+  const dialog = within(await screen.findByRole('dialog', { name: en.batchTitle }))
+  fireEvent.click(dialog.getByRole('button', { name: en.parseCancel }))
+  await vi.waitFor(() =>
+    expect(remote.cancelBatchParse).toHaveBeenCalledWith({
+      sessionId: SESSION,
+      operationId: secondId,
+    }),
+  )
+  expect(destination.getSnapshot()).toBeUndefined()
+})
+
 it('updates batch progress with the dialog closed and refreshes the document list on completion', async () => {
   const remote = maintenance()
   const summary = {
@@ -64,21 +103,17 @@ it('updates batch progress with the dialog closed and refreshes the document lis
     skipped: 0,
     failures: [],
   }
-  remote.batchParseStatus
-    .mockResolvedValueOnce({ ok: true, value: summary })
-    .mockResolvedValueOnce({ ok: true, value: { ...summary, parsed: 1, reused: 1 } })
-    .mockResolvedValue({
-      ok: true,
-      value: { ...summary, state: 'completed', parsed: 3, reused: 1 },
-    })
+  remote.publishBatch(summary)
   const { management } = world({ maintenance: remote })
   const view = within(await screen.findByRole('region', { name: en.batchProgress }))
   const bar = view.getByRole('progressbar', { name: en.batchProgress })
   expect(bar.getAttribute('aria-valuenow')).toBe('0')
-  await view.findByText('Batch parsing · 2/4 processed', {}, { timeout: 3000 })
+  act(() => remote.publishBatch({ ...summary, parsed: 1, reused: 1 }))
+  await view.findByText('Batch parsing · 2/4 processed')
   expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2')
   const dialog = screen.queryByRole('dialog', { name: en.batchTitle })
   expect(dialog).toBeNull()
+  act(() => remote.publishBatch({ ...summary, state: 'completed', parsed: 3, reused: 1 }))
   await vi.waitFor(
     () => {
       expect(screen.queryByRole('region', { name: en.batchProgress })).toBeNull()
@@ -86,6 +121,7 @@ it('updates batch progress with the dialog closed and refreshes the document lis
     },
     { timeout: 3000 },
   )
+  expect(remote.batchParseStatus).not.toHaveBeenCalled()
 })
 
 it('retains the last progress count when status reads fail and retries from the toolbar', async () => {
@@ -100,17 +136,13 @@ it('retains the last progress count when status reads fail and retries from the 
     skipped: 0,
     failures: [],
   }
-  remote.batchParseStatus
-    .mockResolvedValueOnce({ ok: true, value: batch })
-    .mockResolvedValueOnce({
-      ok: false,
-      error: new RemoteError('gateway/internal', 'Disconnected', {}),
-    })
-    .mockResolvedValue({ ok: true, value: { ...batch, parsed: 2 } })
+  remote.publishBatch(batch)
   world({ maintenance: remote })
   const view = within(await screen.findByRole('region', { name: en.batchProgress }))
-  await view.findByText(en.batchProgressPaused, {}, { timeout: 3000 })
+  act(() => remote.failBatchStream(new RemoteError('gateway/internal', 'Disconnected', {})))
+  await view.findByText(en.batchProgressPaused)
   expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2')
   fireEvent.click(screen.getByRole('button', { name: en.parsedManagerRefresh }))
+  act(() => remote.publishBatch({ ...batch, parsed: 2 }))
   await view.findByText('Batch parsing · 3/4 processed')
 })

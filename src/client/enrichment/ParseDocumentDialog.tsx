@@ -10,7 +10,6 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   DocumentParseController,
-  documentParseProgress,
   documentParseText,
   type DocumentParseCapabilities,
   type DocumentParseJobs,
@@ -19,9 +18,27 @@ import {
   type DocumentParseState,
   type ParseSnapshotSource,
 } from './parse-controller.ts'
-import { formatParseFileLimit, type ParseTranslate, type ParseLocaleKey } from './parse-locales.ts'
+import { formatParseFileLimit, type ParseLocaleKey, type ParseTranslate } from './parse-locales.ts'
+import type { ZoteroParsePhase } from '../../contract.ts'
 import css from './parse.module.css'
 import noticeCss from '../components/notice.module.css'
+
+function parsePhaseText(phase: ZoteroParsePhase, t: ParseTranslate): string {
+  switch (phase) {
+    case 'acquiring':
+      return t('parseReadingPdf')
+    case 'uploading':
+      return t('parseUploadingPdf')
+    case 'waiting':
+      return t('parseMineruRunning')
+    case 'downloading':
+      return t('parseDownloadingResult')
+    case 'validating':
+      return t('parseValidatingResult')
+    case 'writing':
+      return t('parseSavingResult')
+  }
+}
 
 interface ParseDocumentDialogProps {
   readonly open: boolean
@@ -93,24 +110,32 @@ export function ParseDocumentDialog(props: ParseDocumentDialogProps) {
     state.job?.status === 'completed' ||
     state.job?.status === 'failed' ||
     state.job?.status === 'killed'
-  const progress = documentParseProgress(state)
   const failed = receipt?.kind === 'failed'
   const cancelled = receipt?.kind === 'cancelled'
-  const jobTerminal =
-    state.job !== undefined && ['completed', 'failed', 'killed'].includes(state.job.status)
-  const statusKey: ParseLocaleKey = completed
-    ? 'parseCompleted'
-    : state.job
-      ? ({
-          running: 'parseRunning',
-          stopping: 'parseStopping',
-          completed: 'parseCompleted',
-          failed: 'parseFailed',
-          killed: 'parseKilled',
-        }[state.job.status] as ParseLocaleKey)
-      : state.submitting
-        ? 'parseSubmitting'
-        : 'parseWaiting'
+  const phase =
+    receipt?.kind === 'pending' &&
+    state.capabilities.connected &&
+    state.capabilities.readAllowed &&
+    (!state.job || state.job.status === 'running')
+      ? receipt.phase
+      : undefined
+  const statusText = completed
+    ? t('parseCompleted')
+    : phase !== undefined
+      ? parsePhaseText(phase, t)
+      : state.job
+        ? t(
+            (
+              {
+                running: 'parseInProgress',
+                stopping: 'parseStopping',
+                completed: 'parseCompleted',
+                failed: 'parseFailed',
+                killed: 'parseKilled',
+              } as const
+            )[state.job.status],
+          )
+        : t(state.submitting ? 'parseSubmitting' : 'parseWaiting')
 
   return (
     <Modal
@@ -248,11 +273,12 @@ export function ParseDocumentDialog(props: ParseDocumentDialogProps) {
                     {t('parseFailed')} · <code>{documentParseText(receipt.code)}</code>{' '}
                     {documentParseText(receipt.message)}
                   </>
-                ) : state.cancelRequested ? (
+                ) : !completed &&
+                  state.cancelRequested &&
+                  (!state.job || state.job.status === 'running') ? (
                   t('parseCancelRequested')
                 ) : (
-                  ((jobTerminal ? undefined : progress) ??
-                  t(state.job?.status === 'running' ? 'parseInProgress' : statusKey))
+                  statusText
                 )}
               </p>
               {state.observationError && <p className={css.error}>{t('parseReconnectHint')}</p>}

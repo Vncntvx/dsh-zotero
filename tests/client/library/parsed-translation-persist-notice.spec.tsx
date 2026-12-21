@@ -3,7 +3,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ParsedDocumentTab } from '../../../src/client/components/library/ParsedDocumentTab.tsx'
-import { clearParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import type { ResolvedReaderConfig } from '../../../src/contract.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { composer, documentRead, parsedRuntime } from './support/parsed-document.tsx'
@@ -13,7 +12,6 @@ afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
-  clearParsedTranslationJobs()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })

@@ -199,7 +199,7 @@ it('creates a linked note from the details panel and refreshes the list after ap
     },
     expect.any(AbortSignal),
   )
-  expect(detailsRead).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(detailsRead).toHaveBeenCalledTimes(2))
 })
 
 it('requires an explicit confirmation before deleting a note, then refreshes the list', async () => {

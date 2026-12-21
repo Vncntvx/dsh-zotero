@@ -1,20 +1,46 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
-import { afterEach, expect, it, vi } from 'vitest'
-import {
-  cancelParsedTranslationForDocument,
-  cancelParsedTranslationJob,
-  clearParsedTranslationJobs,
-  findParsedTranslationJob,
-  parsedTranslationJobSnapshot,
-  startParsedTranslationJob,
-  subscribeParsedTranslationJobs,
-} from '../../../src/client/components/library/parsed-translation-jobs.ts'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import { loadParsedTranslation } from '../../../src/client/components/library/parsed-translation-storage.ts'
 
+let jobs: ReturnType<typeof createParsedTranslationJobs>
+beforeEach(() => {
+  jobs = createParsedTranslationJobs()
+})
+const startParsedTranslationJob: typeof jobs.start = (request) => jobs.start(request)
+const findParsedTranslationJob = (artifactId: string, fingerprint?: string, revision?: string) =>
+  jobs.find('session', artifactId, fingerprint, revision)
+const cancelParsedTranslationForDocument = (artifactId: string, fingerprint?: string) =>
+  jobs.cancelDocument('session', artifactId, fingerprint)
+const cancelParsedTranslationJob = (id: string) => jobs.cancel('session', id)
+const parsedTranslationJobSnapshot = () => jobs.getSnapshot()
+const subscribeParsedTranslationJobs = (listener: () => void) => jobs.subscribe(listener)
+
 afterEach(() => {
-  clearParsedTranslationJobs()
+  jobs.dispose()
   window.localStorage.clear()
+})
+
+it('keeps active translations and stop commands scoped to their originating session', () => {
+  const run = vi.fn((_signal: AbortSignal) => new Promise<never>(() => {}))
+  const request = {
+    artifactId: 'paper',
+    title: 'Paper',
+    fingerprint: 'version',
+    target: 'en',
+    engine: 'browser',
+    run,
+  } as const
+  const a = jobs.start({ ...request, sessionId: 'a' })
+  const b = jobs.start({ ...request, sessionId: 'b' })
+  expect(jobs.find('a', 'paper', 'version')?.id).toBe(a.id)
+  expect(jobs.find('b', 'paper', 'version')?.id).toBe(b.id)
+  expect(jobs.cancel('b', a.id)).toBe(false)
+  expect(run.mock.calls[0]?.[0].aborted).toBe(false)
+  expect(jobs.cancel('a', a.id)).toBe(true)
+  expect(run.mock.calls[0]?.[0].aborted).toBe(true)
+  expect(run.mock.calls[1]?.[0].aborted).toBe(false)
 })
 
 it('keeps translating after its originating view is gone and stores the result', async () => {

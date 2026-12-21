@@ -19,6 +19,8 @@ import type {
 } from '../../../../src/contract.ts'
 import { artifactIdOf } from '../../../../src/contract.ts'
 import { makeTranslate } from '../../helpers/mock-translate.ts'
+import { createParsedTranslationJobs } from '../../../../src/client/components/library/parsed-translation-jobs.ts'
+import { testBatchSource } from './document-maintenance.ts'
 
 export const SESSION = 's1'
 export const ID = artifactIdOf('a'.repeat(64))!
@@ -94,6 +96,9 @@ export interface WorldOptions {
     request: { readonly sessionId: string; readonly artifactId: string },
     signal?: AbortSignal,
   ) => Promise<DiscardResult>
+  readonly batchDestination?: import('@deepseek-ai/dsh-client-store').SnapshotStore<
+    { readonly sessionId: string; readonly operationId: string } | undefined
+  >
 }
 
 /** Render the tab over a stubbed transport and return the handles specs assert on. */
@@ -170,6 +175,11 @@ export function world(options: WorldOptions = {}) {
       tab: { navigation: { address: parsedManagerTabAddress({ sessionId: SESSION }), params: {} } },
     }),
     management,
+    translations: createParsedTranslationJobs(),
+    batches: testBatchSource(options.maintenance),
+    ...(options.batchDestination === undefined
+      ? {}
+      : { batchDestination: options.batchDestination }),
     parse,
     openParsed,
     discarded,

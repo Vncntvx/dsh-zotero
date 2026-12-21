@@ -22,13 +22,8 @@ import type { ParsedArtifactStore } from './artifact-store.js'
 import { resolveEnrichmentConfig } from './config.js'
 import { canonicalSourceIdentityOf } from './identity.js'
 import { PARSE_GENERATION } from './artifact-schema.js'
-import {
-  cacheKeyOf,
-  contentFingerprintOf,
-  parseOnce,
-  type ParseFlight,
-  type ParsePhase,
-} from './parse-once.js'
+import { cacheKeyOf, contentFingerprintOf, parseOnce, type ParseFlight } from './parse-once.js'
+import type { ZoteroParsePhase } from '../contract.js'
 import {
   hostSourceBytesDeps,
   obtainSourceBytes,
@@ -59,7 +54,7 @@ export interface ParseDocumentDeps {
   readonly resolveAttachment: SourceBytesDeps['resolveAttachment']
   /** Production binds resolveMineruToken to the component context. */
   readonly resolveToken: (reference: string) => Promise<string>
-  readonly onProgress?: (phase: ParsePhase) => void
+  readonly onProgress?: (phase: ZoteroParsePhase) => void
   readonly onCommitted?: (store: ParsedArtifactStore, artifactId: string) => Promise<void>
   /** External filesystem ports; omitted in production for real stat/readFile. */
   readonly sourceFiles?: Pick<SourceBytesDeps, 'stat' | 'readFile'>

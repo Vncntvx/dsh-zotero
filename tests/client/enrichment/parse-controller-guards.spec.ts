@@ -11,6 +11,7 @@ import {
   PARSE_SESSION,
   parseCapabilities,
   parseHarness,
+  parseJob,
   parseReceipt,
   parseRemote,
 } from '../helpers/parse-ports.ts'
@@ -134,6 +135,75 @@ describe('document parse controller guards', () => {
     })
     await refresh
     expect(world.controller.getSnapshot().receipt).toMatchObject({ kind: 'pending' })
+  })
+
+  it('coalesces running phases and lets terminal state supersede an outstanding read', async () => {
+    type Result = RemoteResult<ZoteroDocumentParseReceiptResultView>
+    const first = deferred<Result>()
+    const latest = deferred<Result>()
+    const remote = parseRemote()
+    const world = harness({ remote })
+    const publish = (job: ReturnType<typeof parseJob>) =>
+      world.state.publish({ rows: { [PARSE_SESSION]: [job] }, observed: {} })
+    world.controller.open({
+      ...PARSE_SELECTION,
+      operation: { operationId: PARSE_OPERATION, generation: 'generation-1', jobId: PARSE_JOB },
+    })
+    await world.settled()
+    remote.documentParseReceipt
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(latest.promise)
+      .mockResolvedValueOnce({ ok: true, value: { kind: 'completed', receipt: parseReceipt() } })
+    publish(parseJob({ progress: 'first' }))
+    publish(parseJob({ progress: 'second' }))
+    publish(parseJob({ progress: 'third' }))
+    expect(remote.documentParseReceipt).toHaveBeenCalledTimes(2)
+    const pending = { kind: 'pending', jobId: PARSE_JOB, generation: 'generation-1' } as const
+    first.resolve({ ok: true, value: { ...pending, phase: 'acquiring' } })
+    await world.settled()
+    expect(remote.documentParseReceipt).toHaveBeenCalledTimes(3)
+    expect(world.controller.getSnapshot().receipt).toEqual(pending)
+    publish(parseJob({ progress: 'third' }))
+    expect(remote.documentParseReceipt).toHaveBeenCalledTimes(3)
+    const signal = remote.documentParseReceipt.mock.lastCall?.[1]
+    publish(parseJob({ status: 'completed', progress: undefined }))
+    expect(signal?.aborted).toBe(true)
+    expect(remote.documentParseReceipt).toHaveBeenCalledTimes(4)
+    latest.resolve({ ok: true, value: { ...pending, phase: 'waiting' } })
+    await world.settled()
+    expect(world.controller.getSnapshot().receipt).toMatchObject({ kind: 'completed' })
+  })
+
+  it('releases the phase read when access is revoked and reads the current phase on reconnect', async () => {
+    const remote = parseRemote()
+    const world = harness({ remote })
+    const pending = { kind: 'pending', jobId: PARSE_JOB, generation: 'generation-1' } as const
+    world.controller.open({
+      ...PARSE_SELECTION,
+      operation: { operationId: PARSE_OPERATION, generation: 'generation-1', jobId: PARSE_JOB },
+    })
+    await world.settled()
+    const stale = deferred<RemoteResult<ZoteroDocumentParseReceiptResultView>>()
+    remote.documentParseReceipt.mockReturnValueOnce(stale.promise)
+    world.state.publish({ rows: { [PARSE_SESSION]: [parseJob()] }, observed: {} })
+    const signal = remote.documentParseReceipt.mock.lastCall?.[1]
+    world.capability.publish(parseCapabilities({ readAllowed: false, connected: false }))
+    expect(signal?.aborted).toBe(true)
+    expect(world.stopRows).toHaveBeenCalledTimes(1)
+    expect(world.stopObservation).toHaveBeenCalledTimes(1)
+    stale.resolve({ ok: true, value: { ...pending, phase: 'uploading' } })
+    await world.settled()
+    expect(world.controller.getSnapshot().receipt).toBeUndefined()
+    remote.documentParseReceipt.mockResolvedValueOnce({
+      ok: true,
+      value: { ...pending, phase: 'downloading' },
+    })
+    world.capability.publish(parseCapabilities())
+    await world.settled()
+    expect(world.controller.getSnapshot().receipt).toMatchObject({ phase: 'downloading' })
+    expect(remote.documentParseReceipt).toHaveBeenCalledTimes(3)
+    expect(world.jobs.watchRows).toHaveBeenCalledTimes(2)
+    expect(remote.startDocumentParse).not.toHaveBeenCalled()
   })
 
   it('reads without a jobs service and refuses cancellation that needs one', async () => {

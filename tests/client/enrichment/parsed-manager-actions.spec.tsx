@@ -70,6 +70,8 @@ function world(
       tab: { navigation: { address: parsedManagerTabAddress({ sessionId: 's1' }), params: {} } },
     }),
     management,
+    translations: createParsedTranslationJobs(),
+    batches: testBatchSource(),
     parse: {
       deployment: { subscribe: () => () => {}, getSnapshot: () => DEPLOYMENT },
       remote: {},
@@ -92,6 +94,9 @@ const confirmDiscard = () => {
     within(screen.getByRole('dialog')).getByRole('button', { name: en.parsedManagerDeleteConfirm }),
   )
 }
+
+import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
+import { testBatchSource } from './support/document-maintenance.ts'
 
 const MOUNTED = { mounted: true }
 
@@ -120,6 +125,8 @@ describe('parsed document manager actions', () => {
         tab: { navigation: { address: parsedManagerTabAddress({ sessionId: 's1' }), params: {} } },
       }),
       management,
+      translations: createParsedTranslationJobs(),
+      batches: testBatchSource(),
       parse: {
         deployment: { subscribe: () => () => {}, getSnapshot: () => MOUNTED },
         remote: {},
@@ -182,6 +189,8 @@ describe('parsed document manager edge inputs', () => {
         useSession: () => false,
         useTabInfo: () => ({ tab: { navigation: { address, params: {} } } }),
         management,
+        translations: createParsedTranslationJobs(),
+        batches: testBatchSource(),
         parse: {
           deployment: { subscribe: () => () => {}, getSnapshot: () => DEPLOYMENT },
           remote: {},
@@ -246,6 +255,8 @@ describe('parsed document manager edge inputs', () => {
             tab: { navigation: { address: parsedManagerTabAddress({ sessionId: 's1' }) } },
           }),
           management,
+          translations: createParsedTranslationJobs(),
+          batches: testBatchSource(),
           parse: {
             deployment: { subscribe: () => () => {}, getSnapshot: () => DEPLOYMENT },
             remote: {},
@@ -282,6 +293,8 @@ describe('parsed document manager edge inputs', () => {
             tab: { navigation: { address: parsedManagerTabAddress({ sessionId: 's1' }) } },
           }),
           management,
+          translations: createParsedTranslationJobs(),
+          batches: testBatchSource(),
           parse: {
             deployment: { subscribe: () => () => {}, getSnapshot: () => DEPLOYMENT },
             remote: {},
@@ -317,6 +330,8 @@ describe('parsed document manager edge inputs', () => {
         },
       }),
       management,
+      translations: createParsedTranslationJobs(),
+      batches: testBatchSource(),
       parse: {
         deployment: { subscribe: () => () => {}, getSnapshot: () => MOUNTED },
         remote: {},
