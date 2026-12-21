@@ -197,6 +197,7 @@ export async function attachLibraryStatus(
 
       if (isMatch) {
         paper.inLibrary = {
+          ref: item.ref,
           itemKey: ref.key,
           libraryId: String(ref.library.id),
           collections,
@@ -209,6 +210,7 @@ export async function attachLibraryStatus(
     if (!matched) {
       if (unavailable) report.failed += 1
       else if (invalidRef) report.unparseable += 1
+      else paper.libraryLookup = 'no-match'
     }
   })
 

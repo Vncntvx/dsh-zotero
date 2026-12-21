@@ -33,3 +33,13 @@ export const PROMPT_BAND_FLOOR: PromptSectionOrderName = 'TOOL_REPORT'
 export function bandSectionOrder(ctx: Context, offset: number): number {
   return ctx.systemPrompt.getSectionOrder(PROMPT_BAND_CEILING) - offset
 }
+
+/** Emit cross-tool instructions only when the step declares every named tool. */
+export function routesForStep(
+  names: ReadonlySet<string>,
+  routes: readonly (readonly [required: readonly string[], text: string])[],
+): string[] {
+  return routes
+    .filter(([required]) => required.every((name) => names.has(name)))
+    .map(([, text]) => text)
+}

@@ -14,6 +14,8 @@ import { BrowseToolView } from './BrowseToolView.tsx'
 import { MatchReferencesToolView } from './MatchReferencesToolView.tsx'
 import { GetBatchToolView } from './GetBatchToolView.tsx'
 import { ResearchToolView } from './ResearchToolView.tsx'
+import { EvidenceToolView } from './EvidenceToolView.tsx'
+import { EVIDENCE_CARD_TOOLS, isEvidenceCardTool } from '../../sources/tool-card-result.js'
 
 /**
  * Every model tool's card, keyed by the wire tool name. Exported so a spec can
@@ -46,11 +48,12 @@ export const REGISTRATIONS = [
   ['zotero_delete_library_tags', WriteToolView],
   ['zotero_browse', BrowseToolView],
   ['zotero_changes', BrowseToolView],
+  ...EVIDENCE_CARD_TOOLS.map((name) => [name, EvidenceToolView] as const),
 ] as const
 
 /** Tool views wrapped once at module load so re-registration keeps one component identity. */
 const BOUND_REGISTRATIONS = REGISTRATIONS.map(
-  ([key, component]) => [key, withCardBoundary(component)] as const,
+  ([key, component]) => [key, withCardBoundary(component, isEvidenceCardTool(key))] as const,
 )
 
 /**

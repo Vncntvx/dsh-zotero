@@ -323,6 +323,8 @@ export interface ZoteroMatchReferenceResult {
   bibKey?: string
   status: 'matched' | 'ambiguous' | 'notFound' | 'conflict'
   reason?: string
+  issues?: ('tied' | 'lowConfidence' | 'incompleteSearch' | 'citationKeyConflict')[]
+  candidateCount?: number
   selected?: ZoteroMatchReferenceCandidate
   candidates?: ZoteroMatchReferenceCandidate[]
   fieldDiff?: {
@@ -416,6 +418,8 @@ export interface ZoteroChildPageRequest {
   offset: number
   limit: number
   includeAnnotationPosition?: boolean
+  /** Only the host service may set this after checking its peer-bound proof. */
+  verifiedParent?: true
 }
 
 /** One child page, discriminated by the kind it carries. */
@@ -1232,6 +1236,8 @@ export interface ZoteroUpdateNoteResult {
   ref: string
   version: number
   libraryVersion: number
+  /** The parent item ref, for a child note. */
+  parentItem?: string
   serverId?: string
 }
 
@@ -1261,6 +1267,8 @@ export interface ZoteroWriteCommittedUnverified {
    * child inside a whole-graph write such as a Trash restore.
    */
   parentRef?: string
+  /** The previous parent of a moved object, when the write could have moved it. */
+  previousParentRef?: string
   /** Refs the same graph write already acknowledged before this outcome. */
   completedRefs?: string[]
   serverId: string
@@ -1392,6 +1400,8 @@ export interface ZoteroUpdateCollectionResult {
   version: number
   name?: string
   parentRef?: string
+  /** The parent collection before this update, when the move left one. */
+  previousParentRef?: string
   libraryVersion: number
   serverId?: string
 }
@@ -1461,7 +1471,13 @@ export interface ZoteroDeleteAnnotationRequest {
 }
 
 export type ZoteroDeleteAnnotationResult =
-  | { readonly kind: 'deleted'; readonly ref: string; readonly libraryVersion: number }
+  | {
+      readonly kind: 'deleted'
+      readonly ref: string
+      /** The attachment the deleted annotation belonged to. */
+      readonly parentRef?: string
+      readonly libraryVersion: number
+    }
   | ZoteroWriteCommittedUnverified
 
 export interface ZoteroCreateItemResult {
@@ -1521,6 +1537,8 @@ export interface ZoteroUpdateItemResult {
   /** The fields this call changed. */
   changed: string[]
   cleared?: string[]
+  /** The attachment ref, for an updated annotation. */
+  parentRef?: string
   libraryVersion?: number
   unchanged?: boolean
   serverId?: string

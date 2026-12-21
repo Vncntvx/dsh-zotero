@@ -25,6 +25,7 @@ import type { ZoteroProgressEvent } from '../../types.js'
 import type { ScholarlyToolHost } from './common.js'
 import {
   SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
+  scholarlyPresentation,
   scholarlyResearchFacts,
   type ScholarlyToolOutput,
 } from './common.js'
@@ -70,7 +71,7 @@ export const SCHOLARLY_JOB_OUTPUT_DESCRIPTOR = {
   schema: SCHOLARLY_JOB_OUTPUT_SCHEMA,
   render: renderScholarlyJobOutput,
   presentationMeta: (_args: unknown, value: ScholarlyJobOutput) =>
-    isJobArm(value) ? value : scholarlyResearchFacts(value),
+    isJobArm(value) ? value : scholarlyPresentation(value),
 } as const
 
 /**
@@ -96,7 +97,10 @@ export async function runScholarlyJob<T extends ScholarlyToolOutput>(options: {
     outputLimitBytes: SCHOLARLY_JOB_OUTPUT_LIMIT_BYTES,
     run: async (signal, onProgress) => await options.run(signal, onProgress),
     renderResult: (value) => textOfBlocks(renderScholarlyJobOutput({}, value)),
-    deliveryFacts: scholarlyResearchFacts,
+    deliveryFacts: (value) => ({
+      ...scholarlyResearchFacts(value),
+      card: { version: 1, ...(value.cardFacts ?? {}) },
+    }),
     runInBackground: options.runInBackground,
     policy: options.host.jobPolicy(),
   })

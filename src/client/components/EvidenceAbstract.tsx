@@ -1,8 +1,7 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ZoteroItemDetailView } from '../../contract.ts'
+import { Fragment, type ReactNode } from 'react'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { refFieldsOf } from '../../ref-grammar.ts'
+import { itemAddress } from '../item-resources.ts'
 import notice from './notice.module.css'
 
 export const ABSTRACT_KIND = 'zotero-abstract'
@@ -30,67 +29,39 @@ function refAt(address: string, sessionId: string) {
   }
 }
 
-type Props = PropsRuntime<'sidebar.right.pane.tab'> &
-  PropsLocale<'zotero'> &
-  InjectFace<{
-    item(ref: string, signal: AbortSignal): Promise<RemoteResult<ZoteroItemDetailView>>
-  }>
+type Props = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'zotero'>
 
-export function EvidenceAbstract({ item, sessionId, useTabInfo, useRemoteAccess, t }: Props) {
+export function EvidenceAbstract({
+  useResource,
+  sessionId,
+  useTabInfo,
+  useRemoteAccess,
+  t,
+}: Props) {
   const { tab } = useTabInfo()
   const ref = refAt(tab.navigation.address, sessionId)
   const allowed = useRemoteAccess('zotero/item')
-  return (
-    <AbstractBody
-      key={`${tab.navigation.address}:${tab.navigation.revision}:${allowed}`}
-      refString={allowed ? ref : undefined}
-      signal={tab.signal}
-      quote={(tab.navigation.params as { quote?: string } | undefined)?.quote}
-      item={item}
-      t={t}
-    />
+  const address = itemAddress(sessionId, allowed ? ref : undefined)
+  const resource = useResource<'zotero-item'>(address)
+  const quote = (tab.navigation.params as { quote?: string } | undefined)?.quote
+  if (
+    !address ||
+    resource.status === 'failed' ||
+    resource.status === 'none' ||
+    resource.value?.phase === 'denied'
   )
-}
-
-function AbstractBody({
-  refString,
-  signal,
-  quote,
-  item,
-  t,
-}: Pick<Props, 'item' | 't'> & {
-  refString?: string
-  signal: AbortSignal
-  quote?: string
-}) {
-  const [state, setState] = useState<ZoteroItemDetailView | null>()
-  useEffect(() => {
-    if (!refString) return
-    const owned = new AbortController()
-    const request = AbortSignal.any([signal, owned.signal])
-    void item(refString, request).then(
-      (result) => {
-        if (!request.aborted) setState(result.ok ? result.value : null)
-      },
-      () => {
-        if (!request.aborted) setState(null)
-      },
-    )
-    return () => owned.abort()
-  }, [item, refString, signal])
-  if (!refString || state === null)
     return (
       <p role="alert" className={notice.noticeError}>
         {t('chatEvidenceLookupFailed')}
       </p>
     )
-  if (!state)
+  if (resource.value?.phase !== 'ready')
     return (
       <p role="status" className={notice.noticeStatus}>
         {t('sessionPanelChecking')}
       </p>
     )
-  const { title, abstract, abstractTruncated } = state
+  const { title, abstract, abstractTruncated } = resource.value.item
   const parts = abstract && quote ? abstract.split(quote) : undefined
   const found = parts !== undefined && parts.length > 1
   return (

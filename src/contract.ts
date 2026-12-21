@@ -319,6 +319,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
      * the reason keeps it distinguishable from a genuine gateway failure.
      */
     'zotero/parsed-preparation-failed': {}
+    'zotero/item-address': {}
+    'zotero/item-read': {}
+    'zotero/item-stale': {}
   }
 }
 
@@ -678,7 +681,12 @@ export type ZoteroSourcePageTarget =
       readonly rows: 'searches' | 'evidence' | 'exports' | 'fulltext'
     }
   | { readonly kind: 'session'; readonly rows: 'exports' }
-  | { readonly kind: 'research'; readonly id: string; readonly revision: string }
+  | {
+      readonly kind: 'research'
+      readonly id: string
+      readonly revision: string
+      readonly rowIds?: readonly string[] | undefined
+    }
   | { readonly kind: 'research-list' }
   | { readonly kind: 'research-history'; readonly id: string }
 
@@ -711,6 +719,31 @@ export interface ZoteroSourcePageResultView {
   /** Bounded rows only, with exact session-wide and per-source totals. */
   readonly workspace: SourceWorkspace
 }
+
+export interface ZoteroResearchOriginRequest {
+  readonly sessionId: string
+  readonly scope: 'session' | 'workspace' | 'profile'
+  readonly artifactId: string
+  readonly revision: string
+  readonly rowId?: string | undefined
+  readonly sourceId?: string | undefined
+  readonly kind: 'session' | 'settlement' | 'producer'
+  readonly offset?: number | undefined
+}
+
+export type ZoteroResearchOriginResult =
+  | { readonly kind: 'session'; readonly sessionId: string }
+  | { readonly kind: 'unrecorded' | 'missing' | 'ambiguous' | 'denied' | 'budget' }
+  | {
+      readonly kind: 'call'
+      readonly sessionId: string
+      readonly callId: string
+      readonly tool: string
+      readonly seq: number
+      readonly time: number
+      readonly text: string
+      readonly nextOffset?: number | undefined
+    }
 
 /** One selected-text locate request for the conversation answer-to-source action. */
 export interface ZoteroLocatePassageRequestView {
@@ -807,6 +840,17 @@ export function zoteroSourcePageInvocation(
     cancellation: { parameter: 'signal' },
     parameters: [{ name: 'request', wire: 'request', source: 'json', codec: param }],
     result,
+  }
+}
+
+export function zoteroResearchOriginInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return {
+    ...zoteroSourcePageInvocation(param, result),
+    id: 'dsh-zotero#zotero/researchOrigin',
+    method: 'researchOrigin',
   }
 }
 
@@ -953,6 +997,7 @@ export interface ZoteroArtifactImageView {
 
 export interface ZoteroArtifactMetadataView {
   readonly sourceId: string
+  readonly generation?: string
   readonly sourceRef?: string
   readonly targetLabel: string
   readonly mode: 'free' | 'pro'
@@ -1034,10 +1079,26 @@ export interface ZoteroDocumentParseReceiptRequestView {
   readonly operationId: string
 }
 
-export type ZoteroDocumentParseReceiptResultView =
+export const ZOTERO_PARSE_PHASES = [
+  'acquiring',
+  'uploading',
+  'waiting',
+  'downloading',
+  'validating',
+  'writing',
+] as const
+
+export type ZoteroParsePhase = (typeof ZOTERO_PARSE_PHASES)[number]
+
+/** The persisted receipt contains no transient progress. */
+export type ZoteroParseReceiptState =
   | { readonly kind: 'pending'; readonly jobId: string; readonly generation: string }
   | { readonly kind: 'completed'; readonly receipt: ZoteroParseReceiptView }
   | { readonly kind: 'failed' | 'cancelled'; readonly code: string; readonly message: string }
+
+export type ZoteroDocumentParseReceiptResultView =
+  | (Extract<ZoteroParseReceiptState, { kind: 'pending' }> & { readonly phase?: ZoteroParsePhase })
+  | Exclude<ZoteroParseReceiptState, { kind: 'pending' }>
 
 export const ZOTERO_START_DOCUMENT_PARSE_METHOD = 'startDocumentParse'
 export const ZOTERO_DOCUMENT_ARTIFACT_METHOD = 'documentArtifact'
@@ -1056,6 +1117,7 @@ export function zoteroDocumentParseInvocation(
     | 'batchPdfCatalog'
     | 'startBatchParse'
     | 'batchParseStatus'
+    | 'watchBatchParse'
     | 'cancelBatchParse',
   param: InvocationDescriptor['parameters'][number]['codec'],
   result: InvocationDescriptor['result'],
@@ -1065,7 +1127,9 @@ export function zoteroDocumentParseInvocation(
     service: ZOTERO_ENRICHMENT_SERVICE_KEY,
     namespace: ZOTERO_SETTINGS_NAMESPACE,
     method,
-    ...(method === 'discardParsedDocuments' ? { mode: 'stream' } : {}),
+    ...(method === 'discardParsedDocuments' || method === 'watchBatchParse'
+      ? { mode: 'stream' }
+      : {}),
     invocation: { kind: ZOTERO_STATUS_INVOCATION_KIND },
     cancellation: { parameter: 'signal' },
     parameters: [{ name: 'request', wire: 'request', source: 'json', codec: param }],
@@ -1209,6 +1273,7 @@ export interface ZoteroStartBatchParseRequestView extends ZoteroSessionRequestVi
 
 export interface ZoteroBatchParseStatusRequestView extends ZoteroSessionRequestView {
   readonly offset: number
+  readonly operationId?: string
 }
 
 export interface ZoteroBatchParseView {
@@ -1229,6 +1294,10 @@ export interface ZoteroBatchParseView {
 }
 
 export interface ZoteroDocumentMaintenanceRemote {
+  watchBatchParse: (
+    request: ZoteroSessionRequestView,
+    signal?: AbortSignal,
+  ) => AsyncIterable<ZoteroBatchParseFrame>
   parsedIndexStatus: (
     request: ZoteroSessionRequestView,
     signal?: AbortSignal,
@@ -1253,6 +1322,17 @@ export interface ZoteroDocumentMaintenanceRemote {
     request: ZoteroSessionRequestView & { operationId: string },
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroBatchParseView>>
+}
+
+export type ZoteroBatchParseSummary = Omit<ZoteroBatchParseView, 'failures' | 'current'> & {
+  readonly current?: { readonly title: string }
+  readonly startedAt: number
+  readonly finishedAt?: number
+  readonly revision: number
+}
+
+export interface ZoteroBatchParseFrame {
+  readonly batch: ZoteroBatchParseSummary | null
 }
 
 export interface ZoteroSemanticModelStatusRequestView {
@@ -1549,8 +1629,21 @@ export interface ZoteroSearchResultView {
 /** The child listings an item detail serves and pages through. */
 export type ZoteroChildListingKind = ZoteroInclude
 
+export type ZoteroLibraryChangeView =
+  | { readonly kind: 'baseline' | 'resync'; readonly sequence: number }
+  | {
+      readonly kind: 'committed' | 'uncertain'
+      readonly sequence: number
+      readonly source: 'owner' | 'agent'
+      readonly library: SupportedLocalLibrary
+      readonly serverId?: string
+      /** Absent when the affected objects cannot be enumerated. */
+      readonly refs?: readonly string[]
+    }
+
 /** A panel item-detail request: one ref plus the child kinds to include. */
 export interface ZoteroLibraryItemRequestView {
+  readonly sessionId?: string
   readonly ref: string
   readonly include: readonly ZoteroChildListingKind[]
   readonly childPages?: Readonly<
@@ -1560,6 +1653,7 @@ export interface ZoteroLibraryItemRequestView {
 
 /** A panel child-page request: one ref, one kind, and its page window. */
 export interface ZoteroLibraryChildPageRequestView {
+  readonly parentProof?: string
   readonly ref: string
   readonly kind: ZoteroChildListingKind
   readonly offset: number
@@ -1735,6 +1829,7 @@ export interface ZoteroChildRowsView<T> {
 
 /** The panel's item detail: the domain's normalized record with the panel's include set applied. */
 export interface ZoteroItemDetailView {
+  readonly parentProof?: string
   readonly ref: string
   /** Local Zotero object version used to fence panel edits. */
   readonly version?: number
@@ -2089,6 +2184,16 @@ export function zoteroLibrarySearchInvocation(
   )
 }
 
+export function zoteroLibraryChangesInvocation(
+  param: InvocationDescriptor['parameters'][number]['codec'],
+  result: InvocationDescriptor['result'],
+): InvocationDescriptor {
+  return {
+    ...libraryInvocation('dsh-zotero#zotero/libraryChanges', 'libraryChanges', param, result),
+    mode: 'stream',
+  }
+}
+
 /** The panel item-detail invocation (one ref plus its child pages). */
 export function zoteroLibraryItemInvocation(
   param: InvocationDescriptor['parameters'][number]['codec'],
@@ -2367,6 +2472,10 @@ export function zoteroSemanticModelVerifyInvocation(
 
 /** Typed wire methods; both client endpoint and namespace maps derive from this face. */
 export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
+  libraryChanges: (
+    request: Record<string, never>,
+    signal?: AbortSignal,
+  ) => RemoteStreamHandle<ZoteroLibraryChangeView, never>
   startDocumentParse: (
     request: ZoteroStartDocumentParseRequestView,
     signal?: AbortSignal,
@@ -2415,6 +2524,10 @@ export interface ZoteroRemoteContract extends ZoteroDocumentMaintenanceRemote {
     request: ZoteroSourcePageRequestView,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<ZoteroSourcePageResultView>>
+  researchOrigin: (
+    request: ZoteroResearchOriginRequest,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<ZoteroResearchOriginResult>>
   locatePassage: (
     request: ZoteroLocatePassageRequestView,
     signal?: AbortSignal,

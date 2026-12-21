@@ -9,9 +9,8 @@
  * bindings so policy and SDK describe one surface. Resolving once per assembly
  * keeps the core and scholarly sections from each rebuilding the list.
  *
- * `undefined` means the assembly named no resolvable step (no `toolStep`, or a
- * `toolStep` captured for another agent), so callers keep their full text. An
- * empty set means the step declares none of the caller's tools.
+ * `undefined` means there is no matching step, so callers render only standing
+ * policy. An empty set describes a real step without tools.
  */
 
 import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'

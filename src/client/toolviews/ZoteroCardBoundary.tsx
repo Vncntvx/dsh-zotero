@@ -86,12 +86,14 @@ export class ZoteroCardBoundary extends Component<
  */
 export function withCardBoundary<P extends AnyToolViewProps>(
   Wrapped: ComponentType<P>,
+  ownsFileResult = false,
 ): FunctionComponent<P> {
   function GuardedToolView(props: P): ReactNode {
     return (
       <ZoteroCardBoundary props={props} report={props.useZoteroClient().reportClientError}>
-        {metaOf(props.block)?.delivery === 'file' ||
-        typeof metaOf(props.block)?.resultSessionId === 'string' ? (
+        {!ownsFileResult &&
+        (metaOf(props.block)?.delivery === 'file' ||
+          typeof metaOf(props.block)?.resultSessionId === 'string') ? (
           <FileResultView {...props} />
         ) : (
           <Wrapped {...props} />

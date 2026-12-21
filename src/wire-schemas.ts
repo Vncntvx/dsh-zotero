@@ -10,6 +10,7 @@ import {
   ZOTERO_DOCUMENT_ARTIFACT_RESULT_TYPE_SYMBOL,
   ZOTERO_DOCUMENT_PARSE_RECEIPT_REQUEST_TYPE_SYMBOL,
   ZOTERO_DOCUMENT_PARSE_RECEIPT_RESULT_TYPE_SYMBOL,
+  ZOTERO_PARSE_PHASES,
   ZOTERO_LIST_PARSED_DOCUMENTS_REQUEST_TYPE_SYMBOL,
   ZOTERO_LIST_PARSED_DOCUMENTS_RESULT_TYPE_SYMBOL,
   ZOTERO_DISCARD_PARSED_DOCUMENT_REQUEST_TYPE_SYMBOL,
@@ -47,7 +48,7 @@ import {
   zoteroLibraryManageSavedSearchInvocation,
   type ZoteroUrlPdfView,
 } from './contract.js'
-import { refFieldsOf } from './ref-grammar.js'
+import { REF_PATTERN, SERVER_ID_SOURCE, refFieldsOf } from './ref-grammar.js'
 import { sourceWorkspaceSchema } from './sources/workspace-schema.js'
 import { ENRICHMENT_OUTPUT_DIR_PATTERN } from './enrichment-preferences.js'
 import { SEMANTIC_DOWNLOAD_SOURCES, SEMANTIC_MODEL_KEYS } from './enrichment-model-catalog.js'
@@ -91,6 +92,7 @@ import {
   ZOTERO_LOCATE_PASSAGE_REQUEST_TYPE_SYMBOL,
   ZOTERO_LOCATE_PASSAGE_RESULT_TYPE_SYMBOL,
   zoteroSourcePageInvocation,
+  zoteroResearchOriginInvocation,
   zoteroLocatePassageInvocation,
   type ZoteroSemanticModelStatusRequestView,
   type ZoteroSemanticModelStatusResultView,
@@ -173,6 +175,7 @@ import {
   zoteroLibraryChildPageInvocation,
   zoteroLibraryExportInvocation,
   zoteroLibraryItemInvocation,
+  zoteroLibraryChangesInvocation,
   zoteroLibrarySearchInvocation,
   zoteroLibraryWriteItemInvocation,
   zoteroLibraryWriteItemTagsInvocation,
@@ -392,6 +395,7 @@ const zoteroSourcePageTargetSchema = lazySchema(() =>
         kind: z.literal('research'),
         id: z.string().min(1).max(256),
         revision: z.hash('sha256'),
+        rowIds: z.array(z.string().min(1).max(256)).min(1).max(500).optional(),
       })
       .strict(),
   ]),
@@ -724,6 +728,42 @@ export const zoteroLibraryFiltersSchema = lazySchema(() =>
     .strict(),
 )
 
+export const researchOriginRequestSchema = lazySchema(() =>
+  z
+    .strictObject({
+      sessionId: z.string().min(1).max(256),
+      scope: z.enum(['session', 'workspace', 'profile']),
+      artifactId: z.string().min(1).max(256),
+      revision: z.hash('sha256'),
+      rowId: z.string().min(1).max(256).optional(),
+      sourceId: z.string().min(1).max(512).optional(),
+      kind: z.enum(['session', 'settlement', 'producer']),
+      offset: z.number().int().nonnegative().optional(),
+    })
+    .refine(
+      ({ rowId, sourceId, kind }) =>
+        (rowId === undefined) === (sourceId === undefined) &&
+        (kind !== 'producer' || sourceId !== undefined),
+    ),
+)
+
+const researchOriginResultSchema = lazySchema(() =>
+  z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('session'), sessionId: z.string() }),
+    z.strictObject({ kind: z.enum(['unrecorded', 'missing', 'ambiguous', 'denied', 'budget']) }),
+    z.strictObject({
+      kind: z.literal('call'),
+      sessionId: z.string(),
+      callId: z.string(),
+      tool: z.string(),
+      seq: z.number().int().nonnegative(),
+      time: z.number().nonnegative(),
+      text: z.string().max(8000),
+      nextOffset: z.number().int().nonnegative().optional(),
+    }),
+  ]),
+)
+
 /** Wire schema: search request (one item-list page over one scope). */
 export const zoteroLibrarySearchRequestSchema = lazySchema(() =>
   z
@@ -798,6 +838,7 @@ const zoteroLibraryItemRequestSchema = lazySchema(() =>
   z
     .object({
       ref: z.string().min(1),
+      sessionId: z.string().min(1).optional(),
       include: z.array(z.enum(['notes', 'attachments', 'annotations'])).readonly(),
       childPages: z
         .object({
@@ -893,6 +934,7 @@ const zoteroLibraryChildPageRequestSchema = lazySchema(() =>
   z
     .object({
       ref: z.string().min(1),
+      parentProof: z.uuid().optional(),
       kind: z.enum(['notes', 'attachments', 'annotations']),
       offset: z.number().int().nonnegative(),
       limit: z.number().int().positive().max(ZOTERO_CHILD_PAGE_MAX_ROWS),
@@ -1145,6 +1187,7 @@ const zoteroItemDetailSchema = lazySchema(() =>
   z
     .object({
       ref: z.string(),
+      parentProof: z.uuid().optional(),
       version: z.number().int().nonnegative().optional(),
       itemType: z.string(),
       title: z.string(),
@@ -1880,6 +1923,7 @@ const artifactImageMeta = lazySchema(() =>
 const artifactMetadata = lazySchema(() =>
   z.object({
     sourceId: z.string().regex(ZOTERO_ARTIFACT_ID_PATTERN),
+    generation: z.string().optional(),
     sourceRef: z.string().min(1).max(2048).optional(),
     targetLabel: z.string().min(1).max(2048),
     mode: z.enum(['free', 'pro']),
@@ -2026,15 +2070,16 @@ export const zoteroDocumentParseReceiptRequestSchema = lazySchema(() =>
     .strict(),
 ) satisfies z.ZodType<ZoteroDocumentParseReceiptRequestView>
 
-export const zoteroDocumentParseReceiptResultSchema = lazySchema(() =>
+const pendingParseReceipt = () =>
+  z
+    .object({
+      kind: z.literal('pending'),
+      jobId: z.string().min(1).max(256),
+      generation: z.uuid(),
+    })
+    .strict()
+const terminalParseReceipt = lazySchema(() =>
   z.union([
-    z
-      .object({
-        kind: z.literal('pending'),
-        jobId: z.string().min(1).max(256),
-        generation: z.uuid(),
-      })
-      .strict(),
     z.object({ kind: z.literal('completed'), receipt: zoteroParseReceiptSchema }).strict(),
     z
       .object({
@@ -2043,6 +2088,17 @@ export const zoteroDocumentParseReceiptResultSchema = lazySchema(() =>
         message: z.string().max(2048),
       })
       .strict(),
+  ]),
+)
+
+export const zoteroParseReceiptStateSchema = lazySchema(() =>
+  z.union([pendingParseReceipt(), terminalParseReceipt]),
+) satisfies z.ZodType<Contract.ZoteroParseReceiptState>
+
+export const zoteroDocumentParseReceiptResultSchema = lazySchema(() =>
+  z.union([
+    pendingParseReceipt().extend({ phase: z.enum(ZOTERO_PARSE_PHASES).optional() }),
+    terminalParseReceipt,
   ]),
 ) satisfies z.ZodType<ZoteroDocumentParseReceiptResultView>
 
@@ -2235,6 +2291,23 @@ const batchStatus = lazySchema(() =>
     .strict(),
 ) satisfies z.ZodType<Contract.ZoteroBatchParseView>
 
+const batchFrame = lazySchema(() =>
+  z
+    .object({
+      batch: batchStatus
+        .unwrap()
+        .omit({ failures: true, current: true })
+        .extend({
+          current: z.object({ title: z.string() }).strict().optional(),
+          revision: count,
+          startedAt: count,
+          finishedAt: count.optional(),
+        })
+        .nullable(),
+    })
+    .strict(),
+) satisfies z.ZodType<Contract.ZoteroBatchParseFrame>
+
 function maintenanceInvocation(
   method: Parameters<typeof zoteroDocumentParseInvocation>[0],
   request: z.ZodType,
@@ -2249,6 +2322,34 @@ function maintenanceInvocation(
 
 /** Exhaustive typed method registry; Host metadata and browser contributions consume it. */
 export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
+  libraryChanges: zoteroLibraryChangesInvocation(
+    strictCodec(
+      'dsh-zotero#ZoteroLibraryChangesRequest',
+      lazySchema(() => z.object({}).strict()),
+    ),
+    strictCodec(
+      'dsh-zotero#ZoteroLibraryChangeView',
+      lazySchema(() => {
+        const sequence = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+        return z.union([
+          z.object({ kind: z.enum(['baseline', 'resync']), sequence }).strict(),
+          z
+            .object({
+              kind: z.enum(['committed', 'uncertain']),
+              sequence,
+              source: z.enum(['owner', 'agent']),
+              library: zoteroLibrarySchema,
+              serverId: z
+                .string()
+                .regex(new RegExp(`^${SERVER_ID_SOURCE}$`))
+                .optional(),
+              refs: z.array(z.string().regex(REF_PATTERN)).max(256).optional(),
+            })
+            .strict(),
+        ]) satisfies z.ZodType<Contract.ZoteroLibraryChangeView>
+      }),
+    ),
+  ),
   parsedIndexStatus: maintenanceInvocation(
     'parsedIndexStatus',
     lazySchema(sessionRequest),
@@ -2265,9 +2366,10 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
     batchCatalogResult,
   ),
   startBatchParse: maintenanceInvocation('startBatchParse', startBatchRequest, batchStatus),
+  watchBatchParse: maintenanceInvocation('watchBatchParse', lazySchema(sessionRequest), batchFrame),
   batchParseStatus: maintenanceInvocation(
     'batchParseStatus',
-    lazySchema(() => sessionRequest().extend({ offset: count })),
+    lazySchema(() => sessionRequest().extend({ offset: count, operationId: z.uuid().optional() })),
     lazySchema(() => batchStatus.nullable()),
   ),
   cancelBatchParse: maintenanceInvocation(
@@ -2388,6 +2490,10 @@ export const ZOTERO_INVOCATION_BY_METHOD = Object.freeze({
   sourcePage: zoteroSourcePageInvocation(
     strictCodec(ZOTERO_SOURCE_PAGE_REQUEST_TYPE_SYMBOL, zoteroSourcePageRequestSchema),
     strictCodec(ZOTERO_SOURCE_PAGE_RESULT_TYPE_SYMBOL, zoteroSourcePageResultSchema),
+  ),
+  researchOrigin: zoteroResearchOriginInvocation(
+    strictCodec('dsh-zotero#ZoteroResearchOriginRequest', researchOriginRequestSchema),
+    strictCodec('dsh-zotero#ZoteroResearchOriginResult', researchOriginResultSchema),
   ),
   locatePassage: zoteroLocatePassageInvocation(
     strictCodec(ZOTERO_LOCATE_PASSAGE_REQUEST_TYPE_SYMBOL, zoteroLocatePassageRequestSchema),

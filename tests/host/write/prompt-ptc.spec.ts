@@ -20,7 +20,7 @@ import {
   WRITE_POLICY_SENTENCE,
   WRITE_UNAVAILABLE_SENTENCE,
   ZOTERO_UNAVAILABLE_SENTENCE,
-  ZOTERO_READ_ROUTING_SENTENCE,
+  READ_EVIDENCE_SENTENCE,
 } from '../../../src/prompt.js'
 import { identityToolWrapper } from '../../../src/result-delivery.ts'
 import { commitLive, setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
@@ -70,12 +70,12 @@ describe('Zotero policy under the PTC root', () => {
     for (const name of [...ZOTERO_READ_TOOL_NAMES, ...ZOTERO_WRITE_TOOL_NAMES]) {
       expect(sdk).toContain(name)
     }
-    expect(policy).toContain(ZOTERO_READ_ROUTING_SENTENCE)
-    expect(policy).toContain('zotero_search limit up to 20')
-    expect(policy).toContain('zotero_retrieve passages up to 4')
-    expect(policy).toContain('zotero_browse limit up to 50')
-    expect(policy).toContain('Read tools return their declared structured values to run_code.')
-    expect(policy).toContain('zotero_retrieve mode="fulltext"')
+    expect(policy).toContain('Batch known refs with zotero_get_batch')
+    expect(sdk).toContain('limit: 1–20')
+    expect(sdk).toContain('passages: 1–4')
+    expect(sdk).toContain('limit: 1–50')
+    expect(policy).toContain('Read tools return structured values to run_code.')
+    expect(sdk).toContain('mode="fulltext"')
     expect(policy).toContain(WRITE_POLICY_SENTENCE)
     expect(policy).not.toContain(ZOTERO_UNAVAILABLE_SENTENCE)
     expect(policy).not.toContain(WRITE_UNAVAILABLE_SENTENCE)
@@ -89,9 +89,8 @@ describe('Zotero policy under the PTC root', () => {
     const policy = policyOf(assembly)
 
     expect(sdkToolNamesOf(assembly)).toEqual([...ZOTERO_READ_TOOL_NAMES].sort())
-    expect(policy).toContain(ZOTERO_READ_ROUTING_SENTENCE)
-    expect(policy).toContain('zotero_search limit up to 20')
-    expect(policy).toContain('zotero_retrieve mode="fulltext"')
+    expect(policy).toContain(READ_EVIDENCE_SENTENCE)
+    expect(sdkOf(assembly)).toContain('limit: 1–20')
     expect(policy).toContain(WRITE_DISABLED_SENTENCE)
     expect(policy).not.toContain(WRITE_POLICY_SENTENCE)
     expect(policy).not.toContain(WRITE_UNAVAILABLE_SENTENCE)
@@ -109,9 +108,8 @@ describe('Zotero policy under the PTC root', () => {
     const restrictedPolicy = policyOf(restrictedAssembly)
 
     expect(sdkToolNamesOf(restrictedAssembly)).toEqual(['zotero_create_note', 'zotero_search'])
-    expect(restrictedPolicy).toContain('Read route: zotero_search discovers stable refs.')
-    expect(restrictedPolicy).toContain('zotero_search limit up to 20')
-    expect(restrictedPolicy).toContain('Writes (zotero_create_note):')
+    expect(restrictedPolicy).toContain(READ_EVIDENCE_SENTENCE)
+    expect(sdkOf(restrictedAssembly)).toContain('limit: 1–20')
     expect(restrictedPolicy).toContain('All writes require session approval and an approved plan')
     expect(restrictedPolicy).not.toContain('zotero_browse')
     expect(restrictedPolicy).not.toContain('zotero_get')
@@ -131,9 +129,8 @@ describe('Zotero policy under the PTC root', () => {
 
     expect(names).toEqual([...ZOTERO_READ_TOOL_NAMES].sort())
     for (const name of LIBRARY_WRITE_TOOL_NAMES) expect(names).not.toContain(name)
-    expect(policy).toContain(ZOTERO_READ_ROUTING_SENTENCE)
-    expect(policy).toContain('zotero_search limit up to 20')
-    expect(policy).toContain('zotero_retrieve mode="fulltext"')
+    expect(policy).toContain(READ_EVIDENCE_SENTENCE)
+    expect(sdkOf(assembly)).toContain('mode="fulltext"')
     expect(policy).toContain(WRITE_UNAVAILABLE_SENTENCE)
     expect(policy).not.toContain(ZOTERO_UNAVAILABLE_SENTENCE)
     expect(policy).not.toContain(WRITE_POLICY_SENTENCE)
@@ -189,6 +186,37 @@ describe('Zotero policy under the PTC root', () => {
     expect(sdkToolNamesOf(fresh)).toEqual([...ZOTERO_TOOL_NAMES].sort())
   })
 
+  it('updates SDK limits without replacing the admitted binding', async () => {
+    const { host, scoped } = await bootPtc()
+    const agent = scoped.spawn('live-limits')
+    agent.restrict({
+      allow: ['zotero_search', 'zotero_retrieve', 'zotero_browse', 'zotero_export'],
+    })
+    const step = agent.capture()
+    expect(sdkOf(await agent.assemble(step))).toContain('up to 200 notes')
+
+    await commitLive(host, {
+      maxSearchResults: 7,
+      maxEvidencePassages: 3,
+      maxFulltextChars: 1000,
+      maxBrowseResults: 13,
+      maxExportRefs: 8,
+      maxNoteScanRecords: 17,
+    })
+    const updated = sdkOf(await agent.assemble(step))
+    for (const text of [
+      'limit: 1–7',
+      'passages: 1–3',
+      '1000 characters',
+      'limit: 1–13',
+      'up to 8 refs',
+      'up to 17 notes',
+    ]) {
+      expect(updated).toContain(text)
+    }
+    expect(updated).not.toContain('up to 200 notes')
+  })
+
   it('surfaces parsed-search guidance and counts it as a read surface', async () => {
     const { host } = await bootPtc({ writeEnabled: true })
     await host.ctx.plugin({
@@ -207,8 +235,8 @@ describe('Zotero policy under the PTC root', () => {
 
     expect(sdkToolNamesOf(fullAssembly)).toEqual([...ZOTERO_TOOL_NAMES, PARSED_SEARCH_TOOL].sort())
     expect(sdkOf(fullAssembly)).toContain(PARSED_SEARCH_TOOL)
-    expect(policyOf(fullAssembly)).toContain('Use zotero_search_parsed for lexical recall')
-    expect(policyOf(fullAssembly)).toContain('zotero_search limit up to 20')
+    expect(policyOf(fullAssembly)).toContain('After zotero_search_parsed, use zotero_retrieve')
+    expect(sdkOf(fullAssembly)).toContain('limit: 1–20')
     expect(policyOf(fullAssembly)).toContain(WRITE_POLICY_SENTENCE)
 
     const parsedOnly = agents!.spawn('parsed-only')
@@ -217,10 +245,9 @@ describe('Zotero policy under the PTC root', () => {
     const parsedPolicy = policyOf(parsedAssembly)
 
     expect(sdkToolNamesOf(parsedAssembly)).toEqual([PARSED_SEARCH_TOOL])
-    expect(parsedPolicy).toContain('Use zotero_search_parsed for lexical recall')
-    expect(parsedPolicy).toContain(
-      'Read tools return their declared structured values to run_code.',
-    )
+    expect(parsedPolicy).not.toContain('zotero_retrieve')
+    expect(sdkOf(parsedAssembly)).toContain('verbatim UTF-16 offsets')
+    expect(parsedPolicy).toContain('Read tools return structured values to run_code.')
     expect(parsedPolicy).not.toContain('zotero_search limit')
     expect(parsedPolicy).toContain(WRITE_UNAVAILABLE_SENTENCE)
     expect(parsedPolicy).not.toContain(ZOTERO_UNAVAILABLE_SENTENCE)

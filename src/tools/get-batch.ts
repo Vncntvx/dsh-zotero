@@ -129,7 +129,7 @@ export function registerGetBatchTool(
       defineTool({
         name: 'zotero_get_batch',
         description:
-          'Read multiple Zotero item or attachment refs in one bounded call. Results preserve input order and report each ref independently; use zotero_get for one ref or extra child detail.',
+          'Read multiple Zotero item or attachment refs in one bounded call. Results preserve input order and report each ref independently.',
         parameters: PARAMETERS,
         output: {
           schema: OUTPUT,

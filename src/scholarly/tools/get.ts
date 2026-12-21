@@ -43,7 +43,7 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
     description:
       'Look up one paper by scholarly identifier, an identifier-bearing URL, or exact title. ' +
       'Merges metadata across OpenAlex, Crossref, arXiv, Semantic Scholar, and Europe PMC ' +
-      'into full abstract, authors, venue, citations, open-access status, and retraction checks.',
+      'into full abstract, authors, venue, citations, open-access status, and retraction checks. May include a local library match when Zotero is mounted.',
     parameters: GET_PARAMETERS,
     output: SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR,
     isConcurrencySafe: () => true,
@@ -62,6 +62,8 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
        * simply holds no record is not a failure and stays out of this list.
        */
       const failedSources: string[] = []
+      const indexCoverage: Array<Record<string, string | boolean>> = []
+      let match = 'identifier'
       /** Failures whose cause is the local address gate, not the index. */
       let localRejections = 0
       /** Every index read this call started, answered or failed. */
@@ -83,11 +85,19 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
       ): Promise<T | undefined> => {
         attemptedSources += 1
         try {
-          return await read()
+          const value = await read()
+          indexCoverage.push({
+            sourceId,
+            found: Array.isArray(value) ? value.length > 0 : value !== undefined,
+          })
+          return value
         } catch (error) {
           if (exec.signal.aborted) throw error
-          if (isLocalAddressRejection(error)) localRejections += 1
-          failedSources.push(`${SCHOLARLY_SOURCE_NAMES[sourceId]} (${failureTextOf(error)})`)
+          const local = isLocalAddressRejection(error)
+          const reason = failureTextOf(error)
+          if (local) localRejections += 1
+          indexCoverage.push({ sourceId, reason, local })
+          failedSources.push(`${SCHOLARLY_SOURCE_NAMES[sourceId]} (${reason})`)
           return undefined
         }
       }
@@ -126,6 +136,7 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
 
         const wanted = titleKey(raw)
         const exact = hits.find((h) => titleKey(h.title) === wanted)
+        match = exact ? 'exact-title' : 'closest-title'
         addHit('openalex', exact ?? hits[0])
       } else if (id.kind === 'arxiv') {
         const [arx, s2, oa] = await Promise.all([
@@ -182,6 +193,12 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
 
       const fused = fuseRankedLists(foundLists)
       const paper = fused[0]
+      const cardFacts = {
+        returned: paper ? 1 : 0,
+        match,
+        attempted: attemptedSources,
+        answered: attemptedSources - failedSources.length,
+      }
 
       if (!paper) {
         // Three distinct facts stay distinct. Every index was reached and none
@@ -198,6 +215,8 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
             ),
             papers: [],
             issues: failedSources,
+            cardFacts,
+            indexCoverage,
           }
         }
         if (failedSources.length > 0) {
@@ -205,6 +224,8 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
             text: `No matching work among the ${answeredSources} scholarly source(s) that answered for "${raw}". Unanswered sources: ${failedSources.join('; ')}. ${someSourcesFailedText(localRejections, failedSources.length)} Or use scholarly_search for broader candidates.`,
             papers: [],
             issues: failedSources,
+            cardFacts,
+            indexCoverage,
           }
         }
         return {
@@ -214,6 +235,8 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
               : `No scholarly index found a paper matching "${raw}". Verify the identifier or use scholarly_search for broader candidates.`,
           papers: [],
           issues: failedSources,
+          cardFacts,
+          indexCoverage,
         }
       }
 
@@ -234,6 +257,8 @@ export function createScholarlyGetTool(host: ScholarlyToolHost): ToolDefinition 
         text: `${titlePrefix}${formatPaperDetail(paper)}\n\nCanonical ID for other scholarly tools: ${idHint}${failureNote}${libraryNotice}`,
         papers: toCleanJsonRecords([paper]),
         issues: failedSources,
+        cardFacts,
+        indexCoverage,
       }
     },
     presentCall: (args) => ({

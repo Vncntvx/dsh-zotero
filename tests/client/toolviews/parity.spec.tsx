@@ -5,27 +5,23 @@
  * closes) or a card left behind by a retired tool fails here instead of
  * silently degrading to the generic row.
  *
- * The six retrieval-only scholarly tools (`scholarly_search`, `scholarly_get`,
- * `scholarly_citations`, `scholarly_read`, `scholarly_cite`, `scholarly_verify`)
- * deliberately have no dedicated card: the `tool.call.toolview` contract falls
- * back to the generic row for an unclaimed key, and their results are text
- * receipts rather than structured write/browse data. `scholarly_save_to_zotero`
- * writes to the library, so it carries the write receipt card.
- *
- * The scholarly tool vocabulary is derived from the tool factories in
- * `tests/scholarly/search-tools.spec.ts`, one lane over, because those
- * factories pull Node-side transport code this client project does not
- * typecheck.
+ * Component-specific tools retain their cards for history after unmount.
  */
 
 import { describe, expect, it } from 'vitest'
 import { REGISTRATIONS } from '../../../src/client/toolviews/index.ts'
-import { ZOTERO_TOOL_NAMES } from '../../../src/constants.js'
+import { ZOTERO_TOOL_NAMES, PARSED_SEARCH_TOOL } from '../../../src/constants.js'
+import { SCHOLARLY_TOOL_NAMES } from '../../../src/scholarly/types.js'
 
 describe('tool card table parity', () => {
   it('registers one card per host tool and none besides', () => {
     const cardKeys = [...REGISTRATIONS.map(([key]) => key)].sort()
-    const expected = [...ZOTERO_TOOL_NAMES, 'scholarly_save_to_zotero'].sort()
+    const expected = [
+      ...ZOTERO_TOOL_NAMES.filter((name) => name !== 'zotero_resolve_ambiguity'),
+      PARSED_SEARCH_TOOL,
+      ...SCHOLARLY_TOOL_NAMES,
+    ].sort()
+    expect(new Set(cardKeys).size).toBe(32)
     expect(cardKeys).toEqual(expected)
   })
 })

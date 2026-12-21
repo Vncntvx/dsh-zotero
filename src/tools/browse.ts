@@ -5,6 +5,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { describeConditions } from '../normalize-saved-search.js'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import {
   type InferArgs,
@@ -12,7 +13,7 @@ import {
   type ToolResult,
   type ToolResultView,
 } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../define-tool.js'
 import { boundedPresentationMeta, projectBrowseMeta } from '../presentation-meta.js'
 import { identityToolWrapper, type ToolWrapper } from '../result-delivery.js'
 import { metaRecordOf } from './present.js'
@@ -373,6 +374,14 @@ export function renderBrowse(_args: BrowseArgs, value: BrowseOutput): ContentBlo
   const items = value.items as readonly unknown[]
   items.forEach((item, index) => {
     lines.push(...browseRowLines(index, browseRowOf(item)))
+    if (
+      value.kind === 'savedSearches' &&
+      typeof item === 'object' &&
+      item !== null &&
+      'conditions' in item &&
+      Array.isArray(item.conditions)
+    )
+      lines.push(`   ${describeConditions(item.conditions).replaceAll('\n', '\n   ')}`)
   })
   if (value.nextOffset !== undefined) lines.push(browseMoreMessage(value.nextOffset))
   return [{ type: 'text', text: lines.join('\n') }]
@@ -399,38 +408,38 @@ export function registerBrowseTool(
   service: ZoteroService,
   wrap: ToolWrapper = identityToolWrapper,
 ): () => void {
-  return ctx.tools.register(
-    wrap(
-      defineTool({
-        name: 'zotero_browse',
-        description: [
-          'Browse Zotero library structure. Use libraries to discover personal/group libraries,',
-          'collections/savedSearches/tags per library, itemTypes globally, itemFields with an itemType for its valid fields/creator types.',
-          'Collections navigate the tree: omit parentRef for top-level, pass a collection ref to list its children.',
-          'Tags accept a scope plus itemQuery for faceted discovery (which tags do my search hits carry?).',
-          'Always offset/limit paginated; use for discovery before search/get.',
-        ].join(' '),
-        parameters: BROWSE_PARAMETERS,
-        output: {
-          schema: BROWSE_OUTPUT_SCHEMA,
-          render: renderBrowse,
-          presentationMeta: (_args, value) =>
-            boundedPresentationMeta(projectBrowseMeta(value), ['items']),
-        },
-        presentCall: (args) => ({
-          card: 'generic',
-          kind: 'search',
-          title: `Browse Zotero ${args.kind}`,
-          rawInput: args.kind,
-        }),
-        presentResult: presentBrowseResult,
-        isConcurrencySafe: () => true,
-        async execute(args, exec) {
-          const request = buildRequest(args, service.config)
-          const value = await service.browse(request, exec.signal)
-          return { ...value, maximum: service.config.maxBrowseResults }
-        },
+  const definition = wrap(
+    defineTool({
+      name: 'zotero_browse',
+      description: [
+        'Browse libraries, collections, saved searches, tags, item types and fields. Omit parentRef for top-level collections. Use itemQuery to count tags on matching items and nextOffset to page.',
+      ].join(' '),
+      parameters: BROWSE_PARAMETERS,
+      output: {
+        schema: BROWSE_OUTPUT_SCHEMA,
+        render: renderBrowse,
+        presentationMeta: (_args, value) =>
+          boundedPresentationMeta(projectBrowseMeta(value), ['items']),
+      },
+      presentCall: (args) => ({
+        card: 'generic',
+        kind: 'search',
+        title: `Browse Zotero ${args.kind}`,
+        rawInput: args.kind,
       }),
+      presentResult: presentBrowseResult,
+      isConcurrencySafe: () => true,
+      async execute(args, exec) {
+        const request = buildRequest(args, service.config)
+        const value = await service.browse(request, exec.signal)
+        return { ...value, maximum: service.config.maxBrowseResults }
+      },
+    }),
+  )
+  return ctx.tools.register(
+    withLiveToolDescription(
+      definition,
+      () => `limit: 1–${service.config.maxBrowseResults}; over-cap values are refused.`,
     ),
   )
 }

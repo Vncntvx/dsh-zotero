@@ -7,8 +7,10 @@ import {
   RESEARCH_WORKFLOWS,
 } from '../../src/skills/research-workflows.js'
 import { ZOTERO_TOOL_NAMES } from '../../src/constants.js'
-import { ZOTERO_READ_ROUTING_SENTENCE, WRITE_POLICY_SENTENCE } from '../../src/prompt.js'
-import { SCHOLARLY_ROUTE_SENTENCE, SCHOLARLY_TOOL_ROUTING } from '../../src/scholarly/prompt.js'
+import { PARSED_SEARCH_TOOL } from '../../src/constants.js'
+import { readRoutingTextOf, WRITE_POLICY_SENTENCE } from '../../src/prompt.js'
+import { scholarlyRoutingTextOf } from '../../src/scholarly/prompt.js'
+import { SCHOLARLY_TOOL_NAMES } from '../../src/scholarly/types.js'
 import ScholarlyService from '../../src/scholarly/index.js'
 import { setupHostLane, type HostLane } from '../helpers/lanes/host-lane.js'
 import { bootToolContext } from '../helpers/lanes/tool-context.js'
@@ -63,9 +65,9 @@ describe('tool surface and prompt budgets', () => {
 
   it('keeps reusable write policy and routing text within their budgets', () => {
     const writeBytes = Buffer.byteLength(WRITE_POLICY_SENTENCE, 'utf8')
+    const names = new Set([...ZOTERO_TOOL_NAMES, ...SCHOLARLY_TOOL_NAMES, PARSED_SEARCH_TOOL])
     const routeBytes = Buffer.byteLength(
-      ZOTERO_READ_ROUTING_SENTENCE + SCHOLARLY_TOOL_ROUTING + SCHOLARLY_ROUTE_SENTENCE,
-      'utf8',
+      [...readRoutingTextOf(names), ...scholarlyRoutingTextOf(names)].join('\n'),
     )
     expect(writeBytes, `write policy: ${writeBytes} bytes`).toBeLessThanOrEqual(1400)
     expect(routeBytes, `read + scholarly routes: ${routeBytes} bytes`).toBeLessThanOrEqual(1200)

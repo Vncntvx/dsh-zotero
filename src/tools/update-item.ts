@@ -174,7 +174,7 @@ export function registerUpdateItemTool(ctx: Context, service: ZoteroService): ()
     defineTool({
       name: 'zotero_update_item',
       description:
-        'Edit item metadata or a native highlight or underline. Item fields follow zotero_browse itemFields. ' +
+        'Edit item metadata or a native highlight or underline. Supply the item version as expectedVersion and omit unchanged fields. ' +
         WRITE_PLAN_OUTCOME_DESCRIPTION,
       parameters: UPDATE_ITEM_PARAMETERS,
       output: {

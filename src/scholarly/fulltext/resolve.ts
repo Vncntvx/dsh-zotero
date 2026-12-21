@@ -408,9 +408,7 @@ export async function resolveScholarlyFullText(
   throw new ZoteroError(
     `No open-access full text found for ${target.id}. Tried: ${tried}. ` +
       `If a route above reports a transport failure, the copy may exist but be unreachable right now — ` +
-      `retry before concluding it is paywalled. ` +
-      `If the user has it in their local Zotero library, read it with zotero_retrieve; ` +
-      `otherwise work from the abstract (scholarly_get) and say plainly that no open copy was reachable.`,
+      `do not conclude it is paywalled.`,
     ZOTERO_SCHOLARLY_NO_FULLTEXT,
   )
 }

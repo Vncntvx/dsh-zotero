@@ -427,7 +427,7 @@ export function registerBatchItemsTool(ctx: Context, service: ZoteroService): ()
       description:
         'Create, update or trash items in one plan. Metadata requires expectedVersion per edit and an update-only batch. ' +
         WRITE_PLAN_OUTCOME_DESCRIPTION +
-        ' Result kind: applied, partial or failed.',
+        ' Batches are not transactional. Creates take fields, not BibTeX or CSL-JSON. Trash reports the verified moved refs, including partial results.',
       parameters: BATCH_ITEMS_PARAMETERS,
       output: {
         schema: BATCH_ITEMS_OUTPUT_SCHEMA,

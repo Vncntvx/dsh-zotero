@@ -14,7 +14,7 @@ import {
   type ToolResult,
   type ToolResultView,
 } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../define-tool.js'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
   SEARCH_DEFAULT_DIRECTION,
@@ -475,55 +475,57 @@ export function registerSearchTool(
   service: ZoteroService,
   wrap: ToolWrapper = identityToolWrapper,
 ): () => void {
-  return ctx.tools.register(
-    wrap(
-      defineTool({
-        name: 'zotero_search',
-        description: [
-          "Search the user's local Zotero research library for candidate papers.",
-          'metadata mode matches titles, creators, and years; everything mode also searches indexed full text.',
-          'On the first page of a library or collection scope (saved-search scopes never scan note bodies), a client-side note-body scan lists matching notes separately in supplemental; they fill unused page slots up to the limit, are ordered by dateModified desc, never displace a full primary result page, and are not part of the paged total/nextOffset; notes show a synthesized title from their first line.',
-          "scope restricts the search to a collection or a Zotero saved search by name or zotero:// ref; additional filters combine with a saved search's own conditions.",
-          'Results carry stable zotero:// refs for zotero_get/zotero_retrieve, and a scope ref for pagination via offset.',
-        ].join(' '),
-        parameters: SEARCH_PARAMETERS,
-        output: {
-          schema: SEARCH_OUTPUT_SCHEMA,
-          render: renderSearch,
-          presentationMeta: searchPresentationMeta,
-        },
-        presentCall: (args) => ({
-          card: 'generic',
-          kind: 'search',
-          title: 'Search Zotero library',
-          rawInput: args.query ?? '(browse)',
-        }),
-        presentResult: presentSearchResult,
-        isConcurrencySafe: () => true,
-        async execute(args, exec) {
-          const request = buildRequest(args, service.config)
-          const result = await service.search(
-            request,
-            exec.signal,
-            // The model consumes the note-body supplement.
-            { includeSupplemental: true },
-          )
-          return {
-            ...result,
-            items: result.items.map(({ publicationTitle: _publicationTitle, ...item }) => item),
-            ...(result.supplemental && {
-              supplemental: {
-                ...result.supplemental,
-                items: result.supplemental.items.map(
-                  ({ publicationTitle: _publicationTitle, ...item }) => item,
-                ),
-              },
-            }),
-            maximum: service.config.maxSearchResults,
-            scope: toolScopeOf(result.scope),
-          }
-        },
+  const definition = wrap(
+    defineTool({
+      name: 'zotero_search',
+      description: [
+        'Find papers in local Zotero. metadata matches title, creator and year; everything adds indexed full text.',
+        'On page one of a library or collection, matching note bodies fill spare slots in supplemental, newest first, with first-line titles. They do not affect total or nextOffset. Saved searches do not scan note bodies.',
+        'Use the returned scope ref and nextOffset to page; saved-search conditions are combined with your filters.',
+      ].join(' '),
+      parameters: SEARCH_PARAMETERS,
+      output: {
+        schema: SEARCH_OUTPUT_SCHEMA,
+        render: renderSearch,
+        presentationMeta: searchPresentationMeta,
+      },
+      presentCall: (args) => ({
+        card: 'generic',
+        kind: 'search',
+        title: 'Search Zotero library',
+        rawInput: args.query ?? '(browse)',
       }),
-    ),
+      presentResult: presentSearchResult,
+      isConcurrencySafe: () => true,
+      async execute(args, exec) {
+        const request = buildRequest(args, service.config)
+        const result = await service.search(
+          request,
+          exec.signal,
+          // The model consumes the note-body supplement.
+          { includeSupplemental: true },
+        )
+        return {
+          ...result,
+          items: result.items.map(({ publicationTitle: _publicationTitle, ...item }) => item),
+          ...(result.supplemental && {
+            supplemental: {
+              ...result.supplemental,
+              items: result.supplemental.items.map(
+                ({ publicationTitle: _publicationTitle, ...item }) => item,
+              ),
+            },
+          }),
+          maximum: service.config.maxSearchResults,
+          scope: toolScopeOf(result.scope),
+        }
+      },
+    }),
+  )
+  return ctx.tools.register(
+    withLiveToolDescription(definition, () => {
+      const { maxSearchResults, maxNoteScanRecords } = service.config
+      return `limit: 1–${maxSearchResults}; over-cap values are refused. Supplemental scan: up to ${maxNoteScanRecords} notes.`
+    }),
   )
 }

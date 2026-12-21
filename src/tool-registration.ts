@@ -7,6 +7,7 @@ import { registerExportTool } from './tools/export.js'
 import { registerGetTool } from './tools/get.js'
 import { registerGetBatchTool } from './tools/get-batch.js'
 import { registerMatchReferencesTool } from './tools/match-references.js'
+import { registerResolveAmbiguityTool } from './tools/resolve-ambiguity.js'
 import { registerRetrieveTool } from './tools/retrieve.js'
 import { registerSearchTool } from './tools/search.js'
 import { registerBatchItemsTool } from './tools/batch-items.js'
@@ -35,7 +36,7 @@ export function registerReadTools(
   delivery: ResultDelivery,
 ): ReadToolRegistration {
   delivery.installJobs()
-  // Wrap these eight read tools in result delivery. Each tool module owns
+  // Wrap the read tools in result delivery. Each tool module owns
   // its schema and execute.
   const wrap: ToolWrapper = (definition) => delivery.wrap(definition)
   const disposers: Array<() => void> = []
@@ -46,6 +47,7 @@ export function registerReadTools(
     disposers.push(registerGetTool(ctx, service, wrap))
     disposers.push(registerGetBatchTool(ctx, service, wrap))
     disposers.push(registerMatchReferencesTool(ctx, service, wrap))
+    disposers.push(registerResolveAmbiguityTool(ctx, service, wrap))
     disposers.push(registerRetrieveTool(ctx, service, wrap))
     disposers.push(registerBrowseTool(ctx, service, wrap))
     disposers.push(registerExportTool(ctx, service, wrap))

@@ -542,7 +542,12 @@ export function createScholarlyVerifyTool(
           `references accepts at most ${SCHOLARLY_VERIFY_MAX_REFERENCES} entries per call; got ${args.references.length}. Split the list across calls.`,
         )
       }
-      const list = args.references.map((r) => r.trim()).filter(Boolean)
+      const entries = args.references.map((raw, inputIndex) => ({
+        raw,
+        inputIndex,
+        trimmed: raw.trim(),
+      }))
+      const list = entries.filter((entry) => entry.trimmed !== '')
       if (list.length === 0) {
         invalidArgs('references parameter cannot be empty.')
       }
@@ -566,7 +571,7 @@ export function createScholarlyVerifyTool(
           const results = await mapWithConcurrency(
             list,
             5,
-            async (refStr) => {
+            async ({ trimmed: refStr, inputIndex }) => {
               const report = (): void => {
                 completed += 1
                 onProgress({
@@ -579,7 +584,7 @@ export function createScholarlyVerifyTool(
               try {
                 const result = await verifySingleReference(refStr, host, keys, signal)
                 report()
-                return result
+                return { ...result, inputIndex }
               } catch (error) {
                 if (signal.aborted) throw error
                 // An unexpected failure while checking one reference says nothing
@@ -587,6 +592,7 @@ export function createScholarlyVerifyTool(
                 report()
                 return {
                   raw: refStr,
+                  inputIndex,
                   inputKind: parseReferenceSnippet(refStr).inputKind,
                   verdict: 'unverified' as const,
                   fields: uncomparedFields(),
@@ -618,6 +624,10 @@ export function createScholarlyVerifyTool(
 
           return {
             text: `${summary}\n\n${lines}`,
+            cardFacts: { requested: entries.length, checked: list.length, ...counts },
+            skipped: entries
+              .filter((entry) => entry.trimmed === '')
+              .map((entry) => entry.inputIndex),
             // The marker is an internal classification, not part of the tool's
             // JSON contract; strip it before projecting the checks.
             checks: toCleanJsonRecords(

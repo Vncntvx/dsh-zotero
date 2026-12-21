@@ -149,9 +149,16 @@
 
 .itemActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 2px;
+}
+
+.cardText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* --- Evidence Passages (zotero_retrieve) --- */

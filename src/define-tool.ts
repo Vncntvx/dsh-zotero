@@ -10,6 +10,19 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import { asRecord } from './json.js'
 
+/** Add live limits after wrapping the definition, so registration keeps the getter. */
+export function withLiveToolDescription(
+  definition: ToolDefinition,
+  describeLimits: () => string,
+): ToolDefinition {
+  return {
+    ...definition,
+    get description() {
+      return `${definition.description} ${describeLimits()}`
+    },
+  }
+}
+
 export function defineZoteroTool<
   const S extends ParameterSchemaSpec,
   const O extends ValueSchemaSpec,

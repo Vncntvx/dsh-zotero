@@ -4,7 +4,7 @@
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../../define-tool.js'
 import {
   formatPaperItem,
   fuseRankedLists,
@@ -37,11 +37,11 @@ export function createScholarlySearchTool(
   options: { readonly background?: boolean } = {},
 ): ToolDefinition {
   const background = options.background ?? true
-  return defineTool({
+  const definition = defineTool({
     name: 'scholarly_search',
     description:
       'Search global scholarly literature across arXiv, OpenAlex, Crossref, Semantic Scholar, PubMed, Europe PMC, and DBLP. ' +
-      'Deduplicates records across indexes into unified entries with citations, open-access status, and local Zotero library markers. ' +
+      'Deduplicates records with citations and open-access status. When the local Zotero component is mounted, checks the top results for library matches. ' +
       'Use this for academic papers, preprints, and journals (not general web pages).',
     parameters: {
       query: {
@@ -129,6 +129,7 @@ export function createScholarlySearchTool(
         run: async (signal, onProgress) => {
           const keys = await host.keys()
           const failedSources: string[] = []
+          const sourceFailures = new Map<string, { reason: string; local: boolean }>()
           /** Failures whose cause is the local address gate, not the index. */
           let localRejections = 0
 
@@ -159,8 +160,11 @@ export function createScholarlySearchTool(
                 } satisfies RankedSourceList
               } catch (error) {
                 if (signal.aborted) throw error
-                if (isLocalAddressRejection(error)) localRejections += 1
-                failedSources.push(`${SCHOLARLY_SOURCE_NAMES[sourceId]} (${failureTextOf(error)})`)
+                const local = isLocalAddressRejection(error)
+                const reason = failureTextOf(error)
+                if (local) localRejections += 1
+                sourceFailures.set(sourceId, { reason, local })
+                failedSources.push(`${SCHOLARLY_SOURCE_NAMES[sourceId]} (${reason})`)
                 return {
                   sourceId,
                   weight: 1.0,
@@ -184,6 +188,22 @@ export function createScholarlySearchTool(
             host.zoteroService?.(),
             signal,
           )
+          const cardFacts = {
+            returned: papers.length,
+            attempted: selectedSources.length,
+            answered: selectedSources.length - sourceFailures.size,
+            sort: args.sort ?? 'relevance',
+            abstract: args.abstract ?? 'snippet',
+            ...(yearFrom === undefined ? {} : { yearFrom }),
+            ...(yearTo === undefined ? {} : { yearTo }),
+            openAccess: args.open_access === true,
+            limit,
+          }
+          const indexCoverage = sourceResults.map(({ sourceId, papers }) => {
+            const failure = sourceFailures.get(sourceId)
+            return { sourceId, ...(failure ?? { hits: papers.length }) }
+          })
+          const presentation = toCleanJsonRecords(indexCoverage)
 
           if (papers.length === 0) {
             const attempted = selectedSources.map((s) => SCHOLARLY_SOURCE_NAMES[s]).join(', ')
@@ -197,6 +217,8 @@ export function createScholarlySearchTool(
                 ),
                 papers: [],
                 issues: failedSources,
+                cardFacts,
+                indexCoverage: presentation,
               }
             }
             const failureNotice =
@@ -207,6 +229,8 @@ export function createScholarlySearchTool(
               text: `No papers found for "${text}" across ${attempted}.${failureNotice} Try fewer or alternative keywords.`,
               papers: [],
               issues: failedSources,
+              cardFacts,
+              indexCoverage: presentation,
             }
           }
 
@@ -229,6 +253,8 @@ export function createScholarlySearchTool(
             text: `${summaryHeader}${failureNote}${libraryNotice}\n${CITE_HINT}\n\n${formattedLines}`,
             papers: toCleanJsonRecords(papers),
             issues: failedSources,
+            cardFacts,
+            indexCoverage: presentation,
           }
         },
       })
@@ -241,4 +267,5 @@ export function createScholarlySearchTool(
     }),
     presentResult: (_args, result) => presentJobArm('Scholarly search', metaRecordOf(result) ?? {}),
   })
+  return withLiveToolDescription(definition, () => `limit is clamped to 1–${host.maxResults()}.`)
 }

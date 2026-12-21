@@ -51,6 +51,7 @@ export const SCHOLARLY_SOURCE_NAMES: Record<ScholarlySourceId, string> = {
 }
 
 interface InLibraryInfo {
+  ref?: string
   itemKey: string
   libraryId: string
   collections: string[]
@@ -113,6 +114,7 @@ export interface ScholarlyPaper {
   versions?: PaperVersion[]
   sources: string[]
   inLibrary?: InLibraryInfo
+  libraryLookup?: 'no-match'
 }
 
 export interface ScholarlyQuery {

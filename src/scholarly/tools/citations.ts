@@ -3,7 +3,7 @@
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../../define-tool.js'
 import { formatPaperItem, fuseRankedLists } from '../fusion.js'
 import { openAlexIdOf, parsePaperIdentifier } from '../fulltext/resolve.js'
 import { lookupOpenAlex, openalexLinkedWorks } from '../sources/openalex.js'
@@ -19,11 +19,11 @@ import {
 } from './common.js'
 
 export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefinition {
-  return defineTool({
+  const definition = defineTool({
     name: 'scholarly_citations',
     description:
       "Follow a paper's citation network: find papers that cite it (citations), " +
-      'papers it cites (references), or similar related papers (related).',
+      'papers it cites (references), or similar related papers (related). Results can include local library matches when Zotero is mounted.',
     parameters: {
       id: {
         type: 'string',
@@ -66,6 +66,7 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
           return {
             text: `OpenAlex citation index does not recognize identifier "${raw}". Recent preprints may not have citation links yet.`,
             papers: [],
+            cardFacts: { returned: 0, direction: args.direction, anchorStatus: 'unrecognized' },
           }
         }
 
@@ -96,6 +97,14 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
           return {
             text: `No papers found that ${relDesc} "${work.title}" in OpenAlex.`,
             papers: [],
+            cardFacts: {
+              returned: 0,
+              direction: args.direction,
+              anchorStatus: 'found',
+              order: args.direction === 'related' ? 'index' : 'cited-by-count',
+              ...(total === undefined ? {} : { total }),
+            },
+            anchor: toCleanJsonRecords([work])[0]!,
           }
         }
 
@@ -117,6 +126,14 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
         return {
           text: `${countDesc}\n\n${lines}${libraryNotice}`,
           papers: toCleanJsonRecords(fused),
+          cardFacts: {
+            returned: fused.length,
+            direction: args.direction,
+            anchorStatus: 'found',
+            order: args.direction === 'related' ? 'index' : 'cited-by-count',
+            ...(total === undefined ? {} : { total }),
+          },
+          anchor: toCleanJsonRecords([work])[0]!,
           citations: fused.map((paper) => ({
             ref: raw,
             targetRef: paper.doi ?? paper.openalex ?? paper.title,
@@ -135,6 +152,7 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
           ),
           papers: [],
           issues,
+          cardFacts: { returned: 0, direction: args.direction, anchorStatus: 'failed' },
         }
       }
     },
@@ -150,4 +168,5 @@ export function createScholarlyCitationsTool(host: ScholarlyToolHost): ToolDefin
       return { card: 'generic', title, rawInput: id, kind: 'search' }
     },
   })
+  return withLiveToolDescription(definition, () => `limit is clamped to 1–${host.maxResults()}.`)
 }

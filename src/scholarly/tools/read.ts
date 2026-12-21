@@ -4,7 +4,7 @@
  */
 
 import { type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../../define-tool.js'
 import type { ScholarlyTextStore } from '../fulltext/store.js'
 import { extractOutline, findSection, rankPassages } from '../fulltext/evidence-bridge.js'
 import { parsePaperIdentifier, resolveScholarlyFullText } from '../fulltext/resolve.js'
@@ -16,7 +16,7 @@ import { exceedsInlineTokenBudget, spilledNoticeOf, trySpillToolOutput } from '.
 import { presentJobArm, RUN_IN_BACKGROUND_PARAMETER } from '../../job-runner.js'
 import { metaRecordOf } from '../../tools/present.js'
 import { SCHOLARLY_JOB_OUTPUT_DESCRIPTOR, runScholarlyJob } from './jobs.js'
-import { toCleanJsonRecord, type ScholarlyToolHost } from './common.js'
+import { toCleanJsonRecord, type ScholarlyToolHost, type ScholarlyToolOutput } from './common.js'
 import type { DiagnosticSink } from '../../diagnostics.js'
 
 export interface ScholarlyReadHost extends ScholarlyToolHost {
@@ -65,12 +65,14 @@ export function createScholarlyReadTool(
   options: { readonly background?: boolean } = {},
 ): ToolDefinition {
   const background = options.background ?? true
-  return defineTool({
+  const chunkLimit = () => host.maxContentChars?.() ?? 12_000
+  const definition = defineTool({
     name: 'scholarly_read',
     description:
       'Read the open-access full text of a paper (arXiv, PubMed Central, or an open-access PDF). ' +
       'Use outline=true to list sections, section="..." to read a specific section, ' +
-      'or query="..." to find the passages answering a specific question.',
+      'or query="..." to find relevant passages. May reuse an existing parsed artifact. ' +
+      'When is_truncated is true, continue with start=next_start.',
     parameters: {
       id: {
         type: 'string',
@@ -116,7 +118,7 @@ export function createScholarlyReadTool(
     isConcurrencySafe: () => true,
     timeoutMs: 180_000,
     async execute(args, exec) {
-      const maxChars = host.maxContentChars ? host.maxContentChars() : 12_000
+      const maxChars = chunkLimit()
       if (args.max_chars !== undefined && (args.max_chars < 1 || args.max_chars > maxChars)) {
         invalidArgs(`max_chars must be between 1 and ${maxChars}.`)
       }
@@ -128,12 +130,12 @@ export function createScholarlyReadTool(
       const queryVariants = queryVariantsOf(args.queryVariants)
       if (args.query !== undefined) requireEvidenceQueryWithinLimit(args.query)
 
-      return await runScholarlyJob({
+      return await runScholarlyJob<ScholarlyToolOutput>({
         host,
         exec,
         label: 'scholarly_read',
         runInBackground: args.run_in_background === true,
-        run: async (signal, onProgress) => {
+        run: async (signal, onProgress): Promise<ScholarlyToolOutput> => {
           // Admit the ranking scope before any source I/O: an accepted read
           // keeps its committed model/config generation for its whole
           // lifetime, even if the component unmounts mid-download. Outline and
@@ -177,6 +179,7 @@ export function createScholarlyReadTool(
               const sections = sectionsOf()
               if (sections.length === 0) {
                 return {
+                  cardFacts: { mode: 'outline', returned: 0, totalChars: fullText.text.length },
                   ...issues,
                   text: `${header}\n\nNotice: ${fullText.format === 'text' ? PLAIN_TEXT_OUTLINE_MESSAGE : MARKDOWN_OUTLINE_MESSAGE}`,
                   document: toCleanJsonRecord({
@@ -194,6 +197,11 @@ export function createScholarlyReadTool(
                 )
                 .join('\n')
               return {
+                cardFacts: {
+                  mode: 'outline',
+                  returned: sections.length,
+                  totalChars: fullText.text.length,
+                },
                 ...issues,
                 text: `${header}\n\nSections (use section="..." to read):\n${outlineText}`,
                 document: toCleanJsonRecord({
@@ -202,6 +210,8 @@ export function createScholarlyReadTool(
                     id: sec.id,
                     title: sec.title,
                     level: sec.level,
+                    start: sec.start,
+                    end: sec.end,
                   })),
                 }),
               }
@@ -211,6 +221,7 @@ export function createScholarlyReadTool(
             let sourceStart = 0
             let scopeLabel = ''
             let sectionId: string | undefined
+            let sectionTitle: string | undefined
 
             // 2. Read specific Section
             if (args.section?.trim()) {
@@ -231,6 +242,7 @@ export function createScholarlyReadTool(
               sourceStart = sec.start
               scopeLabel = ` [Section ${sec.id}: ${sec.title}]`
               sectionId = sec.id
+              sectionTitle = sec.title
             }
 
             // 3. Passage matching against a natural-language question
@@ -255,12 +267,16 @@ export function createScholarlyReadTool(
               })
               if (ranked.length === 0) {
                 return {
+                  cardFacts: { mode: 'query', returned: 0, totalChars: activeText.length },
                   ...issues,
                   text: `${header}${scopeLabel}\n\n${noPassageMessage(args.query.trim(), routes)}`,
                   document: toCleanJsonRecord({
                     ...documentSource,
                     query: args.query,
                     passages: [],
+                    routes,
+                    sectionId,
+                    sectionTitle,
                   }),
                 }
               }
@@ -278,12 +294,20 @@ export function createScholarlyReadTool(
                 .join('\n\n')
 
               return {
+                cardFacts: {
+                  mode: 'query',
+                  returned: ranked.length,
+                  totalChars: activeText.length,
+                },
                 ...issues,
                 text: `${header}${scopeLabel}\n\nTop passages matching "${args.query}":\n\n${passagesText}`,
                 document: toCleanJsonRecord({
                   ...documentSource,
                   query: args.query,
                   passages: sourcePassages.map(toCleanJsonRecord),
+                  routes,
+                  sectionId,
+                  sectionTitle,
                 }),
               }
             }
@@ -340,6 +364,13 @@ export function createScholarlyReadTool(
               message: `Returning characters ${start}–${end} of ${activeText.length}`,
             })
             return {
+              cardFacts: {
+                mode: sectionId === undefined ? 'chunk' : 'section',
+                start,
+                end,
+                totalChars: activeText.length,
+                isTruncated,
+              },
               ...issues,
               text: `${header}${scopeLabel}\nCharacters ${start}–${end}; ${statusTail}.${hint}\n\n${activeText.slice(
                 start,
@@ -352,6 +383,9 @@ export function createScholarlyReadTool(
                 sourceStart: sourceStart + start,
                 sourceEnd: sourceStart + end,
                 isTruncated,
+                nextStart: isTruncated ? end : undefined,
+                sectionId,
+                sectionTitle,
                 text: activeText.slice(start, end),
               }),
               ...(spillRef !== undefined ? { spill: spillRef } : {}),
@@ -374,4 +408,8 @@ export function createScholarlyReadTool(
     },
     presentResult: (_args, result) => presentJobArm('Scholarly read', metaRecordOf(result) ?? {}),
   })
+  return withLiveToolDescription(
+    definition,
+    () => `max_chars: 1–${chunkLimit()} (defaults to the cap); out-of-range values are refused.`,
+  )
 }

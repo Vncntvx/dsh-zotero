@@ -29,6 +29,7 @@ import type {
   ZoteroAttachmentLocationView,
   ZoteroLibraryExportRequestView,
   ZoteroLibraryExportResultView,
+  ZoteroResearchOriginRequest,
   ZoteroUrlPdfView,
 } from '../../contract.ts'
 import type { LibraryPreferences } from '../../library-preferences.js'
@@ -57,6 +58,13 @@ export interface SourcesTabFace {
   ) => Promise<RemoteResult<ZoteroLibraryExportResultView>>
   /** Read one bounded page of the trail behind the projection's window. */
   sourcePage?: SourcePageCall
+  openResearchOrigin?: (
+    request: ZoteroResearchOriginRequest,
+    returnId: string,
+    originId?: string,
+  ) => void
+  researchLanguage?: () => string
+  closeResearchOrigin?: (sessionId: string) => void
   /** Download one URL attachment under the user-reading permission. */
   readUrlPdf?: (
     request: { ref: string },
@@ -133,6 +141,9 @@ function SourcesTabBody({
   resolveAttachment,
   exportCitation,
   sourcePage,
+  openResearchOrigin,
+  researchLanguage,
+  closeResearchOrigin,
   readUrlPdf,
   releaseUrlPdf,
   trackPdf,
@@ -143,6 +154,7 @@ function SourcesTabBody({
   t,
   sessionId,
   useSessions,
+  useSessionAccess,
   useProjection,
   useRemoteAccess,
   useZoteroClient,
@@ -284,6 +296,17 @@ function SourcesTabBody({
         exportCitation={canExport ? exportCitation : undefined}
         sessionId={sessionId}
         sourcePage={sourcePage}
+        researchOrigin={
+          openResearchOrigin === undefined
+            ? undefined
+            : {
+                useSessions,
+                useSessionAccess,
+                open: openResearchOrigin,
+                language: researchLanguage?.() ?? 'en',
+                cancel: () => closeResearchOrigin?.(sessionId),
+              }
+        }
         openPdf={readPdf}
         openProtocol={canOpen ? client.openProtocol : undefined}
         t={t}

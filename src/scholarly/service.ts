@@ -214,13 +214,24 @@ export class ScholarlyService extends Service {
     // is conditional: with writes disabled it could only ever answer
     // "write capability is disabled", which invites the model to retry it.
 
-    // The four tools whose schema never carries `run_in_background`.
+    const registerRead = (tool: ReturnType<typeof createScholarlyGetTool>) => {
+      const delivery = ctx.get('zotero')?.researchResultDelivery?.()
+      if (delivery === undefined) return ctx.tools.register(tool)
+      return ctx.tools.register({
+        ...delivery.wrapScholarlyCard(tool),
+        get description() {
+          return tool.description
+        },
+      })
+    }
+
+    // The three tools whose schema never carries `run_in_background`.
     for (const tool of [
       createScholarlyGetTool(host),
       createScholarlyCitationsTool(host),
       createScholarlyCiteTool(host),
     ]) {
-      ctx.tools.register(tool)
+      registerRead(tool)
     }
     registerSaveTool(ctx, host)
 
@@ -235,7 +246,7 @@ export class ScholarlyService extends Service {
           createScholarlySearchTool(host, { background }),
           createScholarlyReadTool(host, { background }),
           createScholarlyVerifyTool(host, { background }),
-        ].map((tool) => ctx.tools.register(tool))
+        ].map(registerRead)
         return () => {
           for (const dispose of disposers) dispose()
         }
@@ -252,7 +263,7 @@ export class ScholarlyService extends Service {
 
     // The component owns the policy the model reads about these tools, so the
     // prompt names an external capability only while that capability exists.
-    registerScholarlyPromptSection(ctx, () => this.currentConfig)
+    registerScholarlyPromptSection(ctx)
   }
 }
 

@@ -182,6 +182,13 @@ export function createScholarlyCiteTool(host: ScholarlyToolHost): ToolDefinition
         text: `${summary}\n\n${values.join(separator)}${problemsText}`,
         citations,
         issues,
+        cardFacts: {
+          format: args.format,
+          requested: targets.length,
+          resolved: values.length,
+          ...(args.format === 'text' ? { style } : {}),
+          ...(args.locale ? { locale: args.locale } : {}),
+        },
       }
     },
     presentCall: (args) => ({

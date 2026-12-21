@@ -4,7 +4,6 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { SpillRef } from '@deepseek-ai/dsh-spill'
 import { spilledNoticeOf } from '../../spill.js'
 import type { ScholarlyHttp } from '../transport/http.js'
 import type { ScholarlyKeys } from '../types.js'
@@ -15,6 +14,7 @@ import type { EvidenceRanker } from '../../local/evidence-ranker.js'
 import { asRecord, asString } from '../../json.js'
 import { researchSource } from '../../sources/research-model.js'
 import { identityKeysOf } from '../normalize.js'
+import { presentationMetaBytes, MAX_PRESENTATION_META_BYTES } from '../../presentation-meta.js'
 
 export interface ScholarlyToolHost {
   http: ScholarlyHttp
@@ -52,6 +52,10 @@ export const SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR = {
       checks: { type: 'array', items: { type: 'object', additionalProperties: true } },
       document: { type: 'object', additionalProperties: true },
       issues: { type: 'array', items: { type: 'string' } },
+      cardFacts: { type: 'object', additionalProperties: true },
+      indexCoverage: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      anchor: { type: 'object', additionalProperties: true },
+      skipped: { type: 'array', items: { type: 'integer' } },
       spill: {
         type: 'object',
         additionalProperties: false,
@@ -64,7 +68,7 @@ export const SCHOLARLY_TEXT_OUTPUT_DESCRIPTOR = {
     },
   },
   presentationMeta: (_args: unknown, value: ScholarlyToolOutput): JsonValue =>
-    scholarlyResearchFacts(value),
+    scholarlyPresentation(value),
   render: (
     _args: unknown,
     value: {
@@ -91,7 +95,20 @@ export type ScholarlyToolOutput = {
   checks?: Array<Record<string, JsonValue>>
   document?: Record<string, JsonValue>
   issues?: string[]
-  spill?: SpillRef
+  cardFacts?: Record<string, JsonValue>
+  indexCoverage?: Array<Record<string, JsonValue>>
+  anchor?: Record<string, JsonValue>
+  skipped?: number[]
+  spill?: { readonly locator: string; readonly bytes: number; readonly retrievalHint: string }
+}
+
+export function scholarlyPresentation(value: ScholarlyToolOutput): Record<string, JsonValue> {
+  const facts = scholarlyResearchFacts(value)
+  if (value.cardFacts === undefined) return facts
+  const { text: _text, ...details } = value
+  const meta = { ...facts, card: { version: 1, ...(value.cardFacts ?? {}) } }
+  const inline = { ...meta, cardData: toCleanJsonRecord(details) }
+  return presentationMetaBytes(inline) <= MAX_PRESENTATION_META_BYTES ? inline : meta
 }
 
 function paperKeys(paper: Record<string, JsonValue>): string[] {

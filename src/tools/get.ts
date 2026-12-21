@@ -345,12 +345,7 @@ export function registerGetTool(
       defineTool({
         name: 'zotero_get',
         description: [
-          'Read the metadata of one Zotero library item or attachment referenced by a zotero:// ref.',
-          'The default call fetches metadata only; request include to also return child notes, annotations, and attachments (full normalized bodies unless childPages specifies a window).',
-          'When the target is an attachment, returns metadata and optionally annotations; locations best explicitly resolves a file path or URL.',
-          'When the item is a note, noteBody returns its full normalized text. include governs child kinds only.',
-          'Child notes carry parentRef, the parent item ref that produced them.',
-          'Results echo the served instance in the ref, so refs can be reused safely.',
+          'Read one Zotero item or attachment by ref. include adds full normalized children unless childPages sets a window. Note items return their full noteBody; child notes carry parentRef. Use the returned instance-qualified ref in later calls.',
         ].join(' '),
         parameters: GET_PARAMETERS,
         output: {

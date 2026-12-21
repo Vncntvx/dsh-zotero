@@ -17,7 +17,7 @@ import {
   type ToolResult,
   type ToolResultView,
 } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../define-tool.js'
 import type { ResolvedConfig } from '../config.js'
 import { ZOTERO_MAX_QUERY_VARIANTS } from '../constants.js'
 import { artifactIdOf } from '../contract.js'
@@ -800,79 +800,77 @@ export function registerRetrieveTool(
   service: ZoteroService,
   wrap: ToolWrapper = identityToolWrapper,
 ): () => void {
-  return ctx.tools.register(
-    wrap(
-      defineTool({
-        name: 'zotero_retrieve',
-        description: [
-          'mode="evidence": rank passages from one item\u2019s annotations, notes, abstract and full-text chunks against a query; matchKind: lexical = own words carry the query, semantic = meaning only (never quote as carrying the terms), hybrid = both; matchedFields names text or comment, truncated/sourcesSkipped report coverage; noMatch never means the item is silent on the subject.',
-          'mode="fulltext": read one document (bounded by maxFulltextChars); source is an attachment ref or stored artifactId. complete=true reads it whole in one call and returns the text or a spillRef; complete excludes start, maxChars, continuation, and consistency. Otherwise read windows from start=0, following nextStart and the continuation token until isTruncated is false. Pass consistency="snapshot" on every window to reuse the first authorized text for up to ten minutes in this session. Windows may be inline or files; the first may name a whole-text spillRef. Parsed Markdown is preferred; Zotero index text is reported as text. Reads never start a parse or upload.',
-          'Evidence mode: queryVariants adds phrasings (best score per passage wins); a note item contributes its own body and child notes every chunk (chunkIndex/chunkCount locate each); attachmentPolicy picks best (default), allIndexed, or specified via attachmentRefs (this item\u2019s children); results are capped by passage count and characters; truncated signals omitted evidence.',
-        ].join(' '),
-        parameters: RETRIEVE_PARAMETERS,
-        output: {
-          schema: RETRIEVE_OUTPUT_SCHEMA,
-          render: renderRetrieve,
-          presentationMeta: (args, value) => {
-            const facts = projectRetrieveMeta(value, args.sources ?? ALL_SOURCES)
-            return boundedPresentationMeta(
-              value.mode === 'fulltext'
-                ? {
-                    ...facts,
-                    researchPreview: Array.from(
-                      value.fulltext.text.slice(0, MAX_PRESENTATION_EVIDENCE_CHARS * 2),
-                    )
-                      .slice(0, MAX_PRESENTATION_EVIDENCE_CHARS)
-                      .join(''),
-                  }
-                : facts,
-              ['items', 'researchPreview'],
-            )
-          },
+  const definition = wrap(
+    defineTool({
+      name: 'zotero_retrieve',
+      description: [
+        'mode="evidence": rank passages from annotations, notes, abstract and indexed text. matchKind distinguishes lexical, semantic and hybrid hits; semantic hits do not establish that the terms were used. matchedFields, truncated and sourcesSkipped describe coverage; noMatch never means the item is silent on the subject.',
+        'mode="fulltext": read an attachment ref or stored artifactId. complete=true returns the bounded document as text or spillRef. Otherwise start at 0 and follow nextStart and continuation until isTruncated is false. Source changes are refused; consistency="snapshot" reuses the first authorized text for up to ten minutes. The first window may include a whole-text spillRef. inputTruncated marks the source cap. Reads never start parsing or uploads.',
+      ].join(' '),
+      parameters: RETRIEVE_PARAMETERS,
+      output: {
+        schema: RETRIEVE_OUTPUT_SCHEMA,
+        render: renderRetrieve,
+        presentationMeta: (args, value) => {
+          const facts = projectRetrieveMeta(value, args.sources ?? ALL_SOURCES)
+          return boundedPresentationMeta(
+            value.mode === 'fulltext'
+              ? {
+                  ...facts,
+                  researchPreview: Array.from(
+                    value.fulltext.text.slice(0, MAX_PRESENTATION_EVIDENCE_CHARS * 2),
+                  )
+                    .slice(0, MAX_PRESENTATION_EVIDENCE_CHARS)
+                    .join(''),
+                }
+              : facts,
+            ['items', 'researchPreview'],
+          )
         },
-        presentCall: (args) => ({
-          card: 'generic',
-          kind: 'search',
-          title: args.mode === 'fulltext' ? 'Read Zotero full text' : 'Retrieve Zotero evidence',
-          rawInput:
-            args.mode === 'fulltext'
-              ? (args.source?.ref ?? args.source?.artifactId ?? '')
-              : args.query,
-        }),
-        presentResult: presentRetrieveResult,
-        isConcurrencySafe: () => true,
-        async execute(args, exec) {
-          const request = buildRequest(args, service.config)
-          if (request.mode === 'fulltext') {
-            // A fulltext read persists the whole bounded document once, so the
-            // model can read it through one handle instead of every window.
-            // The sink is the host spill store's; without one the chain is the
-            // only path and the result simply carries no spillRef.
-            const spill = async (text: string): Promise<FulltextSpillSinkResult | undefined> => {
-              // The inline budget decides whether the document is worth a
-              // handle: a bounded document the delivery would keep inline
-              // needs none, and the threshold moves with the same setting.
-              if (!exceedsInlineTokenBudget(text, service.config.maxInlineResultTokens))
-                return undefined
-              const ref = await trySpillToolOutput(ctx, exec, `${exec.name}-fulltext.md`, text)
-              return ref === undefined
-                ? undefined
-                : {
-                    locator: String(ref.locator),
-                    bytes: ref.bytes,
-                    retrievalHint: ref.retrievalHint,
-                  }
-            }
-            return await service.retrieve(
-              request,
-              exec.signal,
-              spill,
-              exec.agent?.session.header.id,
-            )
-          }
-          return await service.retrieve(request, exec.signal)
-        },
+      },
+      presentCall: (args) => ({
+        card: 'generic',
+        kind: 'search',
+        title: args.mode === 'fulltext' ? 'Read Zotero full text' : 'Retrieve Zotero evidence',
+        rawInput:
+          args.mode === 'fulltext'
+            ? (args.source?.ref ?? args.source?.artifactId ?? '')
+            : args.query,
       }),
-    ),
+      presentResult: presentRetrieveResult,
+      isConcurrencySafe: () => true,
+      async execute(args, exec) {
+        const request = buildRequest(args, service.config)
+        if (request.mode === 'fulltext') {
+          // A fulltext read persists the whole bounded document once, so the
+          // model can read it through one handle instead of every window.
+          // The sink is the host spill store's; without one the chain is the
+          // only path and the result simply carries no spillRef.
+          const spill = async (text: string): Promise<FulltextSpillSinkResult | undefined> => {
+            // The inline budget decides whether the document is worth a
+            // handle: a bounded document the delivery would keep inline
+            // needs none, and the threshold moves with the same setting.
+            if (!exceedsInlineTokenBudget(text, service.config.maxInlineResultTokens))
+              return undefined
+            const ref = await trySpillToolOutput(ctx, exec, `${exec.name}-fulltext.md`, text)
+            return ref === undefined
+              ? undefined
+              : {
+                  locator: String(ref.locator),
+                  bytes: ref.bytes,
+                  retrievalHint: ref.retrievalHint,
+                }
+          }
+          return await service.retrieve(request, exec.signal, spill, exec.agent?.session.header.id)
+        }
+        return await service.retrieve(request, exec.signal)
+      },
+    }),
+  )
+  return ctx.tools.register(
+    withLiveToolDescription(definition, () => {
+      const { maxEvidencePassages, maxFulltextChars } = service.config
+      return `passages: 1–${maxEvidencePassages}; over-cap values are refused. Full text is bounded to ${maxFulltextChars} characters per document.`
+    }),
   )
 }

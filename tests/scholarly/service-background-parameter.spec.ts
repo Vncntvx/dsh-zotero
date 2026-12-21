@@ -49,8 +49,19 @@ describe('scholarly background parameter', () => {
 
     // A live flip re-registers the two arms.
     service.config.enableRunInBackground = createVolatile(false)
-    ctx.emit('loader/volatile-update', [['enableRunInBackground']])
+    service.config.maxResults = createVolatile(7)
+    service.config.maxContentChars = createVolatile(1500)
+    ctx.emit('loader/volatile-update', [
+      ['enableRunInBackground'],
+      ['maxResults'],
+      ['maxContentChars'],
+    ])
     expect(declared(ctx)).toEqual([false, false, false])
+    const { tools } = await ctx.systemPrompt.assemble()
+    const description = (name: string) => tools.find((tool) => tool.name === name)?.description
+    expect(description('scholarly_search')).toContain('clamped to 1–7')
+    expect(description('scholarly_citations')).toContain('clamped to 1–7')
+    expect(description('scholarly_read')).toContain('max_chars: 1–1500')
 
     service.config.enableRunInBackground = createVolatile(true)
     ctx.emit('loader/volatile-update', [['enableRunInBackground']])

@@ -25,7 +25,7 @@ import {
   type ToolResult,
   type ToolResultView,
 } from '@deepseek-ai/dsh-tools'
-import { defineZoteroTool as defineTool } from '../define-tool.js'
+import { defineZoteroTool as defineTool, withLiveToolDescription } from '../define-tool.js'
 import type { ResolvedConfig } from '../config.js'
 import { invalidArgs } from '../errors.js'
 import { parseSupportedRef } from '../refs.js'
@@ -360,7 +360,7 @@ export function registerExportTool(
     defineTool({
       name: 'zotero_export',
       description: [
-        'Export citations in requested ref order, a CSL-sorted bibliography, or translator text in Zotero order with ref-to-entry mappings.',
+        'Export citations, a CSL-sorted bibliography, or translator text. Use items[].ref for later reads, never infer refs from raw export order.',
         'For exported files, declare the result using present.',
       ].join(' '),
       parameters: EXPORT_PARAMETERS,
@@ -456,5 +456,10 @@ export function registerExportTool(
       },
     }),
   )
-  return ctx.tools.register(definition)
+  return ctx.tools.register(
+    withLiveToolDescription(
+      definition,
+      () => `Accepts up to ${service.config.maxExportRefs} refs; over-cap values are refused.`,
+    ),
+  )
 }
