@@ -241,9 +241,10 @@ function commandTextOf(execution: Pick<ToolExecution, 'name' | 'arguments'>): st
 
 /**
  * The denial reason for one detected attempt. It is English, like every audit
- * field, and it states what actually happens: the call is denied outright and
- * never reaches an approval prompt, so it names the sanctioned route as well
- * as what was detected.
+ * field, and it states what actually happens: Zotero refuses the call instead
+ * of asking for approval, so it names the sanctioned route as well as what was
+ * detected. A host policy may still present its own generic approval before
+ * the final guard refuses dispatch.
  */
 function reasonOf(label: string): string {
   return [
@@ -256,10 +257,11 @@ function reasonOf(label: string): string {
 /**
  * Decide whether one tool call is a shell write against Zotero's own API.
  *
- * Total and synchronous by contract: it runs inside the `tools/pre-execute`
- * waterfall before every tool body, so anything but a plain value return would
- * fail calls it was never meant to touch. Non-shell tools, missing or
- * non-string commands, and every read-only shape answer `undefined`.
+ * Total and synchronous by contract: it runs in the `tools/pre-execute`
+ * listener and the final execution guard before every tool body, so anything
+ * but a plain value return would fail calls it was never meant to touch.
+ * Non-shell tools, missing or non-string commands, and every read-only shape
+ * answer `undefined`.
  * @param config - the live config fields the rule reads.
  * @param execution - the call about to run; only its name and arguments are read.
  * @param aliases - the owner's alias cache; a caller without one recomputes.

@@ -1,96 +1,24 @@
 /** The shell-write static denial as the harness executes it. */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Options } from '../../../src/config.js'
 import { ZOTERO_SHELL_WRITE_DENIED } from '../../../src/error-codes.js'
+import { approvalAsks, resetApprovalStub, setApprovalOutcome } from '../../helpers/approval-stub.js'
+import type { HostLane } from '../../helpers/lanes/host-lane.js'
 import {
-  approvalAsks,
-  resetApprovalStub,
-  setApprovalOutcome,
-  StubApproval,
-} from '../../helpers/approval-stub.js'
-import { setupHostLane, type HostLane } from '../../helpers/lanes/host-lane.js'
-
-/** Every command the stub body actually ran. */
-const ran: string[] = []
-
-/** Every line the stub terminal was handed. */
-const typed: string[] = []
-
-/** The three command shapes, built from the lane's own API address. */
-const writeOf = (lane: HostLane) =>
-  `curl -X POST -d '{"items":[]}' ${lane.mock.baseUrl}/users/0/items`
-const readOf = (lane: HostLane) => `curl -s ${lane.mock.baseUrl}/users/0/items?limit=1`
-const authorizeOf = (lane: HostLane) =>
-  `curl -s -X POST -d '{}' ${lane.mock.baseUrl}/local/authorize`
-
-/** The stub shell: records what it ran. */
-function stubBash() {
-  return defineTool({
-    name: 'bash',
-    description: 'stub shell for the denial lane',
-    parameters: { command: { type: 'string', required: true } },
-    output: {
-      schema: { type: 'array', items: { type: 'json' } },
-      render: (_args, value) => value as any,
-    },
-    async execute(args: { command: string }) {
-      ran.push(args.command)
-      return [{ type: 'text', text: 'ran' }]
-    },
-  })
-}
-
-/** The stub PowerShell: records what it ran. */
-function stubPwsh() {
-  return defineTool({
-    name: 'pwsh',
-    description: 'stub PowerShell for the denial lane',
-    parameters: { command: { type: 'string', required: true } },
-    output: {
-      schema: { type: 'array', items: { type: 'json' } },
-      render: (_args, value) => value as any,
-    },
-    async execute(args: { command: string }) {
-      ran.push(args.command)
-      return [{ type: 'text', text: 'ran' }]
-    },
-  })
-}
-
-/** The stub persistent terminal: records the text it was handed. */
-function stubTerminal() {
-  return defineTool({
-    name: 'terminal_send',
-    description: 'stub persistent shell for the denial lane',
-    parameters: {
-      sessionId: { type: 'string', required: true },
-      text: { type: 'string', required: true },
-      submit: { type: 'boolean' },
-    },
-    output: {
-      schema: { type: 'array', items: { type: 'json' } },
-      render: (_args, value) => value as any,
-    },
-    async execute(args: { sessionId: string; text: string; submit?: boolean }) {
-      typed.push(args.submit === false ? `pending:${args.text}` : args.text)
-      return [{ type: 'text', text: 'ok' }]
-    },
-  })
-}
+  authorizeOf,
+  bootShellWriteLane,
+  ran,
+  readOf,
+  shellInterceptCount,
+  typed,
+  writeOf,
+} from './support/shell-write-denial.js'
 
 const openLanes: HostLane[] = []
 
 async function bootLane(config: Options): Promise<HostLane> {
-  const lane = await setupHostLane(config, {
-    compose: async (ctx) => {
-      await ctx.plugin(StubApproval)
-      ctx.tools.register(stubBash())
-      ctx.tools.register(stubPwsh())
-      ctx.tools.register(stubTerminal())
-    },
-  })
+  const lane = await bootShellWriteLane(config)
   openLanes.push(lane)
   return lane
 }
@@ -129,11 +57,13 @@ describe('a statically recognized shell write against the Zotero API', () => {
     })
     expect(ran).toEqual([])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(1)
 
     const authorize = await runTool(lane, authorizeOf(lane))
     expect(authorize.isError).toBe(true)
     expect(ran).toEqual([])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(2)
   })
 
   it('leaves a read-only command alone', async () => {
@@ -143,6 +73,7 @@ describe('a statically recognized shell write against the Zotero API', () => {
     expect(result.isError).toBe(false)
     expect(ran).toEqual([readOf(lane)])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(0)
   })
 
   it('denies submitted and buffered terminal text before dispatch', async () => {
@@ -156,6 +87,7 @@ describe('a statically recognized shell write against the Zotero API', () => {
     expect(held.isError).toBe(true)
     expect(typed).toEqual([])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(2)
   })
 
   it('denies a pwsh write before the PowerShell body and without approval', async () => {
@@ -170,6 +102,7 @@ describe('a statically recognized shell write against the Zotero API', () => {
     })
     expect(ran).toEqual([])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(1)
   })
 
   it('keeps the denial attached to the plugin fiber', async () => {
@@ -177,11 +110,12 @@ describe('a statically recognized shell write against the Zotero API', () => {
     const before = await runTool(lane, writeOf(lane))
     expect(before.isError).toBe(true)
     expect(ran).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(1)
 
     await lane.zoteroFiber.dispose()
     const after = await runTool(lane, writeOf(lane))
 
-    // This listener is a scoped static check.
+    // Both refusal stages are scoped to the plugin fiber.
     expect(after.isError).toBe(false)
     expect(ran).toHaveLength(1)
   })
@@ -193,5 +127,6 @@ describe('a statically recognized shell write against the Zotero API', () => {
     expect(result.isError).toBe(true)
     expect(ran).toEqual([])
     expect(approvalAsks).toEqual([])
+    expect(shellInterceptCount(lane)).toBe(1)
   })
 })

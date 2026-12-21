@@ -4,9 +4,10 @@
  * The detector is a pure function over command text, so its whole contract can
  * be pinned here without a server: what it recognizes as a write against
  * Zotero's own API, what it deliberately leaves alone, and that it is total:
- * it runs inside the `tools/pre-execute` waterfall before every tool body, so
- * a throw would break calls it was never meant to touch. The cases at the end
- * spell out the honest limits of text-based detection.
+ * it runs in the `tools/pre-execute` listener and the final execution guard
+ * before every tool body, so a throw would break calls it was never meant to
+ * touch. The cases at the end spell out the honest limits of text-based
+ * detection.
  */
 
 import { describe, expect, it } from 'vitest'
