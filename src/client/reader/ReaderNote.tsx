@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
+  FailureNotice,
   IconChevronLeftOutlineRegular,
   Modal,
   Toast,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -184,14 +186,22 @@ export function ReaderNote({
       next.push({ text: t('notePartial'), tone: 'warning' })
     return next
   }, [content, expectedVersion, note, t])
-  if (failed)
+  const retryNotice = useRetryNotice(
+    failed ? t('noteFailed') : undefined,
+    note === undefined && !failed,
+    () => setAttempt((previous) => previous + 1),
+  )
+  if (retryNotice.message !== undefined)
     return (
       <div>
         {back}
-        <p role="alert">{t('noteFailed')}</p>
-        <Button size="sm" onClick={() => setAttempt((previous) => previous + 1)}>
-          {t('retry')}
-        </Button>
+        <FailureNotice
+          message={retryNotice.message}
+          retryLabel={t('retry')}
+          retryBusy={retryNotice.retryBusy}
+          retryFailed={retryNotice.retryFailed}
+          onRetry={retryNotice.onRetry}
+        />
       </div>
     )
   if (!note)

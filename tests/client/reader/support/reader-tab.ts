@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
-import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { vi } from 'vitest'
 import type { ReaderTab, ReaderTabFace } from '../../../../src/client/reader/ReaderTab.tsx'
@@ -13,10 +12,6 @@ import type {
   mountPdf as mountPdfRuntime,
   PdfSelection,
 } from '../../../../src/client/reader/pdf-runtime.ts'
-import {
-  createFakeContextMenus,
-  type FakeContextMenuSink,
-} from '../../helpers/fake-context-menus.ts'
 import { makeTranslate } from '../../helpers/mock-translate.ts'
 import { keyedSelectorHook, reviewFixture, selectorHook } from './reader-hooks.ts'
 
@@ -222,79 +217,4 @@ export function propsOf(
     useReview: keyedSelectorHook(face.keyedHooks.review),
     ...face,
   } as unknown as Parameters<typeof ReaderTab>[0]
-}
-
-/** Menu service for reader specs: a recording fake plus an opener spy. */
-export function menuService() {
-  const sink: FakeContextMenuSink = {
-    contextMenuRegistrations: [],
-    notifications: [],
-    contextMenuDisposes: 0,
-  }
-  const open = vi.fn<NonNullable<ReaderTabFace['contextMenus']>['open']>()
-  const contextMenus = {
-    ...createFakeContextMenus(sink),
-    open,
-  } as unknown as ReaderTabFace['contextMenus']
-  return {
-    sink,
-    open,
-    contextMenus,
-    actions() {
-      const target = open.mock.lastCall?.[0]
-      if (target?.kind !== 'zoteroSelection') throw new Error('No selection menu opened')
-      return sink.contextMenuRegistrations.flatMap((entry) =>
-        entry.target === target.kind
-          ? (entry.resolve(
-              target.value,
-              new AbortController().signal,
-            ) as import('@deepseek-ai/dsh-client-ui-context-menu/client').MenuAction[])
-          : [],
-      )
-    },
-  }
-}
-
-/**
- * Right-click the mounted PDF surface the way a reader does.
- * @param runtime - the stub returned by {@link pdfRuntime}.
- */
-export function openSelectionMenu(runtime: ReturnType<typeof pdfRuntime>) {
-  const surface = runtime.page()
-  if (!surface) throw new Error('The PDF surface is not mounted.')
-  fireEvent.contextMenu(surface, { clientX: 40, clientY: 60 })
-}
-
-/**
- * Resolve the actions of the selection menu the reader opened last.
- * @param service - the service the reader rendered with.
- * @returns the actions the popup would show, in order.
- */
-export function selectionActions(service: ReturnType<typeof menuService>) {
-  const registration = service.sink.contextMenuRegistrations.find(
-    (entry) => entry.target === 'zoteroSelection',
-  )
-  const opened = service.open.mock.lastCall
-  if (!registration || !opened) throw new Error('The reader opened no selection menu.')
-  return registration.resolve(
-    opened[0]!.value,
-    new AbortController().signal,
-  ) as readonly MenuAction[]
-}
-
-/**
- * Right-click the mounted PDF surface and run one action of the menu it opens.
- * @param service - the service the reader rendered with.
- * @param runtime - the stub returned by {@link pdfRuntime}.
- * @param id - action id inside that menu.
- */
-export function runSelectionAction(
-  service: ReturnType<typeof menuService>,
-  runtime: ReturnType<typeof pdfRuntime>,
-  id: string,
-) {
-  openSelectionMenu(runtime)
-  const action = selectionActions(service).find((entry) => entry.id === id)
-  if (!action) throw new Error(`The selection menu has no ${id} action.`)
-  return action.run?.()
 }

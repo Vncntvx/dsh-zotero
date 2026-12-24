@@ -63,6 +63,7 @@ export function useReaderAnnotations({
 }) {
   const [rows, setRows] = useState<readonly ZoteroAnnotationRowView[]>([])
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [offset, setOffset] = useState<number>()
   const [requestedOffset, setRequestedOffset] = useState(0)
   const [revision, setRevision] = useState(0)
@@ -91,11 +92,13 @@ export function useReaderAnnotations({
       setRows([])
       setOffset(undefined)
       setUserWriteEnabled(false)
+      setLoading(false)
       return
     }
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, tabSignal])
     setError(false)
+    setLoading(true)
     setOffset(undefined)
     void annotations(
       { sessionId, ref: documentRef, offset: requestedOffset, limit: ZOTERO_CHILD_PAGE_ROWS },
@@ -110,11 +113,13 @@ export function useReaderAnnotations({
         )
         setOffset(page.nextOffset)
         setUserWriteEnabled(page.userWriteEnabled)
+        setLoading(false)
       },
       () => {
         if (signal.aborted) return
         setError(true)
         setUserWriteEnabled(false)
+        setLoading(false)
       },
     )
     return () => controller.abort()
@@ -311,6 +316,7 @@ export function useReaderAnnotations({
   return {
     state: {
       error,
+      loading,
       rows,
       visible,
       chosen,

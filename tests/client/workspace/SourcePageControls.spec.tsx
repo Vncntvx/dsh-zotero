@@ -68,6 +68,19 @@ describe('SourcePageControls component', () => {
     expect(pager.retry).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the error alert instead of loading copy while a retry is pending', () => {
+    const first = stubPager({ hasMore: false, error: 'Failed to page literature trail' })
+    const { rerender } = render(<SourcePageControls pager={first} label="Sources" t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: t('sourcePageRetry') }))
+    const loading = stubPager({ hasMore: false, loading: true, retry: first.retry })
+    rerender(<SourcePageControls pager={loading} label="Sources" t={t} />)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    const busy = screen.getByRole('button', { name: t('sourcePageRetry') }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByText(t('libraryLoading'))).toBeNull()
+  })
+
   it('labels the container with the accessible group name', () => {
     const pager = stubPager({ hasMore: true })
     render(<SourcePageControls pager={pager} label="Literature trail sources" t={t} />)

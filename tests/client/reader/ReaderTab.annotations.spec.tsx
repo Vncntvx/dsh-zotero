@@ -182,6 +182,44 @@ it('aborts a pending annotation edit on close and ignores its late receipt', asy
   expect(updateAnnotation).toHaveBeenCalledOnce()
 })
 
+it('keeps the failed annotation notice while a retry read is pending', async () => {
+  const pending = deferred<Awaited<ReturnType<ReaderTabFace['annotations']>>>()
+  const annotations = vi
+    .fn<ReaderTabFace['annotations']>()
+    .mockRejectedValueOnce(new Error('annotation read interrupted'))
+    .mockReturnValueOnce(pending.promise)
+  render(<ReaderTab {...propsOf({ annotations, load: async () => pdfRuntime() })} />)
+  fireEvent.click(await screen.findByRole('button', { name: t('annotations') }))
+  const panel = within(screen.getByRole('complementary', { name: t('annotations') }))
+  expect((await panel.findByRole('alert')).textContent).toBe(t('annotationFailed'))
+  fireEvent.click(panel.getByRole('button', { name: t('retry') }))
+  await vi.waitFor(() => expect(annotations).toHaveBeenCalledTimes(2))
+  expect(panel.getAllByRole('alert')).toHaveLength(1)
+  const busy = panel.getByRole('button', { name: t('retry') }) as HTMLButtonElement
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(panel.queryByText(t('annotationEmpty'))).toBeNull()
+
+  await act(async () => {
+    pending.resolve({
+      total: 1,
+      returned: 1,
+      offset: 0,
+      limit: 50,
+      userWriteEnabled: false,
+      items: [
+        {
+          ref: 'zotero://user/0/annotation/ANNO0001',
+          type: 'highlight',
+          text: 'Recovered annotation',
+        },
+      ],
+    })
+  })
+  expect(await panel.findByText('Recovered annotation')).toBeTruthy()
+  expect(panel.queryByRole('alert')).toBeNull()
+})
+
 it('keeps owner annotation editing available without an active conversation', async () => {
   const ref = 'zotero://user/0/annotation/ANNO0001'
   const annotations = vi.fn<ReaderTabFace['annotations']>().mockResolvedValue({

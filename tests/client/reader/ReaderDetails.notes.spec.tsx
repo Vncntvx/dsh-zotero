@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
+import { deferred } from '../../helpers/sync.ts'
 import { details, mount } from './support/reader-details.tsx'
 
 afterEach(cleanup)
@@ -84,6 +85,53 @@ it('retries a failed note read and keeps the note available for a refused quote'
   expect(notify).toHaveBeenLastCalledWith(readerEn.noteQuoteFailed, undefined)
   expect(input.persistDraft).not.toHaveBeenCalled()
   expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the failed note notice while a retry read is pending', async () => {
+  const ref = itemRef(NOTE_KEY)
+  const pending = deferred<{
+    ref: string
+    title: string
+    text: string
+    truncated: boolean
+  }>()
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('note temporarily unavailable'))
+    .mockReturnValueOnce(pending.promise)
+  mount({
+    details: vi.fn().mockResolvedValue({
+      ...details,
+      notes: {
+        offset: 0,
+        limit: 1,
+        returned: 1,
+        total: 1,
+        items: [{ ref, text: 'Pending retry note', truncated: false }],
+      },
+    }),
+    readNote: read,
+  })
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: readerEn.noteOpen,
+      description: 'Pending retry note',
+    }),
+  )
+  expect((await screen.findByRole('alert')).textContent).toContain(readerEn.noteFailed)
+  fireEvent.click(screen.getByRole('button', { name: readerEn.retry }))
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  const busy = screen.getByRole('button', { name: readerEn.retry }) as HTMLButtonElement
+  expect(busy.disabled).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(screen.queryByText(readerEn.noteLoading)).toBeNull()
+
+  await act(async () => {
+    pending.resolve({ ref, title: 'Recovered note', text: 'Recovered body', truncated: false })
+  })
+  expect(await screen.findByRole('article', { name: 'Recovered note' })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('submits only changed text against the displayed note version and preserves the draft on conflict', async () => {

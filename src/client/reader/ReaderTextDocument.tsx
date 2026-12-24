@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   Button,
+  FailureNotice,
   MarkdownDelegateProvider,
   MarkdownText,
   StateDot,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -510,15 +512,23 @@ export function ReaderTextDocument({
     if (citationStatus) next.push({ text: t(citationStatus), tone: 'warning' })
     return next
   }, [attachment, citationStatus, t])
+  const retryNotice = useRetryNotice(
+    failed === undefined ? undefined : t(failed),
+    failed === undefined && attachment === undefined,
+    () => setAttempt((previous) => previous + 1),
+  )
 
-  if (failed)
+  if (retryNotice.message !== undefined)
     return (
       <section ref={readerNode} aria-label={title} className={css.reader}>
         <div className={css.documentState}>
-          <p role="alert">{t(failed)}</p>
-          <Button size="sm" onClick={() => setAttempt((previous) => previous + 1)}>
-            {t('retry')}
-          </Button>
+          <FailureNotice
+            message={retryNotice.message}
+            retryLabel={t('retry')}
+            retryBusy={retryNotice.retryBusy}
+            retryFailed={retryNotice.retryFailed}
+            onRetry={retryNotice.onRetry}
+          />
         </div>
       </section>
     )

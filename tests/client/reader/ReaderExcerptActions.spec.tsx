@@ -19,7 +19,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) =
   return { ...actual, writeClipboard }
 })
 
-import { menuService } from './support/reader-tab.ts'
+import { menuService } from './support/reader-menu.ts'
 
 const t = makeTranslate(readerEn)
 

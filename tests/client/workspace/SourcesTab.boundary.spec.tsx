@@ -143,10 +143,7 @@ describe('ZoteroSurfaceBoundary', () => {
     expect(view.container.querySelector('[data-zotero-surface-error]')).not.toBeNull()
 
     shouldThrow = false
-    const button = view.container.querySelector(
-      '[data-zotero-surface-retry]',
-    ) as HTMLButtonElement | null
-    if (button === null) throw new Error('retry button missing from the fallback')
+    const button = screen.getByRole('button', { name: zh.refresh })
     fireEvent.click(button)
 
     expect(view.container.querySelector('[data-zotero-surface-error]')).toBeNull()

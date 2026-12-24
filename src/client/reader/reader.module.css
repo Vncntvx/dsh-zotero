@@ -231,32 +231,6 @@
   font: var(--dsw-font-s-strong-14);
 }
 
-/* Match the host's preview notice: layer-2 fill, hairline border, and 12px
- * secondary text. */
-.documentNotices {
-  flex: 0 0 auto;
-  background: var(--dsw-alias-bg-layer-2);
-  border-block-end: 0.5px solid var(--dsw-alias-border-l1);
-}
-
-.documentNotice,
-.documentAside > p[role='status'] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 6px 16px;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.documentNotice > svg,
-.documentNotice > span[data-state] {
-  flex: none;
-}
-
 /* Place selection receipts and excerpt cards above the reading stage. */
 .documentAside {
   flex: 0 0 auto;
@@ -673,19 +647,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Matches the host document pane's inline status line (`TextPreview.module.css`
- * `.statusLine`). */
-.statusLine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 6px 10px;
-  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
-  color: var(--dsw-alias-label-secondary);
-  overflow-wrap: anywhere;
-}
-
 /* Visually hidden live region for the toolbar issues. */
 .srOnly {
   position: absolute;
@@ -727,26 +688,6 @@
 .issueRow > span:not([data-state]) {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-/* The indicator keeps its full size while the sentence wraps. */
-.statusLine > svg,
-.statusLine > span[data-state] {
-  flex: none;
-}
-
-/* Stacks page-level notices below the toolbar. */
-.noticeStack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 2px 0;
-  list-style: none;
-}
-
-.noticeStack > li {
-  margin: 0;
 }
 
 /* Centers page-level states such as unavailable content, password entry, and errors. */
@@ -812,13 +753,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-}
-
-.failureMessage {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
 }
 
 /* The host owns the tab strip. Only the controls below it respond to Reader width.
@@ -1644,19 +1578,11 @@
   padding: 0 16px;
 }
 
-.excerptStatus,
-.excerptError {
+.excerptStatus {
   margin: 0;
   font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
-  overflow-wrap: anywhere;
-}
-
-.excerptStatus {
   color: var(--dsw-alias-label-secondary);
-}
-
-.excerptError {
-  color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere;
 }
 
 .excerptFooter {
@@ -2152,10 +2078,5 @@ textarea.field {
 
   .documentPaper {
     padding: 24px 18px 36px;
-  }
-
-  .documentNotice,
-  .documentAside > p[role='status'] {
-    padding-inline: 12px;
   }
 }

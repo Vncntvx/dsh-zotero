@@ -239,36 +239,14 @@
   color: var(--dsw-alias-label-caption);
 }
 
-/* Render-boundary fallback display for the Zotero Sources panel. */
+/* Render-boundary fallback container for the Zotero Sources panel. */
 .surfaceError {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin: 16px;
-  padding: 12px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
-  border: 0.5px solid var(--dsw-alias-border-l3);
-}
-
-.surfaceErrorHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.surfaceErrorTitle {
-  margin: 0;
-  font: var(--dsw-font-xs-13);
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
 }
 
 .surfaceErrorDetail {
   margin: 0;
   font: var(--dsw-font-markdown-code-block-small);
-  color: var(--dsw-alias-label-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

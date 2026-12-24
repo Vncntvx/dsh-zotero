@@ -1,6 +1,12 @@
 import type { RefObject } from 'react'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { Button, Pill, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  FailureNotice,
+  Pill,
+  Tag,
+  useRetryNotice,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ZoteroAnnotationRowView,
@@ -13,11 +19,11 @@ import { ReaderBatchQuote } from './ReaderBatchQuote.tsx'
 import type { PdfQuoteSource } from '../../contract.ts'
 import type { PdfView } from './pdf-runtime.ts'
 import type { ReaderTabFace } from './reader-face.ts'
-import noticeCss from '../components/notice.module.css'
 import css from './reader.module.css'
 
 interface AnnotationPanelState {
   readonly error: boolean
+  readonly loading: boolean
   readonly rows: readonly ZoteroAnnotationRowView[]
   readonly visible: readonly ZoteroAnnotationRowView[]
   readonly chosen: readonly ZoteroAnnotationRowView[]
@@ -79,6 +85,7 @@ export function ReaderAnnotationsPanel({
 }) {
   const {
     error: annotationError,
+    loading: annotationLoading,
     rows: annotationRows,
     visible: visibleAnnotations,
     chosen: chosenAnnotations,
@@ -107,6 +114,11 @@ export function ReaderAnnotationsPanel({
     remove: removeAnnotation,
     more: setRequestedOffset,
   } = actions
+  const retryNotice = useRetryNotice(
+    annotationError ? t('annotationFailed') : undefined,
+    annotationLoading,
+    onRetry,
+  )
   const pdfSource = source
   const annotationLabel = (type: string) => {
     switch (type) {
@@ -128,15 +140,15 @@ export function ReaderAnnotationsPanel({
   }
   return (
     <aside className={css.annotationPanel} aria-label={t('annotations')}>
-      {annotationError && (
+      {retryNotice.message !== undefined && (
         <div className={css.annotationError}>
-          <p role="alert" className={`${noticeCss.noticeLine} ${noticeCss.noticeError}`}>
-            <StateDot state="error" />
-            <span>{t('annotationFailed')}</span>
-          </p>
-          <Button size="sm" onClick={() => onRetry()}>
-            {t('retry')}
-          </Button>
+          <FailureNotice
+            message={retryNotice.message}
+            retryLabel={t('retry')}
+            retryBusy={retryNotice.retryBusy}
+            retryFailed={retryNotice.retryFailed}
+            onRetry={retryNotice.onRetry}
+          />
         </div>
       )}
       <div className={css.annotationFilterPanel}>
@@ -228,7 +240,7 @@ export function ReaderAnnotationsPanel({
           )}
         </div>
       )}
-      {annotationRows.length === 0 && !annotationError && (
+      {annotationRows.length === 0 && !annotationError && !annotationLoading && (
         <p className={css.empty}>{t('annotationEmpty')}</p>
       )}
       {annotationRows.length > 0 && visibleAnnotations.length === 0 && (

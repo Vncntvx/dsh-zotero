@@ -111,10 +111,6 @@
   overflow-wrap: anywhere;
 }
 
-.spacer {
-  flex: 1 1 auto;
-}
-
 /* The diagnostic menu trigger is the host IconButton; this is its seat. */
 .menuButton {
   flex: none;
@@ -358,14 +354,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* The inspector's panel tabs: 概览 / 相关片段 / 导出, the same host segmented
- * tabs the lens bar uses, carrying each panel's count. */
-.inspectorTabs {
-  flex: none;
-  display: flex;
-  margin-bottom: 4px;
-}
-
 .detailTabCount {
   font: var(--dsw-font-xxxs-11);
   color: var(--dsw-alias-label-caption);
@@ -544,13 +532,6 @@ textarea.claimControl {
   user-select: none;
 }
 
-.overviewMetaValue {
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
 .chipRow {
   display: flex;
   align-items: center;
@@ -582,25 +563,6 @@ textarea.claimControl {
   margin: 0;
   font: var(--dsw-font-xxs-12);
   color: var(--dsw-alias-label-tertiary);
-}
-
-.detailCard {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  background: var(--dsw-alias-bg-layer-2);
-  border-radius: var(--dsw-radius-sm);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.detailLine {
-  margin: 0;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  overflow-wrap: anywhere;
 }
 
 .summaryLine {
@@ -780,14 +742,6 @@ textarea.claimControl {
 }
 
 /* Rich item list metadata tags */
-.listItemBadgeRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
-}
-
 .topicTag {
   display: inline-flex;
   align-items: center;
@@ -796,85 +750,6 @@ textarea.claimControl {
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-xxxs-11);
-}
-
-/* All-passages cross-literature stream view */
-.allPassagesOption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border-radius: var(--dsw-radius-sm);
-  border-left: 2px solid transparent;
-  background: var(--dsw-alias-bg-layer-2);
-  cursor: pointer;
-  margin-bottom: 6px;
-}
-
-@media (hover: hover) {
-  .allPassagesOption:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.allPassagesOption:focus-visible {
-  outline: var(--dsw-focus-ring-width, 1px) solid
-    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-.allPassagesOptionSelected {
-  background: var(--dsw-alias-interactive-bg-hover);
-  border-left-color: var(--dsw-alias-state-business-primary);
-}
-
-.allPassagesTitle {
-  font: var(--dsw-font-xs-strong-13);
-  color: var(--dsw-alias-label-primary);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.allPassagesGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.allPassagesGroupTitle {
-  font: var(--dsw-font-xs-strong-13);
-  color: var(--dsw-alias-label-primary);
-  padding-bottom: 4px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-/* The quiet text toggle that reveals the search-detail facts. */
-.detailToggle {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 2px;
-  font: var(--dsw-font-xxs-12);
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .detailToggle:hover {
-    color: var(--dsw-alias-label-primary);
-    text-decoration: underline;
-  }
-}
-
-.detailToggle:focus-visible {
-  outline: var(--dsw-focus-ring-width, 1px) solid
-    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 1px;
 }
 
 /* The technical ref identifier card in the audit sidebar */

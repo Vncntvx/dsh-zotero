@@ -6,7 +6,7 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FailureNotice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { messageOf } from '../error-text.ts'
 import { reportCrashedSurface, type ErrorReporter } from '../actions/error-reporter.ts'
 import css from './cards.module.css'
@@ -74,15 +74,15 @@ export class ZoteroSurfaceBoundary extends Component<
     if (message === null) return this.props.children
     const { t } = this.props
     return (
-      <div className={css.surfaceError} data-zotero-surface-error>
-        <div className={css.surfaceErrorHeader}>
-          <p className={css.surfaceErrorTitle}>{t('renderFailed')}</p>
-          <Button variant="outline" size="sm" onClick={this.handleRetry} data-zotero-surface-retry>
-            {t('refresh')}
-          </Button>
-        </div>
+      <FailureNotice
+        className={css.surfaceError}
+        data-zotero-surface-error
+        message={t('renderFailed')}
+        retryLabel={t('refresh')}
+        onRetry={this.handleRetry}
+      >
         <p className={css.surfaceErrorDetail}>{message}</p>
-      </div>
+      </FailureNotice>
     )
   }
 }

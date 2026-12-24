@@ -156,6 +156,25 @@ it('retries only the failed PDF page and keeps navigation available after anothe
   expect(runtime.controls.goTo).toHaveBeenLastCalledWith(2)
 })
 
+it('keeps the failed PDF notice while a retry read is pending', async () => {
+  const pending = deferred<Uint8Array<ArrayBuffer>>()
+  const read = vi
+    .fn<Parameters<typeof ReaderTab>[0]['read']>()
+    .mockRejectedValueOnce(new Error('Attachment went offline'))
+    .mockReturnValueOnce(pending.promise)
+  render(<ReaderTab {...propsOf({ load: async () => pdfRuntime(), read })} />)
+  expect((await screen.findByRole('alert')).textContent).toContain('Attachment went offline')
+  fireEvent.click(screen.getByRole('button', { name: t('retry') }))
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: t('retry') }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: t('retry') }).getAttribute('aria-busy')).toBe('true')
+  expect(screen.queryByText(t('loading'))).toBeNull()
+  await act(async () => pending.resolve(new Uint8Array()))
+  await screen.findByRole('textbox', { name: t('page') })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('labels generated headings and navigates to their physical pages', async () => {
   const runtime = pdfRuntime(undefined, { count: 3 })
   runtime.controls.getOutline.mockResolvedValue([

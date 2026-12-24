@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button,
+  FailureNotice,
   IconCloseOutlineRegular,
   IconChevronDownOutlineMedium,
   Input,
@@ -15,6 +16,7 @@ import {
   Pill,
   Tag,
   Tooltip,
+  useRetryNotice,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ZOTERO_YEAR_MAX, ZOTERO_YEAR_MIN } from '../../../constants.ts'
@@ -79,6 +81,13 @@ export function LibraryFilters({
       label: item.label,
     }))
   }, [types])
+  const retryNotice = useRetryNotice(itemTypes.error, itemTypes.loading, itemTypes.retry)
+  const toggleType = (id: string): void => {
+    const next = new Set(selectedTypes)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    change({ ...value, itemTypes: Array.from(next) })
+  }
 
   const hasFilters = Boolean(
     (value.itemTypes?.length ?? 0) > 0 ||
@@ -145,12 +154,13 @@ export function LibraryFilters({
 
   return (
     <div className={css.filterRail} role="toolbar" aria-label={t('libraryFilters')}>
-      {types.length > 0 && (
+      {(types.length > 0 || itemTypes.loading || itemTypes.error !== undefined) && (
         <Menu
           open={typeMenuOpen}
           anchor={
             <Pill
               active={selectedTypes.size > 0}
+              disabled={types.length === 0}
               onClick={() => setTypeMenuOpen(!typeMenuOpen)}
               aria-label={t('libraryFilterTypes')}
             >
@@ -160,13 +170,8 @@ export function LibraryFilters({
             </Pill>
           }
           items={typeMenuItems}
+          onSelect={toggleType}
           selectedIds={Array.from(selectedTypes)}
-          onSelect={(id) => {
-            const next = new Set(selectedTypes)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            change({ ...value, itemTypes: Array.from(next) })
-          }}
           onClose={() => setTypeMenuOpen(false)}
           portal
           align="start"
@@ -292,13 +297,14 @@ export function LibraryFilters({
         </Button>
       )}
 
-      {itemTypes.error !== undefined && (
-        <div className={css.filterError} role="alert">
-          <span>{itemTypes.error}</span>
-          <Button variant="outline" size="sm" onClick={itemTypes.retry}>
-            {t('libraryRetry')}
-          </Button>
-        </div>
+      {retryNotice.message !== undefined && (
+        <FailureNotice
+          message={retryNotice.message}
+          retryLabel={t('libraryRetry')}
+          retryBusy={retryNotice.retryBusy}
+          retryFailed={retryNotice.retryFailed}
+          onRetry={retryNotice.onRetry}
+        />
       )}
     </div>
   )

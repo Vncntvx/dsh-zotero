@@ -34,26 +34,6 @@
           }
         },
         {
-          "file": "src/client/components/notice.module.css",
-          "selector": ".noticeLine",
-          "atRules": [],
-          "declarations": {
-            "font-size": "var(--dsh-content-font-size-secondary)",
-            "line-height": "1.6"
-          }
-        },
-        {
-          "file": "src/client/reader/reader.module.css",
-          "selector": ".statusLine",
-          "atRules": [],
-          "declarations": {
-            "padding": "6px 10px",
-            "font-size": "var(--dsh-content-font-size-secondary)",
-            "line-height": "1.6",
-            "color": "var(--dsw-alias-label-secondary)"
-          }
-        },
-        {
           "file": "src/client/components/library/parsed-document.module.css",
           "selector": ".passageStatus",
           "atRules": [],

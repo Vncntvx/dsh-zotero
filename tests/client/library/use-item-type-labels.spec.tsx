@@ -105,6 +105,16 @@ describe('useItemTypeVocabulary', () => {
     expect(result.current.rows).toEqual([])
   })
 
+  it('publishes a rejected read and clears its loading flag', async () => {
+    const browse = vi
+      .fn<LibraryFeedFace['browse']>()
+      .mockRejectedValueOnce(new Error('wire closed'))
+    const face = faceOf(browse)
+    const { result } = renderHook(() => useItemTypeVocabulary(face, mockT, true))
+    await waitFor(() => expect(result.current.error).toBe('wire closed'))
+    expect(result.current.loading).toBe(false)
+  })
+
   it('drops a rejection that arrives after unmount', async () => {
     const pending = deferred<Awaited<ReturnType<LibraryFeedFace['browse']>>>()
     const browse = vi.fn(() => pending.promise)

@@ -7,11 +7,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Button,
+  FailureNotice,
   IconCloseOutlineRegular,
   IconDeliverDocRegular,
   IconTrashOutlineRegular,
   StateDot,
   Tooltip,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -133,6 +135,13 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   const [indexRevision, setIndexRevision] = useState(0)
   const [batchOpen, setBatchOpen] = useState(false)
   const [addressedBatch, setAddressedBatch] = useState<string>()
+  const retryNotice = useRetryNotice(
+    error === undefined || !listAllowed
+      ? undefined
+      : props.t('parsedManagerError', { message: error }),
+    busy,
+    () => setRevision((previous) => previous + 1),
+  )
   const navigation = tab.navigation.params
   const requestedBatch =
     navigation && 'batchOperationId' in navigation ? navigation.batchOperationId : undefined
@@ -487,21 +496,15 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
           />
         </section>
       )}
-      {error !== undefined && (
+      {retryNotice.message !== undefined && (
         <div className={css.errorRow}>
-          <p className={css.error} role="alert">
-            {props.t('parsedManagerError', { message: error })}
-          </p>
-          {listAllowed && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => setRevision((previous) => previous + 1)}
-            >
-              {props.t('parsedManagerRetry')}
-            </Button>
-          )}
+          <FailureNotice
+            message={retryNotice.message}
+            retryLabel={props.t('parsedManagerRetry')}
+            retryBusy={retryNotice.retryBusy}
+            retryFailed={retryNotice.retryFailed}
+            onRetry={retryNotice.onRetry}
+          />
         </div>
       )}
       {!listAllowed && <p className={css.status}>{props.t('parsedManagerDenied')}</p>}

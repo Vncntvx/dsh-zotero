@@ -357,14 +357,6 @@
   margin-left: auto;
 }
 
-.filterError {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
-  color: var(--dsw-alias-state-error-primary);
-}
-
 /* The year-range alert under the two number fields: the same error voice as
  * the filter row, kept on its own line so a narrow toolbar still wraps. */
 .filterYearInvalid {
@@ -642,11 +634,7 @@
 }
 
 .laneError {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 0 8px;
+  margin-inline: 8px;
 }
 
 .lanePager {
@@ -1039,29 +1027,6 @@
 
 .childKindError {
   color: var(--dsw-alias-state-error-primary);
-}
-
-/* The metadata copy controls are text links; this is their seat. */
-.copySeat,
-.metaLink {
-  display: inline-block;
-  min-width: 0;
-  max-width: 100%;
-  text-align: left;
-  white-space: normal;
-  word-break: break-all;
-  overflow-wrap: anywhere;
-  vertical-align: top;
-}
-
-.copySeat > span,
-.metaLink > span {
-  min-width: 0;
-  max-width: 100%;
-  text-align: left;
-  white-space: normal;
-  word-break: break-all;
-  overflow-wrap: anywhere;
 }
 
 .sectionHeading {

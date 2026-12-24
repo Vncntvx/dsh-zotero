@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, FailureNotice, useRetryNotice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionReference, ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   ConversationViewsProps,
@@ -221,17 +221,21 @@ function OriginBody({
   useEffect(() => {
     if (shownCall !== undefined) callHeading.current?.focus()
   }, [shownCall])
+  const retryNotice = useRetryNotice(
+    failed ? t('researchOriginReadFailed') : undefined,
+    pending,
+    () => setRetry(retry + 1),
+  )
   if (!allowed) return <p role="status">{t('researchOriginDenied')}</p>
-  if (failed)
+  if (retryNotice.message !== undefined)
     return (
-      <div>
-        <p role="alert" className={notice.error}>
-          {t('researchOriginReadFailed')}
-        </p>
-        <Button size="sm" onClick={() => setRetry(retry + 1)}>
-          {t('sourcePageRetry')}
-        </Button>
-      </div>
+      <FailureNotice
+        message={retryNotice.message}
+        retryLabel={t('sourcePageRetry')}
+        retryBusy={retryNotice.retryBusy}
+        retryFailed={retryNotice.retryFailed}
+        onRetry={retryNotice.onRetry}
+      />
     )
   if (value === undefined) return <p role="status">{t('researchOriginLoading')}</p>
   if (value.kind === 'session')

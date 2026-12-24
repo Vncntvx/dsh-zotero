@@ -1,24 +1,14 @@
 /**
  * Shared inline notice geometry.
  *
- * A notice follows the host document pane's status line: secondary text one
+ * A notice matches the host document pane's status line: secondary text one
  * step under the reader's content size at 1.6 leading (host
  * `TextPreview.module.css` `.statusLine`), growing and shrinking with that
- * setting. The slot reserves the line; long errors wrap inside. Settings
- * forms keep their fixed type through `.noticeForm`. Both mirrored
- * declarations are pinned in `tests/fixtures/host-recipes.json`.
+ * setting. The slot reserves the line and wraps long errors. Settings forms
+ * keep their fixed type through `.noticeForm`. The matching inline notice
+ * declaration is pinned in `tests/fixtures/host-recipes.json`.
  */
 .notice {
-  margin: 0;
-  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
-  overflow-wrap: anywhere;
-}
-
-/* Indicator seat for a notice that leads with a StateDot. */
-.noticeLine {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
   margin: 0;
   font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
@@ -28,12 +18,6 @@
  * the host sizes notices in its own settings forms. */
 .noticeForm {
   font: var(--dsw-font-xs-13);
-}
-
-.noticeLine > svg,
-.noticeLine > span[data-state] {
-  flex: none;
-  margin-top: 4px;
 }
 
 .noticeError {

@@ -9,7 +9,8 @@ import { itemRef, NOTE_KEY } from '../../helpers/server/keys.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { sessionOf } from '../helpers/sources-tab-harness.tsx'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
-import { menuService, propsOf, SESSION } from './support/reader-tab.ts'
+import { menuService } from './support/reader-menu.ts'
+import { propsOf, SESSION } from './support/reader-tab.ts'
 
 const ref = `${itemRef(NOTE_KEY)}?server=reader-instance`
 const note = {

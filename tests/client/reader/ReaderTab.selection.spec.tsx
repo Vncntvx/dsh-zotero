@@ -9,14 +9,16 @@ import { deferred } from '../../helpers/sync.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import {
   menuService,
-  openReaderIssues,
   openSelectionMenu,
+  runSelectionAction,
+  selectionActions,
+} from './support/reader-menu.ts'
+import {
+  openReaderIssues,
   pdfRuntime,
   propsOf,
   REF,
-  runSelectionAction,
   selection,
-  selectionActions,
   SESSION,
   t,
   writableAnnotations,

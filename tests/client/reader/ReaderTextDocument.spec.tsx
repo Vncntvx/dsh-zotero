@@ -5,8 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { ReaderTextDocument } from '../../../src/client/reader/ReaderTextDocument.tsx'
 import { makeTranslate } from '../helpers/mock-translate.ts'
+import { deferred } from '../../helpers/sync.ts'
 import { details } from './support/reader-details.tsx'
-import { menuService, propsOf } from './support/reader-tab.ts'
+import { menuService } from './support/reader-menu.ts'
+import { propsOf } from './support/reader-tab.ts'
 
 const t = makeTranslate(readerEn)
 
@@ -95,6 +97,42 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: readerEn.retry }))
   await screen.findByText('Attachment recovered')
   expect(read).toHaveBeenNthCalledWith(2, sessionId, refString, expect.any(AbortSignal))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('keeps the failed text-document notice while a retry is pending', async () => {
+  const pending = deferred<Awaited<ReturnType<ReturnType<typeof documentRead>>>>()
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Fixture read failure'))
+    .mockReturnValueOnce(pending.promise)
+  render(
+    <ReaderTextDocument
+      t={t}
+      refString={refString}
+      title="Pending document"
+      sessionId={'session-pending' as never}
+      tabSignal={new AbortController().signal}
+      read={read}
+    />,
+  )
+  expect((await screen.findByRole('alert')).textContent).toBe(readerEn.documentReadFailed)
+  fireEvent.click(screen.getByRole('button', { name: readerEn.retry }))
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  const busy = screen.getByRole('button', { name: readerEn.retry }) as HTMLButtonElement
+  expect([busy.disabled, busy.getAttribute('aria-busy')]).toEqual([true, 'true'])
+  expect(screen.queryByText(readerEn.documentLoading)).toBeNull()
+  await act(async () => {
+    pending.resolve({
+      data: new TextEncoder().encode('Recovered document'),
+      eof: true,
+      path: '/tmp/note.md',
+      parentRef: 'zotero://user/0/item/ITEM',
+      format: 'markdown',
+    })
+  })
+  expect(await screen.findByText('Recovered document')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 

@@ -14,14 +14,10 @@ import type { mountPdf as mountPdfRuntime } from '../../../src/client/reader/pdf
 import {
   menuService,
   openSelectionMenu,
-  pdfRuntime,
-  propsOf,
-  REF,
   runSelectionAction,
   selectionActions,
-  SESSION,
-  t,
-} from './support/reader-tab.ts'
+} from './support/reader-menu.ts'
+import { pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
 afterEach(() => {
   cleanup()

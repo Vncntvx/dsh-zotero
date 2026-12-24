@@ -44,7 +44,7 @@ function vocabularyOf(overrides: Partial<ItemTypeVocabulary> = {}): ItemTypeVoca
   for (const row of rows) {
     if (row.localized !== undefined) localized[row.itemType] = row.localized
   }
-  return { rows, localized, retry: vi.fn(), ...overrides }
+  return { rows, localized, loading: false, retry: vi.fn(), ...overrides }
 }
 
 function mountFilters(initial: Filters = {}, vocabulary = vocabularyOf()) {
@@ -217,6 +217,27 @@ describe('library filter controls', () => {
     expect(screen.getByRole('alert').textContent).toContain('listing failed')
     click(zh.libraryRetry)
     expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one vocabulary retry notice through loading and clears it on success', () => {
+    const retry = vi.fn()
+    const view = (vocabulary: ItemTypeVocabulary) => (
+      <LibraryFilters t={mockT} value={{}} itemTypes={vocabulary} change={vi.fn()} />
+    )
+    const { rerender } = render(view(vocabularyOf({ error: 'listing failed', retry })))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: zh.libraryRetry })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
+    expect(retry).toHaveBeenCalledTimes(1)
+
+    rerender(view(vocabularyOf({ loading: true, retry })))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    const busy = screen.getByRole('button', { name: zh.libraryRetry }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+
+    rerender(view(vocabularyOf({ retry })))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('renders no type menu while the vocabulary is empty', () => {

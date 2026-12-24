@@ -7,7 +7,8 @@ import { readerZh } from '../../../src/client/reader/locales.ts'
 import { itemRef } from '../../helpers/server/keys.ts'
 import { citationsFromDraft } from '../helpers/reader-citations.ts'
 import { inputActionsStub } from '../helpers/zotero-client.ts'
-import { menuService, propsOf, REF, SESSION } from './support/reader-tab.ts'
+import { menuService } from './support/reader-menu.ts'
+import { propsOf, REF, SESSION } from './support/reader-tab.ts'
 import { createHash, webcrypto } from 'node:crypto'
 
 type TextAttachment = Awaited<ReturnType<ReaderTabFace['readTextAttachment']>>

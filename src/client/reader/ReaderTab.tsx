@@ -1,11 +1,13 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Button,
+  FailureNotice,
   IconRefreshOutlineRegular,
   isBehindModal,
   Modal,
   StateDot,
   Tooltip,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -869,6 +871,13 @@ function ReaderDocument({
     remove: removeAnnotation,
     more: setRequestedOffset,
   }
+  const retryNotice = useRetryNotice(
+    error === undefined
+      ? undefined
+      : t('failed', { message: 'key' in error ? t(error.key) : error.message }),
+    !passwordRequest && error === undefined && view === undefined,
+    () => setAttempt((current) => current + 1),
+  )
 
   return (
     <section
@@ -1109,21 +1118,17 @@ function ReaderDocument({
           </select>
         </Modal>
       )}
-      {error && (
+      {retryNotice.message !== undefined && (
         <div className={css.statusCenter}>
-          <p role="alert" className={css.failureMessage}>
-            <StateDot state="error" />
-            {t('failed', { message: 'key' in error ? t(error.key) : error.message })}
-          </p>
-          <div className={css.controls}>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setAttempt((current) => current + 1)}
-            >
-              {t('retry')}
-            </Button>
-            {location && (
+          <FailureNotice
+            message={retryNotice.message}
+            retryLabel={t('retry')}
+            retryBusy={retryNotice.retryBusy}
+            retryFailed={retryNotice.retryFailed}
+            onRetry={retryNotice.onRetry}
+          />
+          {location && (
+            <div className={css.controls}>
               <Button
                 size="sm"
                 variant="outline"
@@ -1135,11 +1140,11 @@ function ReaderDocument({
               >
                 {t('native')}
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
-      {!passwordRequest && !error && !view && (
+      {!passwordRequest && !view && retryNotice.message === undefined && (
         <p className={`${css.status} ${css.loading}`} role="status" aria-busy="true">
           <StateDot state="ongoing" size={28} />
           {t('loading')}

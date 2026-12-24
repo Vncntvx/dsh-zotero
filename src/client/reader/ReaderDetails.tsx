@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button,
+  FailureNotice,
   FileTypeIcon,
   IconEditOutlineRegular,
   IconFolderCloseMedium,
@@ -9,6 +10,7 @@ import {
   IconNewChatOutlineRegular,
   IconPlusOutlineRegular,
   Tag,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -149,6 +151,11 @@ export function ReaderDetails({
     rememberTitles,
   ])
 
+  const retryNotice = useRetryNotice(
+    failed === undefined ? undefined : t('detailsFailed', { message: failed }),
+    pending,
+    () => setAttempt((current) => current + 1),
+  )
   const item = result?.item
   const origin = joinNonEmpty(item?.venue || item?.publicationTitle, item?.date)
   // The inspector's eyebrow uses the item-type vocabulary the citation face
@@ -258,18 +265,19 @@ export function ReaderDetails({
   }
   return (
     <aside ref={detailsRoot} aria-label={t('details')}>
-      {pending && (
+      {pending && retryNotice.message === undefined && (
         <p className={css.status} role="status">
           {t('detailsLoading')}
         </p>
       )}
-      {failed !== undefined && (
-        <div>
-          <p role="alert">{t('detailsFailed', { message: failed })}</p>
-          <Button size="sm" onClick={() => setAttempt((current) => current + 1)}>
-            {t('retry')}
-          </Button>
-        </div>
+      {retryNotice.message !== undefined && (
+        <FailureNotice
+          message={retryNotice.message}
+          retryLabel={t('retry')}
+          retryBusy={retryNotice.retryBusy}
+          retryFailed={retryNotice.retryFailed}
+          onRetry={retryNotice.onRetry}
+        />
       )}
       {item && (
         <>

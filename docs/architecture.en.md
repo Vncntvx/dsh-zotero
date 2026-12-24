@@ -122,7 +122,9 @@ The shared disclosure arbiter presents scholarly and enrichment notices in regis
 
 ## Design Boundaries
 
-Use host controls and the `IconButton` adapter for icon actions. Route outcomes to toasts, decisions to a modal, persistent state to [shared notices](../src/client/components/notice.module.css) and Reader issues to the toolbar. Keep only document state, validation and draft-loss warnings inline. Announce failures as alerts and loading or standing cautions as status.
+Use host controls and the `IconButton` adapter for icon actions. Route outcomes to toasts, decisions to a modal, persistent state to [shared notices](../src/client/components/notice.module.css), and Reader issues to the toolbar. Keep document state, validation, and draft-loss warnings inline. Announce failures as alerts and loading or standing cautions as status.
+
+Recoverable read failures use the host `FailureNotice` with `useRetryNotice`; remote-option menus use `useRetryMenu` for retry actions.
 
 ### Tooltip Convention
 

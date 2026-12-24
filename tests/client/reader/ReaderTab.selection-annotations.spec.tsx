@@ -5,14 +5,12 @@ import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/Reader
 import { readerAddress } from '../../../src/client/reader/address.ts'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { PdfSelection } from '../../../src/client/reader/pdf-runtime.ts'
+import { menuService, openSelectionMenu, selectionActions } from './support/reader-menu.ts'
 import {
-  menuService,
-  openSelectionMenu,
   pdfRuntime,
   propsOf,
   REF,
   selection,
-  selectionActions,
   SESSION,
   writableAnnotations,
 } from './support/reader-tab.ts'

@@ -19,6 +19,8 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   Button,
+  FailureNotice,
+  useRetryNotice,
   FileTypeIcon,
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
@@ -603,6 +605,11 @@ function LibraryInspectorBody({
       setWriteNotice({ kind: 'alert', text: t('libraryWriteNeedsReview') })
     }
   }, [selection, listCommitUnknown, t])
+  const retryNotice = useRetryNotice(
+    selection?.phase === 'error' ? laneTextOf(selection.message, t) : undefined,
+    selection?.phase === 'loading',
+    retry,
+  )
   if (selection === undefined) {
     return (
       <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
@@ -615,32 +622,23 @@ function LibraryInspectorBody({
       </aside>
     )
   }
-  if (selection.phase === 'loading') {
+  if (selection.phase !== 'ready') {
     return (
       <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
-        <p className={inspector.listNote} role="status">
-          {t('libraryLoading')}
-        </p>
-      </aside>
-    )
-  }
-  if (selection.phase === 'error') {
-    return (
-      <aside className={css.inspector} aria-label={t('libraryInspector')} {...scroll}>
-        <p
-          className={`${noticeCss.notice} ${noticeCss.noticeError} ${inspector.listError}`}
-          role="alert"
-        >
-          {laneTextOf(selection.message, t)}
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`${t('libraryInspector')}: ${t('libraryRetry')}`}
-          onClick={retry}
-        >
-          {t('libraryRetry')}
-        </Button>
+        {retryNotice.message !== undefined ? (
+          <FailureNotice
+            message={retryNotice.message}
+            retryLabel={t('libraryRetry')}
+            retryAriaLabel={`${t('libraryInspector')}: ${t('libraryRetry')}`}
+            retryBusy={retryNotice.retryBusy}
+            retryFailed={retryNotice.retryFailed}
+            onRetry={retryNotice.onRetry}
+          />
+        ) : (
+          <p className={inspector.listNote} role="status">
+            {t('libraryLoading')}
+          </p>
+        )}
       </aside>
     )
   }

@@ -122,7 +122,9 @@ scholarly 与 enrichment 的披露由共享仲裁器按注册顺序逐条呈现�
 
 ## 设计边界
 
-采用宿主控件，纯图标操作使用 `IconButton`。操作结果用轻提示，决策用模态框，持续状态用[共享提示](../src/client/components/notice.module.css)，阅读器问题放在工具栏。正文内只保留文档状态、表单校验和草稿丢失警示。失败用 alert，加载和常驻提醒用 status。
+采用宿主控件，纯图标操作使用 `IconButton`。操作结果走轻提示，决策走模态框，持续状态走[共享提示](../src/client/components/notice.module.css)，阅读器问题留在工具栏。正文内只保留文档状态、表单校验和草稿丢失警示。失败使用 alert，加载和常驻提醒使用 status。
+
+可恢复读取失败使用宿主 `FailureNotice` 与 `useRetryNotice`；远程选项菜单的重试入口使用 `useRetryMenu`。
 
 ### 悬停提示约定
 

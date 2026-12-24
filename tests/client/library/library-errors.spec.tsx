@@ -6,7 +6,7 @@
  * English paragraph in a Chinese panel, and never a locale key in either.
  */
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   LibraryFailure,
@@ -43,7 +43,8 @@ describe('lane failures', () => {
       />,
     )
     const alert = screen.getByRole('alert')
-    expect(alert.textContent).toBe(`${zh.libraryErrorPagination}${zh.libraryRetry}`)
+    expect(alert.textContent).toBe(zh.libraryErrorPagination)
+    expect(screen.getByRole('button', { name: zh.libraryRetry })).toBeDefined()
     // The guard the review asked for: the visible text is Chinese, not the
     // English sentence the code replaced.
     expect(alert.textContent).not.toMatch(/[A-Za-z]{4,}/)
@@ -60,5 +61,23 @@ describe('lane failures', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       zh.libraryErrorDetail.replace('{message}', 'connection reset'),
     )
+  })
+
+  it('keeps the failure notice instead of loading copy while a retry is pending', () => {
+    const retry = vi.fn()
+    const view = (status: { phase: 'error'; message: string } | { phase: 'loading' }) => (
+      <ListingPager t={mockT} status={status} retry={retry} errorVariant="lane" />
+    )
+    const { rerender } = render(view({ phase: 'error', message: 'connection reset' }))
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    rerender(view({ phase: 'loading' }))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    const busy = screen.getByRole('button', { name: zh.libraryRetry }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByText(zh.libraryLoading)).toBeNull()
+    rerender(<ListingPager t={mockT} status={undefined} retry={retry} errorVariant="lane" />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

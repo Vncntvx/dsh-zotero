@@ -12,10 +12,12 @@ import {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button,
+  FailureNotice,
   IconCheckOutlineRegular,
   IconSearchOutlineMedium,
   Input,
   Pill,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SupportedLocalLibrary } from '../../../contract.ts'
 import type { LibraryFeedFace } from './library-feed-types.ts'
@@ -173,6 +175,11 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
     [face, type, id],
   )
 
+  const retryNotice = useRetryNotice(error, loading, () => {
+    if (nextOffset === undefined) setRetry((count) => count + 1)
+    else void requestPage(search, nextOffset)
+  })
+
   useEffect(() => {
     if (!enabled) return
     setRows([])
@@ -294,27 +301,30 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
         >
           {options}
         </ul>
-        {enabled && (loading || (optionsRows.length === 0 && error === undefined)) && (
+        {enabled && retryNotice.message === undefined && (loading || optionsRows.length === 0) && (
           <div className={css.collectionTagStatus} role="status">
             {t(loading ? 'libraryLoading' : 'libraryNoTags')}
           </div>
         )}
-        {enabled && !loading && (error !== undefined || nextOffset !== undefined) && (
+        {enabled && retryNotice.message !== undefined && (
           <div className={css.tagPageControls}>
-            {error !== undefined && (
-              <span className={css.collectionTagStatus} role="alert">
-                {error}
-              </span>
-            )}
+            <FailureNotice
+              message={retryNotice.message}
+              retryLabel={t('libraryRetry')}
+              retryBusy={retryNotice.retryBusy}
+              retryFailed={retryNotice.retryFailed}
+              onRetry={retryNotice.onRetry}
+            />
+          </div>
+        )}
+        {enabled && retryNotice.message === undefined && nextOffset !== undefined && !loading && (
+          <div className={css.tagPageControls}>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (nextOffset === undefined) setRetry((count) => count + 1)
-                else void requestPage(search, nextOffset)
-              }}
+              onClick={() => void requestPage(search, nextOffset)}
             >
-              {t(error === undefined ? 'libraryLoadMore' : 'libraryRetry')}
+              {t('libraryLoadMore')}
             </Button>
           </div>
         )}

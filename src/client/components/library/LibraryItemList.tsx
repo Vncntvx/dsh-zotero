@@ -14,8 +14,10 @@ import type { UseContextMenu } from '@deepseek-ai/dsh-client-ui-context-menu/cli
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   Button,
+  FailureNotice,
   IconWorkspaceTreeOutlineMedium,
   Tooltip,
+  useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconButton } from '../IconButton.tsx'
 import { formatCreatorsList } from '../../../creators.ts'
@@ -246,6 +248,11 @@ function LibraryItemListBody({
     list.phase === 'ready' ? list.items : undefined,
     parsedArtifact,
   )
+  const retryNotice = useRetryNotice(
+    list.phase === 'error' ? laneTextOf(list.message, t) : undefined,
+    list.phase === 'loading',
+    retry,
+  )
 
   return (
     <section
@@ -281,18 +288,21 @@ function LibraryItemListBody({
       )}
 
       <div className={css.listScrollArea} {...scroll}>
-        {list.phase === 'loading' && (
+        {list.phase === 'loading' && retryNotice.message === undefined && (
           <p className={inspector.listNote} role="status">
             {t('libraryLoading')}
           </p>
         )}
 
-        {list.phase === 'error' && (
-          <div role="alert" className={css.listErrorWrap}>
-            <p className={inspector.listError}>{laneTextOf(list.message, t)}</p>
-            <Button variant="outline" size="sm" onClick={retry}>
-              {t('libraryRetry')}
-            </Button>
+        {retryNotice.message !== undefined && (
+          <div className={css.listErrorWrap}>
+            <FailureNotice
+              message={retryNotice.message}
+              retryLabel={t('libraryRetry')}
+              retryBusy={retryNotice.retryBusy}
+              retryFailed={retryNotice.retryFailed}
+              onRetry={retryNotice.onRetry}
+            />
             {'ref' in selection && returnToLibrary && (
               <Button variant="outline" size="sm" onClick={returnToLibrary}>
                 {t('libraryAllItems')}

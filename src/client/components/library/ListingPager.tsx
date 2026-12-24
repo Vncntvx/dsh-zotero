@@ -7,7 +7,7 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FailureNotice, useRetryNotice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ListingStatus } from './library-feed-types.ts'
 import { LibraryPager } from './LibraryPager.tsx'
 import css from './library.module.css'
@@ -37,44 +37,36 @@ export function ListingPager({
   readonly retry: () => void
   /** The retry action's accessible name; the lane spells `label: retry`. */
   readonly retryAriaLabel?: string
-  /** `lane` wraps the error in the lane's alert block; `inline` is a bare line. */
+  /** `lane` aligns the failure notice with the lane's horizontal inset. */
   readonly errorVariant?: 'lane' | 'inline'
   /** The served page and its paging action; omitted when the listing cannot page. */
   readonly pager?: { readonly page: ListingPage; readonly onPage: (offset: number) => void }
 }): ReactNode {
   const page = pager?.page
   const paging = page !== undefined && (page.offset > 0 || page.nextOffset !== undefined)
-  const retryButton = (
-    <Button
-      variant="outline"
-      size="sm"
-      aria-label={retryAriaLabel ?? t('libraryRetry')}
-      onClick={retry}
-    >
-      {t('libraryRetry')}
-    </Button>
+  const retryNotice = useRetryNotice(
+    status?.phase === 'error' ? laneTextOf(status.message, t) : undefined,
+    status?.phase === 'loading',
+    retry,
   )
   return (
     <>
-      {status?.phase === 'loading' && (
+      {status?.phase === 'loading' && retryNotice.message === undefined && (
         <span role="status" className={clsx(inspector.caption, css.treeNote)}>
           {t('libraryLoading')}
         </span>
       )}
-      {status?.phase === 'error' &&
-        (errorVariant === 'lane' ? (
-          <div role="alert" className={css.laneError}>
-            <p className={css.treeError}>{laneTextOf(status.message, t)}</p>
-            {retryButton}
-          </div>
-        ) : (
-          <>
-            <p role="alert" className={css.treeError}>
-              {laneTextOf(status.message, t)}
-            </p>
-            {retryButton}
-          </>
-        ))}
+      {retryNotice.message !== undefined && (
+        <FailureNotice
+          className={errorVariant === 'lane' ? css.laneError : undefined}
+          message={retryNotice.message}
+          retryLabel={t('libraryRetry')}
+          retryAriaLabel={retryAriaLabel ?? t('libraryRetry')}
+          retryBusy={retryNotice.retryBusy}
+          retryFailed={retryNotice.retryFailed}
+          onRetry={retryNotice.onRetry}
+        />
+      )}
       {paging && pager !== undefined && page !== undefined && (
         <LibraryPager
           t={t}

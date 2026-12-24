@@ -164,6 +164,25 @@ describe('tag picker request lifetime', () => {
     expect(screen.queryByText(zh.libraryLoading)).toBeNull()
   })
 
+  it('retries a failed next page at the same offset', async () => {
+    const first = tagPage('alpha')
+    if (!first.ok) throw new Error('expected successful fixture')
+    const browse = vi
+      .fn<LibraryFeedFace['browse']>()
+      .mockResolvedValueOnce({ ok: true, value: { ...first.value, total: 2, nextOffset: 1 } })
+      .mockRejectedValueOnce(new Error('page failed'))
+      .mockResolvedValueOnce(tagPage('beta'))
+    mountPicker(browse)
+    fireEvent.click(await screen.findByRole('button', { name: zh.libraryLoadMore }))
+    expect((await screen.findByRole('alert')).textContent).toBe('page failed')
+    fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
+    expect(await screen.findByRole('option', { name: 'beta' })).toBeTruthy()
+    expect(browse).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 1 }),
+      expect.any(AbortSignal),
+    )
+  })
+
   it('does not request tags or schedule searches while disabled', async () => {
     vi.useFakeTimers()
     const browse = vi.fn()

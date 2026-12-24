@@ -24,7 +24,9 @@ export interface ItemTypeVocabulary {
   readonly rows: readonly ItemTypeRow[]
   /** Zotero's localized names keyed by schema name; empty while unread or failed. */
   readonly localized: Readonly<Record<string, string>>
-  /** The read's failure message; the rail surfaces it with its retry action. */
+  /** Whether the item-type walk is still loading. */
+  readonly loading: boolean
+  /** Failure message from the current read; the rail shows it with a retry action. */
   readonly error?: string
   /** Re-run the walk after a failure. */
   readonly retry: () => void
@@ -47,45 +49,54 @@ export function useItemTypeVocabulary(
 ): ItemTypeVocabulary {
   const [rows, setRows] = useState<readonly ItemTypeRow[]>([])
   const [error, setError] = useState<string>()
+  const [loading, setLoading] = useState(enabled)
   const [retryToken, setRetryToken] = useState(0)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      setLoading(false)
+      return
+    }
     const controller = new AbortController()
     let active = true
+    setLoading(true)
     setError(undefined)
     void (async () => {
       const collected: ItemTypeRow[] = []
       let offset = 0
-      for (;;) {
-        const result = await face.browse(
-          { kind: 'itemTypes', offset, limit: LIBRARY_PAGE_SIZE },
-          controller.signal,
-        )
-        if (!active) return
-        if (!result.ok) {
-          setError(result.error.message)
-          return
+      try {
+        for (;;) {
+          const result = await face.browse(
+            { kind: 'itemTypes', offset, limit: LIBRARY_PAGE_SIZE },
+            controller.signal,
+          )
+          if (!active) return
+          if (!result.ok) {
+            setError(result.error.message)
+            return
+          }
+          for (const row of result.value.items) {
+            if (row.kind !== 'itemType') continue
+            collected.push({
+              itemType: row.itemType,
+              ...(row.localized !== undefined ? { localized: row.localized } : {}),
+            })
+          }
+          const next = result.value.nextOffset
+          if (next === undefined) break
+          if (next <= offset) {
+            setError(t('libraryInvalidPage'))
+            return
+          }
+          offset = next
         }
-        for (const row of result.value.items) {
-          if (row.kind !== 'itemType') continue
-          collected.push({
-            itemType: row.itemType,
-            ...(row.localized !== undefined ? { localized: row.localized } : {}),
-          })
-        }
-        const next = result.value.nextOffset
-        if (next === undefined) break
-        if (next <= offset) {
-          setError(t('libraryInvalidPage'))
-          return
-        }
-        offset = next
+        if (active) setRows(collected)
+      } catch (cause) {
+        if (active) setError(messageOf(cause))
+      } finally {
+        if (active) setLoading(false)
       }
-      if (active) setRows(collected)
-    })().catch((cause: unknown) => {
-      if (active) setError(messageOf(cause))
-    })
+    })()
     return () => {
       active = false
       controller.abort()
@@ -106,6 +117,7 @@ export function useItemTypeVocabulary(
   return {
     rows,
     localized,
+    loading,
     ...(error !== undefined ? { error } : {}),
     retry,
   }
