@@ -1,7 +1,8 @@
 /**
  * Browser-lane stubs for the Client Remote surface: the access seam, the
- * mounted `remote.zotero` namespace, and a locale reader. They live here so
- * the shared apply world stays inside its frozen size budget.
+ * Zotero Remote namespace exposed through the `remote:zotero` service key,
+ * and a locale reader. They live here to keep the shared apply world within
+ * its frozen size budget.
  */
 
 import type { IJobs } from '@deepseek-ai/dsh-api-job-controller/client'
@@ -64,7 +65,7 @@ export function createModelsRemoteStub() {
   }
 }
 
-/** The slice of the fake world the mounted `remote.zotero` namespace reads. */
+/** The slice of the fake world the mounted Zotero Remote namespace (`ctx.remote.zotero`) reads. */
 export interface RemoteZoteroWorld {
   status(): unknown
   resolveAttachment(ref: string): unknown
@@ -95,9 +96,9 @@ export function failOpenProtocol(world: RemoteZoteroWorld): void {
 }
 
 /**
- * The mounted `remote.zotero` namespace. A UI callback reads it through the
- * dotted form only on a fiber that declared `remote.zotero`, exactly as the
- * runtime writes it.
+ * The fake Zotero Remote namespace. A UI callback reads it as
+ * `ctx.remote.zotero` on a fiber that declares the `remote:zotero` service
+ * key, matching the runtime contract.
  * @param world - the fake world supplying the answers.
  * @returns the namespace the browser entry calls.
  */

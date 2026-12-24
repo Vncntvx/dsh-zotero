@@ -15,6 +15,9 @@ describe('libraryPreferencesOf errors', () => {
       libraryPreferencesOf({ ...LIBRARY_DEFAULTS, journalMetricDetailFields: 1 }),
     ).toThrow('Invalid library preference: journalMetricDetailFields')
     expect(() =>
+      libraryPreferencesOf({ ...LIBRARY_DEFAULTS, easyScholarSecretKeyRef: 'bad-key' }),
+    ).toThrow('Invalid library preference: easyScholarSecretKeyRef')
+    expect(() =>
       libraryPreferencesOf({ ...LIBRARY_DEFAULTS, detailExpandedSections: ['x'] }),
     ).toThrow('Invalid library preference: detailExpandedSections')
     expect(() => libraryPreferencesOf({ ...LIBRARY_DEFAULTS, scopeChangeBehavior: 'x' })).toThrow(

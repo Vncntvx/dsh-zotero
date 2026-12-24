@@ -6,7 +6,6 @@ import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { readerZh } from '../../../src/client/reader/locales.ts'
 import type { mountPdf, PdfPasswordRequest } from '../../../src/client/reader/pdf-runtime.ts'
 import { deferred } from '../../helpers/sync.ts'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-working-directory/types'
 import { openReaderIssues, pdfRuntime, propsOf, REF, SESSION, t } from './support/reader-tab.ts'
 
@@ -202,25 +201,15 @@ it('opens the resolved local file in native preview after a viewer failure', asy
   const openResource = vi.fn()
   const props = propsOf({ load: () => undefined })
   const info = props.useTabInfo()
-  const useSessions = props.useSessions
-  const sessionId = SESSION as SessionId
+  const useSession = props.useSession
   render(
     <ReaderTab
       {...props}
-      useSessions={(select) =>
-        useSessions((sessions) =>
-          select({
-            ...sessions,
-            byId: { ...sessions.byId, [sessionId]: { cwd: '/workspace/header' } },
-            projectionsBySession: {
-              [sessionId]: {
-                values: { workingDirectory: '/workspace/projected' },
-                state: 'ready',
-                error: null,
-              },
-            },
-          }),
-        )
+      useProjection={(key: string) =>
+        key === 'workingDirectory' ? '/workspace/projected' : undefined
+      }
+      useSession={(select) =>
+        useSession((session) => select({ ...session, cwd: '/workspace/header' }))
       }
       useTabInfo={() => ({
         ...info,

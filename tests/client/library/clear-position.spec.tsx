@@ -2,6 +2,12 @@
 /** Clearing a conversation position is explicit and reports failed browser storage. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type {
+  PaneId,
+  SidebarRightTabInfo,
+  TabId,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ZoteroLibraryMenu } from '../../../src/client/components/library/ZoteroLibraryMenu.tsx'
 import { mountPanel } from '../helpers/library-panel-harness.tsx'
 import { zoteroClientStub } from '../helpers/zotero-client.ts'
@@ -83,20 +89,29 @@ it('propagates a mounted storage-clear failure to its menu caller', async () => 
 it('refreshes the mounted feed through the native tab command binding', async () => {
   let refresh: (() => void) | undefined
   const signal = new AbortController()
-  const useTabInfo = (() => ({
-    tab: {
-      id: 'library',
-      signal: signal.signal,
-      visible: true,
-      actions: {
-        openResource: vi.fn(),
-        bindCommands: (commands: { refresh?: () => void }) => {
-          refresh = commands.refresh
-          return () => {}
+  const useTabInfo = (() =>
+    ({
+      sidebar: { expanded: true, fullscreen: false },
+      panel: { id: brandString<PaneId>('pane-1'), isFloating: false },
+      tab: {
+        id: brandString<TabId>('library'),
+        kind: 'zotero-library',
+        contentId: 'dsh-resource://zotero-library/s1',
+        title: 'Library',
+        navigation: { address: 'dsh-resource://zotero-library/s1', params: {}, revision: 0 },
+        signal: signal.signal,
+        visible: true,
+        actions: {
+          openResource: vi.fn(),
+          openTab: vi.fn(),
+          close: vi.fn(),
+          bindCommands: (commands: { refresh?: () => void }) => {
+            refresh = commands.refresh
+            return () => {}
+          },
         },
       },
-    },
-  })) as import('../../../src/client/components/library/ZoteroLibraryPanel.tsx').ZoteroLibraryPanelProps['useTabInfo']
+    }) satisfies SidebarRightTabInfo) as import('../../../src/client/components/library/ZoteroLibraryPanel.tsx').ZoteroLibraryPanelProps['useTabInfo']
   const { face } = mountPanel({}, undefined, { useTabInfo })
   await screen.findByText('FlashAttention-2')
   const reads = face.search.mock.calls.length

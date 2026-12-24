@@ -17,8 +17,7 @@ import {
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import clsx from 'clsx'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import { fileAddressFor, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -392,7 +391,10 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
       }
     }
   }, [sessionRemoved, props.sessionId, props.viewStore])
-  const cwd = props.useSessions((snapshot) => selectSessionDirectory(snapshot, props.sessionId))
+  const cwd = resolveWorkingDirectory(
+    props.useProjection('workingDirectory'),
+    props.useSession((snapshot) => snapshot.cwd),
+  )
   const client = props.useZoteroClient()
   // The citation export, the attachment lookup, and the desktop hand-off are
   // global-resource actions, so each answers the global grant separately: a

@@ -15,12 +15,14 @@ import type {
   PropsRenderSlots,
   PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SidebarRightTabParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ZoteroResearchOriginRequest, ZoteroResearchOriginResult } from '../../../contract.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import notice from '../notice.module.css'
 import css from './workspace.module.css'
 
 const KIND = 'zotero-research-origin'
+type ResearchOriginParams = SidebarRightTabParamsMap['zotero-research-origin']
 const TAB_ID = 'dsh-zotero#research-origin'
 const CONVERSATION = 'zotero.research.origin.conversation'
 
@@ -40,6 +42,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'zotero.research.origin.conversation': { kind: 'single'; scope: 'session' }
   }
+}
+
+function researchOriginParams(tab: {
+  readonly kind: string
+  readonly navigation: { readonly params: unknown }
+}): ResearchOriginParams | undefined {
+  return tab.kind === KIND ? (tab.navigation.params as ResearchOriginParams | undefined) : undefined
 }
 
 interface Face {
@@ -91,7 +100,7 @@ type TabProps = PropsRuntime<'sidebar.right.pane.tab'> &
 
 function ResearchOriginTab(props: TabProps) {
   const { tab } = props.useTabInfo()
-  const params = tab.navigation.params as Selection | undefined
+  const params = researchOriginParams(tab)
   const { t } = props
   if (params === undefined || params.request.sessionId !== props.sessionId || !tab.visible)
     return null
@@ -149,7 +158,7 @@ function OriginBody({
   ) as SessionId
   const targetAllowed = useSessionAccess(target, 'zotero/researchOrigin')
   const follow = useSessionAccess(target, 'session/follow')
-  const page = useSessionAccess(target, 'session/page')
+  const page = useSessionAccess(target, 'session/events')
   const canList = useSessionAccess(target, 'session/list')
   const listed = useSessions(({ byId }) => byId[target] !== undefined)
   const allowed =

@@ -72,13 +72,16 @@ export interface ZoteroClientFace {
 }
 
 /**
- * Build the browser face over the mounted `remote.zotero` namespace.
+ * Build the browser face over the mounted Zotero Remote namespace.
+ *
+ * The Remote API is registered as the `remote:zotero` service key and read as
+ * `ctx.remote.zotero` on a fiber that declares that key.
  *
  * `openProtocol` is the only launch path: a rejected or `ok:false` Remote
  * result is filed in diagnostics and shown as a toast, never converted into a
  * silent DOM anchor click. The Host owns platform dispatch; the browser does
  * not carry a second implementation.
- * @param ctx - the browser plugin context whose `remote.zotero` is mounted.
+ * @param ctx - the browser plugin context with the `remote:zotero` service mounted as `ctx.remote.zotero`.
  * @returns the live face.
  */
 export function createZoteroClientFace(ctx: Context): ZoteroClientFace {

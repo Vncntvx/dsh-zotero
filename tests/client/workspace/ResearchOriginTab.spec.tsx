@@ -210,6 +210,11 @@ it('renders nothing without selection params, matching session and visibility', 
   }
 })
 
+it('renders nothing when another tab kind carries matching research-origin params', () => {
+  const { view } = renderPane({ tab: { kind: 'zotero-reader' } })
+  expect(view.container.firstChild).toBeNull()
+})
+
 it('closes the tab and restores focus to the recorded trigger or summary fallback', async () => {
   const frames: FrameRequestCallback[] = []
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {

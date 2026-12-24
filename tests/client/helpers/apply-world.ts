@@ -232,7 +232,7 @@ export function fakeWorld(
      */
     inject: (deps: readonly string[], callback: (ctx: unknown) => void) => {
       world.injectDeps.push([...deps])
-      const isUiFiber = deps.includes('remote.zotero')
+      const isUiFiber = deps.includes('remote:zotero')
       const owned: Array<() => void> = []
       const dispose = async () => {
         for (const disposer of owned.reverse()) disposer()
@@ -245,10 +245,9 @@ export function fakeWorld(
       collector = owned
       try {
         const allPresent = deps.every((dep) => {
-          const [parent, child] = dep.split('.')
-          return child
-            ? (ctx as any)[parent]?.[child] !== undefined
-            : (ctx as any)[dep] !== undefined
+          let value = ctx as any
+          for (const part of dep.split(/[.:]/)) value = value?.[part]
+          return value !== undefined
         })
         if (allPresent) callback(ctx)
       } finally {

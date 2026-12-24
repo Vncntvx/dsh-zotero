@@ -2,7 +2,11 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { abstractAddress, EvidenceAbstract } from '../../src/client/components/EvidenceAbstract.tsx'
+import {
+  abstractAddress,
+  abstractNavigationParams,
+  EvidenceAbstract,
+} from '../../src/client/components/EvidenceAbstract.tsx'
 import { itemAddress } from '../../src/client/item-resources.ts'
 import { itemDetail } from '../helpers/library-fixtures.ts'
 import { mockT } from './helpers/mock-translate.ts'
@@ -60,6 +64,19 @@ it('clears the previously observed abstract on permission loss', () => {
   rerender(<EvidenceAbstract {...fixture(useResource, false)} />)
   expect(useResource).toHaveBeenLastCalledWith('')
   expect(screen.queryByText('Paper')).toBeNull()
+})
+
+it('narrows navigation parameters only for a canonical abstract address of this session', () => {
+  const params = { title: 'Paper', quote }
+  expect(abstractNavigationParams(sessionId, abstractAddress(sessionId, ref), params)).toBe(params)
+  for (const [candidateSession, address] of [
+    ['another-session', abstractAddress(sessionId, ref)],
+    [sessionId, abstractAddress('another-session', ref)],
+    [sessionId, abstractAddress(sessionId, 'zotero://user/0/attachment/PDF00001')],
+    [sessionId, 'dsh-resource://zotero-abstract/s1/%broken'],
+  ] as const) {
+    expect(abstractNavigationParams(candidateSession, address, params)).toBeUndefined()
+  }
 })
 
 it.each([

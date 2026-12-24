@@ -1,4 +1,10 @@
 import type { ReactNode } from 'react'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type {
+  PaneId,
+  SidebarRightTabInfo,
+  TabId,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { fireEvent, screen } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { vi } from 'vitest'
@@ -173,16 +179,23 @@ export function propsOf(
   return {
     sessionId: SESSION,
     t,
-    useTabInfo: () => ({
+    useTabInfo: (): SidebarRightTabInfo => ({
+      sidebar: { expanded: true, fullscreen: false },
+      panel: { id: brandString<PaneId>('pane-1'), isFloating: false },
       tab: {
-        id: 'tab-1',
+        id: brandString<TabId>('tab-1'),
         kind: 'zotero-reader',
         contentId: address,
         title: 'Paper',
         navigation: { address, params: {}, revision: 0 },
         visible: true,
         signal: SIGNAL,
-        actions: {},
+        actions: {
+          bindCommands: () => () => {},
+          openResource: vi.fn(),
+          openTab: vi.fn(),
+          close: vi.fn(),
+        },
       },
     }),
     useRemoteAccess: () => true,
@@ -208,9 +221,18 @@ export function propsOf(
         subagent: null
         openState: 'open'
         blank: boolean
+        cwd?: string
       }) => unknown,
     ) =>
-      select({ removed: false, running: false, subagent: null, openState: 'open', blank: false }),
+      select({
+        removed: false,
+        running: false,
+        subagent: null,
+        openState: 'open',
+        blank: false,
+        cwd: '/workspace',
+      }),
+    useProjection: () => undefined,
     renderSlot: (_name: string, _opts: unknown, _fallback?: ReactNode) => null,
     useVisits: selectorHook(face.hooks.visits),
     useTranslationPreferences: selectorHook(face.hooks.translationPreferences),

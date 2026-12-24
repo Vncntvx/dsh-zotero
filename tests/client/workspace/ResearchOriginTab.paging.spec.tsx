@@ -246,7 +246,7 @@ it('requires follow, page and list capabilities for session results', () => {
   followMissing.view.unmount()
   const pageMissing = pane({
     request: { ...request, kind: 'session' },
-    access: (id, action) => action !== 'session/page',
+    access: (id, action) => action !== 'session/events',
     inspect: async () => ({ ok: true, value: { kind: 'session', sessionId: 'origin-session' } }),
   })
   expect(pageMissing.view.getByText(mockT('researchOriginDenied'))).toBeTruthy()

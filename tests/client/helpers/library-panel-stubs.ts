@@ -116,12 +116,21 @@ export function panelStubProps(input: PanelStubInput): PanelStubs {
       const paneId = sessions.paneId ?? sessions.ids[0] ?? 's1'
       return select({
         sessionId: paneId,
+        cwd: sessions.byId[paneId]?.cwd,
         running: sessions.byId[paneId]?.running === true,
         removed: sessions.byId[paneId]?.removed === true,
         subagent: null,
         openState: 'open',
         blank: sessions.byId[paneId]?.running !== true,
       })
+    },
+    useProjection: (key: string) => {
+      if (key !== 'workingDirectory') return undefined
+      const paneId = sessions.paneId ?? sessions.ids[0] ?? 's1'
+      return (
+        sessions.projectionsBySession[paneId]?.values.workingDirectory ??
+        sessions.byId[paneId]?.projectionValues?.workingDirectory
+      )
     },
     // Memoize through the eq contract the store's hook honors: an equal
     // selection keeps object identity across renders, a changed one replaces

@@ -268,7 +268,7 @@ it('boots the actual entry and withdraws its registered surfaces on unload', asy
     expect(jobs.getSnapshot()).toEqual([])
     expect(activities.size).toBe(0)
     expect(client.ctx.slots.entries('plugins.bundle.config')).toEqual([])
-    expect(client.ctx.get('remote.zotero')).toBeUndefined()
+    expect(client.ctx.get('remote:zotero')).toBeUndefined()
   } finally {
     await client.dispose()
   }

@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { ZOTERO_WRITE_APPROVAL_UNAVAILABLE } from '../../../src/error-codes.ts'
 import { ReaderTab, type ReaderTabFace } from '../../../src/client/reader/ReaderTab.tsx'
 import { sessionOf } from '../helpers/sources-tab-harness.tsx'
@@ -37,7 +39,10 @@ it.each([
     const info = props.useTabInfo()
     const owner = render(<ReaderTab {...props} />)
     const other = render(
-      <ReaderTab {...props} useTabInfo={() => ({ ...info, tab: { ...info.tab, id: 'tab-2' } })} />,
+      <ReaderTab
+        {...props}
+        useTabInfo={() => ({ ...info, tab: { ...info.tab, id: brandString<TabId>('tab-2') } })}
+      />,
     )
     const first = within(owner.container)
     const second = within(other.container)

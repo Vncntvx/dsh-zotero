@@ -7,6 +7,10 @@ import type {
   TextRange,
 } from '../../contract.ts'
 import type { HistoricalTextCitation } from './historical-citations.ts'
+import type {
+  SidebarRightNavigationParams,
+  SidebarRightResourceParamsMap,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 export const READER_TAB_KIND = 'zotero-reader'
 const PREFIX = 'dsh-resource://zotero-reader/'
@@ -75,4 +79,23 @@ export function readerTarget(
   } catch {
     return undefined
   }
+}
+
+/** Reader tab navigation parameters. */
+export type ReaderNavigationParams = SidebarRightResourceParamsMap['zotero-reader']
+
+/**
+ * Return this plugin's reader parameters when `address` belongs to a reader
+ * tab, matching the sidebar contract.
+ * @param address - navigation address the params were opened with.
+ * @param params - untyped navigation parameter union from the host tab.
+ * @returns the typed reader parameters, or undefined for another resource.
+ */
+export function readerNavigationParams(
+  address: string,
+  params: SidebarRightNavigationParams | undefined,
+): ReaderNavigationParams | undefined {
+  return readerTarget(address) === undefined
+    ? undefined
+    : (params as ReaderNavigationParams | undefined)
 }

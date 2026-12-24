@@ -75,13 +75,6 @@ const EMPTY_SNAPSHOT: ChatSnapshot = {
   locations: { getTurn: () => [], getStep: () => [] },
   navigation: { items: () => [] },
   timeline: { turnOrder: [], turns: new Map() },
-  legacy: {
-    nodes: [],
-    turnTimings: new Map(),
-    turnEnds: new Map(),
-    partial: null,
-    runningCalls: [],
-  },
 }
 
 /**

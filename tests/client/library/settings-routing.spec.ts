@@ -116,10 +116,10 @@ it('resolves a relative recovered PDF against the projected working directory', 
   world.sessionList = {
     ids: ['s1'],
     byId: {
-      s1: { cwd: '/tmp/header', projectionValues: { workingDirectory: '/tmp/header-projected' } },
+      s1: { cwd: '/tmp/header', projectionValues: { workingDirectory: '/tmp/projected' } },
     },
     phase: 'ready',
-    projectionsBySession: { s1: { values: { workingDirectory: '/tmp/projected' } } },
+    projectionsBySession: {},
   }
   readUrlPdf.mockResolvedValueOnce({
     ok: true,
@@ -135,6 +135,37 @@ it('resolves a relative recovered PDF against the projected working directory', 
   expect(openResourceIn).toHaveBeenCalledExactlyOnceWith(
     's1',
     expect.stringContaining('/tmp/projected/documents/new.pdf'),
+    { replaceTab: 'reader' },
+  )
+})
+it('prefers the active session binding working directory over the listed projection', async () => {
+  const { ctx, world, reload, readUrlPdf, openResourceIn } = await routing()
+  world.sessionList = {
+    ids: ['s1'],
+    byId: {
+      s1: { cwd: '/tmp/header', projectionValues: { workingDirectory: '/tmp/projected' } },
+    },
+    phase: 'ready',
+    projectionsBySession: {},
+  }
+  Object.assign(ctx.sessions, {
+    binding: (sessionId: string) =>
+      sessionId === 's1' ? { session: { workingDirectory: () => '/tmp/bound' } } : undefined,
+  })
+  readUrlPdf.mockResolvedValueOnce({
+    ok: true,
+    value: {
+      ref,
+      path: 'documents/new.pdf',
+      lease: 'new-lease',
+      title: 'paper.pdf',
+      contentType: 'application/pdf',
+    },
+  })
+  await reload('s1', 'reader', address)
+  expect(openResourceIn).toHaveBeenCalledExactlyOnceWith(
+    's1',
+    expect.stringContaining('/tmp/bound/documents/new.pdf'),
     { replaceTab: 'reader' },
   )
 })

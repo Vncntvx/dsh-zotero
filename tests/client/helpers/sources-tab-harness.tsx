@@ -18,6 +18,8 @@ import { projectionOfChat } from './sources-tab-projection.ts'
 export { projectionOfChat }
 import { SourcesTab, type SourcesTabProps } from '../../../src/client/components/SourcesTab.tsx'
 import { zoteroClientStub } from './zotero-client.ts'
+import { sessionOf, sessionsOf, type SessionsStub } from './session-fixtures.ts'
+export { sessionOf, sessionsOf, type SessionsStub }
 import { settled } from './blocks.ts'
 import { mockT } from './mock-translate.ts'
 import { statusView } from '../../helpers/status-view.ts'
@@ -89,30 +91,6 @@ export function chatOf(rows: ChatConversationViewNode[] = []): ChatSnapshot {
     locations: {} as ChatSnapshot['locations'],
     navigation: {} as ChatSnapshot['navigation'],
     timeline: {} as ChatSnapshot['timeline'],
-    legacy: {} as ChatSnapshot['legacy'],
-  }
-}
-
-/** A lifecycle session snapshot with neutral defaults; carry sessionId here. */
-export function sessionOf(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {
-  return {
-    sessionId: 's1' as unknown as SessionSnapshot['sessionId'],
-    pendingSubmissions: [],
-    running: false,
-    subagent: null,
-    removed: false,
-    openState: 'open',
-    openError: null,
-    hasMore: false,
-    historyWasPartial: false,
-    loadingOlder: false,
-    historyLoadStatus: 'idle',
-    promptError: null,
-    blank: false,
-    lastAgentError: null,
-    promptAttempted: false,
-    awaitingFirstTurn: false,
-    ...overrides,
   }
 }
 
@@ -214,37 +192,6 @@ export function exportOf(): ToolResultNode {
 }
 
 /**
- * The session catalog the standard `useSessions` source answers with: one row
- * per Session, carrying the workspace root the tab resolves file addresses
- * against.
- */
-export interface SessionsStub {
-  readonly ids: readonly string[]
-  readonly byId: Readonly<Record<string, { readonly cwd?: string }>>
-  readonly phase: 'ready'
-  readonly projectionsBySession: Readonly<
-    Record<string, { readonly values: Readonly<Record<string, unknown>> }>
-  >
-}
-
-/**
- * A catalog with one row, so `useSessions` resolves a directory.
- * @param sessionId - the row's id.
- * @param cwd - the header directory; omit for a Session that reports none.
- * @param directory - the projected `workingDirectory`; omit for no projection.
- * @returns the catalog snapshot.
- */
-export function sessionsOf(sessionId = 's1', cwd?: string, directory?: string): SessionsStub {
-  return {
-    ids: [sessionId],
-    byId: { [sessionId]: cwd === undefined ? {} : { cwd } },
-    phase: 'ready',
-    projectionsBySession:
-      directory === undefined ? {} : { [sessionId]: { values: { workingDirectory: directory } } },
-  }
-}
-
-/**
  * Render the tab with stubbed session/chat/sessions hooks and the status face.
  * @param chat - the snapshot the chat stub answers with.
  * @param status - the connection probe face.
@@ -275,7 +222,12 @@ export function mountTab(
     t: mockT,
     status,
     useSession: (sel: (snap: SessionSnapshot) => unknown) =>
-      session === undefined ? undefined : sel(session),
+      session === undefined
+        ? undefined
+        : sel({
+            ...session,
+            cwd: sessions.byId[String(session.sessionId)]?.cwd ?? session.cwd,
+          }),
     // The standard session catalog the tab reads its workspace root from. Its
     // rows are addressed by the raw session id, exactly as the real store keys
     // them, so a spec can assert the selector resolved this Session's own root.
@@ -288,7 +240,16 @@ export function mountTab(
       return chat === undefined ? undefined : sel(chat)
     },
     ...(inputActions === undefined ? {} : { inputActions }),
-    useProjection: () => (projection === null ? undefined : projection),
+    useProjection: (key: string) => {
+      if (key === 'workingDirectory') {
+        const id = String(session?.sessionId ?? sessions.ids[0] ?? 's1')
+        return (
+          sessions.projectionsBySession[id]?.values.workingDirectory ??
+          sessions.byId[id]?.projectionValues?.workingDirectory
+        )
+      }
+      return projection === null ? undefined : projection
+    },
     useRemoteAccess: () => true,
     useAccess: () => true,
     useZoteroClient: () => zoteroClientStub(),

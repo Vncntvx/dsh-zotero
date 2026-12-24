@@ -24,7 +24,7 @@ function open(
   eof = true,
   citation?: import('../../../src/client/reader/historical-citations.ts').HistoricalTextCitation,
   overrides: Partial<ReaderTabFace> = {},
-  bindRefresh?: (commands: { refresh?: () => void }) => (() => void) | undefined,
+  bindRefresh?: (commands: { refresh?: () => void }) => () => void,
 ) {
   const readTextAttachment = vi.fn<ReaderTabFace['readTextAttachment']>().mockResolvedValue({
     format,
@@ -55,7 +55,7 @@ function open(
           ...info,
           tab: {
             ...info.tab,
-            actions: { ...info.tab.actions, bindCommands: bindRefresh },
+            actions: { ...info.tab.actions, bindCommands: bindRefresh ?? (() => () => {}) },
             navigation: { ...info.tab.navigation, params: { textCitation: citation } },
           },
         }

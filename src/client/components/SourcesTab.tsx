@@ -21,8 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 // merged by ui-session; the named type imports pull that merge into the program.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import { fileAddressFor, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   PdfEvidenceTarget,
@@ -80,9 +79,8 @@ export interface SourcesTabFace {
   libraryPreferences?: () => LibraryPreferences | undefined
   /**
    * Reveal one resolved resource address in the right sidebar. The tab builds
-   * the address itself (it holds the Session identity and selects its
-   * directory through `useSessions` + `selectSessionDirectory`); the face only
-   * opens it.
+   * the address itself from the Session identity and its projected
+   * `workingDirectory`; the face opens it.
    */
   openResource?: (url: string) => void
   openReader?: ReaderOpener
@@ -156,15 +154,18 @@ function SourcesTabBody({
   useSessions,
   useSessionAccess,
   useProjection,
+  useSession,
   useRemoteAccess,
   useZoteroClient,
   inputActions,
 }: SourcesTabBodyProps) {
   const client = useZoteroClient()
-  // The directory for file address resolution. File views and address bases
-  // use the projected `workingDirectory` through the official directory
-  // selector; the list row's header directory is only its fallback.
-  const cwd = useSessions((snapshot) => selectSessionDirectory(snapshot, sessionId))
+  // File views and address bases resolve the Session's projected
+  // `workingDirectory`, falling back to its header `cwd`.
+  const cwd = resolveWorkingDirectory(
+    useProjection('workingDirectory'),
+    useSession((snapshot) => snapshot.cwd),
+  )
   // The trail itself is local session data; only its wire-backed controls are
   // gated. A refused action would fail at the gateway, so the panel skips the
   // request and says why instead of rendering a permanent error.

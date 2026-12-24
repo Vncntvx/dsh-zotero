@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import { resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import { Button, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { passageKey } from '../../sources/evidence-locate.js'
 import type {
@@ -47,7 +47,8 @@ export function ChatEvidenceActions({
   sessionId,
   useAccess,
   useRemoteAccess,
-  useSessions,
+  useProjection,
+  useSession,
   locatePassage,
   openEvidence,
   notify,
@@ -67,7 +68,10 @@ export function ChatEvidenceActions({
   const canReadBytes = useAccess('workspaceFiles/readBytes')
   const canReadNote = useAccess('zotero/readerNote')
   const canReadArtifact = useAccess('zotero/documentArtifact')
-  const cwd = useSessions((snapshot) => selectSessionDirectory(snapshot, sessionId))
+  const cwd = resolveWorkingDirectory(
+    useProjection('workingDirectory'),
+    useSession((snapshot) => snapshot.cwd),
+  )
   useEffect(() => {
     setBusy(false)
     setOpen(false)

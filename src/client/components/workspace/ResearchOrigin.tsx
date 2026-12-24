@@ -50,7 +50,7 @@ export function ResearchOrigin({
     (id ?? selection.sessionId) as SessionId,
     'session/follow',
   )
-  const canRead = face.useSessionAccess((id ?? selection.sessionId) as SessionId, 'session/page')
+  const canRead = face.useSessionAccess((id ?? selection.sessionId) as SessionId, 'session/events')
   const visible = current || (titleValue !== undefined && canList)
   const title =
     visible && titleValue && titleValue !== id ? titleValue : t('researchUnnamedSession')

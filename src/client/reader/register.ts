@@ -26,6 +26,7 @@ import { READER_SETTINGS_NAMESPACE } from '../../settings-namespace.ts'
 import {
   readerAddress,
   readerAttachmentAddress,
+  readerNavigationParams,
   readerTarget,
   READER_TAB_KIND,
   READER_TAB_PATTERN,
@@ -116,7 +117,7 @@ export function registerReader(
     rememberTitles: (titles) => rememberTitles(titles),
     reset: () => resetHistory(),
   }
-  ctx.inject(['remote.workspaceFiles'], (scope) => {
+  ctx.inject(['remote:workspaceFiles'], (scope) => {
     scope.effect(() =>
       scope.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
         const t = scope.locale.bind('zoteroReaderShell')
@@ -461,8 +462,9 @@ export function registerReader(
             // remembered title, then the host's persisted record title.
             (props) => {
               const { tab } = props.useTabInfo()
+              const params = readerNavigationParams(tab.navigation.address, tab.navigation.params)
               return (
-                tab.navigation.params?.title ??
+                params?.title ??
                 readerTabTitle(tab.navigation.address) ??
                 tab.title ??
                 props.t('title')

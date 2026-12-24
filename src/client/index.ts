@@ -10,9 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { registerReader, type ReaderNoteOpener, type ReaderOpener } from './reader/register.ts'
 import { ZoteroPdfRecoveryMenu } from './components/library/ZoteroPdfRecoveryMenu.tsx'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import { fileAddressFor, listedWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import { createPdfReaderRegistry, type PdfReaderRegistry } from './url-pdf-readers.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createLibraryPreferenceSource } from './library-preferences.tsx'
@@ -229,11 +227,11 @@ function tabLibraryTitleOf(translate: (key: 'tabLibrary') => string) {
  * reveal resolved attachments in the right sidebar.
  *
  * `remote` is the gateway this plugin mounts its own namespace through
- * (`ctx.remote.$mount`). `remote.zotero` is deliberately **absent** here: a
- * fiber parks until every declared name resolves, and this plugin is what
- * creates that namespace, so naming it here would park the entry before it
- * could ever mount. The namespace is declared by the UI fiber instead:
- * `ctx.inject(['remote.zotero', …], registerUi)` in `apply`, the official
+ * (`ctx.remote.$mount`). The `remote:zotero` service key is deliberately
+ * **absent** here: a fiber parks until every declared name resolves, and this
+ * plugin is what creates that namespace, so naming it here would park the
+ * entry before it could ever mount. The namespace is declared by the UI fiber
+ * instead: `ctx.inject(['remote:zotero', …], registerUi)` in `apply`, the official
  * consumer form (`docs/cookbook/adding-a-remote-api.md`, mirrored by
  * `packages/experimental/client-ui-voice-input/src/client/mount.ts` and
  * `packages/experimental/client-ui-claude-code-mods/src/client/mount.ts`).
@@ -243,7 +241,7 @@ export const inject = [
   'contextMenus',
   'slots',
   'remote',
-  'remote.credentials',
+  'remote:credentials',
   'remoteAccess',
   'configForms',
   'sessions',
@@ -901,9 +899,9 @@ function registerConversationSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               trackPdf: surfaces.pdfReaders.track,
               forgetPdf: surfaces.pdfReaders.forget,
               libraryPreferences: surfaces.libraryPreferences,
-              // The tab owns the Session identity and selects its directory
-              // (`useSessions` + `selectSessionDirectory`), so it builds the
-              // whole address and hands the entry a ready URL. The face only
+              // The tab owns the Session identity and resolves its directory
+              // (`useProjection` + `resolveWorkingDirectory`), so it builds
+              // the whole address and hands the entry a ready URL. The face
               // opens it.
               openResource: (url: string) => ctx.sidebarRight.openResource(url),
               openReader: surfaces.openReader,
@@ -1351,11 +1349,13 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                     if (!present()) throw new Error('PDF tab closed.')
                     const result = await ctx.remote.zotero.readUrlPdf({ ref }, controller.signal)
                     if (!result.ok) throw new Error(result.error.message)
-                    const next = fileAddressFor(
-                      sessionId,
-                      sessionDirectory(ctx.get('sessions') as ISessions, sessionId as SessionId),
-                      result.value.path,
-                    )
+                    const directory =
+                      ctx.sessions.binding(sessionId as SessionId)?.session.workingDirectory() ??
+                      listedWorkingDirectory(
+                        ctx.sessions.list.getSnapshot(),
+                        sessionId as SessionId,
+                      )
+                    const next = fileAddressFor(sessionId, directory, result.value.path)
                     try {
                       controller.signal.throwIfAborted()
                       const occurrence = ctx.sidebarRight.openTabs
@@ -1702,9 +1702,8 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
  * tool cards, the bundle configuration page, the plugin-manager cards, and
  * the conversation tab.
  *
- * Runs on a fiber that declares `remote.zotero`, so the namespace is readable
- * through the official dotted form (`ctx.remote.zotero`), the same shape the
- * harness's own client plugins use.
+ * Runs on a fiber that declares `remote:zotero`, so the namespace is available
+ * as `ctx.remote.zotero`, matching the harness's own client plugins.
  * @param ctx - the browser plugin context, scoped to the declared services.
  */
 function registerUi(ctx: ClientContext): void {
@@ -1749,7 +1748,7 @@ function registerUi(ctx: ClientContext): void {
   const readerCard = new ReaderSettingsController(readerForm)
   ctx.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
     readerCard.setModelCatalog(undefined)
-    const catalog = ctx.inject(['remote.models'], (scope) =>
+    const catalog = ctx.inject(['remote:models'], (scope) =>
       scope.remoteAccess.whenAccess('models/catalog', () => {
         readerCard.setModelCatalog(async () => {
           const result = await scope.remote.models.catalog()
@@ -2148,8 +2147,8 @@ function registerUi(ctx: ClientContext): void {
  * reads it.
  *
  * The two steps are ordered and one owns the other: `$mount` publishes
- * `remote.zotero`, then the UI fiber declares that name and is parked until it
- * resolves. An assembly failure is **not** swallowed: a mount that rejects, or
+ * `remote:zotero`, then the UI fiber declares that service key and is parked
+ * until it resolves. An assembly failure is **not** swallowed: a mount that rejects, or
  * a namespace that never appears, rejects this entry and the harness reports
  * the plugin as failed to load, because a browser half whose status strip can
  * never answer is not a working plugin. That is the official contract
@@ -2168,9 +2167,9 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(ZOTERO_REMOTE)
   const ui = ctx.inject(
     [
-      'remote.zotero',
+      'remote:zotero',
       'connection',
-      'remote.credentials',
+      'remote:credentials',
       'remoteAccess',
       'locale',
       'slots',

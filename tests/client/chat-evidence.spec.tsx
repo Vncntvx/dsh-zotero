@@ -56,6 +56,8 @@ function props(
     useAccess: () => options.session !== false,
     useRemoteAccess: (name: string) =>
       (options.global ?? ['zotero/resolveAttachment']).includes(name),
+    useProjection: (key: string) => (key === 'workingDirectory' ? '/workspace' : undefined),
+    useSession: (select: (snapshot: { cwd?: string }) => unknown) => select({ cwd: '/workspace' }),
     useSessions: (select: (snapshot: never) => unknown) =>
       select({
         ids: [sessionId],

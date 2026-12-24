@@ -184,13 +184,14 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     let currentProjection: SourceWorkspace = hostile
     const props = {
       t: mockT,
-      useProjection: () => currentProjection,
+      useProjection: (key: string) =>
+        key === 'workingDirectory' ? '/ws/project' : currentProjection,
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
       status: connectedProbe(),
-      useSession: (sel: (snap: { sessionId: string }) => unknown) =>
-        sel({ sessionId: currentSessionId }),
+      useSession: (sel: (snap: { sessionId: string; cwd?: string }) => unknown) =>
+        sel({ sessionId: currentSessionId, cwd: '/ws/project' }),
       // The standard catalog the tab resolves file addresses against; it
       // follows the session switch like the real store does.
       useSessions: (sel: (snapshot: SessionsStub) => unknown) =>
@@ -220,13 +221,14 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     const projection = projectionOfChat(chatOf([toolRow(attachmentResult('storage/paper.pdf'))]))
     const props = {
       t: mockT,
-      useProjection: () => projection,
+      useProjection: (key: string) => (key === 'workingDirectory' ? '/ws/project' : projection),
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
       status: connectedProbe(),
       openResource,
-      useSession: (sel: (snap: { sessionId: string }) => unknown) => sel({ sessionId: 'sess-1' }),
+      useSession: (sel: (snap: { sessionId: string; cwd?: string }) => unknown) =>
+        sel({ sessionId: 'sess-1', cwd: '/ws/project' }),
       useSessions: (sel: (snapshot: SessionsStub) => unknown) =>
         sel(sessionsOf('sess-1', '/ws/project')),
       useChat: (sel: (snap: ChatSnapshot) => unknown) =>
@@ -248,13 +250,14 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     const projection = projectionOfChat(chatOf([toolRow(attachmentResult('storage/paper.pdf'))]))
     const props = {
       t: mockT,
-      useProjection: () => projection,
+      useProjection: (key: string) => (key === 'workingDirectory' ? '/ws/projected' : projection),
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
       status: connectedProbe(),
       openResource,
-      useSession: (sel: (snap: { sessionId: string }) => unknown) => sel({ sessionId: 'sess-1' }),
+      useSession: (sel: (snap: { sessionId: string; cwd?: string }) => unknown) =>
+        sel({ sessionId: 'sess-1', cwd: '/ws/header' }),
       useSessions: (sel: (snapshot: SessionsStub) => unknown) =>
         sel(sessionsOf('sess-1', '/ws/header', '/ws/projected')),
       useChat: (sel: (snap: ChatSnapshot) => unknown) =>
@@ -278,13 +281,14 @@ describe('the Sources tab keeps its registration when its body throws', () => {
     const projection = projectionOfChat(chatOf([toolRow(attachmentResult())]))
     const props = {
       t: mockT,
-      useProjection: () => projection,
+      useProjection: (key: string) => (key === 'workingDirectory' ? undefined : projection),
       useRemoteAccess: () => true,
       useAccess: () => true,
       useZoteroClient: zoteroClient,
       status: connectedProbe(),
       openResource,
-      useSession: (sel: (snap: { sessionId: string }) => unknown) => sel({ sessionId: 'sess-2' }),
+      useSession: (sel: (snap: { sessionId: string; cwd?: string }) => unknown) =>
+        sel({ sessionId: 'sess-2' }),
       useSessions: (sel: (snapshot: SessionsStub) => unknown) => sel(sessionsOf('sess-2')),
       useChat: (sel: (snap: ChatSnapshot) => unknown) => sel(chatOf([toolRow(attachmentResult())])),
     } as unknown as SourcesTabProps

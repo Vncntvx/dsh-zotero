@@ -1,5 +1,9 @@
 import { Fragment, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {
+  SidebarRightNavigationParams,
+  SidebarRightResourceParamsMap,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import { itemAddress } from '../item-resources.ts'
 import notice from './notice.module.css'
@@ -29,6 +33,20 @@ function refAt(address: string, sessionId: string) {
   }
 }
 
+/**
+ * Return this plugin's abstract parameters when `address` is a canonical
+ * abstract address for `sessionId`.
+ */
+export function abstractNavigationParams(
+  sessionId: string,
+  address: string,
+  params: SidebarRightNavigationParams | undefined,
+): SidebarRightResourceParamsMap['zotero-abstract'] | undefined {
+  return refAt(address, sessionId) === undefined
+    ? undefined
+    : (params as SidebarRightResourceParamsMap['zotero-abstract'] | undefined)
+}
+
 type Props = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'zotero'>
 
 export function EvidenceAbstract({
@@ -43,7 +61,11 @@ export function EvidenceAbstract({
   const allowed = useRemoteAccess('zotero/item')
   const address = itemAddress(sessionId, allowed ? ref : undefined)
   const resource = useResource<'zotero-item'>(address)
-  const quote = (tab.navigation.params as { quote?: string } | undefined)?.quote
+  const quote = abstractNavigationParams(
+    sessionId,
+    tab.navigation.address,
+    tab.navigation.params,
+  )?.quote
   if (
     !address ||
     resource.status === 'failed' ||

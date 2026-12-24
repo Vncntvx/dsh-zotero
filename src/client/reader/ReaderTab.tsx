@@ -14,13 +14,12 @@ import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ZoteroAnnotationRowView } from '../../contract.ts'
 import { ZOTERO_WRITE_OBJECT_BATCH } from '../../constants.ts'
 import { refFieldsOf } from '../../ref-grammar.ts'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import { fileAddressFor, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import { messageOf } from '../error-text.ts'
 import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
 import { IconButton } from '../components/IconButton.tsx'
-import { readerAttachmentAddress, readerTarget } from './address.ts'
+import { readerAttachmentAddress, readerNavigationParams, readerTarget } from './address.ts'
 import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import { AnnotationColors } from './AnnotationColors.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
@@ -85,6 +84,7 @@ export function ReaderTab(props: ReaderTabProps) {
   )
   const address = tab.navigation.address
   const target = readerTarget(address)
+  const params = readerNavigationParams(address, tab.navigation.params)
   // The slot binds these sources; the reader root selects the snapshots and
   // passes them to children.
   const visits = props.useVisits((value) => value)
@@ -123,9 +123,9 @@ export function ReaderTab(props: ReaderTabProps) {
             tabSignal={tab.signal}
             read={props.readNote}
             readImage={canResolve && canRead ? props.readNoteImage : undefined}
-            expectedVersion={tab.navigation.params?.noteVersion}
-            locatedQuote={tab.navigation.params?.noteQuote}
-            locatedRange={tab.navigation.params?.noteRange}
+            expectedVersion={params?.noteVersion}
+            locatedQuote={params?.noteQuote}
+            locatedRange={params?.noteRange}
             write={props.writeNote}
             translate={
               canTranslate && (session === 'open' || translationPreferences.route !== undefined)
@@ -148,12 +148,10 @@ export function ReaderTab(props: ReaderTabProps) {
           key={`${address}:${tab.navigation.revision}`}
           t={props.t}
           refString={target.ref}
-          title={
-            tab.navigation.params?.title ?? readerTabTitle(address) ?? tab.title ?? props.t('title')
-          }
+          title={params?.title ?? readerTabTitle(address) ?? tab.title ?? props.t('title')}
           sessionId={props.sessionId}
           tabSignal={tab.signal}
-          citation={tab.navigation.params?.textCitation}
+          citation={params?.textCitation}
           read={props.readTextAttachment}
           history={props.history}
           visits={visits}
@@ -185,7 +183,7 @@ export function ReaderTab(props: ReaderTabProps) {
     )
   // History links and retrieved text are checked against the current file even
   // when the same sidebar tab already holds an older version of it.
-  const navigation = tab.navigation.params
+  const navigation = params
   const checkSource =
     navigation?.expectedFingerprint ||
     navigation?.evidenceQuote ||
@@ -236,7 +234,7 @@ function ReaderDocument({
   useRemoteAccess,
   useAccess,
   useSession,
-  useSessions,
+  useProjection,
   inputActions,
   sessionId,
   contextMenus,
@@ -246,24 +244,28 @@ function ReaderDocument({
   readonly reviews: readonly ReaderReviewSource[]
 }) {
   const { tab } = useTabInfo()
-  const cwd = useSessions((sessions) => selectSessionDirectory(sessions, sessionId))
+  const params = readerNavigationParams(tab.navigation.address, tab.navigation.params)
+  const cwd = resolveWorkingDirectory(
+    useProjection('workingDirectory'),
+    useSession((snapshot) => snapshot.cwd),
+  )
   const { signal: tabSignal } = tab
-  const targetPosition = tab.navigation.params?.position
-  const targetQuote = tab.navigation.params?.evidenceQuote
-  const targetArtifact = tab.navigation.params?.artifactEvidence
+  const targetPosition = params?.position
+  const targetQuote = params?.evidenceQuote
+  const targetArtifact = params?.artifactEvidence
   const expectedFingerprint =
-    tab.navigation.params?.expectedFingerprint ??
+    params?.expectedFingerprint ??
     targetArtifact?.contentFingerprint ??
     targetQuote?.contentFingerprint
   // A restored tab loses its opener params; the remembered title and the
   // host's persisted `tab.title` name captures, citations, and saved visits.
   const rememberedTitle = readerTabTitle(tab.navigation.address) ?? tab.title
-  const documentTitle = useRef(tab.navigation.params?.title ?? rememberedTitle)
+  const documentTitle = useRef(params?.title ?? rememberedTitle)
   const fallbackTitle = useRef(t('title'))
   fallbackTitle.current = t('title')
   useEffect(() => {
-    documentTitle.current = tab.navigation.params?.title ?? rememberedTitle
-  }, [tab.navigation.params?.title, rememberedTitle])
+    documentTitle.current = params?.title ?? rememberedTitle
+  }, [params?.title, rememberedTitle])
   const host = useRef<HTMLDivElement>(null)
   const readerNode = useRef<HTMLElement>(null)
   const controls = useRef<PdfControls | null>(null)
@@ -369,7 +371,7 @@ function ReaderDocument({
           itemRef: location?.parentRef,
           instanceId: attachment.serverId,
           libraryRef: `zotero://${attachment.libraryType}/${attachment.libraryId}/`,
-          title: tab.navigation.params?.title ?? rememberedTitle ?? fallbackTitle.current,
+          title: params?.title ?? rememberedTitle ?? fallbackTitle.current,
           fingerprint: view.fingerprint,
         }
       : undefined
@@ -435,7 +437,7 @@ function ReaderDocument({
     readParsedText,
     enabled: canReadParsed,
     inputActions,
-    title: tab.navigation.params?.title ?? t('title'),
+    title: params?.title ?? t('title'),
     t,
     notify,
   })

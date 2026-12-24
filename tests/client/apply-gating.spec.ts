@@ -37,7 +37,7 @@ describe('the browser-half entry behind the webEnabled gate', () => {
   it('keeps optional models and jobs out of the core UI fiber dependencies', async () => {
     const world = fakeWorld()
     await applyEntry(world)
-    expect(world.injectDeps.flat()).not.toContain('remote.models')
+    expect(world.injectDeps.flat()).not.toContain('remote:models')
     expect(world.injectDeps.flat()).not.toContain('jobs')
   })
 

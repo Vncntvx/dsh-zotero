@@ -37,7 +37,7 @@ describe('the browser-half entry', () => {
       'contextMenus',
       'slots',
       'remote',
-      'remote.credentials',
+      'remote:credentials',
       'remoteAccess',
       'configForms',
       'sessions',
@@ -332,9 +332,9 @@ describe('the browser-half entry', () => {
     const dispose = await applyEntry(world)
     expect(world.injectDeps).toEqual([
       [
-        'remote.zotero',
+        'remote:zotero',
         'connection',
-        'remote.credentials',
+        'remote:credentials',
         'remoteAccess',
         'locale',
         'slots',
@@ -343,7 +343,7 @@ describe('the browser-half entry', () => {
         'sidebarRight',
         'sidebarRightTabs',
       ],
-      ['remote.workspaceFiles'],
+      ['remote:workspaceFiles'],
       ['inputTriggers'],
       ['uiConversation'],
       ['uiConversation', 'uiSession'],
@@ -403,9 +403,8 @@ describe('the browser-half entry', () => {
       status: () => Promise<unknown>
     }
     // The tab owns the Session identity and selects its directory through
-    // `useSessions` + `selectSessionDirectory`, so it builds the whole
-    // session-scoped address itself and hands the face a ready URL. The face
-    // only opens it.
+    // `useProjection` + `useSession`, so it builds the whole session-scoped
+    // address itself and hands the face a ready URL. The face only opens it.
     face().openResource('dsh-resource://file/session/sess-1/storage/paper.pdf')
     expect(world.openResourceCalls).toEqual([
       'dsh-resource://file/session/sess-1/storage/paper.pdf',
