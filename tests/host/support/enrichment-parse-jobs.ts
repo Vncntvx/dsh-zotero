@@ -2,6 +2,7 @@ import type { FulltextLookupResult } from '../../../src/local/fulltext-enhancer.
 /** Real Cordis job registry assembly; only Agent driving and parse I/O are controlled. */
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent, type Inbox, type Model } from '@deepseek-ai/dsh-agent'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -46,7 +47,6 @@ export const parseRequest = (
   action: 'parse',
   ...overrides,
 })
-
 export function parsedResult(
   request: Pick<ParseJobExecution, 'input' | 'config' | 'generation'>,
   markdown = '# Parsed PDF\nEvidence from this document.',
@@ -84,7 +84,6 @@ export function parsedResult(
     },
   }
 }
-
 const model: Model = {
   current: () => undefined,
   select: () => {
@@ -122,9 +121,10 @@ async function idleAgent(ctx: Context, rawId: string) {
     inject() {},
     cancel() {},
     whenIdle: async () => {},
+    wake() {},
     runMaintenance: async (task) => await task(parseSignal()),
   }
-  const detach = await ctx.agents.register(agent)
+  const detach = await registerTestAgent(ctx, agent)
   return {
     agent,
     /** Remove this Agent from the live registry without disposing its scope. */

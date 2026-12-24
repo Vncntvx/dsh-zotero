@@ -1,7 +1,7 @@
 {
-  "pin": "dsh-v0.3.0-rc.4",
+  "pin": "dsh-v0.4.0-alpha.1",
   "source": "packages/client/*/package.json (plus @types/* from the root manifest) at the pin tag",
-  "note": "Extract after a pin bump with: node scripts/extract-mirrored-deps.mjs 0.3.0-rc.4",
+  "note": "Extract after a pin bump with: node scripts/extract-mirrored-deps.mjs 0.4.0-alpha.1",
   "declarations": {
     "@codemirror/commands": ["^6.11.1"],
     "@codemirror/language": ["^6.13.1"],
@@ -42,6 +42,7 @@
     "@deepseek-ai/dsh-client-ui-action-cards": ["workspace:*"],
     "@deepseek-ai/dsh-client-ui-approval": ["workspace:*"],
     "@deepseek-ai/dsh-client-ui-chat": ["workspace:*"],
+    "@deepseek-ai/dsh-client-ui-code-viewer": ["workspace:*"],
     "@deepseek-ai/dsh-client-ui-commands": ["workspace:*"],
     "@deepseek-ai/dsh-client-ui-context-menu": ["workspace:*"],
     "@deepseek-ai/dsh-client-ui-conversation": ["workspace:*"],
@@ -140,7 +141,6 @@
     "@deepseek-ai/dsh-tool-terminal": ["workspace:*"],
     "@deepseek-ai/dsh-tool-testkit": ["workspace:*"],
     "@deepseek-ai/dsh-tool-todo": ["workspace:*"],
-    "@deepseek-ai/dsh-tool-workflow": ["workspace:*"],
     "@deepseek-ai/dsh-tools": ["workspace:*"],
     "@deepseek-ai/dsh-typert-protocol": ["workspace:*"],
     "@deepseek-ai/dsh-typert-registry": ["workspace:*"],
@@ -154,7 +154,6 @@
     "@deepseek-ai/dsh-util-workspace-path": ["workspace:*"],
     "@deepseek-ai/dsh-web": ["workspace:*"],
     "@deepseek-ai/dsh-web-app": ["workspace:*"],
-    "@deepseek-ai/dsh-workflow": ["workspace:*"],
     "@deepseek-ai/dsh-working-directory": ["workspace:*"],
     "@deepseek-ai/dsh-workspace": ["workspace:*"],
     "@deepseek-ai/dsh-workspace-changes": ["workspace:*"],

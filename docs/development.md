@@ -37,7 +37,7 @@ npm run harness:check
 
 本地验证时，将 sibling 检出到 `dsh-v<pin>` 后再运行 `npm run link:local-harness`；链接后运行 `node scripts/harness-state.mjs --strict`，确认没有过期产物并查看 sibling HEAD 的对齐提示。
 
-`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.3.0-rc.4 <0.4.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
+`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.4.0-alpha.1 <0.5.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
 
 升级时还要复核本仓库镜像的上游语义。
 
@@ -52,7 +52,7 @@ git -C ../deepseek-harness show "dsh-v$pin:packages/core/agent/src/index.ts" | r
 
 客户端 bundle 按上游 `meta.stylesheets` 交接样式，`build-client` 在样式表缺失或改形状时报错。`isSettledTool` 由上游 `@deepseek-ai/dsh-client-ui-chat/client` 公开导出，`resultText` 没有公开入口，两个镜像都在 host 半被复用，因此不能改成值导入。上游实现若有变化（尤其是"空内容 + 错误"的回退、"preparing" 的判定），同步 `tests/client/presenters.spec.ts` 的退化矩阵。
 
-本仓库的测试支撑层调用 `ctx.agents.register(agent)`（`tests/host/support/enrichment-parse-endpoints.ts`、`tests/host/support/enrichment-parse-jobs.ts`）。`0.3.0-rc.4` 的标签只有 `AgentRegistry.register(agent)`；`registerTestAgent(ctx, agent)`（`@deepseek-ai/dsh-agent-loop-testkit`）出现在 tag 之后的主干 testkit。当前不改；当目标标签不再导出 `register(agent` 而 testkit 导出 `registerTestAgent` 时，把这两处改成 `registerTestAgent(ctx, agent)`，不要保留兼容分支。
+测试支撑层在 `tests/host/support/enrichment-parse-endpoints.ts` 和 `tests/host/support/enrichment-parse-jobs.ts` 中调用 `registerTestAgent(ctx, agent)`（来自 `@deepseek-ai/dsh-agent-loop-testkit`）。目标 pin 已移除 `AgentRegistry.register`，两处调用统一使用新 API。
 
 升级时复核客户端注册与渲染器的 `meta.stylesheets` 契约：构建检查 bundle 元数据，浏览器冒烟检查宿主渲染器是否应用设置页样式。凭据由已挂载的 credentials 服务解析，该服务要为已配置的引用提供值。
 

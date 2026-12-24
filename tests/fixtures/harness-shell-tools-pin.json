@@ -1,5 +1,5 @@
 {
-  "pin": "dsh-v0.3.0-rc.4",
+  "pin": "dsh-v0.4.0-alpha.1",
   "extractedFrom": [
     "packages/shell/tool-bash/src/index.ts",
     "packages/shell/tool-pwsh/src/index.ts",

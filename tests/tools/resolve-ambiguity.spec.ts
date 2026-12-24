@@ -1,5 +1,6 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { AgentRegistry, type Agent } from '@deepseek-ai/dsh-agent'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import UserQuestions, { type AskUserQuestionRequest } from '@deepseek-ai/dsh-user-questions'
 import { afterEach, expect, it } from 'vitest'
 import { setupHostLane, expectValue, type HostLane } from '../helpers/lanes/host-lane.js'
@@ -46,14 +47,13 @@ async function composeAnswerer(
             },
           },
         } as unknown as Agent
-        ctx.agents.register(agent)
+        await registerTestAgent(ctx, agent)
         ctx.on('user-questions/request', async (request) => answer(request), { global: true })
       },
     },
   )
   return { lane, agent: agent! }
 }
-
 function collection(key: string, name: string, parentCollection?: string) {
   return { key, version: 10, data: { name, ...(parentCollection ? { parentCollection } : {}) } }
 }

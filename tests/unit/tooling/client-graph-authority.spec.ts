@@ -281,16 +281,14 @@ describe('client graph authority', () => {
 
   it('allows an inline-safe harness subpath through a real build', async () => {
     const result = await authorityBuild(
-      `import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'\nexport default { apply() {}, inject: [], selectSessionDirectory }\n`,
+      `import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'\nexport default { apply() {}, inject: [], resolveWorkspacePath }\n`,
     )
     const keys = Object.keys(result.metafile.inputs).map((key) => key.replaceAll('\\', '/'))
-    expect(keys.some((key) => /dsh-api-session-controller\/.*\/directories\.js$/.test(key))).toBe(
-      true,
-    )
+    expect(keys.some((key) => /dsh-util-workspace-path\/.*\/index\.js$/.test(key))).toBe(true)
     expect(
       clientGraphViolations(
         result.metafile.inputs,
-        new Set(['@deepseek-ai/dsh-api-session-controller']),
+        new Set(['@deepseek-ai/dsh-util-workspace-path']),
       ),
     ).toEqual([])
   })
@@ -300,20 +298,18 @@ describe('client graph authority', () => {
     expect(isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-client-ui-primitives/client')).toBe(
       true,
     )
-    expect(
-      isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-api-session-controller/client/directories'),
-    ).toBe(true)
+    expect(isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-util-workspace-path')).toBe(true)
     expect(isAllowedHarnessClientSpecifier('@deepseek-ai/dsh-api-session-controller/client')).toBe(
       false,
     )
   })
 
-  it('rejects a non-inline-safe harness subpath even beside an allowed subpath of the same package', async () => {
+  it('rejects a non-inline-safe harness subpath even beside an allowed subpath', async () => {
     await expect(
       authorityBuild(
-        `import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'\n` +
+        `import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'\n` +
           `import '@deepseek-ai/dsh-api-session-controller/client'\n` +
-          `export default { apply() {}, inject: [], selectSessionDirectory }\n`,
+          `export default { apply() {}, inject: [], resolveWorkspacePath }\n`,
       ),
     ).rejects.toThrow(/client graph.*@deepseek-ai\/dsh-api-session-controller\/client/i)
   })
@@ -348,7 +344,7 @@ describe('pinned harness inline-safe table', () => {
       '@deepseek-ai/dsh-plugin-manager/registry',
       '@deepseek-ai/dsh-agent-preset-registry/display',
       '@deepseek-ai/dsh-api-workspace-controller/default-workspace',
-      '@deepseek-ai/dsh-api-session-controller/client/directories',
+      '@deepseek-ai/dsh-plugin-manager/catalog',
       '@deepseek-ai/dsh-spill-policy/notice',
       '@deepseek-ai/dsh-anything/remote',
       '@deepseek-ai/cosmokit',

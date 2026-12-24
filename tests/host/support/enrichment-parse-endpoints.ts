@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 /** Parsing endpoint composition: real host/domain services, controlled Session controller and HTTP. */
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent, type Inbox, type Model } from '@deepseek-ai/dsh-agent'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import RemoteAccessService, { type RemoteAccessBinding } from '@deepseek-ai/dsh-api-remote-access'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -53,7 +54,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'parse-endpoint-guest': { readonly kind: 'parse-endpoint-guest' }
   }
 }
-
 export function startRequest(
   target: ZoteroParseTargetView = { kind: 'url', url: DOCUMENT_URL },
 ): ZoteroStartDocumentParseRequestView {
@@ -67,7 +67,6 @@ export function endpointRequest(method: ParseEndpoint, sessionId: string = OWNER
       ? { sessionId, op: 'inspect', target: request.target }
       : { sessionId, operationId: OPERATION_ID }
 }
-
 /** A public idle Agent handle with real Session, registry identity and owned Cordis lifecycle. */
 async function registerIdleAgent(ctx: Context, id: SessionId) {
   const fiber = ctx.plugin({ inject: ['agents'], apply() {} })
@@ -102,9 +101,10 @@ async function registerIdleAgent(ctx: Context, id: SessionId) {
     inject: vi.fn(),
     cancel: vi.fn(),
     whenIdle: async () => {},
+    wake() {},
     runMaintenance: async (task) => await task(new AbortController().signal),
   }
-  await fiber.ctx.agents.register(agent)
+  await registerTestAgent(fiber.ctx, agent)
   return agent
 }
 
