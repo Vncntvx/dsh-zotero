@@ -5,7 +5,7 @@
  * the term-overlap ranker. Stage 4 swaps the ranker this lane passes in and
  * asserts the same thresholds; no assertion here is skipped.
  *
- * The lane ranks through `bm25EvidenceRanker`, as `zotero_retrieve` does, so
+ * The lane ranks through `createBm25EvidenceRanker()`, as `zotero_retrieve` does, so
  * the baseline describes the shipped path. It agrees with `rankChunks`: the
  * fused value is strictly monotone in BM25 position and both break ties by
  * chunk index, so the committed numbers do not change.
@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { rankChunks } from '../../../src/evidence.js'
-import { bm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
 import {
   measureRecall,
   MRR_TARGET,
@@ -37,7 +37,7 @@ const baseline = JSON.parse(
 
 /** Rank one case through the strategy `zotero_retrieve` uses. */
 async function rankLocal(item: RecallCase): Promise<readonly { index: number; score: number }[]> {
-  const result = await bm25EvidenceRanker.rank({
+  const result = await createBm25EvidenceRanker().rank({
     query: item.query,
     chunks: item.passages.map((text, index) => ({ text, index })),
   })

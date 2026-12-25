@@ -54,7 +54,7 @@ export const SCHOLARLY_RESEARCH_SOP_IDS = [
 
 export const RESEARCH_LEAF_SOPS = [...CORE_RESEARCH_SOP_IDS, ...SCHOLARLY_RESEARCH_SOP_IDS] as const
 
-const leafSops = new Set<string>(RESEARCH_LEAF_SOPS)
+const leafSops: ReadonlySet<string> = new Set<string>(RESEARCH_LEAF_SOPS)
 
 export function isResearchLeafSop(name: string): boolean {
   return leafSops.has(name.replace(/^zotero-/, ''))

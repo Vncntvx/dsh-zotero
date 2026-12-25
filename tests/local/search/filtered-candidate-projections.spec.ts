@@ -1,6 +1,10 @@
 /** Paging one filter reuses its projection; old filter variants remain bounded per scan. */
 import { expect, it } from 'vitest'
-import { filteredCandidatesOf, type FilteredIndex } from '../../../src/local/search-index.js'
+import {
+  createSearchIndexCaches,
+  filteredCandidatesOf,
+  type FilteredIndex,
+} from '../../../src/local/search-index.js'
 import type { ZoteroSearchRequest } from '../../../src/types.js'
 
 const request: ZoteroSearchRequest = {
@@ -25,12 +29,13 @@ it('reuses the accepted candidate set across offsets and isolates a new scan ide
     })),
     fetchedAt: 0,
   }
-  const first = filteredCandidatesOf(index, request)
+  const cache = createSearchIndexCaches()
+  const first = filteredCandidatesOf(index, request, cache)
   const firstReads = reads
   expect(first).toHaveLength(500)
-  expect(filteredCandidatesOf(index, { ...request, offset: 20 })).toBe(first)
+  expect(filteredCandidatesOf(index, { ...request, offset: 20 }, cache)).toBe(first)
   expect(reads).toBe(firstReads)
-  expect(filteredCandidatesOf({ ...index }, request)).not.toBe(first)
+  expect(filteredCandidatesOf({ ...index }, request, cache)).not.toBe(first)
   expect(reads).toBeGreaterThan(firstReads)
 })
 
@@ -39,12 +44,13 @@ it('retains four recent variants and evicts the least recently used projection',
     candidates: [{ key: 'one', year: 2024, hasAttachment: true }],
     fetchedAt: 0,
   }
-  const first = filteredCandidatesOf(index, request)
-  const old = filteredCandidatesOf(index, { ...request, yearFrom: 2021 })
-  for (const yearFrom of [2022, 2023]) filteredCandidatesOf(index, { ...request, yearFrom })
-  expect(filteredCandidatesOf(index, request)).toBe(first)
-  filteredCandidatesOf(index, { ...request, yearFrom: 2024 })
-  expect(filteredCandidatesOf(index, request)).toBe(first)
-  expect(filteredCandidatesOf(index, { ...request, yearFrom: 2021 })).not.toBe(old)
-  expect(filteredCandidatesOf(index, { ...request, hasAttachment: false })).toEqual([])
+  const cache = createSearchIndexCaches()
+  const first = filteredCandidatesOf(index, request, cache)
+  const old = filteredCandidatesOf(index, { ...request, yearFrom: 2021 }, cache)
+  for (const yearFrom of [2022, 2023]) filteredCandidatesOf(index, { ...request, yearFrom }, cache)
+  expect(filteredCandidatesOf(index, request, cache)).toBe(first)
+  filteredCandidatesOf(index, { ...request, yearFrom: 2024 }, cache)
+  expect(filteredCandidatesOf(index, request, cache)).toBe(first)
+  expect(filteredCandidatesOf(index, { ...request, yearFrom: 2021 }, cache)).not.toBe(old)
+  expect(filteredCandidatesOf(index, { ...request, hasAttachment: false }, cache)).toEqual([])
 })

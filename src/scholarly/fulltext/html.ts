@@ -1,7 +1,7 @@
 /** Structural academic HTML conversion; invisible subtrees never enter scholarly evidence. */
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 
-const HIDDEN_TAGS = new Set([
+const HIDDEN_TAGS: ReadonlySet<string> = new Set([
   'script',
   'style',
   'nav',
@@ -13,7 +13,7 @@ const HIDDEN_TAGS = new Set([
   'object',
   'embed',
 ])
-const BLOCK_TAGS = new Set([
+const BLOCK_TAGS: ReadonlySet<string> = new Set([
   'p',
   'div',
   'section',

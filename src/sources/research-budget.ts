@@ -2,13 +2,13 @@ import { z } from 'zod'
 import { asRecord } from '../json.js'
 import type { ResearchCommit } from './research-model.js'
 
-const discovery = new Map<string, number>([
+const discovery: ReadonlyMap<string, number> = new Map<string, number>([
   ['zotero_search', 10],
   ['zotero_search_parsed', 8],
   ['scholarly_search', 8],
   ['scholarly_citations', 10],
 ])
-const reads = new Set([
+const reads: ReadonlySet<string> = new Set([
   'zotero_get',
   'zotero_get_batch',
   'zotero_match_references',

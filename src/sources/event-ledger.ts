@@ -85,16 +85,26 @@ export function emptyLedgerState(): SourceLedgerState {
 
 type FactChunk = ChunkedList<LedgerBlockFact>
 
-const chunkCounts = new WeakMap<FactChunk, number>()
-const dispatchesByHead = new WeakMap<FactChunk, Set<string>>()
+/** Per-projection/caller cache for chunk counts and tracked-call sets. */
+export interface EventLedgerCache {
+  chunkCounts: WeakMap<FactChunk, number>
+  dispatchesByHead: WeakMap<FactChunk, Set<string>>
+}
+
+export function createEventLedgerCache(): EventLedgerCache {
+  return { chunkCounts: new WeakMap(), dispatchesByHead: new WeakMap() }
+}
 
 /** Get the fact count from the closest counted chunk, including after checkpoint restore. */
-export function blockCountOf(state: SourceLedgerState): number {
+export function blockCountOf(
+  state: SourceLedgerState,
+  cache: EventLedgerCache = createEventLedgerCache(),
+): number {
   const uncached: FactChunk[] = []
   let chunk = state.blockChunks
   let count = 0
   while (chunk !== undefined) {
-    const prior = chunkCounts.get(chunk)
+    const prior = cache.chunkCounts.get(chunk)
     if (prior !== undefined) {
       count = prior
       break
@@ -105,7 +115,7 @@ export function blockCountOf(state: SourceLedgerState): number {
   for (let at = uncached.length - 1; at >= 0; at--) {
     const node = uncached[at]!
     count += node.values.length
-    chunkCounts.set(node, count)
+    cache.chunkCounts.set(node, count)
   }
   return count
 }
@@ -124,15 +134,15 @@ export function appendedFactOf(
   return next.blockChunks?.values.at(-1)
 }
 
-function dispatchesOf(head: FactChunk | undefined): Set<string> {
+function dispatchesOf(head: FactChunk | undefined, cache: EventLedgerCache): Set<string> {
   if (head === undefined) return new Set()
-  const cached = dispatchesByHead.get(head)
+  const cached = cache.dispatchesByHead.get(head)
   if (cached !== undefined) return cached
   const dispatches = new Set<string>()
   for (let chunk: FactChunk | undefined = head; chunk !== undefined; chunk = chunk.previous) {
     for (const fact of chunk.values) if (fact.tracked === true) dispatches.add(fact.callId)
   }
-  dispatchesByHead.set(head, dispatches)
+  cache.dispatchesByHead.set(head, dispatches)
   return dispatches
 }
 
@@ -249,7 +259,8 @@ function record(
   state: SourceLedgerState,
   block: SettledToolBlock,
   tracked: boolean,
-  location?: SettledToolBlock['location'],
+  location: SettledToolBlock['location'] | undefined,
+  cache: EventLedgerCache,
 ): SourceLedgerState {
   if (!belongsInTrail(block)) return state
   const receipt = receiptOf(block)
@@ -278,7 +289,7 @@ function record(
       researchBudget = activateBudget(researchBudget, meta['researchActivation'])
   }
   const previous = state.blockChunks
-  const dispatches = dispatchesOf(previous)
+  const dispatches = dispatchesOf(previous, cache)
   if (dispatches.has(block.callId)) return state
   const fact: LedgerBlockFact = {
     callId: block.callId,
@@ -299,12 +310,12 @@ function record(
     ...(tracked ? { tracked: true } : {}),
   }
   const blockChunks = appendChunkedList(previous, fact)
-  chunkCounts.set(blockChunks, blockCountOf(state) + 1)
+  cache.chunkCounts.set(blockChunks, blockCountOf(state, cache) + 1)
   // Transfer ownership to the new head. An earlier head or a restored
   // checkpoint derives its own set on first append, so branches cannot share mutations.
-  if (previous !== undefined) dispatchesByHead.delete(previous)
+  if (previous !== undefined) cache.dispatchesByHead.delete(previous)
   if (tracked) dispatches.add(block.callId)
-  dispatchesByHead.set(blockChunks, dispatches)
+  cache.dispatchesByHead.set(blockChunks, dispatches)
   return { ...state, blockChunks, ...(researchBudget && { researchBudget }) }
 }
 
@@ -319,13 +330,14 @@ function record(
  * @returns the next state, or the same reference when nothing changed.
  */
 export function foldLedgerEvent(state: SourceLedgerState, event: SessionEvent): SourceLedgerState {
-  return foldLocatedLedgerEvent(state, event, undefined)
+  return foldLocatedLedgerEvent(state, event, undefined, createEventLedgerCache())
 }
 
 export function foldLocatedLedgerEvent(
   state: SourceLedgerState,
   event: SessionEvent,
   location?: SettledToolBlock['location'],
+  cache: EventLedgerCache = createEventLedgerCache(),
 ): SourceLedgerState {
   const raw = asEvent(event)
   switch (raw.type) {
@@ -415,7 +427,7 @@ export function foldLocatedLedgerEvent(
       }
       const pendingNext = { ...state.pending }
       delete pendingNext[callId]
-      return record({ ...state, pending: pendingNext }, block, false, location)
+      return record({ ...state, pending: pendingNext }, block, false, location, cache)
     }
     case 'tool/ptc-dispatch-start': {
       const callId = asString(raw.data['subCallId'])
@@ -465,7 +477,7 @@ export function foldLocatedLedgerEvent(
       }
       const pendingNext = { ...state.pending }
       delete pendingNext[callId]
-      return record({ ...state, pending: pendingNext }, block, true, location)
+      return record({ ...state, pending: pendingNext }, block, true, location, cache)
     }
     default:
       return state

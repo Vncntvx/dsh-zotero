@@ -8,7 +8,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bm25EvidenceRanker, type EvidenceRankRequest } from '../../../src/local/evidence-ranker.js'
+import {
+  createBm25EvidenceRanker,
+  type EvidenceRankRequest,
+} from '../../../src/local/evidence-ranker.js'
 import { ScholarlyTextStore } from '../../../src/scholarly/fulltext/store.js'
 import { createScholarlyReadTool } from '../../../src/scholarly/tools/index.js'
 import { EXEC_CONTEXT, createMockHost, createMockHttp } from '../../helpers/scholarly-runtime.js'
@@ -48,7 +51,7 @@ describe('scholarly_read ranking scope', () => {
       },
       rank: async (request: EvidenceRankRequest) => {
         order.push(request.scope === handle ? 'rank:scoped' : 'rank:unscoped')
-        return await bm25EvidenceRanker.rank(request)
+        return await createBm25EvidenceRanker().rank(request)
       },
     }
     const host = createMockHost(createMockHttp(() => new Response('{}')))

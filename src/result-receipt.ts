@@ -22,8 +22,12 @@ export const RESULT_RECEIPT_REQUIRED_KEYS = [
   'file',
 ] as const
 const RESULT_FILE_REQUIRED_KEYS = ['attachmentId', 'name', 'bytes'] as const
-const RECEIPT_KEYS = new Set<string>([...RESULT_RECEIPT_REQUIRED_KEYS, 'jobId', 'facts'])
-const FILE_KEYS = new Set<string>(RESULT_FILE_REQUIRED_KEYS)
+const RECEIPT_KEYS: ReadonlySet<string> = new Set<string>([
+  ...RESULT_RECEIPT_REQUIRED_KEYS,
+  'jobId',
+  'facts',
+])
+const FILE_KEYS: ReadonlySet<string> = new Set<string>(RESULT_FILE_REQUIRED_KEYS)
 export const SCHOLARLY_RESULT_TOOLS: ReadonlySet<string> = new Set([
   'scholarly_search',
   'scholarly_read',

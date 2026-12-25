@@ -121,6 +121,7 @@ export async function runSearch(
   signal: AbortSignal | undefined,
   options: ZoteroSearchOptions,
 ): Promise<ZoteroSearchResult> {
+  const caches = deps.searchCaches
   if (request.includeTrashed && request.scope.kind !== 'library') {
     throw new ZoteroError(INCLUDE_TRASHED_SCOPE_MESSAGE, ZOTERO_INVALID_ARGUMENT)
   }
@@ -221,7 +222,7 @@ export async function runSearch(
           if (
             note.key === undefined ||
             seen.has(note.key) ||
-            !noteRowMatches(note, terms, request, scope.collectionKey)
+            !noteRowMatches(note, terms, request, scope.collectionKey, caches)
           )
             return []
           seen.add(note.key)
@@ -466,7 +467,7 @@ async function readFilteredPage(
       pageKeys = page.keys
       total = page.total
     } else {
-      const filtered = filteredCandidatesOf(pageIndex, request)
+      const filtered = filteredCandidatesOf(pageIndex, request, caches)
       total = filtered.length
       pageKeys = filtered
         .slice(request.offset, request.offset + request.limit)
@@ -1042,13 +1043,12 @@ function noteIndexOf(value: unknown): NoteIndex | undefined {
   return value as NoteIndex
 }
 
-const noteTerms = new WeakMap<IndexedNote, ReadonlySet<string>>()
-
 function noteRowMatches(
   note: IndexedNote,
   terms: readonly string[],
   request: ZoteroSearchRequest,
   collectionKey: string | undefined,
+  cache: SearchIndexCaches,
 ): boolean {
   if (collectionKey !== undefined && note.parentKey === undefined) {
     if (!note.collections.includes(collectionKey)) return false
@@ -1074,10 +1074,10 @@ function noteRowMatches(
   }
   // The note side is tokenized exactly as the query terms were, so a note
   // the server-side search matched by token is not missed here.
-  let tokens = noteTerms.get(note)
+  let tokens = cache.noteTerms.get(note)
   if (tokens === undefined) {
     tokens = new Set(note.tokens)
-    noteTerms.set(note, tokens)
+    cache.noteTerms.set(note, tokens)
   }
   return terms.every((term) => tokens.has(term))
 }

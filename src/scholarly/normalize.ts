@@ -20,7 +20,7 @@ export function titleKey(title: string): string {
     .trim()
 }
 
-export const SCHOLARLY_STOPWORDS = new Set([
+export const SCHOLARLY_STOPWORDS: ReadonlySet<string> = new Set([
   'a',
   'an',
   'the',

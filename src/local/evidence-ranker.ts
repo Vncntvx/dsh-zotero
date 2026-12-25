@@ -28,7 +28,14 @@ import { createHash } from 'node:crypto'
 import { LRUCache } from 'lru-cache'
 import { ZOTERO_RRF_K } from '../constants.js'
 import { requireEvidenceQueryWithinLimit } from '../evidence-query.js'
-import { prepareCorpus, queryTermsOf, scorePrepared, type EvidenceChunk } from '../evidence.js'
+import {
+  createTextTokenizer,
+  prepareCorpus,
+  queryTermsOf,
+  scorePrepared,
+  type EvidenceChunk,
+  type TextTokenizer,
+} from '../evidence.js'
 import type { EvidenceMatchKind } from '../evidence-item.js'
 
 export type { EvidenceMatchKind }
@@ -132,6 +139,8 @@ export interface EvidenceRanker {
    * the words" vs "nothing matched the words or the meaning").
    */
   rank(request: EvidenceRankRequest): Promise<EvidenceRankResult>
+  /** Release any caches owned by this ranker. */
+  readonly dispose?: () => void
 }
 
 /** Which scoring routes a ranking call actually ran. */
@@ -190,25 +199,47 @@ export function queryTermsAcross(query: string, variants?: readonly string[]): s
 /** One route's per-chunk values, keyed by the caller's chunk index. */
 export type RouteScores = ReadonlyMap<number, number>
 
-const preparedCorpora = new LRUCache<string, ReturnType<typeof prepareCorpus>>({
-  max: 8,
-  maxSize: 1_000_000,
-})
+export interface LexicalScorer {
+  readonly tokenizer: TextTokenizer
+  routeScores(texts: readonly string[], chunks: readonly EvidenceChunk[]): RouteScores
+  dispose(): void
+}
 
-function corpusOf(chunks: readonly EvidenceChunk[]): ReturnType<typeof prepareCorpus> {
-  const size = chunks.reduce((total, chunk) => total + chunk.text.length + 32, 0)
-  if (size === 0 || size > 1_000_000) return prepareCorpus(chunks)
-  const hash = createHash('sha256')
-  for (const chunk of chunks) {
-    hash.update(`${chunk.index}:${chunk.text.length}:`)
-    hash.update(chunk.text, 'utf16le')
+/** One bounded corpus cache and tokenizer owned by a single ranker/provider. */
+export function createLexicalScorer(): LexicalScorer {
+  const tokenizer = createTextTokenizer()
+  const preparedCorpora = new LRUCache<string, ReturnType<typeof prepareCorpus>>({
+    max: 8,
+    maxSize: 1_000_000,
+  })
+  const corpusOf = (chunks: readonly EvidenceChunk[]): ReturnType<typeof prepareCorpus> => {
+    const size = chunks.reduce((total, chunk) => total + chunk.text.length + 32, 0)
+    if (size === 0 || size > 1_000_000) return prepareCorpus(chunks, tokenizer)
+    const hash = createHash('sha256')
+    for (const chunk of chunks) {
+      hash.update(`${chunk.index}:${chunk.text.length}:`)
+      hash.update(chunk.text, 'utf16le')
+    }
+    const key = hash.digest('hex')
+    const cached = preparedCorpora.get(key)
+    if (cached !== undefined) return cached
+    const corpus = prepareCorpus(chunks, tokenizer)
+    preparedCorpora.set(key, corpus, { size })
+    return corpus
   }
-  const key = hash.digest('hex')
-  const cached = preparedCorpora.get(key)
-  if (cached !== undefined) return cached
-  const corpus = prepareCorpus(chunks)
-  preparedCorpora.set(key, corpus, { size })
-  return corpus
+  const routeScores = (texts: readonly string[], chunks: readonly EvidenceChunk[]): RouteScores => {
+    const corpus = corpusOf(chunks)
+    const best = new Map<number, number>()
+    for (const text of texts) {
+      for (const entry of scorePrepared(text, corpus, tokenizer)) {
+        if (entry.score <= 0) continue
+        const current = best.get(entry.index)
+        if (current === undefined || entry.score > current) best.set(entry.index, entry.score)
+      }
+    }
+    return best
+  }
+  return { tokenizer, routeScores, dispose: () => preparedCorpora.clear() }
 }
 
 /**
@@ -224,18 +255,9 @@ function corpusOf(chunks: readonly EvidenceChunk[]): ReturnType<typeof prepareCo
 export function lexicalRouteScores(
   texts: readonly string[],
   chunks: readonly EvidenceChunk[],
+  scorer: LexicalScorer = createLexicalScorer(),
 ): RouteScores {
-  // One tokenization of the corpus, however many paraphrases score against it.
-  const corpus = corpusOf(chunks)
-  const best = new Map<number, number>()
-  for (const text of texts) {
-    for (const entry of scorePrepared(text, corpus)) {
-      if (entry.score <= 0) continue
-      const current = best.get(entry.index)
-      if (current === undefined || entry.score > current) best.set(entry.index, entry.score)
-    }
-  }
-  return best
+  return scorer.routeScores(texts, chunks)
 }
 
 /**
@@ -318,16 +340,20 @@ export function fuseEvidenceRoutes(
  * instead of throwing synchronously into the caller's stack. Cancellation
  * rejects like any other strategy.
  */
-export const bm25EvidenceRanker: EvidenceRanker = {
-  async rank(request: EvidenceRankRequest): Promise<EvidenceRankResult> {
-    request.signal?.throwIfAborted()
-    assertUniqueChunkIndexes(request.chunks)
-    const texts = queryTextsOf(request.query, request.queryVariants)
-    if (texts.length === 0 || request.chunks.length === 0) {
-      return { matches: [], routes: ['lexical'] }
-    }
-    const best = lexicalRouteScores(texts, request.chunks)
-    request.signal?.throwIfAborted()
-    return { matches: fuseEvidenceRoutes(best, undefined), routes: ['lexical'] }
-  },
+export function createBm25EvidenceRanker(): EvidenceRanker & { dispose(): void } {
+  const scorer = createLexicalScorer()
+  return {
+    async rank(request: EvidenceRankRequest): Promise<EvidenceRankResult> {
+      request.signal?.throwIfAborted()
+      assertUniqueChunkIndexes(request.chunks)
+      const texts = queryTextsOf(request.query, request.queryVariants)
+      if (texts.length === 0 || request.chunks.length === 0) {
+        return { matches: [], routes: ['lexical'] }
+      }
+      const best = scorer.routeScores(texts, request.chunks)
+      request.signal?.throwIfAborted()
+      return { matches: fuseEvidenceRoutes(best, undefined), routes: ['lexical'] }
+    },
+    dispose: () => scorer.dispose(),
+  }
 }

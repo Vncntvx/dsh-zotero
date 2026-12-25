@@ -107,7 +107,7 @@
 - **为什么是妥协**：本地闭包层重复了部分宿主契约；动态后台参数只在实际注册时可用。
 - **上游期望**：宿主公开封闭参数根的 DSL。
 - **复核触发**：工具 DSL、执行管线、参数错误类型、新增工具或动态参数。
-- **验证**：`tool-parameter-closure`（全部 31 个真实注册，含 parsed-search 时 32 个，以及零副作用拒绝）、`parameter-correction`、工具与 scholarly 行为测试。
+- **验证**：`tool-parameter-closure`（全部 32 个真实注册，含 parsed-search 时 33 个，以及零副作用拒绝）、`parameter-correction`、工具与 scholarly 行为测试。
 - **后续处理**：直接用宿主能力，删除本地根参数拒绝分支。
 
 ## DN-29：公开测试支持与注册表入口差异

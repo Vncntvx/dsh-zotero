@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { chunkText } from '../../../src/evidence.js'
-import { bm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
 import { rankPassages } from '../../../src/scholarly/fulltext/evidence-bridge.js'
 import {
   measureRecall,
@@ -47,7 +47,7 @@ async function rankScholarly(
     SCHOLARLY_CHUNK_WORDS,
   )
   const { passages: ranked } = await rankPassages({
-    ranker: bm25EvidenceRanker,
+    ranker: createBm25EvidenceRanker(),
     text,
     query: item.query,
     limit: item.passages.length,

@@ -233,16 +233,15 @@ export async function probeAttachmentParents(
   return new Set(batches.flatMap((parents) => [...parents]))
 }
 
-/** A scan has at most four live filter projections; WeakMap ownership follows its eviction. */
-const filteredProjections = new WeakMap<FilteredIndex, Map<string, readonly FilteredCandidate[]>>()
-
+/** A scan has at most four live filter projections, owned by one provider cache set. */
 export function filteredCandidatesOf(
   index: FilteredIndex,
   request: ZoteroSearchRequest,
+  cache: SearchIndexCaches,
 ): readonly FilteredCandidate[] {
   const key = JSON.stringify([request.yearFrom, request.yearTo, request.hasAttachment])
   const projections =
-    filteredProjections.get(index) ?? new Map<string, readonly FilteredCandidate[]>()
+    cache.filteredProjections.get(index) ?? new Map<string, readonly FilteredCandidate[]>()
   const cached = projections.get(key)
   if (cached !== undefined) {
     projections.delete(key)
@@ -259,7 +258,7 @@ export function filteredCandidatesOf(
   )
   if (projections.size === 4) projections.delete(projections.keys().next().value!)
   projections.set(key, candidates)
-  filteredProjections.set(index, projections)
+  cache.filteredProjections.set(index, projections)
   return candidates
 }
 
@@ -437,6 +436,8 @@ export interface SearchIndexCaches {
   readonly validationInFlight: Map<string, SharedOperation<boolean>>
   nextRowScope(): number
   readonly notes: LruTtlCache<NoteIndex>
+  readonly filteredProjections: WeakMap<FilteredIndex, Map<string, readonly FilteredCandidate[]>>
+  readonly noteTerms: WeakMap<IndexedNote, ReadonlySet<string>>
 }
 
 export function createSearchIndexCaches(root?: string): SearchIndexCaches {
@@ -455,6 +456,8 @@ export function createSearchIndexCaches(root?: string): SearchIndexCaches {
     validationInFlight: new Map(),
     nextRowScope: () => ++rowScope,
     notes: new LruTtlCache(4, SEARCH_INDEX_TTL_MS),
+    filteredProjections: new WeakMap(),
+    noteTerms: new WeakMap(),
     ...(root === undefined ? {} : { persistent: new FilteredSearchIndexStore(root) }),
   }
 }

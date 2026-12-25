@@ -12,6 +12,7 @@ import { requireZoteroService } from './service.js'
 import { researchOriginRequestSchema } from './wire-schemas.js'
 import {
   appendedFactOf,
+  createEventLedgerCache,
   emptyLedgerState,
   foldLocatedLedgerEvent,
   settledBlockOf,
@@ -151,6 +152,7 @@ async function findCall(
   const count = direct ? (callSeq === knownSeq ? 1 : 2) : ceiling
   if (count > budget.remaining) return { kind: 'budget' as const }
   budget.remaining -= count
+  const ledgerCache = createEventLedgerCache()
   let ledger = emptyLedgerState()
   const evidence = new ResearchIndex()
   let match: Call | undefined
@@ -168,6 +170,7 @@ async function findCall(
         ledger,
         event,
         event.seq < observation.inheritedEventCount ? { ...location, inherited: true } : location,
+        ledgerCache,
       )
       const fact = appendedFactOf(ledger, next)
       ledger = next

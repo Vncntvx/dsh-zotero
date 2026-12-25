@@ -111,7 +111,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/workspace/ExportsLens.spec.tsx': 505,
   'tests/client/workspace/SourceAuditPanel.spec.tsx': 407,
   'tests/client/workspace/SourceEvidence.spec.tsx': 589,
-  'tests/host/doc-examples.spec.ts': 515,
+  'tests/host/doc-examples.spec.ts': 510,
   'tests/host/enrichment-api-contract.spec.ts': 464,
   'tests/host/enrichment-artifact-store.spec.ts': 410,
   'tests/host/enrichment-parse-endpoints.spec.ts': 406,
@@ -965,6 +965,92 @@ function checkFetchOwnership() {
   }
 }
 
+/**
+ * Mutable module-scope caches or test-only global cleanup functions in one source file.
+ * Owners must hold their caches as instance fields so two Cordis contexts or reader
+ * scopes never share state; immutable lookup tables are typed ReadonlySet/ReadonlyMap.
+ * @param {string} rel - repo-relative path.
+ * @param {string} source - file content.
+ * @returns {string[]} one formatted violation per offending module declaration.
+ */
+export function moduleStateIssuesOf(rel, source) {
+  /** @type {string[]} */
+  const issues = []
+  const mutableCollections = new Set([
+    'Map',
+    'Set',
+    'WeakMap',
+    'WeakSet',
+    'LRUCache',
+    'ConcurrencyGate',
+  ])
+  for (const { node, parent } of /** @type {ReadonlyArray<{ node: any, parent: any }>} */ (
+    sourceNodes(source)
+  )) {
+    if (parent?.type !== 'Program' && parent?.type !== null) continue
+    if (node.type === 'VariableDeclaration' && node.kind !== 'const') {
+      issues.push(
+        `${rel}:${node.loc.start.line} module-level ${node.kind} is mutable state — own it on the service/scope instance`,
+      )
+      continue
+    }
+    if (node.type !== 'VariableDeclaration') continue
+    for (const declarator of node.declarations ?? []) {
+      const init = declarator.init
+      if (init?.type !== 'NewExpression') continue
+      const name = init.callee?.type === 'Identifier' ? init.callee.name : undefined
+      if (name === undefined || !mutableCollections.has(name)) continue
+      const annotation = declarator.id?.typeAnnotation?.typeAnnotation
+      const typeName =
+        annotation?.type === 'TSTypeReference' && annotation.typeName?.type === 'Identifier'
+          ? annotation.typeName.name
+          : undefined
+      if (typeName === 'ReadonlySet' || typeName === 'ReadonlyMap') continue
+      issues.push(
+        `${rel}:${node.loc.start.line} module-level ${name} is shared mutable state — type an immutable lookup Readonly${name === 'Map' ? 'Map' : 'Set'} or own an instance`,
+      )
+    }
+  }
+  for (const { node, parent } of /** @type {ReadonlyArray<{ node: any, parent: any }>} */ (
+    sourceNodes(source)
+  )) {
+    if (parent?.type !== 'Program' && parent?.type !== null) continue
+    if (node.type !== 'ExportNamedDeclaration') continue
+    for (const declaration of node.specifiers ?? []) {
+      const exported = declaration.exported?.name ?? declaration.exported?.value
+      if (
+        typeof exported === 'string' &&
+        /(?:ForTesting|VerifiedSnapshots|RefIdentityCache|PreparedCorpora|PdfReadGate)$/.test(
+          exported,
+        )
+      )
+        issues.push(
+          `${rel}:${node.loc.start.line} exports test-only global cleanup ${exported} — dispose the owning instance instead`,
+        )
+    }
+    const declarationNode = node.declaration
+    if (
+      declarationNode?.type === 'FunctionDeclaration' &&
+      typeof declarationNode.id?.name === 'string' &&
+      /(?:ForTesting|VerifiedSnapshots|RefIdentityCache|PreparedCorpora|PdfReadGate)$/.test(
+        declarationNode.id.name,
+      )
+    )
+      issues.push(
+        `${rel}:${node.loc.start.line} exports test-only global cleanup ${declarationNode.id.name} — dispose the owning instance instead`,
+      )
+  }
+  return issues
+}
+
+/** No module may hold mutable caches; owners live on service and reader-scope instances. */
+function checkModuleState() {
+  for (const path of filesUnder(join(root, 'src'))) {
+    if (!/\.(?:ts|tsx|mts|cts)$/.test(path)) continue
+    failures.push(...moduleStateIssuesOf(relative(root, path), readFileSync(path, 'utf8')))
+  }
+}
+
 const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
 
@@ -979,6 +1065,7 @@ if (invokedDirectly) {
   checkUpstreamSourceImports()
   checkFetchOwnership()
   checkPrimitiveMocks()
+  checkModuleState()
   failures.push(
     ...fakeIpPolicyIssues(
       filesUnder(join(root, 'src'))

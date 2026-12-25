@@ -413,7 +413,7 @@ export function parentLibraryMismatchMessage(
   return `Library mismatch: parentRef is ${parentRef.type}/${parentRef.id} but request library is ${library.type}/${library.id}.`
 }
 
-const UNREACHABLE_CODES = new Set([
+const UNREACHABLE_CODES: ReadonlySet<string> = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
   'EHOSTUNREACH',

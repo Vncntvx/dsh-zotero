@@ -17,13 +17,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { chunkText, tokenize } from '../../../src/evidence.js'
-import { bm25EvidenceRanker, queryTermsAcross } from '../../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker, queryTermsAcross } from '../../../src/local/evidence-ranker.js'
 import { rankPassages } from '../../../src/scholarly/fulltext/evidence-bridge.js'
 import { normalizeForSearch } from '../../../src/search-text.js'
 
 /** A one-passage rank: the chunk indices the lexical route returns. */
 async function matchedIndices(query: string, passages: readonly string[]): Promise<number[]> {
-  const result = await bm25EvidenceRanker.rank({
+  const result = await createBm25EvidenceRanker().rank({
     query,
     chunks: passages.map((text, index) => ({ text, index })),
   })
@@ -68,7 +68,7 @@ describe('lexical route fold parity', () => {
     // source's own, not the folded forms the ranking matched on.
     const source = 'Fieldwork in a caf\u00e9: children\u2019s talk, pre\u2013registration'
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: source,
       query: 'cafe',
       limit: 1,

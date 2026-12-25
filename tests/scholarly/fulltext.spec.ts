@@ -4,7 +4,7 @@ import {
   findSection,
   rankPassages,
 } from '../../src/scholarly/fulltext/evidence-bridge.js'
-import { bm25EvidenceRanker } from '../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker } from '../../src/local/evidence-ranker.js'
 import { decodeEntities } from '../../src/scholarly/sources/helpers.js'
 import { arxivHtmlToMarkdown, jatsToMarkdown } from '../../src/scholarly/fulltext/markup.js'
 
@@ -180,7 +180,7 @@ We evaluate on WMT 2014 English-to-German and English-to-French translation benc
   it('ranks passages by query relevance', async () => {
     const query = 'AdamW optimizer learning rate scheduling'
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: sampleDoc,
       query,
       limit: 3,
@@ -199,7 +199,7 @@ We evaluate on WMT 2014 English-to-German and English-to-French translation benc
     const { chunkText } = await import('../../src/evidence.js')
     const hostChunks = chunkText(sampleDoc, 180, 1_200)
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: sampleDoc,
       query: 'self-attention',
       limit: 12,
@@ -217,7 +217,7 @@ We evaluate on WMT 2014 English-to-German and English-to-French translation benc
 
   it('reports a character span that matches the passage text', async () => {
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: sampleDoc,
       query: 'attention',
       limit: 3,
@@ -262,7 +262,7 @@ More body.`
     expect(
       (
         await rankPassages({
-          ranker: bm25EvidenceRanker,
+          ranker: createBm25EvidenceRanker(),
           text: 'some text about attention',
           query: '',
           limit: 3,
@@ -270,15 +270,21 @@ More body.`
       ).passages,
     ).toEqual([])
     expect(
-      (await rankPassages({ ranker: bm25EvidenceRanker, text: '', query: 'attention', limit: 3 }))
-        .passages,
+      (
+        await rankPassages({
+          ranker: createBm25EvidenceRanker(),
+          text: '',
+          query: 'attention',
+          limit: 3,
+        })
+      ).passages,
     ).toEqual([])
   })
 
   it('finds a passage span even when the chunk text repeats', async () => {
     const repeated = 'attention '.repeat(400)
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: repeated,
       query: 'attention',
       limit: 2,

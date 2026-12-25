@@ -19,6 +19,7 @@ import { chunkedListSchema } from '@deepseek-ai/dsh-chunked-list'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import {
   blockCountOf,
+  createEventLedgerCache,
   emptyLedgerState,
   appendedFactOf,
   factsOf,
@@ -225,6 +226,7 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
       windowed,
     })
 
+  const ledgerCache = createEventLedgerCache()
   const definition: SourceLedgerProjectionDefinition = {
     key: SOURCE_LEDGER_KEY,
     // Rebuild checkpoints from durable events to recover the current evidence coordinates.
@@ -246,7 +248,7 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
               formatVersion: session.formatVersion,
               ...(event.seq < session.inherited ? { inherited: true as const } : {}),
             }
-      const ledger = foldLocatedLedgerEvent(state.ledger, event, location)
+      const ledger = foldLocatedLedgerEvent(state.ledger, event, location, ledgerCache)
       if (ledger === state.ledger) return state
       const next = { ...state, ledger }
       const chain = currentChain(state)
@@ -261,7 +263,8 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
     wire: {
       summary: false,
       viewSchema: sourceWorkspaceSchema,
-      view: (state) => compactView(read(state, undefined, true), blockCountOf(state.ledger)),
+      view: (state) =>
+        compactView(read(state, undefined, true), blockCountOf(state.ledger, ledgerCache)),
     },
   }
 
@@ -278,6 +281,8 @@ export function createSourceLedgerProjection(): SourceLedgerProjection {
         currentServerId,
       ),
     dispose: () => {
+      ledgerCache.chunkCounts = new WeakMap()
+      ledgerCache.dispatchesByHead = new WeakMap()
       chains = new WeakMap()
       compactView = createSourceWireView()
     },

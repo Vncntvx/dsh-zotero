@@ -117,3 +117,6 @@ export declare const MAX_HELPER_LINES: number
 export declare const HELPER_SIZE_BASELINE: Readonly<Record<string, number>>
 export declare function textFiles(base?: string): string[]
 export declare function specFiles(base?: string): string[]
+
+/** Mutable module-scope caches or test-only global cleanup exports. */
+export declare function moduleStateIssuesOf(rel: string, source: string): string[]

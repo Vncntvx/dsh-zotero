@@ -10,13 +10,15 @@ import { documentedLiteral, UNPARSED_DEFAULT } from './support/doc-literals.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Config as CoreConfig } from '../../src/config.js'
+import { SCHOLARLY_TOOL_NAMES } from '../../src/scholarly/types.js'
 import {
+  PARSED_SEARCH_TOOL,
   ZOTERO_READ_TOOL_NAMES,
   ZOTERO_TOOL_NAMES,
   ZOTERO_WRITE_TOOL_NAMES,
 } from '../../src/constants.js'
 import { ZOTERO_ERROR_CODES } from '../../src/errors.js'
-import { ZOTERO_SOURCE_PROJECTION_FAILED } from '../../src/contract.js'
+import { ZOTERO_SOURCE_PROJECTION_FAILED, ZOTERO_TRANSPORT_FAILED } from '../../src/contract.js'
 import {
   ENRICHMENT_CREDENTIAL_REFERENCE_NAMES,
   SCHOLARLY_CREDENTIAL_REFERENCE_NAMES,
@@ -219,19 +221,11 @@ describe('the documentation set stays complete', () => {
       .filter((name) => name !== 'errors.ts' && name !== 'error-codes.ts' && name !== 'contract.ts')
       .map((name) => readFileSync(new URL(`src/${name}`, REPO_ROOT), 'utf8'))
       .join('\n')
-    // A code built through a template is still produced: the URL PDF arm
-    // composes its family as `ZOTERO_URL_PDF_${suffix}` from the transport
-    // failure, so the family prefix is the production evidence.
-    const templatedFamilies = ['ZOTERO_URL_PDF_'] as const
-    const missing = ZOTERO_ERROR_CODES.filter(
-      (code) =>
-        !new RegExp(`\\b${code}\\b`).test(sources) &&
-        !templatedFamilies.some((prefix) => code.startsWith(prefix) && sources.includes(prefix)),
-    )
+    const missing = ZOTERO_ERROR_CODES.filter((code) => !new RegExp(`\\b${code}\\b`).test(sources))
     expect(missing).toEqual([])
   })
 
-  it('documents the literature-trail status code separately', () => {
+  it('documents every status code separately in both languages', () => {
     for (const [path, heading] of [
       ['docs/tools.md', '## 状态码'],
       ['docs/tools.en.md', '## Status codes'],
@@ -239,13 +233,26 @@ describe('the documentation set stays complete', () => {
       const text = docOf(path)
       const start = text.indexOf(heading)
       expect(start, `${path} has no status-code section`).toBeGreaterThanOrEqual(0)
-      expect(text.slice(start), `${path} is missing the projection status code`).toContain(
-        ZOTERO_SOURCE_PROJECTION_FAILED,
-      )
+      for (const code of [ZOTERO_SOURCE_PROJECTION_FAILED, ZOTERO_TRANSPORT_FAILED])
+        expect(text.slice(start), `${path} is missing ${code}`).toContain(code)
+    }
+  })
+
+  it('requires every URL PDF error code individually in both documents', () => {
+    const urlPdfCodes = ZOTERO_ERROR_CODES.filter((code) => code.startsWith('ZOTERO_URL_PDF_'))
+    expect(urlPdfCodes).toHaveLength(10)
+    for (const path of ['docs/tools.md', 'docs/tools.en.md'] as const) {
+      const text = docOf(path)
+      for (const code of urlPdfCodes) expect(text).toMatch(new RegExp(`\\b${code}\\b`))
+      const omitted = urlPdfCodes[0]!
+      const damaged = text.replace(new RegExp(`\\b${omitted}\\b`, 'g'), 'ZOTERO_REMOVED_CODE')
+      expect(damaged).not.toMatch(new RegExp(`\\b${omitted}\\b`))
     }
   })
 
   it('states the derived tool and SOP totals', () => {
+    const all = [...ZOTERO_TOOL_NAMES, ...SCHOLARLY_TOOL_NAMES, PARSED_SEARCH_TOOL]
+    expect(new Set(all).size).toBe(all.length)
     expect(ZOTERO_TOOL_NAMES).toHaveLength(
       ZOTERO_READ_TOOL_NAMES.length + ZOTERO_WRITE_TOOL_NAMES.length,
     )

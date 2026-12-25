@@ -107,7 +107,7 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Why this is a compromise**: the local closure layer duplicates part of the host contract; dynamic background parameters are available only while registered.
 - **Upstream expectation**: the host exposes a DSL for closed parameter roots.
 - **Review trigger**: tool DSL, execution pipeline, argument error type, or new tools/dynamic parameters.
-- **Verification**: `tool-parameter-closure` (all 31 real registrations, 32 with parsed-search, and a zero-side-effect refusal), `parameter-correction`, and local/scholarly behavior tests.
+- **Verification**: `tool-parameter-closure` (all 32 real registrations, 33 with parsed-search, and a zero-side-effect refusal), `parameter-correction`, and local/scholarly behavior tests.
 - **Follow-up**: use the host capability and delete the local root-name refusal branch.
 
 ## DN-29: Public test support and registry entry differences

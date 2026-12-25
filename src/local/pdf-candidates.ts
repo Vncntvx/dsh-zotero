@@ -29,7 +29,6 @@ import type { FulltextEnhancer } from './fulltext-enhancer.js'
 
 const PDF_BYTES_LIMIT = 64 * 1024 * 1024
 const PDF_PROBE_TIMEOUT_MS = 10_000
-const pdfReadGate = new ConcurrencyGate(2)
 
 type FileFacts = Pick<PdfCandidate, 'bytes' | 'pages' | 'fingerprint' | 'metadataReason'>
 
@@ -71,8 +70,12 @@ async function pdfPageCount(
   }
 }
 
-async function inspectPdf(path: string, outer: AbortSignal): Promise<FileFacts> {
-  const release = await acquireSlot(pdfReadGate, outer)
+async function inspectPdf(
+  path: string,
+  outer: AbortSignal,
+  gate: ConcurrencyGate,
+): Promise<FileFacts> {
+  const release = await acquireSlot(gate, outer)
   const deadline = AbortSignal.timeout(PDF_PROBE_TIMEOUT_MS)
   const signal = AbortSignal.any([outer, deadline])
   let bytes: number | undefined
@@ -137,11 +140,14 @@ export async function pdfCandidates(
     pathResolution: PathResolutionDeps
     concurrency: number
     enhancer?: FulltextEnhancer
+    /** Per-provider PDF probe slots; omitted callers get a call-local gate. */
+    pdfReadGate?: ConcurrencyGate
   },
   parent: string,
   signal: AbortSignal,
   selected?: string,
 ): Promise<PdfCandidate[]> {
+  const pdfReadGate = deps.pdfReadGate ?? new ConcurrencyGate(2)
   const parentRef = parseSupportedRef(parent, ['item'])
   const { key } = parentRef
   const library = parentRef.library as SupportedLocalLibrary
@@ -236,7 +242,7 @@ export async function pdfCandidates(
             sourceRevision: createHash('sha256').update(location.url).digest('hex'),
             metadataReason: 'A remote file is not fetched during selection.',
           }
-        const file = await inspectPdf(location.path, poolSignal)
+        const file = await inspectPdf(location.path, poolSignal, pdfReadGate)
         const artifact =
           file.fingerprint === undefined
             ? undefined

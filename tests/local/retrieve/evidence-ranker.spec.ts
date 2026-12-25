@@ -2,7 +2,7 @@
  * The ranking seam's contract: what `rank` promises the two calling tools,
  * independent of the installed strategy.
  *
- * The core's `bm25EvidenceRanker` is one strategy behind this interface; the
+ * The core's `createBm25EvidenceRanker()` is one strategy behind this interface; the
  * enrichment component installs a hybrid one. Both must keep these promises,
  * since `zotero_retrieve` and `scholarly_read` read the result without knowing
  * which ran: an empty result means no overlap, `score` orders but does not
@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { rankChunks } from '../../../src/evidence.js'
 import {
-  bm25EvidenceRanker,
+  createBm25EvidenceRanker,
   EVIDENCE_RRF_K,
   fuseEvidenceRoutes,
   queryTermsAcross,
@@ -29,8 +29,10 @@ function chunksOf(passages: readonly string[]) {
  * The matches half of a lexical ranking, shaped like the array the spec
  * asserts on; route facts are asserted separately.
  */
-function matchesOf(request: Parameters<typeof bm25EvidenceRanker.rank>[0]) {
-  return bm25EvidenceRanker.rank(request).then((result) => result.matches)
+function matchesOf(request: Parameters<ReturnType<typeof createBm25EvidenceRanker>['rank']>[0]) {
+  return createBm25EvidenceRanker()
+    .rank(request)
+    .then((result) => result.matches)
 }
 
 /** The raw BM25 value one text gives one passage, or 0 when absent. */
@@ -60,7 +62,7 @@ describe('query texts and terms', () => {
   })
 })
 
-describe('bm25EvidenceRanker', () => {
+describe('createBm25EvidenceRanker()', () => {
   it('returns nothing when no passage overlaps the query', async () => {
     const ranked = await matchesOf({
       query: 'institutional trust',
@@ -77,7 +79,7 @@ describe('bm25EvidenceRanker', () => {
   })
 
   it('reports the lexical route even when it scored nothing', async () => {
-    const empty = await bm25EvidenceRanker.rank({ query: 'trust', chunks: [] })
+    const empty = await createBm25EvidenceRanker().rank({ query: 'trust', chunks: [] })
     expect(empty.routes).toEqual(['lexical'])
     const termless = await matchesOf({ query: 'the of and', chunks: chunksOf(['the role of law']) })
     expect(termless).toEqual([])
@@ -146,7 +148,7 @@ describe('bm25EvidenceRanker', () => {
     const controller = new AbortController()
     controller.abort(new Error('user cancelled'))
     await expect(
-      bm25EvidenceRanker.rank({
+      createBm25EvidenceRanker().rank({
         query: 'trust',
         chunks: chunksOf(['trust']),
         signal: controller.signal,
@@ -181,7 +183,7 @@ describe('bm25EvidenceRanker', () => {
 
   it('refuses duplicate caller handles instead of collapsing two sources', async () => {
     await expect(
-      bm25EvidenceRanker.rank({
+      createBm25EvidenceRanker().rank({
         query: 'bridges',
         chunks: [
           { text: 'bridges here', index: 7 },

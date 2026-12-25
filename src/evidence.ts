@@ -254,50 +254,60 @@ const QUERY_FUNCTION_WORDS: ReadonlySet<string> = new Set([
  * seam used by the evidence contract to report which lexical terms were used;
  * it never rewrites the folded index or the passage text.
  */
-export function queryTermsOf(query: string): string[] {
-  const terms: string[] = []
-  for (const term of new Set(tokenize(query))) {
-    if (QUERY_FUNCTION_WORDS.has(term)) continue
-    terms.push(term)
-  }
-  return terms
+/** One owner-scoped word tokenizer. */
+export interface TextTokenizer {
+  tokenize(text: string): string[]
+  queryTermsOf(query: string): string[]
+  wordSpansOf(text: string): WordSpan[]
 }
 
-/** Shared word-granularity segmenter; constructed once (engine floor guarantees it).
- * Cached by constructor so test-time `Intl.Segmenter` stubs re-resolve instead
- * of reading a stale instance; the live engine never swaps the constructor, so
- * the cache stays a singleton in production with no leak or race (single
- * thread, stateless segmenter). */
-let sharedWordSegmenter: Intl.Segmenter | undefined
-let cachedSegmenterCtor: unknown
-function wordSegmenter(): Intl.Segmenter | undefined {
-  if (typeof Intl.Segmenter !== 'function') return undefined
-  if (sharedWordSegmenter !== undefined && cachedSegmenterCtor === Intl.Segmenter) {
-    return sharedWordSegmenter
+/** Build an owner-scoped tokenizer; test stubs of `Intl.Segmenter` resolve at construction. */
+export function createTextTokenizer(): TextTokenizer {
+  const segmenter =
+    typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter(undefined, { granularity: 'word' })
+      : undefined
+  const tokenize = (text: string): string[] => {
+    const folded = normalizeForSearch(text)
+    if (segmenter === undefined) return folded.match(TOKEN_PATTERN) ?? []
+    const tokens: string[] = []
+    for (const segment of segmenter.segment(folded)) {
+      if (segment.isWordLike) tokens.push(segment.segment)
+    }
+    return tokens
   }
-  sharedWordSegmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
-  cachedSegmenterCtor = Intl.Segmenter
-  return sharedWordSegmenter
+  const wordSpansOf = (text: string): WordSpan[] => wordSpansIn(text, segmenter)
+  return {
+    tokenize,
+    queryTermsOf: (query) => {
+      const terms: string[] = []
+      for (const term of new Set(tokenize(query))) {
+        if (QUERY_FUNCTION_WORDS.has(term)) continue
+        terms.push(term)
+      }
+      return terms
+    },
+    wordSpansOf,
+  }
+}
+
+export function queryTermsOf(
+  query: string,
+  tokenizer: TextTokenizer = createTextTokenizer(),
+): string[] {
+  return tokenizer.queryTermsOf(query)
+}
+
+/** Tokenize with a fresh tokenizer; reuse a TextTokenizer for repeated work. */
+export function tokenize(text: string, tokenizer: TextTokenizer = createTextTokenizer()): string[] {
+  return tokenizer.tokenize(text)
 }
 
 /**
  * Lowercase word tokens of a text, in order, folded the way Zotero folds its
  * own search index ({@link normalizeForSearch}) so a query the server matched
- * can also match passage text here. Word-aware segmentation keeps scripts
- * without spaces (CJK, Thai) queryable; a `\S+` tokenizer would treat a
- * whole unspaced run as one token and never match a single word.
+ * can also match passage text here.
  */
-export function tokenize(text: string): string[] {
-  const segmenter = wordSegmenter()
-  const folded = normalizeForSearch(text)
-  if (segmenter === undefined) return folded.match(TOKEN_PATTERN) ?? []
-  const tokens: string[] = []
-  for (const segment of segmenter.segment(folded)) {
-    if (segment.isWordLike) tokens.push(segment.segment)
-  }
-  return tokens
-}
-
 /** One full-text passage: its exact original substring plus its corpus position. */
 export interface EvidenceChunk {
   readonly text: string
@@ -319,8 +329,7 @@ interface WordSpan {
  * lacks `Intl.Segmenter` (the engine floor guarantees it, the check is
  * defensive).
  */
-function wordSpansOf(text: string): WordSpan[] {
-  const segmenter = wordSegmenter()
+function wordSpansIn(text: string, segmenter: Intl.Segmenter | undefined): WordSpan[] {
   if (segmenter === undefined) {
     return [...text.matchAll(/\S+/g)].map((match) => ({
       start: match.index,
@@ -351,6 +360,7 @@ export function chunkText(
   text: string,
   maxWords: number,
   maxCharsPerChunk?: number,
+  tokenizer: TextTokenizer = createTextTokenizer(),
 ): EvidenceChunk[] {
   if (!Number.isSafeInteger(maxWords) || maxWords < 1)
     throw new RangeError('maxWords must be a positive safe integer')
@@ -359,7 +369,7 @@ export function chunkText(
     (!Number.isSafeInteger(maxCharsPerChunk) || maxCharsPerChunk < 1)
   )
     throw new RangeError('maxCharsPerChunk must be a positive safe integer')
-  const spans = wordSpansOf(text)
+  const spans = tokenizer.wordSpansOf(text)
   if (spans.length === 0) return []
   const characterLimit =
     maxCharsPerChunk === undefined ? Number.POSITIVE_INFINITY : maxCharsPerChunk
@@ -450,8 +460,11 @@ interface PreparedCorpus {
  * several query texts to score.
  * @param chunks - the corpus, in caller order.
  */
-export function prepareCorpus(chunks: readonly EvidenceChunk[]): PreparedCorpus {
-  const documents = chunks.map((chunk) => tokenize(chunk.text))
+export function prepareCorpus(
+  chunks: readonly EvidenceChunk[],
+  tokenizer: TextTokenizer = createTextTokenizer(),
+): PreparedCorpus {
+  const documents = chunks.map((chunk) => tokenizer.tokenize(chunk.text))
   const documentFrequency = new Map<string, number>()
   for (const tokens of documents) {
     for (const term of new Set(tokens)) {
@@ -486,8 +499,12 @@ export function prepareCorpus(chunks: readonly EvidenceChunk[]): PreparedCorpus 
  * deduplicated and stripped of function words before scoring; the passage
  * side is tokenized unchanged.
  */
-export function rankChunks(query: string, chunks: readonly EvidenceChunk[]): RankedChunk[] {
-  return rankPrepared(query, prepareCorpus(chunks))
+export function rankChunks(
+  query: string,
+  chunks: readonly EvidenceChunk[],
+  tokenizer: TextTokenizer = createTextTokenizer(),
+): RankedChunk[] {
+  return rankPrepared(query, prepareCorpus(chunks, tokenizer), tokenizer)
 }
 
 /**
@@ -496,16 +513,24 @@ export function rankChunks(query: string, chunks: readonly EvidenceChunk[]): Ran
  * @param query - one query text.
  * @param corpus - the prepared corpus.
  */
-function rankPrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
-  return scorePrepared(query, corpus).sort((a, b) => {
+function rankPrepared(
+  query: string,
+  corpus: PreparedCorpus,
+  tokenizer: TextTokenizer,
+): RankedChunk[] {
+  return scorePrepared(query, corpus, tokenizer).sort((a, b) => {
     if (a.score !== b.score) return b.score - a.score
     return a.index - b.index
   })
 }
 
 /** Score a prepared corpus without sorting when a caller only needs route values. */
-export function scorePrepared(query: string, corpus: PreparedCorpus): RankedChunk[] {
-  const queryTokens = queryTermsOf(query)
+export function scorePrepared(
+  query: string,
+  corpus: PreparedCorpus,
+  tokenizer: TextTokenizer = createTextTokenizer(),
+): RankedChunk[] {
+  const queryTokens = tokenizer.queryTermsOf(query)
   const documents = corpus.documents
   const idfMap = new Map<string, number>()
   for (const term of queryTokens) {

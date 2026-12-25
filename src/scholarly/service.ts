@@ -59,7 +59,7 @@ import { scholarlyPublicAccess, publicFetch } from '../transport/connections.js'
 import { SCHOLARLY_TOOL_NAMES, type ScholarlyKeys } from './types.js'
 import type { ZoteroServiceLike } from './zotero-link.js'
 import type { FulltextEnhancer } from '../local/fulltext-enhancer.js'
-import { bm25EvidenceRanker, type EvidenceRanker } from '../local/evidence-ranker.js'
+import { createBm25EvidenceRanker, type EvidenceRanker } from '../local/evidence-ranker.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -109,6 +109,7 @@ export class ScholarlyService extends Service {
   private readonly http: ScholarlyHttp
   private readonly store: ScholarlyTextStore
   private readonly jobRunner: ZoteroJobRunner
+  private readonly fallbackEvidenceRanker = createBm25EvidenceRanker()
 
   private get currentConfig(): ResolvedScholarlyConfig {
     return resolveScholarlyConfig(this.config)
@@ -151,6 +152,7 @@ export class ScholarlyService extends Service {
         // Close the shared validating connection pool only after every job that
         // can use it has settled; this effect is its only release path.
         await this.http.dispose()
+        this.fallbackEvidenceRanker.dispose?.()
       },
       'scholarly: text store and job teardown',
     )
@@ -196,7 +198,7 @@ export class ScholarlyService extends Service {
       // config schema ships, for the (rare) case where the local component is
       // not composed.
       evidenceRanker: (): EvidenceRanker =>
-        ctx.get('zotero')?.evidenceRanker() ?? bm25EvidenceRanker,
+        ctx.get('zotero')?.evidenceRanker() ?? this.fallbackEvidenceRanker,
       evidenceChunkLimits: () => {
         const limits = ctx.get('zotero')?.evidenceChunkLimits()
         return (

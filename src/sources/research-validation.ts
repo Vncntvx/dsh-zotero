@@ -155,11 +155,20 @@ export function researchSopContractOf(sop: string): ResearchSopContract | undefi
     ? RESEARCH_SOP_CONTRACTS[sop as ResearchSopId]
     : undefined
 }
-const decisions = new Set<unknown>(['include', 'exclude', 'pending', 'duplicate'])
-const missing = new Set<unknown>(['not-reported', 'unavailable', 'not-applicable'])
+const decisions: ReadonlySet<unknown> = new Set<unknown>([
+  'include',
+  'exclude',
+  'pending',
+  'duplicate',
+])
+const missing: ReadonlySet<unknown> = new Set<unknown>([
+  'not-reported',
+  'unavailable',
+  'not-applicable',
+])
 const present = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== ''
-const textual = new Set(['abstract', 'annotation', 'fulltext'])
+const textual: ReadonlySet<string> = new Set(['abstract', 'annotation', 'fulltext'])
 
 export function validateResearchRows(
   value: ResearchSubmission,

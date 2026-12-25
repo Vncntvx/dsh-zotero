@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { rm } from 'node:fs/promises'
 import { rankPassages } from '../../../src/scholarly/fulltext/evidence-bridge.js'
-import { bm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker } from '../../../src/local/evidence-ranker.js'
 import { createScholarlyReadTool } from '../../../src/scholarly/tools/index.js'
 import {
   noPassageMessage,
@@ -217,14 +217,15 @@ ${'Methods text about optimization. '.repeat(20)}`
 
   it('ranks passages through the host strategy', async () => {
     expect(
-      (await rankPassages({ ranker: bm25EvidenceRanker, text: '', query: 'query' })).passages,
+      (await rankPassages({ ranker: createBm25EvidenceRanker(), text: '', query: 'query' }))
+        .passages,
     ).toEqual([])
     expect(
-      (await rankPassages({ ranker: bm25EvidenceRanker, text: markdownDoc, query: '   ' }))
+      (await rankPassages({ ranker: createBm25EvidenceRanker(), text: markdownDoc, query: '   ' }))
         .passages,
     ).toEqual([])
     const { passages: ranked } = await rankPassages({
-      ranker: bm25EvidenceRanker,
+      ranker: createBm25EvidenceRanker(),
       text: markdownDoc,
       query: 'optimization',
       limit: 2,

@@ -17,6 +17,7 @@
  */
 
 import { LRUCache } from 'lru-cache'
+import { ConcurrencyGate } from '../concurrency.js'
 import { readCollectionPath } from './collection-path.js'
 import type {
   ZoteroBatchPdfView,
@@ -51,7 +52,7 @@ import {
 import { resolveCollectionsMixed, ScopeDirectory } from './scope-directory.js'
 import type { DiagnosticSink } from '../diagnostics.js'
 import type { FulltextEnhancer } from './fulltext-enhancer.js'
-import { bm25EvidenceRanker, type EvidenceRanker } from './evidence-ranker.js'
+import { createBm25EvidenceRanker, type EvidenceRanker } from './evidence-ranker.js'
 import type { ZoteroHttpClient } from '../http-client.js'
 import type { LocalApiLimits } from './limits.js'
 import { runSearch } from './search-domain.js'
@@ -226,6 +227,8 @@ export class LocalApiProvider implements ZoteroProvider {
   private readonly sink: DiagnosticSink | undefined
   private readonly getFulltextEnhancer: () => FulltextEnhancer | undefined
   private readonly getEvidenceRanker: () => EvidenceRanker
+  private readonly bm25: ReturnType<typeof createBm25EvidenceRanker>
+  private readonly pdfReadGate = new ConcurrencyGate(2)
 
   constructor(options: LocalApiProviderOptions) {
     this.client = options.client
@@ -236,7 +239,8 @@ export class LocalApiProvider implements ZoteroProvider {
     this.searchCaches = createSearchIndexCaches(options.searchCacheRoot)
     this.sink = options.sink
     this.getFulltextEnhancer = options.fulltextEnhancer ?? (() => undefined)
-    this.getEvidenceRanker = options.evidenceRanker ?? (() => bm25EvidenceRanker)
+    this.bm25 = createBm25EvidenceRanker()
+    this.getEvidenceRanker = options.evidenceRanker ?? (() => this.bm25)
     // The directory owns the scope-listing and breadcrumb caches. It reads the
     // TTL and the fan-out bound through the live limits, so a settings edit
     // changes how long an existing cache entry is trusted (and how wide a
@@ -633,6 +637,7 @@ export class LocalApiProvider implements ZoteroProvider {
         pathResolution: { wslMounts: this.wslMounts },
         concurrency: Math.min(2, this.getLimits().graphConcurrency),
         enhancer: this.getFulltextEnhancer(),
+        pdfReadGate: this.pdfReadGate,
       },
       parent,
       signal,
@@ -729,7 +734,7 @@ export class LocalApiProvider implements ZoteroProvider {
     signal: AbortSignal,
   ): Promise<ZoteroEvidenceRetrieveResult> {
     return retrieveDomain(
-      { ...this.deps(), enhancer: undefined, ranker: bm25EvidenceRanker },
+      { ...this.deps(), enhancer: undefined, ranker: this.bm25 },
       request,
       signal,
     )

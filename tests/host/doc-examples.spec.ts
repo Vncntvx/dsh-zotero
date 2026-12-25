@@ -14,18 +14,13 @@ import ZoteroService from '../../src/index.js'
 import EnrichmentService from '../../src/enrichment/service.js'
 import { ScholarlyService } from '../../src/scholarly/service.js'
 import { SCHOLARLY_TOOL_NAMES } from '../../src/scholarly/types.js'
-import {
-  PARSED_SEARCH_TOOL,
-  SCHOLARLY_SAVE_TOOL_NAME,
-  ZOTERO_TOOL_NAMES,
-} from '../../src/constants.js'
+import { PARSED_SEARCH_TOOL, ZOTERO_TOOL_NAMES } from '../../src/constants.js'
 import { isRefString } from '../../src/refs.js'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 /** Every model tool the plugin components can register. */
 const ALL_TOOL_NAMES: readonly string[] = [
   ...ZOTERO_TOOL_NAMES,
   ...SCHOLARLY_TOOL_NAMES,
-  SCHOLARLY_SAVE_TOOL_NAME,
   PARSED_SEARCH_TOOL,
 ]
 

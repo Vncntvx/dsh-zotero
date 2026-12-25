@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ScholarlyTextStore } from '../../src/scholarly/fulltext/store.js'
 import { ZoteroJobRunner } from '../../src/job-runner.js'
-import { bm25EvidenceRanker } from '../../src/local/evidence-ranker.js'
+import { createBm25EvidenceRanker } from '../../src/local/evidence-ranker.js'
 import { type ScholarlyReadHost } from '../../src/scholarly/tools/index.js'
 import {
   createScholarlyHttp,
@@ -110,7 +110,7 @@ export function createMockHost(http: ScholarlyHttp, zotero?: ZoteroServiceLike):
     cache: new ScholarlyTextStore(root),
     // The core's lexical ranker: these fixtures exercise the transport and the
     // section addressing, not a ranking strategy of their own.
-    evidenceRanker: () => bm25EvidenceRanker,
+    evidenceRanker: () => createBm25EvidenceRanker(),
     evidenceChunkLimits: () => ({ chunkWords: 200, chunkChars: 6_000 }),
     zoteroService: () => zotero,
   }

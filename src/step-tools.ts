@@ -21,6 +21,8 @@ import {
   type ToolsService,
 } from '@deepseek-ai/dsh-tools'
 
+const STEP_TOOL_NAMES = Symbol('zotero.step-tool-names')
+
 /** The PTC root methods that expose one step's fixed program bindings. */
 interface StepBindingsRoot {
   declaredBy(toolStep: ToolStep | undefined): boolean
@@ -31,9 +33,6 @@ interface StepBindingsRoot {
 interface BaseRootSelectingTools {
   selectBaseRoot?(this: unknown, scope: ToolStep['agent']): unknown
 }
-
-/** One assembly's resolved names; the harness passes the same context to every section. */
-const namesByAssembly = new WeakMap<AssembleContext, ReadonlySet<string>>()
 
 /** The explicit failure when the pinned host compatibility shape changes. */
 function ptcHostContractError(detail: string): Error {
@@ -74,7 +73,7 @@ function ptcBindingNamesOf(step: ToolStep, tools: ToolsService): readonly string
  * The names the step can call, or undefined when the assembly cannot resolve one.
  * @param context - the assembly context the harness passes to every provider.
  * @param tools - the host tool service that owns the selected root.
- * @returns the visible names, cached for this assembly.
+ * @returns the visible names for this assembly.
  */
 export function stepToolNamesOf(
   context: AssembleContext,
@@ -82,12 +81,15 @@ export function stepToolNamesOf(
 ): ReadonlySet<string> | undefined {
   const step = context.toolStep
   if (step === undefined || step.agent !== context.scope) return undefined
-  const cached = namesByAssembly.get(context)
-  if (cached !== undefined) return cached
+  const holder = context as unknown as Record<
+    symbol,
+    { step: ToolStep; names: ReadonlySet<string> } | undefined
+  >
+  if (holder[STEP_TOOL_NAMES]?.step === step) return holder[STEP_TOOL_NAMES]!.names
   const names = new Set(step.declarations.map((definition) => definition.name))
   if (names.has(RUN_CODE_NAME)) {
     for (const name of ptcBindingNamesOf(step, tools)) names.add(name)
   }
-  namesByAssembly.set(context, names)
+  holder[STEP_TOOL_NAMES] = { step, names }
   return names
 }

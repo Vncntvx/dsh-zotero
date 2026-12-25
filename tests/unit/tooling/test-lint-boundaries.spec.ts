@@ -13,6 +13,7 @@ import {
   focusViolationsOf,
   fetchOwnershipIssuesOf,
   hostJsdomViolationsOf,
+  moduleStateIssuesOf,
 } from '../../../scripts/test-lint.mjs'
 import { coverageThresholds } from '../../../vitest.config.ts'
 
@@ -165,4 +166,17 @@ it.each([
   'const { fetch: get } = window',
 ])('rejects runtime fetch aliases: %s', (source) => {
   expect(fetchOwnershipIssuesOf('src/scholarly/reader.ts', source)).not.toEqual([])
+})
+
+it('rejects mutable module-level caches but admits typed readonly lookup tables', () => {
+  expect(moduleStateIssuesOf('src/example.ts', 'let cache = 0')).toHaveLength(1)
+  expect(
+    moduleStateIssuesOf('src/example.ts', 'const cache = new Map<string, number>()'),
+  ).toHaveLength(1)
+  expect(
+    moduleStateIssuesOf('src/example.ts', 'const words: ReadonlySet<string> = new Set(["a"])'),
+  ).toEqual([])
+  expect(
+    moduleStateIssuesOf('src/example.ts', 'export function clearForTesting() {}'),
+  ).toHaveLength(1)
 })

@@ -24,28 +24,14 @@ export interface ParsedRefIdentity {
   readonly key: string
 }
 
-/** Bounded memo for identity parses: wire text repeats refs heavily. */
-const refIdentityCache = new Map<string, ParsedRefIdentity | null>()
-const REF_IDENTITY_CACHE_LIMIT = 500
-
-/**
- * Clear the reference identity cache. Exported for test isolation.
- */
-export function clearRefIdentityCacheForTesting(): void {
-  refIdentityCache.clear()
-}
-
 /**
  * Parse the identity of a Zotero ref embedded in text: library type and id,
- * object kind, and key. Unparseable input yields `null`, memoized like a
- * result — the caller treats both the same way.
+ * object kind, and key. Unparseable input yields `null`; parsing is stateless so
+ * two Cordis contexts share no cache.
  * @param ref - the ref text to parse.
  * @returns the identity, or null when the text is not a supported ref.
  */
 export function parseRefIdentity(ref: string): ParsedRefIdentity | null {
-  const cached = refIdentityCache.get(ref)
-  if (cached !== undefined) return cached
-
   const match = REF_IN_TEXT_PATTERN.exec(ref)
   let result: ParsedRefIdentity | null = null
   if (match?.groups) {
@@ -58,11 +44,6 @@ export function parseRefIdentity(ref: string): ParsedRefIdentity | null {
     }
   }
 
-  if (refIdentityCache.size >= REF_IDENTITY_CACHE_LIMIT) {
-    const firstKey = refIdentityCache.keys().next().value
-    refIdentityCache.delete(firstKey!)
-  }
-  refIdentityCache.set(ref, result)
   return result
 }
 
