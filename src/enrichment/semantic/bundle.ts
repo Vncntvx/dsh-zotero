@@ -3,6 +3,7 @@ import { manifestOf, type SemanticModelEntry } from '../../enrichment-model-cata
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { createBundleInspector } from '../model-bundle-inspector.js'
+import type { ModelBundleInspectorPort } from '../model-installation.js'
 import { readRegularFile } from '../../regular-file.js'
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE, ZoteroError } from '../../errors.js'
 import { openEmbedder, type Embedder } from './session.js'
@@ -12,16 +13,16 @@ interface SemanticBundleVerifier {
   verify(dir: string, spec: SemanticModelEntry): Promise<void>
 }
 
-/** Reuse the inspector's bounded process cache across loader replacements. */
-export function createBundleVerifier(): SemanticBundleVerifier {
-  const inspector = createBundleInspector()
+/** Verify through the caller-owned inspector so repeated loads share its bounded cache. */
+export function createBundleVerifier(
+  inspector: Pick<ModelBundleInspectorPort, 'inspect'> = createBundleInspector(),
+): SemanticBundleVerifier {
   return {
     async verify(dir, spec) {
       try {
-        const inspection = await inspector.inspect(
-          { dir, expected: manifestOf(spec) },
-          { runtime: true },
-        )
+        const inspection = await inspector.inspect({ dir, expected: manifestOf(spec) }, {
+          runtime: true,
+        } as never)
         if (inspection.kind !== 'ready')
           throw new SemanticBundleFailure(
             `The local semantic model is unusable: ${inspection.reason ?? 'the model bundle is missing'}`,

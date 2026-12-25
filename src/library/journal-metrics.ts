@@ -129,6 +129,13 @@ interface JournalMetricsDependencies {
 export class JournalMetrics {
   private reference?: string
   private credentialDigest?: string
+  private credentialCache?: {
+    reference: string
+    generation: number
+    secret: string
+    digest: string
+  }
+  private credentialPromise?: Promise<{ secret: string; digest: string }>
   private generation = 0
   private disposed = false
   private readonly cache = new LruTtlCache<Ready>(JOURNAL_METRICS_CACHE_LIMIT, FRESH_MS)
@@ -177,6 +184,8 @@ export class JournalMetrics {
   private invalidate(): void {
     const previousGeneration = this.generation++
     this.credentialDigest = undefined
+    this.credentialCache = undefined
+    this.credentialPromise = undefined
     this.cache.clear()
     this.refreshes.get(previousGeneration)?.controller.abort()
     this.quotaUntil = 0
@@ -201,21 +210,44 @@ export class JournalMetrics {
     const reference = this.sync()
     if (reference === undefined) return DISABLED
     const generation = this.generation
-    let raw: string | undefined
+    const cached = this.credentialCache
+    if (cached?.reference === reference && cached.generation === generation)
+      return { secret: cached.secret, digest: cached.digest, generation }
+    let pending = this.credentialPromise
+    if (pending === undefined) {
+      pending = (async () => {
+        const raw = await this.deps.credential(credentialRef(reference))
+        const secret = normalizeApiKey(raw ?? '')
+        if (!secret.ok) return { secret: '', digest: '' }
+        return {
+          secret: secret.value,
+          digest: createHash('sha256').update(secret.value).digest('hex'),
+        }
+      })().finally(() => {
+        if (this.credentialPromise === pending) this.credentialPromise = undefined
+      })
+      this.credentialPromise = pending
+    }
+    let resolved: { secret: string; digest: string }
     try {
-      raw = await raceWithSignal(this.deps.credential(credentialRef(reference)), signal)
+      resolved = await raceWithSignal(pending, signal)
     } catch {
       signal.throwIfAborted()
       return CREDENTIAL
     }
     signal.throwIfAborted()
     if (this.sync() !== reference || generation !== this.generation) return DISABLED
-    const secret = normalizeApiKey(raw ?? '')
-    if (!secret.ok) return CREDENTIAL
-    const digest = createHash('sha256').update(secret.value).digest('hex')
-    if (this.credentialDigest !== undefined && this.credentialDigest !== digest) this.invalidate()
-    this.credentialDigest = digest
-    return { secret: secret.value, digest, generation: this.generation }
+    if (!resolved.secret) return CREDENTIAL
+    if (this.credentialDigest !== undefined && this.credentialDigest !== resolved.digest)
+      this.invalidate()
+    this.credentialDigest = resolved.digest
+    this.credentialCache = {
+      reference,
+      generation: this.generation,
+      secret: resolved.secret,
+      digest: resolved.digest,
+    }
+    return { secret: resolved.secret, digest: resolved.digest, generation: this.generation }
   }
 
   async refresh(signal: AbortSignal): Promise<ZoteroJournalMetricsRefreshView> {

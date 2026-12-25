@@ -6,6 +6,7 @@
 
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { ZOTERO_ENRICHMENT_OUTPUT_INVALID } from '../errors.js'
+import type { SafeDirectoryValidator } from './safe-directory-path.js'
 import {
   hostSafeDirectoryDeps,
   resolveSafeDirectory,
@@ -20,6 +21,7 @@ interface OutputDirOptions {
   readonly create?: boolean
   readonly readOnly?: boolean
   readonly allowMissing?: boolean
+  readonly validator?: SafeDirectoryValidator
 }
 
 /**
@@ -45,5 +47,6 @@ export async function resolveOutputDir(
     errorCode: ZOTERO_ENRICHMENT_OUTPUT_INVALID,
     label: 'enrichment output directory',
     deps,
+    validator: options.validator,
   })
 }

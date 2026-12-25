@@ -125,7 +125,8 @@ export class SemanticEmbedderLoader {
   private resident: Managed | undefined
   private readonly pending = new Map<string, Managed>()
   private readonly owned = new Set<Managed>()
-  private readonly inspector: Pick<ModelBundleInspectorPort, 'snapshot'>
+  private readonly inspector: Pick<ModelBundleInspectorPort, 'snapshot'> & { clear?: () => void }
+  private readonly ownedInspector: ReturnType<typeof createBundleInspector> | undefined
   private readonly bundleFailures = new Map<
     string,
     { key: string; failure: SemanticBundleFailure }
@@ -140,7 +141,8 @@ export class SemanticEmbedderLoader {
   private readonly disposals = new Set<Promise<void>>()
 
   constructor(deps: SemanticEmbedderLoaderDeps = {}) {
-    this.inspector = deps.inspector ?? createBundleInspector()
+    this.ownedInspector = deps.inspector === undefined ? createBundleInspector() : undefined
+    this.inspector = deps.inspector ?? this.ownedInspector!
     this.open =
       deps.open ??
       (async (target, signal) =>
@@ -437,5 +439,6 @@ export class SemanticEmbedderLoader {
     await Promise.allSettled([...this.disposals])
     this.resident = undefined
     this.pending.clear()
+    this.ownedInspector?.clear()
   }
 }

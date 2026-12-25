@@ -177,6 +177,8 @@ function statusOf(
 }
 
 export class ModelDownloadManager {
+  private readonly inspector = createBundleInspector()
+
   private readonly entries = new Map<string, ActiveDownload>()
   /** Targets a deletion owns from its first line, before any await. */
   private readonly removing = new Set<string>()
@@ -460,6 +462,7 @@ export class ModelDownloadManager {
     for (const entry of entries) {
       if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key)
     }
+    this.inspector.clear()
   }
 
   private async inspect(
@@ -467,8 +470,7 @@ export class ModelDownloadManager {
     dir: string,
     forceHash = false,
   ): Promise<BundleInspection> {
-    const inspector = createBundleInspector()
-    return await inspector.inspect(
+    return await this.inspector.inspect(
       { dir, expected: manifestOf(spec) },
       forceHash ? { forceHash: true } : undefined,
     )
@@ -567,7 +569,7 @@ export class ModelDownloadManager {
       const result = await this.installOf({
         dir,
         expected: manifestOf(spec),
-        inspector: createBundleInspector(),
+        inspector: this.inspector,
         force,
         signal: controller.signal,
         transfer: async (file: ModelInstallationFile, stagingDir: string, signal: AbortSignal) => {

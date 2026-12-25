@@ -88,3 +88,56 @@ describe('semantic model directory preflight', () => {
     expect(fs.created).toEqual([])
   })
 })
+
+it('caches only the sensitive roots per validator and validates every candidate', async () => {
+  const calls = new Map<string, number>()
+  const home = '/Users/wp4-synthetic-user'
+  const directories = new Set(['/', '/Users', home, `${home}/safe`])
+  const absent = (path: string) => Object.assign(new Error(`missing: ${path}`), { code: 'ENOENT' })
+  const count = (kind: string, path: string) =>
+    calls.set(`${kind}:${path}`, (calls.get(`${kind}:${path}`) ?? 0) + 1)
+  const { createSafeDirectoryValidator } =
+    await import('../../src/enrichment/safe-directory-path.ts')
+  const validator = createSafeDirectoryValidator({
+    currentUid: () => 1000,
+    home: () => home,
+    temp: () => '/tmp/wp4-synthetic-temp',
+    realpath: async (path) => {
+      count('realpath', path)
+      if (!directories.has(path)) throw absent(path)
+      return path
+    },
+    stat: async (path) => {
+      count('stat', path)
+      if (!directories.has(path)) throw absent(path)
+      return { isDirectory: () => true, mode: 0o700, uid: 1000 }
+    },
+    access: async (path) => {
+      count('access', path)
+      if (!directories.has(path)) throw absent(path)
+    },
+    mkdir: async () => undefined,
+  })
+  const resolve = () =>
+    validator.resolve({
+      configured: `${home}/safe`,
+      defaultRoot: `${home}/safe`,
+      create: false,
+      readOnly: true,
+      allowMissing: true,
+      privateOwner: true,
+      refuse: (reason) => {
+        throw new Error(reason)
+      },
+    })
+  await resolve()
+  const rootCalls = calls.get(`realpath:${home}/.ssh`)
+  expect(rootCalls).toBeGreaterThan(0)
+  const candidateStats = calls.get(`stat:${home}/safe`)
+  await resolve()
+  expect(calls.get(`realpath:${home}/.ssh`)).toBe(rootCalls)
+  expect(calls.get(`stat:${home}/safe`)).toBeGreaterThan(candidateStats ?? 0)
+  validator.invalidate()
+  await resolve()
+  expect(calls.get(`realpath:${home}/.ssh`)).toBeGreaterThan(rootCalls ?? 0)
+})

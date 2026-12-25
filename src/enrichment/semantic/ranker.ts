@@ -17,7 +17,8 @@
 import {
   assertUniqueChunkIndexes,
   fuseEvidenceRoutes,
-  lexicalRouteScores,
+  createLexicalScorer,
+  type LexicalScorer,
   queryTextsOf,
   type EvidenceRankRequest,
   type EvidenceRanker,
@@ -55,6 +56,8 @@ interface SemanticRankerDeps {
   readonly vectorCache?: VectorCache
   readonly persistentVectors?: PersistentVectorStore
   readonly sink?: DiagnosticSink | undefined
+  /** Caller-owned lexical cache; the service keeps it across ranking calls. */
+  readonly lexicalScorer?: LexicalScorer
 }
 
 /** Embed through the cache when present, otherwise straight to the embedder. */
@@ -93,6 +96,8 @@ async function embedWithCache(
  * @param deps - the embedder source, the tier profile, and the vector cache.
  */
 export function semanticEvidenceRanker(deps: SemanticRankerDeps): EvidenceRanker {
+  const ownedScorer = deps.lexicalScorer === undefined ? createLexicalScorer() : undefined
+  const lexicalScorer = deps.lexicalScorer ?? ownedScorer!
   return {
     async rank(request: EvidenceRankRequest): Promise<EvidenceRankResult> {
       request.signal?.throwIfAborted()
@@ -102,7 +107,7 @@ export function semanticEvidenceRanker(deps: SemanticRankerDeps): EvidenceRanker
         // Nothing was scored; claiming a meaning comparison would be false.
         return { matches: [], routes: ['lexical'] satisfies readonly EvidenceRoute[] }
       }
-      const lexical: RouteScores = lexicalRouteScores(texts, request.chunks)
+      const lexical: RouteScores = lexicalScorer.routeScores(texts, request.chunks)
 
       const rules = validateAdmissionRules(deps.profile(), 'the semantic model profile')
       const embedder = await deps.embedder(request.signal)
@@ -202,5 +207,6 @@ export function semanticEvidenceRanker(deps: SemanticRankerDeps): EvidenceRanker
         routes: ['lexical', 'semantic'] satisfies readonly EvidenceRoute[],
       }
     },
+    dispose: () => ownedScorer?.dispose(),
   }
 }

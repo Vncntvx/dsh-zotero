@@ -40,37 +40,12 @@ interface VerifiedSnapshot {
   readonly identityFingerprint: string
 }
 
-/** One per-process coalescing entry. Polling reuses a successful hash only
- * while the on-disk identity and the catalog record are unchanged. The entry
- * set is capped at {@link VERIFIED_SNAPSHOT_LIMIT} and cleared by the owning
- * component's teardown, so no address seen once keeps memory for the life of
- * the process. */
-const verifiedSnapshots = new Map<string, VerifiedSnapshot>()
-
 /**
  * The entry ceiling. One installed tier per catalog entry and a handful of
  * configured dirs are the real cardinality; the cap exists so a stream of
  * distinct targets cannot grow the map without bound.
  */
 const VERIFIED_SNAPSHOT_LIMIT = 16
-
-/** Remember one verified snapshot, evicting the oldest entry at the cap. */
-function rememberVerified(cacheKey: string, value: VerifiedSnapshot): void {
-  verifiedSnapshots.delete(cacheKey)
-  if (verifiedSnapshots.size >= VERIFIED_SNAPSHOT_LIMIT) {
-    const oldest = verifiedSnapshots.keys().next().value
-    if (oldest !== undefined) verifiedSnapshots.delete(oldest)
-  }
-  verifiedSnapshots.set(cacheKey, value)
-}
-
-/**
- * Drop every verified snapshot. Called from the owning component's teardown,
- * so the module-level memo does not outlive the registration that filled it.
- */
-export function clearVerifiedSnapshots(): void {
-  verifiedSnapshots.clear()
-}
 
 function catalogFiles(
   expected: SemanticModelManifest,
@@ -163,10 +138,21 @@ interface BundleInspector extends ModelBundleInspectorPort {
     target: ModelBundleTarget,
     options?: { readonly signal?: AbortSignal },
   ) => Promise<BundleSnapshot>
+  /** Drop every snapshot verified by this inspector. */
+  readonly clear: () => void
 }
 
-/** Inspectors share the bounded process cache across status reads and runtime loaders. */
+/** One owned bounded verification memo; status reads and loaders sharing it share hits. */
 export function createBundleInspector(): BundleInspector {
+  const verifiedSnapshots = new Map<string, VerifiedSnapshot>()
+  const rememberVerified = (cacheKey: string, value: VerifiedSnapshot): void => {
+    verifiedSnapshots.delete(cacheKey)
+    if (verifiedSnapshots.size >= VERIFIED_SNAPSHOT_LIMIT) {
+      const oldest = verifiedSnapshots.keys().next().value
+      if (oldest !== undefined) verifiedSnapshots.delete(oldest)
+    }
+    verifiedSnapshots.set(cacheKey, value)
+  }
   const cacheKeyOf = (target: ModelBundleTarget) =>
     `${resolve(target.dir)}|${catalogFingerprintOf(target.expected)}`
 
@@ -342,5 +328,5 @@ export function createBundleInspector(): BundleInspector {
     }
   }
 
-  return { snapshot, inspect }
+  return { snapshot, inspect, clear: () => verifiedSnapshots.clear() }
 }

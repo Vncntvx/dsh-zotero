@@ -108,12 +108,19 @@ export async function smokeArchiveWorker(root) {
     const { SEMANTIC_MODELS } = await import(
       pathToFileURL(join(packedRoot, 'lib/enrichment-model-catalog.js')).href
     )
+    const { SemanticBundleFailure } = await import(
+      pathToFileURL(join(packedRoot, 'lib/enrichment/semantic/bundle-failure.js')).href
+    )
     let refused = false
     try {
       await openWorkerEmbedder(SEMANTIC_MODELS[0], join(staging, 'absent-model-bundle'))
     } catch (error) {
-      if (!(error instanceof Error) || !/not installed|missing|unusable/i.test(error.message))
-        throw error
+      const typed =
+        error instanceof Error &&
+        (error instanceof SemanticBundleFailure || error.name === 'SemanticBundleFailure') &&
+        error.code === 'ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE' &&
+        error.kind === 'missing'
+      if (!typed) throw error
       refused = true
     }
     if (!refused) throw new Error('Packed semantic Worker accepted a missing model bundle')

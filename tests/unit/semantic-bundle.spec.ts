@@ -2,10 +2,7 @@
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createBundleInspector,
-  clearVerifiedSnapshots,
-} from '../../src/enrichment/model-bundle-inspector.ts'
+import { createBundleInspector } from '../../src/enrichment/model-bundle-inspector.ts'
 import { MANIFEST_MAX_BYTES } from '../../src/enrichment/model-manifest.ts'
 import { createBundleVerifier, openSemanticEmbedder } from '../../src/enrichment/semantic/bundle.ts'
 import { ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE } from '../../src/errors.ts'
@@ -18,7 +15,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 afterEach(() => {
-  clearVerifiedSnapshots()
   vi.clearAllMocks()
 })
 
@@ -176,9 +172,11 @@ describe('shared bundle verification', () => {
   it('reads each manifest once and reuses file hashes across replacement verifiers', async () => {
     await bundle(async (dir) => {
       const open = vi.mocked(fs.open)
-      await createBundleVerifier().verify(dir, tinyModel)
-      await createBundleVerifier().verify(dir, tinyModel)
-      await createBundleInspector().inspect({ dir, expected: tinyManifest() })
+      const inspector = createBundleInspector()
+      const verifier = createBundleVerifier(inspector)
+      await verifier.verify(dir, tinyModel)
+      await verifier.verify(dir, tinyModel)
+      await inspector.inspect({ dir, expected: tinyManifest() })
       const paths = open.mock.calls.map(([path]) => String(path))
       expect(paths.filter((path) => path.endsWith('manifest.json'))).toHaveLength(3)
       for (const file of tinyModel.files)
@@ -205,6 +203,28 @@ describe('shared bundle verification', () => {
         code: ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE,
         message: expect.stringContaining('invalid catalog path'),
       })
+    })
+  })
+
+  it('keeps verified snapshots in the owning inspector across another inspector clear', async () => {
+    await bundle(async (dir) => {
+      const first = createBundleInspector()
+      const second = createBundleInspector()
+      const target = { dir, expected: tinyManifest() }
+      await expect(first.inspect(target)).resolves.toMatchObject({ kind: 'ready' })
+      await expect(second.inspect(target)).resolves.toMatchObject({ kind: 'ready' })
+      const open = vi.mocked(fs.open)
+      const modelOpens = () =>
+        open.mock.calls.filter(([path]) =>
+          tinyModel.files.some((file) => String(path).endsWith(file.path)),
+        ).length
+      const opened = modelOpens()
+      first.clear()
+      await expect(first.inspect(target)).resolves.toMatchObject({ kind: 'ready' })
+      expect(modelOpens()).toBeGreaterThan(opened)
+      const afterFirst = modelOpens()
+      await expect(second.inspect(target)).resolves.toMatchObject({ kind: 'ready' })
+      expect(modelOpens()).toBe(afterFirst)
     })
   })
 })

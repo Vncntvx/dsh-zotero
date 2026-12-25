@@ -113,9 +113,44 @@ export interface SafePathOptions {
   readonly refuse: (reason: string) => never
 }
 
+/** Instance-owned validator; only the stable sensitive-root list is cached. */
+export interface SafeDirectoryValidator {
+  resolve(options: Omit<SafePathOptions, 'deps'>): Promise<string>
+  invalidate(): void
+}
+
+/** Create one validator whose cached sensitive roots live no longer than it does. */
+export function createSafeDirectoryValidator(
+  deps: SafePathDeps = hostSafePathDeps,
+): SafeDirectoryValidator {
+  let rootsPromise: Promise<Awaited<ReturnType<typeof sensitiveRoots>>> | undefined
+  const loadRoots = () => {
+    rootsPromise ??= sensitiveRoots(deps).catch((error: unknown) => {
+      rootsPromise = undefined
+      throw error
+    })
+    return rootsPromise
+  }
+  return {
+    invalidate() {
+      rootsPromise = undefined
+    },
+    async resolve(options) {
+      return await resolveWith(options, deps, loadRoots)
+    },
+  }
+}
+
 /** Resolve one canonical root, checking the full path before touching disk. */
 export async function resolveSafeDirectoryPath(options: SafePathOptions): Promise<string> {
-  const deps = options.deps ?? hostSafePathDeps
+  return await createSafeDirectoryValidator(options.deps ?? hostSafePathDeps).resolve(options)
+}
+
+async function resolveWith(
+  options: Omit<SafePathOptions, 'deps'>,
+  deps: SafePathDeps,
+  loadRoots: () => Promise<Awaited<ReturnType<typeof sensitiveRoots>>>,
+): Promise<string> {
   const { refuse } = options
   const trimmed = options.configured.trim()
   const expanded = expandHomePath(trimmed === '' ? options.defaultRoot : trimmed)
@@ -126,7 +161,7 @@ export async function resolveSafeDirectoryPath(options: SafePathOptions): Promis
       refuse(`the path cannot be resolved (${(error as Error).message})`),
     )
   let canonical = await resolvePath(absolute)
-  const roots = await sensitiveRoots(deps).catch((error: unknown) =>
+  const roots = await loadRoots().catch((error: unknown) =>
     refuse(`the path cannot be resolved (${(error as Error).message})`),
   )
   const checkPath = (path: string): void => {

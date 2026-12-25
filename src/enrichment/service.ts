@@ -108,6 +108,8 @@ import { MineruClient } from './transport.js'
 import { canonicalSourceUrl, hostSourceBytesDeps, probeSource } from './source-bytes.js'
 import { passagePreview } from '../sources/evidence-locate.js'
 import { resolveOutputDir } from './output-dir.js'
+import { createSafeDirectoryValidator } from './safe-directory-path.js'
+import { resolveSafeDirectory } from './safe-directory.js'
 import {
   ParsedArtifactStore,
   type SourceIndexRecord,
@@ -137,7 +139,6 @@ import {
 } from './artifact-metadata.js'
 import { resolveSemanticModelDir } from './model-dir.js'
 import { ModelDownloadManager } from './model-downloader.js'
-import { clearVerifiedSnapshots } from './model-bundle-inspector.js'
 import {
   SemanticEmbedderLoader,
   semanticTargetOf,
@@ -160,7 +161,8 @@ import {
   type VectorCacheIdentity,
 } from './semantic/vector-cache.js'
 import {
-  bm25EvidenceRanker,
+  createBm25EvidenceRanker,
+  createLexicalScorer,
   type EvidenceRankRequest,
   type EvidenceRanker,
 } from '../local/evidence-ranker.js'
@@ -376,6 +378,9 @@ export class EnrichmentService extends ZoteroRemoteService {
   private readonly parsing: EnrichmentParseJobs
   private readonly management: ArtifactManagementDeps
   private readonly parsedIndex: ParsedIndex
+  private readonly safeDirectory = createSafeDirectoryValidator()
+  private shuttingDown = false
+  private readonly parsedSearches = new Set<Promise<unknown>>()
   private readonly artifactDiscards = new ConcurrencyGate(4)
   private readonly pdfCatalogs = new LRUCache<
     string,
@@ -446,13 +451,21 @@ export class EnrichmentService extends ZoteroRemoteService {
    */
   readonly liveEvidenceRanker: EvidenceRanker
 
+  private readonly fallbackRanker = createBm25EvidenceRanker()
+  private readonly semanticLexicalScorer = createLexicalScorer()
+
   constructor(
     ctx: Context,
     public config: EnrichmentConfig = {},
     deps: EnrichmentServiceDeps = {},
   ) {
     super(ctx, ZOTERO_ENRICHMENT_SERVICE_KEY)
-    this.parsedIndex = deps.parsedIndex ?? new ParsedIndex()
+    this.parsedIndex =
+      deps.parsedIndex ??
+      new ParsedIndex(
+        async (options) =>
+          await resolveSafeDirectory({ ...options, validator: this.safeDirectory }),
+      )
     ctx.on('agent/disposed', ({ agent }) => {
       for (const [id, catalog] of this.pdfCatalogs)
         if (catalog.sessionId === agent.session.id) this.pdfCatalogs.delete(id)
@@ -635,7 +648,7 @@ export class EnrichmentService extends ZoteroRemoteService {
       rank: async (request: EvidenceRankRequest) => {
         const admitted = request.scope === undefined ? undefined : snapshots.get(request.scope)
         const snapshot = admitted ?? snapshotOf()
-        if (snapshot === undefined) return await bm25EvidenceRanker.rank(request)
+        if (snapshot === undefined) return await this.fallbackRanker.rank(request)
         let vectorStoreLease: PersistentVectorStoreLease | undefined
         try {
           const store = request.chunks.some(({ artifact }) => artifact !== undefined)
@@ -647,6 +660,7 @@ export class EnrichmentService extends ZoteroRemoteService {
             embedder: (signal) => snapshot.loaderScope.embedder(signal),
             profile: () => admissionProfileOf(snapshot.tier),
             vectorCache: snapshot.generation.cache,
+            lexicalScorer: this.semanticLexicalScorer,
             sink: ctx.get('zotero')?.diagnostics?.sink,
             ...(store === undefined ? {} : { persistentVectors: vectorStoreLease!.store }),
           }).rank(request)
@@ -716,8 +730,17 @@ export class EnrichmentService extends ZoteroRemoteService {
     ctx.effect(() => async () => {
       this.pdfCatalogs.clear()
       this.documents.dispose()
+      this.safeDirectory.invalidate()
+      this.shuttingDown = true
+      const drainParsedSearches = async () => {
+        await Promise.allSettled([...this.parsedSearches])
+      }
       const settled = await Promise.allSettled([
-        this.parsing.dispose().finally(() => this.parsedIndex.close()),
+        (async () => {
+          await this.parsing.dispose()
+          await drainParsedSearches()
+          await this.parsedIndex.close()
+        })(),
         this.downloads.dispose(),
       ])
       for (const outcome of settled) {
@@ -725,13 +748,14 @@ export class EnrichmentService extends ZoteroRemoteService {
           ctx.logger?.warn?.(`enrichment teardown: ${errorMessageOf(outcome.reason)}`)
       }
       this.retireActiveCache()
+      this.fallbackRanker.dispose()
+      this.semanticLexicalScorer.dispose()
       // The idle recycle must not outlive the registration it was armed by.
       clearTimeout(this.semanticIdleTimer)
       this.semanticIdleTimer = undefined
-      // The bundle inspector's verification memo is process-wide state filled
-      // by this registration; clear it so an unmounted row leaves no memory
-      // behind for addresses it no longer serves.
-      clearVerifiedSnapshots()
+      // The bundle inspector's memo belongs to this registration's loader;
+      // dispose releases it together with the loader.
+
       // The probe memo answers for the Zotero instance this registration was
       // serving; an unmounted row keeps none of those answers.
       this.attachmentResolutions.clear()
@@ -747,7 +771,18 @@ export class EnrichmentService extends ZoteroRemoteService {
       registerParsedSearchTool(
         scoped,
         async (request, signal) => {
-          return await this.parsedIndex.search(await this.parsedSearchDeps(), request, signal)
+          if (this.shuttingDown)
+            throw new ZoteroError(
+              'The parsed document index is closed. Try again later.',
+              ZOTERO_PROVIDER_UNAVAILABLE,
+            )
+          const search = this.parsedIndex.search(await this.parsedSearchDeps(), request, signal)
+          this.parsedSearches.add(search)
+          try {
+            return await search
+          } finally {
+            this.parsedSearches.delete(search)
+          }
         },
         scoped.zotero.wrapReadTool,
       )
@@ -1305,7 +1340,9 @@ export class EnrichmentService extends ZoteroRemoteService {
     const dir = await resolveOutputDir(
       config.outputDir,
       undefined,
-      create ? { create: true } : { create: false, readOnly: true, allowMissing: true },
+      create
+        ? { create: true, validator: this.safeDirectory }
+        : { create: false, readOnly: true, allowMissing: true, validator: this.safeDirectory },
     )
     if (this.resolvedStore?.dir !== dir) {
       this.documents.clear()

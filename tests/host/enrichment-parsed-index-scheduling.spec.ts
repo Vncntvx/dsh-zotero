@@ -149,7 +149,7 @@ it('queues distinct searches, removes cancelled waiters and refuses overflow or 
         },
         signal,
       )
-      const closed = expect(active).rejects.toMatchObject({ code: 'ABORTED' })
+      const closed = expect(active).rejects.toMatchObject({ code: ZOTERO_PROVIDER_UNAVAILABLE })
       await entered.promise
       const cancel = new AbortController()
       const removed = expect(
@@ -157,7 +157,7 @@ it('queues distinct searches, removes cancelled waiters and refuses overflow or 
       ).rejects.toMatchObject({ code: 'ABORTED' })
       const waiting = ['first', 'second', 'third'].map((query) =>
         expect(index.search(deps, request(query), signal)).rejects.toMatchObject({
-          code: 'ABORTED',
+          code: ZOTERO_PROVIDER_UNAVAILABLE,
         }),
       )
       await expect(index.search(deps, request('full'), signal)).rejects.toMatchObject({
@@ -167,7 +167,7 @@ it('queues distinct searches, removes cancelled waiters and refuses overflow or 
       await removed
       waiting.push(
         expect(index.search(deps, request('replacement'), signal)).rejects.toMatchObject({
-          code: 'ABORTED',
+          code: ZOTERO_PROVIDER_UNAVAILABLE,
         }),
       )
       const shutdown = index.close()

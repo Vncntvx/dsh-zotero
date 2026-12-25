@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { LRUCache } from 'lru-cache'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { awaitSharedOperation, mapWithConcurrency, type SharedOperation } from '../concurrency.js'
@@ -109,6 +110,15 @@ interface SearchDependencies {
 const INDEX_ABORT_GRACE_MS = 250
 const INDEX_CLOSE_GRACE_MS = 1000
 
+function parsedIndexClosedError(): ZoteroError {
+  return new ZoteroError(
+    'The parsed document index is closed. Try again later.',
+    ZOTERO_PROVIDER_UNAVAILABLE,
+  )
+}
+
+export const PARSED_INDEX_CLOSE_GRACE_MS = INDEX_CLOSE_GRACE_MS
+
 interface IndexProcess {
   readonly process: ChildProcess
   readonly exited: Promise<void>
@@ -118,6 +128,7 @@ interface IndexProcess {
 
 class IndexConnection {
   private worker?: IndexProcess
+  private closing = false
   private sequence = 0
   private readonly pending = new Map<
     number,
@@ -144,7 +155,7 @@ class IndexConnection {
       child.once('close', () => {
         if (closeDeadline !== undefined) clearTimeout(closeDeadline)
         delete this.worker
-        const error = failure ?? new Error('The parsed index worker exited.')
+        const error = failure ?? parsedIndexClosedError()
         for (const task of this.pending.values()) task.reject(error)
         this.pending.clear()
         resolve()
@@ -157,7 +168,7 @@ class IndexConnection {
         return stopping
       },
       stop(error, graceful) {
-        failure ??= error
+        failure ??= error ?? parsedIndexClosedError()
         if (stopping) return
         stopping = true
         child.ref()
@@ -196,7 +207,9 @@ class IndexConnection {
   }
 
   async run<T>(operation: IndexRequest, signal?: AbortSignal): Promise<T> {
+    if (this.closing) throw parsedIndexClosedError()
     while (this.worker?.stopping) await this.worker.exited
+    if (this.closing) throw parsedIndexClosedError()
     signal?.throwIfAborted()
     const worker = this.worker ?? this.connect()
     const child = worker.process
@@ -235,9 +248,10 @@ class IndexConnection {
   }
 
   async close(): Promise<void> {
+    this.closing = true
     const worker = this.worker
     if (worker === undefined) return
-    worker.stop(undefined, this.pending.size === 0 ? 'close' : undefined)
+    worker.stop(parsedIndexClosedError(), 'close')
     // The exit releases native SQLite transactions and file locks before a new connection opens.
     await worker.exited
   }
@@ -289,7 +303,7 @@ function unavailable(error: unknown): boolean {
 }
 
 function sameRecord(before: SourceIndexRecord, after: SourceIndexRecord | undefined): boolean {
-  return JSON.stringify(before) === JSON.stringify(after)
+  return after !== undefined && deepEqualJson(before, after)
 }
 
 const readMarkdown = (store: ParsedArtifactStore, candidate: Candidate) =>
@@ -329,6 +343,8 @@ export class ParsedIndex {
   >()
   private latestPath?: string
   private readonly shutdown = new AbortController()
+  private closing = false
+  private closePromise?: Promise<void>
   private activeSearch = false
   private readonly queuedSearches: Array<{
     readonly key: string
@@ -491,10 +507,20 @@ export class ParsedIndex {
   }
 
   async close(): Promise<void> {
-    this.shutdown.abort(new DOMException('Parsed document search is closed.', 'AbortError'))
-    await Promise.all([...this.databases.values()].map(({ connection }) => connection.close()))
-    this.databases.clear()
-    this.inventories = new WeakMap()
+    this.closing = true
+    this.closePromise ??= (async () => {
+      for (const queued of this.queuedSearches.splice(0)) {
+        queued.operation.settled = true
+        if (this.searchFlights.get(queued.key) === queued.operation)
+          this.searchFlights.delete(queued.key)
+        queued.operation.reject(parsedIndexClosedError())
+      }
+      this.shutdown.abort(new DOMException('Parsed document search is closed.', 'AbortError'))
+      await Promise.all([...this.databases.values()].map(({ connection }) => connection.close()))
+      this.databases.clear()
+      this.inventories = new WeakMap()
+    })()
+    await this.closePromise
   }
 
   async status(
@@ -731,6 +757,7 @@ export class ParsedIndex {
     signal: AbortSignal,
     task: (taskSignal: AbortSignal) => Promise<T>,
   ): Promise<T> {
+    if (this.closing) throw parsedIndexClosedError()
     signal.throwIfAborted()
     const existing = this.searchFlights.get(key)
     if (existing !== undefined && !existing.controller.signal.aborted && !existing.settled)
@@ -773,6 +800,7 @@ export class ParsedIndex {
   }
 
   async search(deps: SearchDependencies, request: SearchRequest, externalSignal: AbortSignal) {
+    if (this.closing) throw parsedIndexClosedError()
     const signal = AbortSignal.any([externalSignal, this.shutdown.signal])
     signal.throwIfAborted()
     const scope =
@@ -793,27 +821,33 @@ export class ParsedIndex {
       request.variants ?? [],
       request.limit,
     ])
-    return await this.scheduleSearch(key, signal, async (taskSignal) => {
-      try {
-        const path = await this.path(deps.store.root, true)
-        await this.retryQueuedDiscards(deps.store.root).catch(() => {})
-        return await this.useDatabase(
-          path,
-          (connection) => this.searchActive(deps, request, connection, taskSignal),
-          'query',
-        )
-      } catch (error) {
-        taskSignal.throwIfAborted()
-        if (error instanceof ZoteroError) throw error
-        throw new ZoteroError(
-          error instanceof Error && error.message === PARSED_INDEX_SCHEMA_ERROR
-            ? PARSED_INDEX_SCHEMA_ERROR_DETAIL
-            : 'The parsed document index could not complete the search.',
-          ZOTERO_FILE_UNREADABLE,
-          { cause: error },
-        )
-      }
-    })
+    try {
+      return await this.scheduleSearch(key, signal, async (taskSignal) => {
+        try {
+          const path = await this.path(deps.store.root, true)
+          await this.retryQueuedDiscards(deps.store.root).catch(() => {})
+          return await this.useDatabase(
+            path,
+            (connection) => this.searchActive(deps, request, connection, taskSignal),
+            'query',
+          )
+        } catch (error) {
+          if (this.closing) throw parsedIndexClosedError()
+          taskSignal.throwIfAborted()
+          if (error instanceof ZoteroError) throw error
+          throw new ZoteroError(
+            error instanceof Error && error.message === PARSED_INDEX_SCHEMA_ERROR
+              ? PARSED_INDEX_SCHEMA_ERROR_DETAIL
+              : 'The parsed document index could not complete the search.',
+            ZOTERO_FILE_UNREADABLE,
+            { cause: error },
+          )
+        }
+      })
+    } catch (error) {
+      if (this.closing) throw parsedIndexClosedError()
+      throw error
+    }
   }
 
   async publish(store: ParsedArtifactStore, artifactId: string): Promise<void> {
@@ -1154,7 +1188,7 @@ export class ParsedIndex {
     if (coverage.missing + coverage.stale > 0)
       coverage.status = coverage.searchable === 0 ? 'unavailable' : 'partial'
 
-    const variants = queryTextsOf(request.query, request.variants).map(queryTermsOf)
+    const variants = queryTextsOf(request.query, request.variants).map((text) => queryTermsOf(text))
     const isolatedScope = request.scope.kind === 'artifacts' || collection !== undefined
     const scopeKey = isolatedScope
       ? digest(

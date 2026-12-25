@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EnrichmentService } from '../../src/enrichment/index.ts'
 import type { ModelDownloadManager } from '../../src/enrichment/model-downloader.ts'
 import type { SemanticModelStatus } from '../../src/enrichment/model-downloader.ts'
-import { bm25EvidenceRanker } from '../../src/local/evidence-ranker.ts'
+import { createBm25EvidenceRanker } from '../../src/local/evidence-ranker.ts'
 import {
   ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE,
   ZOTERO_INVALID_ARGUMENT,
@@ -172,6 +172,6 @@ describe('the enrichment ranking gate', () => {
 
   it('never claims the lexical ranker when the slot is installed', () => {
     const service = serviceOf({})
-    expect(service.liveEvidenceRanker).not.toBe(bm25EvidenceRanker)
+    expect(service.liveEvidenceRanker).not.toBe(createBm25EvidenceRanker())
   })
 })

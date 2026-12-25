@@ -220,11 +220,11 @@ it('reports the request deadline as a timeout', async () => {
   await expect(pending).resolves.toEqual({ status: 'timedOut' })
 })
 
-it('invalidates a cached result when the resolved key changes without an event', async () => {
+it('invalidates a cached result when the credential change is announced', async () => {
   useTime()
   const { lookup, fetch, setCredential } = setup()
   await lookup('journal')
-  setCredential('different-key', false)
+  setCredential('different-key')
   const next = lookup('journal')
   await vi.advanceTimersByTimeAsync(500)
   await expect(next).resolves.toMatchObject({ status: 'ready' })
