@@ -39,7 +39,6 @@ function mount(
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail }}
         retry={retry}
@@ -72,7 +71,6 @@ it('shows existing tags and only submits explicit removals', async () => {
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail }}
         retry={vi.fn()}

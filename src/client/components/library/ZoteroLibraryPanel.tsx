@@ -149,15 +149,6 @@ export type ZoteroLibraryPanelProps = PropsRuntime<'sidebar.right.pane.tab'> &
   InjectFace<ZoteroLibraryPanelFace> &
   PropsLocale<'zotero'>
 
-/**
- * The host's refusal text when `openResource` reaches a right sidebar that has
- * no session surface mounted (`@deepseek-ai/dsh-client-ui-sidebar-right`,
- * `src/client/service.ts`: `throw new Error('sidebarRight: no session surface
- * is mounted')`). Upstream ships no error code for that arm, so the message is
- * the only discriminator; DN-9 records the check that keeps this honest.
- */
-export const NO_SESSION_SURFACE_REFUSAL = 'no session surface is mounted'
-
 function ParsedManagerButton({
   t,
   labelRef,
@@ -462,18 +453,10 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   // workspace root is fine: `fileAddressFor` resolves absolute paths as-is.
   const openFile = useCallback(
     (path: string): void => {
-      try {
-        if (!tabInfo?.tab.actions) throw new Error(t('libraryNoSessionForOpen'))
-        tabInfo.tab.actions.openResource(fileAddressFor(props.sessionId, cwd, path), {
-          destination: accepted.preferences?.localPdfOpenTarget === 'float' ? 'float' : 'sidebar',
-        })
-      } catch (error) {
-        // Map the harness's no-session refusal to the panel hint; rethrow other errors.
-        if (error instanceof Error && error.message.includes(NO_SESSION_SURFACE_REFUSAL)) {
-          throw new Error(t('libraryNoSessionForOpen'))
-        }
-        throw error
-      }
+      if (!tabInfo?.tab.actions) throw new Error(t('libraryNoSessionForOpen'))
+      tabInfo.tab.actions.openResource(fileAddressFor(props.sessionId, cwd, path), {
+        destination: accepted.preferences?.localPdfOpenTarget === 'float' ? 'float' : 'sidebar',
+      })
     },
     [tabInfo?.tab.actions, t, props.sessionId, cwd, accepted.preferences?.localPdfOpenTarget],
   )
@@ -895,7 +878,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
               >
                 <LibraryInspector
                   t={t}
-                  sessionId={props.sessionId}
                   inspector={feed.inspector}
                   inputActions={inputActions}
                   locale={props.locale}

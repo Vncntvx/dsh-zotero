@@ -247,7 +247,7 @@ function splitOversized(block: MarkdownBlock, limit: number): string[] {
   return splitProse(block.text, limit)
 }
 
-function outlineOf(blocks: readonly MarkdownBlock[], title?: string): string | undefined {
+function outlineOf(blocks: readonly MarkdownBlock[]): string | undefined {
   const headings = blocks
     .filter((block) => block.headingText !== undefined)
     .map((block) => `${'#'.repeat(block.headingLevel ?? 1)} ${block.headingText}`)
@@ -273,7 +273,7 @@ export function planMarkdownTranslation(
   const blocks = markdownBlocks(text)
   const title =
     options.title?.trim() || blocks.find((block) => block.headingLevel === 1)?.headingText
-  const outline = outlineOf(blocks, title)
+  const outline = outlineOf(blocks)
   const units: MarkdownTranslationUnit[] = []
   let current: MarkdownBlock[] = []
   let length = 0

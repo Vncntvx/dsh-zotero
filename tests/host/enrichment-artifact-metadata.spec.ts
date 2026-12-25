@@ -16,14 +16,10 @@ import { ARTIFACT, CACHE_KEY, SOURCE_RECORD } from './support/enrichment-artifac
 import { sourceKeyOf } from '../../src/enrichment/source-stamp.ts'
 import { artifactIdOf } from '../../src/contract.ts'
 import { attachmentRef } from '../helpers/server/keys.ts'
-import {
-  ENRICHMENT_DEFAULTS,
-  ENRICHMENT_DOCUMENT_LIMITS,
-} from '../../src/enrichment-preferences.ts'
+import { ENRICHMENT_DOCUMENT_LIMITS } from '../../src/enrichment-preferences.ts'
 
 const REF = attachmentRef()
 const SIGNAL = new AbortController().signal
-const config = ENRICHMENT_DEFAULTS
 const URL = 'https://papers.example.org/a.pdf'
 const URL_ARTIFACT = {
   ...ARTIFACT,
@@ -62,7 +58,6 @@ describe('stored parsed artifact metadata', () => {
     await store.put(CACHE_KEY, ARTIFACT)
     const result = await storedMetadata(
       depsFor(store, world),
-      config,
       { sessionId: 's1', op: 'meta', target: { kind: 'artifact', artifactId: CACHE_KEY } },
       SIGNAL,
     )
@@ -82,7 +77,6 @@ describe('stored parsed artifact metadata', () => {
     await store.putSources([sourceKeyOf(REF)], SOURCE_RECORD)
     const result = await storedMetadata(
       depsFor(store, resolveAttachment),
-      config,
       { sessionId: 's1', op: 'meta', target: { kind: 'attachment', ref: REF } },
       SIGNAL,
     )
@@ -100,7 +94,6 @@ describe('stored parsed artifact metadata', () => {
     await store.putSource(ARTIFACT.meta.sourceId, SOURCE_RECORD)
     const result = await storedMetadata(
       depsFor(store, resolveAttachment),
-      config,
       { sessionId: 's1', op: 'meta', target: { kind: 'artifact', artifactId: historical } },
       SIGNAL,
     )
@@ -118,7 +111,6 @@ describe('stored parsed artifact metadata', () => {
     await store.putSources([sourceKeyOf(URL)], SOURCE_RECORD)
     const hit = await storedMetadata(
       depsFor(store, resolveAttachment),
-      config,
       { sessionId: 's1', op: 'meta', target: { kind: 'url', url: URL } },
       SIGNAL,
     )
@@ -126,7 +118,6 @@ describe('stored parsed artifact metadata', () => {
     expect(hit.metadata.artifactId).toBe(CACHE_KEY)
     const unindexed = await storedMetadata(
       depsFor(store, resolveAttachment),
-      config,
       {
         sessionId: 's1',
         op: 'meta',
@@ -137,7 +128,6 @@ describe('stored parsed artifact metadata', () => {
     expect(unindexed).toEqual({ kind: 'missing' })
     const unknown = await storedMetadata(
       depsFor(store, resolveAttachment),
-      config,
       {
         sessionId: 's1',
         op: 'meta',
@@ -190,35 +180,30 @@ describe('batched attachment freshness probe', () => {
     }
   }
 
-  it.each(['free', 'pro'] as const)(
-    'uses the stored %s mode byte limit independently of live configuration',
-    async (mode) => {
-      const world = await probedWorld({ mode })
-      try {
-        await truncate(world.path, ENRICHMENT_DOCUMENT_LIMITS.free.maxBytes + 1)
-        const info = await stat(world.path)
-        await world.store.putSources([sourceKeyOf(REF)], {
-          ...SOURCE_RECORD,
-          stamp: { kind: 'file', size: info.size, mtimeMs: info.mtimeMs },
-        })
-        const result = await probeAttachments(
-          world.deps,
-          { ...config, mode: mode === 'free' ? 'pro' : 'free' },
-          { sessionId: 's1', op: 'probe', refs: [REF] },
-          SIGNAL,
-        )
-        expect(result.results).toEqual([{ ref: REF, state: mode === 'free' ? 'missing' : 'ready' }])
-      } finally {
-        await world.cleanup()
-      }
-    },
-  )
+  it.each(['free', 'pro'] as const)('uses the stored %s mode byte limit', async (mode) => {
+    const world = await probedWorld({ mode })
+    try {
+      await truncate(world.path, ENRICHMENT_DOCUMENT_LIMITS.free.maxBytes + 1)
+      const info = await stat(world.path)
+      await world.store.putSources([sourceKeyOf(REF)], {
+        ...SOURCE_RECORD,
+        stamp: { kind: 'file', size: info.size, mtimeMs: info.mtimeMs },
+      })
+      const result = await probeAttachments(
+        world.deps,
+        { sessionId: 's1', op: 'probe', refs: [REF] },
+        SIGNAL,
+      )
+      expect(result.results).toEqual([{ ref: REF, state: mode === 'free' ? 'missing' : 'ready' }])
+    } finally {
+      await world.cleanup()
+    }
+  })
 
   it('marks a probed row ready when the source still matches its stamp', async () => {
     const world = await probedWorld()
     const result = await probeAttachments(
       world.deps,
-      config,
       { sessionId: 's1', op: 'probe', refs: [REF] },
       SIGNAL,
     )
@@ -232,7 +217,6 @@ describe('batched attachment freshness probe', () => {
     for (const _page of [0, 1]) {
       const result = await probeAttachments(
         deps,
-        config,
         { sessionId: 's1', op: 'probe', refs: [REF] },
         SIGNAL,
       )
@@ -252,9 +236,9 @@ describe('batched attachment freshness probe', () => {
       resolutionCache: new AttachmentResolutionCache(16, 1_000, () => now),
     }
     const probe = { sessionId: 's1', op: 'probe' as const, refs: [REF] }
-    await probeAttachments(deps, config, probe, SIGNAL)
+    await probeAttachments(deps, probe, SIGNAL)
     now = 1_001
-    await probeAttachments(deps, config, probe, SIGNAL)
+    await probeAttachments(deps, probe, SIGNAL)
     // The first window resolved once, the expired one resolved again.
     expect(world.resolveAttachment).toHaveBeenCalledTimes(2)
     await world.cleanup()
@@ -279,7 +263,6 @@ describe('batched attachment freshness probe', () => {
     const world = await probedWorld({ stamp: { kind: 'file', size: 999, mtimeMs: 1 } })
     const result = await probeAttachments(
       world.deps,
-      config,
       { sessionId: 's1', op: 'probe', refs: [REF] },
       SIGNAL,
     )
@@ -292,7 +275,6 @@ describe('batched attachment freshness probe', () => {
     const unindexed = attachmentRef('PDFZZZZ1')
     const result = await probeAttachments(
       world.deps,
-      config,
       { sessionId: 's1', op: 'probe', refs: [unindexed, 'zotero://user/0/item/I1'] },
       SIGNAL,
     )
@@ -311,7 +293,6 @@ describe('batched attachment freshness probe', () => {
     await store.putSources([sourceKeyOf(REF)], SOURCE_RECORD)
     const result = await probeAttachments(
       depsFor(store, resolveAttachment),
-      config,
       { sessionId: 's1', op: 'probe', refs: [REF] },
       SIGNAL,
     )
@@ -333,7 +314,6 @@ describe('batched attachment freshness probe', () => {
     })
     const result = await probeAttachments(
       depsFor(store, resolveAttachment),
-      config,
       { sessionId: 's1', op: 'probe', refs: [REF] },
       SIGNAL,
     )
@@ -358,12 +338,7 @@ describe('batched attachment freshness probe', () => {
         }
       },
     }
-    const result = await probeAttachments(
-      deps,
-      config,
-      { sessionId: 's1', op: 'probe', refs },
-      SIGNAL,
-    )
+    const result = await probeAttachments(deps, { sessionId: 's1', op: 'probe', refs }, SIGNAL)
     expect(result.results).toHaveLength(20)
     expect(result.results.every((row) => row.state === 'ready')).toBe(true)
     expect(peak).toBeLessThanOrEqual(8)

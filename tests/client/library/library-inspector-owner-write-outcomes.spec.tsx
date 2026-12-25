@@ -20,7 +20,6 @@ function mount(overrides: Partial<Parameters<typeof LibraryInspector>[0]> = {}) 
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail: { ...ITEM_DETAIL, version: 4, tags: ['existing'] } }}
         retry={vi.fn()}
@@ -179,7 +178,6 @@ it('settles an unverified removal after a newer version omits the tag', async ()
       >
         <LibraryInspector
           t={mockT}
-          sessionId="session-1"
           locale={{ getSnapshot: () => ({ active: 'en' }) }}
           inspector={{
             phase: 'ready',
@@ -260,7 +258,6 @@ it('reconciles an unverified collection membership when a newer item includes it
       >
         <LibraryInspector
           t={mockT}
-          sessionId="session-1"
           locale={{ getSnapshot: () => ({ active: 'en' }) }}
           inspector={{
             phase: 'ready',

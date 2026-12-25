@@ -62,18 +62,6 @@ On every harness pin bump, check each entry's "upstream expectation": if it is n
 - **Verification**: `vendor-onnxruntime.spec.ts`, `enrichment-semantic-runtime.spec.ts`, `build-approvals.spec.ts`, `verify-pack.spec.ts`; install the packed artifact into a clean profile with pnpm 11 and expect zero approvals.
 - **Follow-up**: move the runtime back to dependencies and delete the vendor script, packaged assets, and related guards.
 
-## DN-9: The upstream "no session surface" refusal is prose only
-
-- **Upstream**: `@deepseek-ai/dsh-client-ui-sidebar-right` (pin `0.4.0-alpha.1`).
-- **Upstream feature**: the panel opens a local PDF through `openResource`.
-- **Upstream defect**: when the session has no mounted surface, upstream throws `new Error('sidebarRight: no session surface is mounted')` with no error code or distinguishable type.
-- **Local patch**: a `NO_SESSION_SURFACE_REFUSAL` substring constant, matched with `includes` because upstream prefixes `sidebarRight: `; other failures keep their original message.
-- **Why this is a compromise**: the message text is the only discriminator, so an upstream wording change breaks it.
-- **Upstream expectation**: an error code or error type for this branch.
-- **Review trigger**: every pin; run `rg "no session surface is mounted" ../deepseek-harness/packages/client/ui-sidebar-right/src`.
-- **Verification**: `tests/client/library/library-panel.reader.spec.tsx` (the refusal becomes a panel message; a foreign refusal keeps its message).
-- **Follow-up**: branch on the code and delete the substring constant.
-
 ## DN-10: Tool result text mirror
 
 - **Upstream**: tool-card text in the pinned client UI.

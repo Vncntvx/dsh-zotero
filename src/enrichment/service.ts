@@ -528,7 +528,7 @@ export class EnrichmentService extends ZoteroRemoteService {
       },
       metadata: async (config, request, signal) => {
         try {
-          return await storedMetadata(this.metadataDeps(config), config, request, signal)
+          return await storedMetadata(this.metadataDeps(config), request, signal)
         } catch (error) {
           if (signal.aborted) throw signal.reason
           throw artifactReadFailureOf(error)
@@ -536,7 +536,7 @@ export class EnrichmentService extends ZoteroRemoteService {
       },
       probe: async (config, request, signal) => {
         try {
-          return await probeAttachments(this.metadataDeps(config), config, request, signal)
+          return await probeAttachments(this.metadataDeps(config), request, signal)
         } catch (error) {
           if (signal.aborted) throw signal.reason
           throw artifactReadFailureOf(error)

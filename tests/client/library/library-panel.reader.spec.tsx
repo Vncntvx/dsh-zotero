@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ITEM_DETAIL, mountPanel, type SessionStub } from '../helpers/library-panel-harness.tsx'
 import { deferred } from '../../helpers/sync.js'
 import { createLibraryViewStore } from '../../../src/client/components/library/library-view-store.ts'
-import { NO_SESSION_SURFACE_REFUSAL } from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'
 import { zh } from '../../../src/client/locales.ts'
 
 beforeEach(() => {
@@ -111,13 +110,16 @@ describe('reading an attachment', () => {
     expect(face.openResource).not.toHaveBeenCalled()
   })
 
-  it('translates the no-on-screen-session refusal into the panel hint', async () => {
-    const { face } = mountPanel({
-      openResource: vi.fn(() => {
-        // The exact shape the host throws; the panel matches this text because
-        // the refusal carries no error code (DN-9).
-        throw new Error(`sidebarRight: ${NO_SESSION_SURFACE_REFUSAL}`)
-      }),
+  it('shows the panel hint when the tab has no openResource action', async () => {
+    const controller = new AbortController()
+    const { face } = mountPanel({}, undefined, {
+      useTabInfo: (() => ({
+        tab: {
+          id: 'library',
+          signal: controller.signal,
+          visible: true,
+        },
+      })) as never,
     })
     const row = await screen.findByText('FlashAttention-2')
     act(() => {
@@ -128,8 +130,7 @@ describe('reading an attachment', () => {
       read.click()
     })
     expect(await screen.findByText(zh.libraryNoSessionForOpen)).toBeTruthy()
-    // A foreign refusal keeps its own message.
-    expect(face.openResource).toHaveBeenCalledTimes(1)
+    expect(face.openResource).not.toHaveBeenCalled()
   })
 
   it('keeps a foreign openResource refusal as its own message', async () => {

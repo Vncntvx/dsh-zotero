@@ -106,7 +106,6 @@ function writeReceiptSummary(
 
 interface LibraryInspectorProps {
   readonly t: TranslateNS<'zotero'>
-  readonly sessionId?: string
   readonly inspector: LibraryItemState | undefined
   readonly retry: () => void
   readonly refreshWrittenItem?: (ref: string) => void
@@ -183,7 +182,6 @@ function AttachmentItem({
   openFile,
   openAttachment,
   resolveAttachment,
-  openProtocol,
   readPdf,
 }: {
   readonly t: TranslateNS<'zotero'>
@@ -192,7 +190,6 @@ function AttachmentItem({
   readonly openAttachment?: (location: ZoteroAttachmentLocationView) => Promise<void>
   readonly resolveAttachment:
     ((ref: string) => Promise<RemoteResult<ZoteroAttachmentLocationView>>) | undefined
-  readonly openProtocol?: (url: string) => Promise<boolean>
   readonly readPdf?: (ref: string) => Promise<void>
 }) {
   const [resolving, setResolving] = useState(false)
@@ -520,7 +517,6 @@ export const LibraryInspector = memo(LibraryInspectorBody)
 
 function LibraryInspectorBody({
   t,
-  sessionId,
   inspector: selection,
   inputActions,
   locale,
@@ -1030,7 +1026,6 @@ function LibraryInspectorBody({
               openFile={openFile}
               openAttachment={openAttachment}
               resolveAttachment={resolveAttachment}
-              openProtocol={openProtocol}
             />
           ))}
         </ChildSection>

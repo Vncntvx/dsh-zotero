@@ -62,18 +62,6 @@
 - **验证**：`vendor-onnxruntime.spec.ts`、`enrichment-semantic-runtime.spec.ts`、`build-approvals.spec.ts`、`verify-pack.spec.ts`；用 pnpm 11 把打包产物装进干净 profile 应零批准通过。
 - **后续处理**：改回 dependencies，删除 vendor 脚本、包内资产与相关守卫。
 
-## DN-9：上游「无会话面板」拒绝只是一句散文
-
-- **上游**：`@deepseek-ai/dsh-client-ui-sidebar-right`（pin `0.4.0-alpha.1`）。
-- **上游特性**：面板用 `openResource` 打开本地 PDF。
-- **上游缺陷**：本次会话没有挂载会话面时，上游直接 `throw new Error('sidebarRight: no session surface is mounted')`，没有错误码或可判别类型。
-- **本地补丁**：`NO_SESSION_SURFACE_REFUSAL` 子串常量，用 `includes` 匹配（上游带 `sidebarRight: ` 前缀）；其它失败保留原消息。
-- **为什么是妥协**：消息文本是唯一判别依据，上游改字就失效。
-- **上游期望**：该分支提供错误码或错误类型。
-- **复核触发**：每次 pin；`rg "no session surface is mounted" ../deepseek-harness/packages/client/ui-sidebar-right/src`。
-- **验证**：`tests/client/library/library-panel.reader.spec.tsx`（拒绝翻译成面板提示，外来拒绝保留原消息）。
-- **后续处理**：按 code 判定，删除子串常量。
-
 ## DN-10：工具结果文本镜像
 
 - **上游**：当前 pin 的客户端工具卡。

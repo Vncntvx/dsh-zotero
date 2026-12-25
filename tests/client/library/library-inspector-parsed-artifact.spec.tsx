@@ -44,7 +44,6 @@ it('opens a ready parsed attachment through the inspector handoff', async () => 
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail: ITEM_DETAIL }}
         retry={vi.fn()}

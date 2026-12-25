@@ -16,7 +16,6 @@ import { sourceKeyOf, stampMatches } from './source-stamp.js'
 import { refFieldsOf } from '../ref-grammar.js'
 import type { ParsedArtifactStore } from './artifact-store.js'
 import { mapWithConcurrency } from '../concurrency.js'
-import type { EnrichmentPreferences } from '../enrichment-preferences.js'
 import { limitsFor } from './types.js'
 import type {
   ZoteroArtifactMetadataView,
@@ -150,7 +149,6 @@ export interface ArtifactMetadataDeps {
  */
 export async function storedMetadata(
   deps: ArtifactMetadataDeps,
-  config: EnrichmentPreferences,
   request: MetaRequest,
   signal: AbortSignal,
 ): Promise<MetadataResult> {
@@ -201,7 +199,6 @@ export async function storedMetadata(
  */
 export async function probeAttachments(
   deps: ArtifactMetadataDeps,
-  config: EnrichmentPreferences,
   request: ProbeRequest,
   signal: AbortSignal,
 ): Promise<ProbeResult> {

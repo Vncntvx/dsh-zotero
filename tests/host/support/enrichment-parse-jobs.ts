@@ -238,12 +238,10 @@ export async function parseJobsFixture(
     store: overrides.store ?? (async () => new ParsedArtifactStore(root)),
     metadata:
       overrides.metadata ??
-      (async (config, request, signal) =>
-        await storedMetadata(metadataDeps, config, request, signal)),
+      (async (_config, request, signal) => await storedMetadata(metadataDeps, request, signal)),
     probe:
       overrides.probe ??
-      (async (config, request, signal) =>
-        await probeAttachments(metadataDeps, config, request, signal)),
+      (async (_config, request, signal) => await probeAttachments(metadataDeps, request, signal)),
   }
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
   const helperContext = ctx.extend({

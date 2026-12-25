@@ -25,7 +25,7 @@ it('locks the reviewed ratchet ceilings and grandfathered paths', () => {
       'tests/client/helpers/apply-world.ts': 343,
       'tests/client/helpers/library-panel-harness.tsx': 134,
       'tests/host/support/enrichment-parse-endpoints.ts': 332,
-      'tests/host/support/enrichment-parse-jobs.ts': 323,
+      'tests/host/support/enrichment-parse-jobs.ts': 321,
     },
   })
 })

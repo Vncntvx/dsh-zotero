@@ -23,7 +23,6 @@ it('keeps an unverified tag change locked until refresh or explicit reconciliati
   }))
   const props = {
     t: mockT,
-    sessionId: 'session-1',
     locale: { getSnapshot: () => ({ active: 'en' }) },
     retry: vi.fn(),
     pageChild: vi.fn(),
@@ -118,7 +117,6 @@ it('adds the selected exact collection and removes linked memberships', async ()
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail }}
         retry={vi.fn()}
@@ -179,7 +177,6 @@ it('does not repeat an unverified collection membership write before reconciliat
   const target = { ref: 'zotero://user/0/collection/COLECT01', name: 'Methods' }
   const props = {
     t: mockT,
-    sessionId: 'session-1',
     locale: { getSnapshot: () => ({ active: 'en' }) },
     retry: vi.fn(),
     pageChild: vi.fn(),
@@ -247,7 +244,6 @@ it('does not expose item writes for Trash rows', () => {
     >
       <LibraryInspector
         t={mockT}
-        sessionId="session-1"
         locale={{ getSnapshot: () => ({ active: 'en' }) }}
         inspector={{ phase: 'ready', detail: ITEM_DETAIL }}
         retry={vi.fn()}

@@ -181,7 +181,7 @@ export const HELPER_SIZE_BASELINE = Object.freeze({
   'tests/client/helpers/apply-world.ts': 343,
   'tests/client/helpers/library-panel-harness.tsx': 134,
   'tests/host/support/enrichment-parse-endpoints.ts': 332,
-  'tests/host/support/enrichment-parse-jobs.ts': 323,
+  'tests/host/support/enrichment-parse-jobs.ts': 321,
 })
 
 /**
