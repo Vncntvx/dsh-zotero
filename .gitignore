@@ -5,6 +5,10 @@ node_modules
 lib/
 *.tsbuildinfo
 
+# VitePress output and cache
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+
 # Environment
 .env
 .env.*

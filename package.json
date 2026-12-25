@@ -76,6 +76,9 @@
     "build:client": "node scripts/build-client.mjs",
     "dev": "tsc -p tsconfig.json --watch",
     "dev:client": "node scripts/build-client.mjs --watch",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
     "typecheck": "node scripts/harness-state.mjs && npm run typecheck:program",
     "typecheck:program": "tsc -p tsconfig.json --noEmit && npm run typecheck:after-build",
     "typecheck:after-build": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.client-test.json --noEmit && tsc -p tsconfig.client-host-test.json --noEmit && tsc -p tsconfig.scripts.json --noEmit && node scripts/client-declarations.mjs",
@@ -376,6 +379,7 @@
     "simple-icons": "16.31.0",
     "typescript": "^7.1.2",
     "use-sync-external-store": "1.6.0",
+    "vitepress": "1.6.4",
     "vitest": "5.1.2",
     "zustand": "~4.5.7"
   },

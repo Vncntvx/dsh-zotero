@@ -196,6 +196,8 @@ The 15 write tools are part of those 25 local tools and cover notes, tags and co
 
 ## Documentation
 
+Online documentation: <https://vncntvx.github.io/dsh-zotero/>
+
 ### Usage
 
 | Document                                      | Covers                                                                                                                   |

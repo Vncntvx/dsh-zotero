@@ -196,6 +196,8 @@ dsh plugin --profile <name> add github:Vncntvx/dsh-zotero#release
 
 ## 说明文档
 
+在线文档：<https://vncntvx.github.io/dsh-zotero/>
+
 ### 使用
 
 | 文档                                | 内容                                                   |
