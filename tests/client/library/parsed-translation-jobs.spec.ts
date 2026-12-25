@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createParsedTranslationJobs } from '../../../src/client/components/library/parsed-translation-jobs.ts'
 import { loadParsedTranslation } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 
 let jobs: ReturnType<typeof createParsedTranslationJobs>
 beforeEach(() => {
@@ -73,11 +74,14 @@ it('keeps translating after its originating view is gone and stores the result',
   expect(settled).toHaveBeenCalledExactlyOnceWith('completed')
   stop()
   expect(findParsedTranslationJob('paper', 'version')?.persisted).toBe('saved')
-  const saved = await loadParsedTranslation({
-    artifactId: 'paper',
-    fingerprint: 'version',
-    target: 'en',
-  })
+  const saved = await loadParsedTranslation(
+    {
+      artifactId: 'paper',
+      fingerprint: 'version',
+      target: 'en',
+    },
+    createIndexedDbPersistence(),
+  )
   expect(saved.kind === 'saved' ? saved.translation.text : undefined).toBe('Translated')
 })
 
@@ -286,4 +290,27 @@ it('finds no job for an unknown artifact or version', () => {
   expect(findParsedTranslationJob('other')).toBeUndefined()
   expect(findParsedTranslationJob('paper', 'version')).toBeUndefined()
   expect(findParsedTranslationJob('paper')).toBeDefined()
+})
+
+it('isolates throwing translation subscribers', () => {
+  const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    jobs.subscribe(() => {
+      throw new Error('translation subscriber boom')
+    })
+    const seen = vi.fn()
+    jobs.subscribe(seen)
+    jobs.start({
+      sessionId: 's',
+      artifactId: 'a',
+      title: 'Paper',
+      target: 'en',
+      engine: 'browser',
+      run: () => new Promise<never>(() => {}),
+    })
+    expect(seen).toHaveBeenCalled()
+    expect(errorLog).toHaveBeenCalled()
+  } finally {
+    errorLog.mockRestore()
+  }
 })

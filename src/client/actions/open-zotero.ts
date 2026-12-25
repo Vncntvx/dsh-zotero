@@ -9,11 +9,7 @@
  * own callers.
  */
 
-export {
-  clearRefIdentityCacheForTesting,
-  parseRefIdentity,
-  type ParsedRefIdentity,
-} from '../../sources/source-capabilities.js'
+export { parseRefIdentity, type ParsedRefIdentity } from '../../sources/source-capabilities.js'
 
 import { parseRefIdentity, type ParsedRefIdentity } from '../../sources/source-capabilities.js'
 

@@ -23,7 +23,10 @@ import type { ParsedPassage } from '../parsed-tab.ts'
 import type { ReaderCitationOptions } from './ReaderCitationCopy.tsx'
 import type { ReaderReviewSource } from './ReaderQuote.tsx'
 import type { mountPdf } from './pdf-runtime.ts'
-import type { HistoryEntry } from './reading-history.ts'
+import type { HistoryEntry, ReadingHistoryPersistence } from './reading-history.ts'
+import type { NoteDraftRepository } from './note-draft.ts'
+import type { ReaderTabTitles } from './tab-title.ts'
+import type { CitationHistoryCache } from './historical-citations.ts'
 import type { ReaderTranslationPreferences } from '../../contract.ts'
 
 /**
@@ -44,6 +47,8 @@ export interface ReaderHistoryFace {
   readonly rememberTitles: (titles: ReadonlyMap<string, string>) => void
   /** The visits published right now; the subscription stays in the slot. */
   readonly currentVisits: () => readonly HistoryEntry[]
+  /** The persistence state of a published visits snapshot. */
+  readonly persistenceOf: (snapshot: readonly HistoryEntry[]) => ReadingHistoryPersistence
 }
 
 export interface ReaderTabFace {
@@ -65,6 +70,10 @@ export interface ReaderTabFace {
     /** The quote review sources of one session. */
     readonly review: (key: string) => HostObservable<readonly ReaderReviewSource[]> | undefined
   }
+  /** Reader-scope registries injected into the tab and citation surfaces. */
+  drafts: NoteDraftRepository
+  titles: ReaderTabTitles
+  citations: CitationHistoryCache
   defaultCaptureWatermark?: () => boolean
   /** New-annotation color, initial fit mode, initial panels, and capture scale. */
   readerDefaults?: () => {

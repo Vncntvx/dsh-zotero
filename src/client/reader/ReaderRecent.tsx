@@ -14,9 +14,9 @@ import type { ReaderTabFace } from './reader-face.ts'
 import {
   readingFormatOf,
   readingHistoryNoticeKey,
-  readingHistoryPersistenceOf,
   sameReadingLibrary,
   type HistoryEntry,
+  type ReadingHistoryPersistence,
 } from './reading-history.ts'
 import { useAttachmentSwitch, type AttachmentSwitchOptions } from './use-attachment-switch.ts'
 import css from './reader.module.css'
@@ -47,6 +47,7 @@ interface ReaderRecentProps extends PropsLocale<'zoteroReader'>, AttachmentSwitc
   readonly readTitle?: ReaderTabFace['readTitle']
   /** The published visits, selected at the slot root. */
   readonly visits: readonly HistoryEntry[]
+  readonly persistence: ReadingHistoryPersistence
   readonly resetVisits?: () => void
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
   readonly notify?: (text: string, tone?: 'success') => void
@@ -59,6 +60,7 @@ export function ReaderRecent({
   tabSignal,
   readTitle,
   visits,
+  persistence,
   resetVisits,
   rememberTitles,
   notify,
@@ -67,7 +69,6 @@ export function ReaderRecent({
   onSwitch,
 }: ReaderRecentProps) {
   const snapshot = visits
-  const persistence = readingHistoryPersistenceOf(snapshot)
   const persistenceNoticeKey = readingHistoryNoticeKey(persistence)
   const resetRequired = persistence === 'corrupt'
   const recent = snapshot.filter(

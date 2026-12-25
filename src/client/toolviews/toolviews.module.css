@@ -285,7 +285,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: var(--dsw-font-xxs-12);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   color: var(--dsw-alias-label-caption);
   padding: 4px 8px;
   border-radius: var(--dsw-radius-sm);

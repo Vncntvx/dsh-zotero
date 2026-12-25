@@ -474,7 +474,7 @@ export async function buildReaderTextWorker() {
     absWorkingDir: root,
     stdin: {
       contents:
-        'import { textDocumentWorker } from "./text-document-bytes.ts"; addEventListener("message", textDocumentWorker)',
+        'import { createTextDocumentWorker } from "./text-document-bytes.ts"; addEventListener("message", createTextDocumentWorker())',
       resolveDir: join(root, 'src/client/reader'),
     },
     bundle: true,

@@ -43,6 +43,7 @@ interface ReaderDetailsProps extends PropsLocale<'zoteroReader'>, AttachmentSwit
   readonly sessionId: SessionId
   readonly documentRef: string
   readonly details: ReaderTabFace['details']
+  readonly drafts: ReaderTabFace['drafts']
   readonly readNote?: ReaderTabFace['readNote']
   readonly readNoteImage?: ReaderTabFace['readNoteImage']
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
@@ -61,6 +62,7 @@ export function ReaderDetails({
   documentRef,
   tabSignal,
   details,
+  drafts,
   readNote,
   readNoteImage,
   rememberTitles,
@@ -227,6 +229,7 @@ export function ReaderDetails({
     return (
       <aside ref={detailsRoot} aria-label={t('detailsNotes')}>
         <ReaderNote
+          drafts={drafts}
           key={selectedNote}
           t={t}
           refString={selectedNote}
@@ -251,6 +254,7 @@ export function ReaderDetails({
     return (
       <aside ref={detailsRoot} aria-label={t('detailsNotes')}>
         <ReaderNoteMutation
+          drafts={drafts}
           t={t}
           action={{ operation: 'create', ref: item.ref, sessionId }}
           signal={tabSignal}

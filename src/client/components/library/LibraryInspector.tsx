@@ -1,3 +1,4 @@
+import { userFacingErrorText } from '../../error-text.ts'
 import { useLibraryPreferences, useLibraryScroll } from '../../library-preferences.tsx'
 import type { LibrarySection } from '../../../library-preferences.ts'
 /**
@@ -157,7 +158,7 @@ const DSH_SUPPORTED_MIMES = [
   'application/xml',
 ]
 
-const DSH_SUPPORTED_EXTS = new Set([
+const DSH_SUPPORTED_EXTS: ReadonlySet<string> = new Set([
   'pdf',
   'json',
   'xml',
@@ -219,10 +220,10 @@ function AttachmentItem({
           window.open(webUrl, '_blank', 'noopener,noreferrer')
         }
       } else {
-        setError(res.error.message)
+        setError(userFacingErrorText(res.error, t))
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(userFacingErrorText(err, t))
     } finally {
       setResolving(false)
     }

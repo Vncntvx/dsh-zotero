@@ -19,12 +19,15 @@ import {
 } from './historical-citations.ts'
 import { resultNoteMarkdown, turnAnswer } from './turn-result-note.ts'
 import type { ReaderNoteMutation } from './ReaderNote.tsx'
+import type { NoteDraftRepository } from './note-draft.ts'
+import type { CitationHistoryCache } from './historical-citations.ts'
 import css from './reader.module.css'
 
 interface ResultNoteEditor {
   readonly ref: string
   readonly title: string
   readonly Editor: typeof ReaderNoteMutation
+  readonly drafts: NoteDraftRepository
   readonly t: TranslateNS<'zoteroReader'>
   readonly write: Parameters<typeof ReaderNoteMutation>[0]['write']
 }
@@ -42,6 +45,7 @@ type Props = PropsRuntime<'conversation.chat.turnTail'> &
       citation: HistoricalPdfCitation,
       signal: AbortSignal,
     ) => Promise<ResultNoteEditor | undefined>
+    readonly citationCache: CitationHistoryCache
   }>
 
 export function ReaderTurnCitations({
@@ -54,6 +58,7 @@ export function ReaderTurnCitations({
   useAccess,
   openCitation,
   prepareNote,
+  citationCache,
 }: Props) {
   const canResolve = useRemoteAccess('zotero/resolveAttachment')
   const canRead = useAccess('workspaceFiles/readBytes')
@@ -63,7 +68,7 @@ export function ReaderTurnCitations({
   const canWriteNote = useAccess('zotero/readerWriteNote')
   const answer = useChat((snapshot) => turnAnswer(snapshot, turn.turn, seq))
   const sources = useChat(
-    (snapshot) => turnCitations(snapshot, turn.turn),
+    (snapshot) => turnCitations(snapshot, turn.turn, citationCache),
     (a, b) => a.length === b.length && a.every((entry, index) => entry === b[index]),
   )
   const request = useRef<AbortController | null>(null)
@@ -205,6 +210,7 @@ export function ReaderTurnCitations({
           <section aria-label={note.editor.title}>
             <p>{note.editor.title}</p>
             <note.editor.Editor
+              drafts={note.editor.drafts}
               t={note.editor.t}
               action={{ sessionId, ref: note.editor.ref, operation: 'create' }}
               origin={`turn-${turn.turn}-${seq}`}

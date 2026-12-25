@@ -143,7 +143,7 @@
 .hint {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-font-xxs-12);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
 }
 
 .errorRow {
@@ -156,7 +156,7 @@
 .error {
   margin: 0;
   color: var(--dsw-alias-state-error-primary);
-  font: var(--dsw-font-xs-13);
+  font: var(--dsh-content-font-size-secondary)/1.6 var(--dsw-font-family);
   line-height: 1.6;
 }
 

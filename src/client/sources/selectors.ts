@@ -158,7 +158,7 @@ interface ExportSectionDraft {
 }
 
 /** The translator formats whose bodies itemize into per-document entries. */
-const DOCUMENT_FORMATS = new Set(['bibtex', 'biblatex', 'ris', 'csljson'])
+const DOCUMENT_FORMATS: ReadonlySet<string> = new Set(['bibtex', 'biblatex', 'ris', 'csljson'])
 
 function parseCslRecords(artifact: ExportArtifact): readonly unknown[] | undefined {
   if (artifact.format !== 'csljson') return undefined

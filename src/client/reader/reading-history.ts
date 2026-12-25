@@ -18,15 +18,6 @@ export type ReadingHistoryPersistence = 'empty' | 'stored' | 'memory' | 'unavail
 export type ReadingHistoryNoticeKey =
   'historyMemoryNotice' | 'historyUnavailableNotice' | 'historyCorruptNotice'
 
-const persistenceOfSnapshot = new WeakMap<readonly HistoryEntry[], ReadingHistoryPersistence>()
-
-/** The persistence state of a reading-history snapshot. */
-export function readingHistoryPersistenceOf(
-  snapshot: readonly HistoryEntry[],
-): ReadingHistoryPersistence {
-  return persistenceOfSnapshot.get(snapshot) ?? (snapshot.length === 0 ? 'empty' : 'stored')
-}
-
 /** The locale key of the inline persisted-state notice a reading surface shows, if any. */
 export function readingHistoryNoticeKey(
   persistence: ReadingHistoryPersistence,
@@ -63,6 +54,8 @@ export type ReadingVisits = Pick<
   readonly rememberTitles?: (titles: ReadonlyMap<string, string>) => void
   /** Forget a persisted history this client cannot read, after the user asks. */
   readonly reset?: () => void
+  /** The persistence state that produced this snapshot. */
+  readonly persistenceOf: (snapshot: readonly HistoryEntry[]) => ReadingHistoryPersistence
 }
 const noVisits: readonly HistoryEntry[] = []
 export const emptyVisits: ReadingVisits = {
@@ -70,6 +63,7 @@ export const emptyVisits: ReadingVisits = {
   subscribe: () => () => {},
   rememberTitles: () => {},
   reset: () => {},
+  persistenceOf: (snapshot) => (snapshot.length === 0 ? 'empty' : 'stored'),
 }
 
 const READING_FORMATS = {
@@ -191,6 +185,7 @@ export function createReadingHistory(
   config: () => Pick<ResolvedReaderConfig, 'historyLimit' | 'persistReadingState'>,
   visits = createSnapshotStore<readonly HistoryEntry[]>([]),
 ) {
+  const persistenceOfSnapshot = new WeakMap<readonly HistoryEntry[], ReadingHistoryPersistence>()
   let stored:
     { entries: readonly HistoryEntry[]; persistence: ReadingHistoryPersistence } | undefined
   let memory: readonly HistoryEntry[] | undefined
@@ -284,8 +279,16 @@ export function createReadingHistory(
     }
     publish(result.entries, persistence)
   }
+  const persistenceOf = (snapshot: readonly HistoryEntry[]) =>
+    persistenceOfSnapshot.get(snapshot) ?? (snapshot.length === 0 ? 'empty' : 'stored')
+  const ownedVisits: ReadingVisits = {
+    getSnapshot: visits.getSnapshot,
+    subscribe: visits.subscribe,
+    persistenceOf,
+  }
   return {
-    visits,
+    visits: ownedVisits,
+    persistenceOf,
     refresh() {
       stored = undefined
       const entries = recent()

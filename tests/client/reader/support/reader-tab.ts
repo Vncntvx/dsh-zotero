@@ -13,6 +13,9 @@ import { readerAddress } from '../../../../src/client/reader/address.ts'
 import { readerZh } from '../../../../src/client/reader/locales.ts'
 import { reviewSourcesOf } from '../../../../src/client/reader/register.ts'
 import type { HistoryEntry } from '../../../../src/client/reader/reading-history.ts'
+import { createNoteDraftRepository } from '../../../../src/client/reader/note-draft.ts'
+import { createReaderTabTitles } from '../../../../src/client/reader/tab-title.ts'
+import { createCitationHistoryCache } from '../../../../src/client/reader/historical-citations.ts'
 import type { ReaderTranslationPreferences } from '../../../../src/contract.ts'
 import type {
   mountPdf as mountPdfRuntime,
@@ -131,6 +134,9 @@ export function propsOf(
   })
   const reviews = reviewFixture()
   const face: ReaderTabFace = {
+    drafts: createNoteDraftRepository(),
+    titles: createReaderTabTitles(),
+    citations: createCitationHistoryCache(),
     resolve: vi.fn<ReaderTabFace['resolve']>(async () => ({
       path: 'papers/paper.pdf',
       ref: REF,
@@ -148,6 +154,7 @@ export function propsOf(
       refresh: vi.fn(),
       reset: vi.fn(),
       currentVisits: visits.getSnapshot,
+      persistenceOf: () => 'empty',
     },
     details: vi.fn(),
     readNote: vi.fn(),

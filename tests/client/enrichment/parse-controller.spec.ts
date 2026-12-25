@@ -1,5 +1,5 @@
 /** Module behaviours for admission, observation lifetime and the retry protocol. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { typedRemoteResult } from '../../../src/client/enrichment/parse-controller.ts'
 import { deferred } from '../../helpers/sync.ts'
@@ -296,5 +296,24 @@ describe('document parse retry protocol', () => {
         operationId: expect.not.stringMatching(PARSE_OPERATION),
       }),
     )
+  })
+})
+
+describe('document parse listener isolation', () => {
+  it('notifies later subscribers when an earlier subscriber throws', () => {
+    const world = harness()
+    const calls: number[] = []
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      world.controller.subscribe(() => {
+        throw new Error('subscriber boom')
+      })
+      world.controller.subscribe(() => calls.push(1))
+      world.controller.open(PARSE_SELECTION)
+      expect(calls.length).toBeGreaterThan(0)
+      expect(errorLog).toHaveBeenCalled()
+    } finally {
+      errorLog.mockRestore()
+    }
   })
 })

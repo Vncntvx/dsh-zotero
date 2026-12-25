@@ -91,7 +91,9 @@ import {
   scrollToRenderedRange,
 } from '../../reader/rendered-range.ts'
 import { loadLatestParsedTranslation, loadParsedTranslation } from './parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from './parsed-translation-indexeddb.ts'
 import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
+import type { ParsedTranslationPersistence } from './parsed-translation-indexeddb.ts'
 import type { ParsedTranslationJobs, ParsedTranslationJobView } from './parsed-translation-jobs.ts'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ParsedDocumentExcerpt, type ParsedExcerpt } from './ParsedDocumentExcerpt.tsx'
@@ -196,6 +198,8 @@ export function extractMarkdownTitle(markdown: string): string | undefined {
 }
 
 export function ParsedDocumentTab(props: ParsedDocumentTabProps) {
+  const translationPersistence = useMemo(() => createIndexedDbPersistence(), [])
+
   const tab = props.useTabInfo().tab
   const address = tab.navigation.address
   const target = useMemo(
@@ -208,7 +212,15 @@ export function ParsedDocumentTab(props: ParsedDocumentTabProps) {
         <p className={css.status}>{props.t('parsedUnavailable')}</p>
       </section>
     )
-  return <ParsedDocumentView {...props} key={address} target={target} address={address} />
+  return (
+    <ParsedDocumentView
+      {...props}
+      key={address}
+      target={target}
+      address={address}
+      translationPersistence={translationPersistence}
+    />
+  )
 }
 
 type FigureNames = ReadonlyMap<string, string>
@@ -402,9 +414,23 @@ function ParsedActionButton({
 }
 
 function ParsedDocumentView(
-  props: ParsedDocumentTabProps & { readonly target: ParsedTabTarget; readonly address: string },
+  props: ParsedDocumentTabProps & {
+    readonly target: ParsedTabTarget
+    readonly address: string
+    readonly translationPersistence: ParsedTranslationPersistence
+  },
 ) {
-  const { t, item, parse, target, address, refresh, inputActions, readerConfig } = props
+  const {
+    t,
+    item,
+    parse,
+    target,
+    address,
+    refresh,
+    inputActions,
+    readerConfig,
+    translationPersistence,
+  } = props
   const artifactAllowed = props.useAccess('zotero/documentArtifact')
   const resolveAllowed = props.useAccess('zotero/resolveAttachment')
   const bytesAllowed = props.useAccess('workspaceFiles/readBytes')
@@ -700,8 +726,11 @@ function ParsedDocumentView(
       ...(documentFingerprint === undefined ? {} : { fingerprint: documentFingerprint }),
     }
     const load = citedTarget
-      ? loadParsedTranslation({ ...identity, target: citedTarget, revision: citedRevision })
-      : loadLatestParsedTranslation(identity)
+      ? loadParsedTranslation(
+          { ...identity, target: citedTarget, revision: citedRevision },
+          translationPersistence,
+        )
+      : loadLatestParsedTranslation(identity, translationPersistence)
     void load.then((result) => {
       if (cancelled) return
       const liveResult = props.translations.find(

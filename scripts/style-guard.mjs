@@ -646,6 +646,35 @@ export function neutralBorderViolations(source) {
 }
 
 /**
+ * Violations of the elevation surface rule: elevated surfaces get their edge
+ * from the shadow and keep borders at zero.
+ * @param {StyleSource} source - one stylesheet.
+ * @returns {StyleViolation[]} the violations, empty when no elevated surface paints a border.
+ */
+export function elevationBorderViolations(source) {
+  const css = stripComments(source.css)
+  const violations = []
+  for (const rule of rulesOf(css)) {
+    const declarations = declarationsOf(rule.body)
+    const elevated = declarations.some(
+      ({ property, value }) => property === 'box-shadow' && value.includes('--dsw-elevation-'),
+    )
+    if (!elevated) continue
+    const widths = sideWidthsOf(declarations)
+    const painted = SIDES.filter((side) => (widths[side] ?? 0) > 0)
+    if (painted.length === 0) continue
+    violations.push({
+      file: source.file,
+      line: lineOf(css, rule.at),
+      selector: rule.selector,
+      detail: `elevated surface paints ${painted.join('/')} border alongside an elevation shadow`,
+      fix: 'use border: 0 and let the elevation shadow draw the edge',
+    })
+  }
+  return violations
+}
+
+/**
  * Violations of the hover gate: an ungated `:hover` sticks after a tap on touch
  * hardware.
  * @param {StyleSource} source - one stylesheet.
@@ -822,6 +851,7 @@ export const STYLE_GUARDS = [
   fullRoundRadiusViolations,
   stateBorderViolations,
   neutralBorderViolations,
+  elevationBorderViolations,
   hoverMediaViolations,
   unreducedMotionViolations,
 ]

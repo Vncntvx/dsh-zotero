@@ -106,28 +106,30 @@ export type TextDocumentWorkerRequest =
   | { kind: 'load'; text: string }
   | { kind: 'search'; query: string }
 
-let searchText = ''
-
-export async function textDocumentWorker(event: MessageEvent<TextDocumentWorkerRequest>) {
-  try {
-    const request = event.data
-    if (request.kind === 'load') {
-      searchText = request.text
-    } else if (request.kind === 'search') {
-      const result = matchTextOffsets(searchText, request.query)
-      const transfer = [result.offsets.buffer]
-      if (result.blocks) transfer.push(result.blocks.buffer)
-      postMessage({ ok: true, result }, { transfer })
-    } else {
-      const result = await decodeTextDocument(
-        request.data,
-        request.eof,
-        request.markdownImageLabel,
-        request.markdown,
-      )
-      postMessage({ ok: true, result })
+/** Create one worker-message handler with state owned by that worker instance. */
+export function createTextDocumentWorker() {
+  let searchText = ''
+  return async function textDocumentWorker(event: MessageEvent<TextDocumentWorkerRequest>) {
+    try {
+      const request = event.data
+      if (request.kind === 'load') {
+        searchText = request.text
+      } else if (request.kind === 'search') {
+        const result = matchTextOffsets(searchText, request.query)
+        const transfer = [result.offsets.buffer]
+        if (result.blocks) transfer.push(result.blocks.buffer)
+        postMessage({ ok: true, result }, { transfer })
+      } else {
+        const result = await decodeTextDocument(
+          request.data,
+          request.eof,
+          request.markdownImageLabel,
+          request.markdown,
+        )
+        postMessage({ ok: true, result })
+      }
+    } catch {
+      postMessage({ ok: false })
     }
-  } catch {
-    postMessage({ ok: false })
   }
 }

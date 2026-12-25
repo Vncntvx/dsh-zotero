@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE } from './library-model.ts'
-import { messageOf } from '../../error-text.ts'
+import { messageOf, userFacingErrorText } from '../../error-text.ts'
 
 /** One item-type row: the camelCase schema name and Zotero's localized name. */
 interface ItemTypeRow {
@@ -72,7 +72,7 @@ export function useItemTypeVocabulary(
           )
           if (!active) return
           if (!result.ok) {
-            setError(result.error.message)
+            setError(userFacingErrorText(result.error, t))
             return
           }
           for (const row of result.value.items) {
@@ -92,7 +92,7 @@ export function useItemTypeVocabulary(
         }
         if (active) setRows(collected)
       } catch (cause) {
-        if (active) setError(messageOf(cause))
+        if (active) setError(userFacingErrorText(cause, t))
       } finally {
         if (active) setLoading(false)
       }

@@ -4,6 +4,7 @@ import {
   loadLatestParsedTranslation,
   loadParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -42,6 +43,9 @@ it('classifies an unreadable store as unavailable instead of a cache miss', asyn
 it('reports a browser without IndexedDB as a cache miss rather than a failure', async () => {
   vi.stubGlobal('indexedDB', undefined)
   expect(
-    await loadParsedTranslation({ artifactId: 'paper', fingerprint: 'version', target: 'en' }),
+    await loadParsedTranslation(
+      { artifactId: 'paper', fingerprint: 'version', target: 'en' },
+      createIndexedDbPersistence(),
+    ),
   ).toEqual({ kind: 'missing' })
 })

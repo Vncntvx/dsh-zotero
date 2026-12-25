@@ -94,10 +94,21 @@ describe('session, sources, and library panel faces', () => {
       invalidateLibrary: (library: unknown, refs?: readonly string[]) => void
     }>(world, 'sidebar.right.pane.tab', (entry) => entry.options.key === 'dsh-zotero#library')
     const frames: unknown[] = []
-    const unsubscribe = panel.changes((frame) => frames.push(frame))
-    panel.invalidateLibrary({ type: 'user', id: 0 }, ['zotero://user/0/item/ITEMKEY1'])
-    panel.invalidate()
-    expect(frames).toHaveLength(2)
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let unsubscribe = () => {}
+    try {
+      const unsubscribeThrowing = panel.changes(() => {
+        throw new Error('listener boom')
+      })
+      unsubscribe = panel.changes((frame) => frames.push(frame))
+      panel.invalidateLibrary({ type: 'user', id: 0 }, ['zotero://user/0/item/ITEMKEY1'])
+      panel.invalidate()
+      expect(frames).toHaveLength(2)
+      expect(errorLog).toHaveBeenCalled()
+      unsubscribeThrowing()
+    } finally {
+      errorLog.mockRestore()
+    }
     unsubscribe()
     panel.invalidateLibrary({ type: 'user', id: 0 })
     expect(frames).toHaveLength(2)

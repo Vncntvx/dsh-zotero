@@ -1,9 +1,11 @@
 import { saveParsedTranslation } from './parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from './parsed-translation-indexeddb.ts'
 import type { ParsedTranslationPersistenceResult } from './parsed-translation-storage.ts'
 import type { MarkdownTranslationSegment } from '../../parsed-translation.ts'
 import type { ReaderTranslationEngine } from '../../../contract.ts'
 import { ZOTERO_READER_TRANSLATION_LANGUAGES } from '../../../constants.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 
 type ParsedTranslationTarget = (typeof ZOTERO_READER_TRANSLATION_LANGUAGES)[number]
 
@@ -75,11 +77,12 @@ export function createParsedTranslationJobs(
     snapshotDirty: true,
   }
   const access = new Map<string, () => void>()
+  const persistence = createIndexedDbPersistence()
   let disposed = false
 
   function notify() {
     registry.snapshotDirty = true
-    for (const listener of registry.listeners) listener()
+    notifySubscribers(registry.listeners, '[zotero-parsed-translation-jobs]')
   }
 
   function copy(job: JobRecord): ParsedTranslationJobView {
@@ -205,15 +208,18 @@ export function createParsedTranslationJobs(
           finishedAt: Date.now(),
         })
         notify()
-        void saveParsedTranslation({
-          artifactId: record.artifactId,
-          ...(record.fingerprint === undefined ? {} : { fingerprint: record.fingerprint }),
-          target: record.target,
-          engine: record.engine,
-          revision: record.revision,
-          text: result.text,
-          segments: result.segments,
-        })
+        void saveParsedTranslation(
+          {
+            artifactId: record.artifactId,
+            ...(record.fingerprint === undefined ? {} : { fingerprint: record.fingerprint }),
+            target: record.target,
+            engine: record.engine,
+            revision: record.revision,
+            text: result.text,
+            segments: result.segments,
+          },
+          persistence,
+        )
           .catch((): ParsedTranslationPersistenceResult => 'unavailable')
           .then((persisted) => {
             if (disposed || registry.jobs.get(record.id) !== record) return

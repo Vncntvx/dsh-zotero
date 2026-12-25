@@ -6,6 +6,7 @@ import {
   clearParsedTranslation,
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 import { mockT } from '../helpers/mock-translate.ts'
 import { documentRead, METADATA, parsedRuntime, REF } from './support/parsed-document.tsx'
 
@@ -13,22 +14,28 @@ const owned: Awaited<ReturnType<typeof parsedRuntime>>[] = []
 afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
-  await clearParsedTranslation({
-    artifactId: METADATA.artifactId,
-    fingerprint: METADATA.fingerprint,
-  })
+  await clearParsedTranslation(
+    {
+      artifactId: METADATA.artifactId,
+      fingerprint: METADATA.fingerprint,
+    },
+    createIndexedDbPersistence(),
+  )
 })
 
 it('preserves a cited region across view changes and highlights the caption on return', async () => {
   const caption = 'Reaction time by condition'
   const box = [100, 200, 300, 400] as const
-  await saveParsedTranslation({
-    artifactId: METADATA.artifactId,
-    fingerprint: METADATA.fingerprint,
-    target: 'en',
-    engine: 'model',
-    text: 'Saved caption translation',
-  })
+  await saveParsedTranslation(
+    {
+      artifactId: METADATA.artifactId,
+      fingerprint: METADATA.fingerprint,
+      target: 'en',
+      engine: 'model',
+      text: 'Saved caption translation',
+    },
+    createIndexedDbPersistence(),
+  )
   const runtime = await parsedRuntime(
     documentRead(caption, {
       sourceRef: REF,

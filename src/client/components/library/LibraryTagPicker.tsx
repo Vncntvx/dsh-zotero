@@ -22,7 +22,7 @@ import {
 import type { SupportedLocalLibrary } from '../../../contract.ts'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE, type LibraryFilters as Filters } from './library-model.ts'
-import { messageOf } from '../../error-text.ts'
+import { messageOf, userFacingErrorText } from '../../error-text.ts'
 import css from './library.module.css'
 import inspector from '../inspector/inspector.module.css'
 
@@ -160,14 +160,14 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
         )
         if (controller.signal.aborted) return
         if (!result.ok) {
-          setError(result.error.message)
+          setError(userFacingErrorText(result.error, t))
           return
         }
         const tags = result.value.items.flatMap((row) => (row.kind === 'tag' ? [row.tag] : []))
         setRows((previous) => (offset > 0 ? [...previous, ...tags] : tags))
         setNextOffset(result.value.nextOffset)
       } catch (error) {
-        if (!controller.signal.aborted) setError(messageOf(error))
+        if (!controller.signal.aborted) setError(userFacingErrorText(error, t))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }

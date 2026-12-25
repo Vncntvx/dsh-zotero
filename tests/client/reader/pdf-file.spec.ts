@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  createPdfWindowScheduler,
   openPdfFile,
   PDF_CHUNK_BYTES,
   PDF_RANGE_BYTES,
@@ -141,8 +142,9 @@ describe('versioned PDF byte windows', () => {
       }
       return await read(offset, length)
     }
+    const scheduler = createPdfWindowScheduler()
     const [a, b, c] = await Promise.all(
-      Array.from({ length: 3 }, () => openPdfFile(readWindow, signal, invalid, digestFixture)),
+      Array.from({ length: 3 }, () => scheduler.open(readWindow, signal, invalid, digestFixture)),
     )
     const at = (index: number) => [PDF_CHUNK_BYTES + index, PDF_CHUNK_BYTES + index + 1] as const
     const abort = new AbortController()

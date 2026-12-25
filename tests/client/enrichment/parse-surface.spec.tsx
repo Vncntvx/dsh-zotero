@@ -233,3 +233,20 @@ describe('parse surface row mapping', () => {
     expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toContain('mode')
   })
 })
+
+it('isolates throwing deployment subscribers', async () => {
+  const { port, form } = surfaceWorld()
+  const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    port.deployment.subscribe(() => {
+      throw new Error('deployment subscriber boom')
+    })
+    const seen = vi.fn()
+    port.deployment.subscribe(seen)
+    await form.set('mode', 'free')
+    expect(seen).toHaveBeenCalled()
+    expect(errorLog).toHaveBeenCalled()
+  } finally {
+    errorLog.mockRestore()
+  }
+})

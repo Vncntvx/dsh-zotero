@@ -1,3 +1,4 @@
+import { ClientFailure } from './error-text.ts'
 import {
   ABSTRACT_KIND,
   ABSTRACT_PATTERN,
@@ -7,7 +8,11 @@ import {
 import { createStatusProbe } from './status-probe.ts'
 import { ParsedDocuments } from './parsed-documents.ts'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import {
+  createSnapshotStore,
+  notifySubscribers,
+  type SnapshotStore,
+} from '@deepseek-ai/dsh-client-store'
 import { registerReader, type ReaderNoteOpener, type ReaderOpener } from './reader/register.ts'
 import { ZoteroPdfRecoveryMenu } from './components/library/ZoteroPdfRecoveryMenu.tsx'
 import { fileAddressFor, listedWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
@@ -992,7 +997,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
     if (recentChanges.length > 64) recentChanges.shift()
     if ('library' in frame) plane.invalidateLibrary(frame.library, frame.refs, frame.serverId)
     else plane.invalidate()
-    for (const listener of changeListeners) listener(frame)
+    notifySubscribers(changeListeners, '[zotero-library-changes]', frame)
   }
   const refreshKey = (sessionId: string, tabId: string) => JSON.stringify([sessionId, tabId])
   const bindRefresh = (
@@ -1343,10 +1348,10 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                           tab.contentId === address,
                       )
                   const unsubscribe = ctx.sidebarRight.openTabs.subscribe(() => {
-                    if (!present()) controller.abort(new Error('PDF tab closed.'))
+                    if (!present()) controller.abort(new ClientFailure('errorPdfTabClosed'))
                   })
                   try {
-                    if (!present()) throw new Error('PDF tab closed.')
+                    if (!present()) throw new ClientFailure('errorPdfTabClosed')
                     const result = await ctx.remote.zotero.readUrlPdf({ ref }, controller.signal)
                     if (!result.ok) throw new Error(result.error.message)
                     const directory =
@@ -1366,7 +1371,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                             tab.tabId === tabId &&
                             tab.contentId === address,
                         )
-                      if (!occurrence) throw new Error('PDF tab closed.')
+                      if (!occurrence) throw new ClientFailure('errorPdfTabClosed')
                       pdfReaders.track(next, result.value.lease, ref)
                       ctx.sidebarRight.openResourceIn(occurrence.sessionId, next, {
                         replaceTab: occurrence.tabId,
@@ -1823,7 +1828,7 @@ function registerUi(ctx: ClientContext): void {
         ctx.remote.zotero.watchBatchParse({ sessionId }, carrier)
       if (ctx.get('connection')?.interactions === 'none') {
         for await (const value of open(signal)) frame(value)
-        if (!signal.aborted) throw new Error('The batch status stream closed.')
+        if (!signal.aborted) throw new ClientFailure('errorUnknown')
         return
       }
       const stream = ctx.remote.$stream({
@@ -1832,7 +1837,7 @@ function registerUi(ctx: ClientContext): void {
         carrierFailed: interrupted,
         ended: (accepted) =>
           Object.assign(
-            new Error('The batch status stream closed.'),
+            new ClientFailure('errorUnknown'),
             accepted ? { code: 'gateway/carrier-lost' } : {},
           ),
       })

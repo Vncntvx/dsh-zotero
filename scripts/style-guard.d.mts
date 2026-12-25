@@ -119,6 +119,7 @@ export declare const fullRoundRadiusViolations: StyleGuard
 
 /** State-coloured borders thinner than one pixel. */
 export declare const stateBorderViolations: StyleGuard
+export declare const elevationBorderViolations: (source: StyleSource) => StyleViolation[]
 
 /** Neutral borders thicker than the 0.5px hairline. */
 export declare const neutralBorderViolations: StyleGuard

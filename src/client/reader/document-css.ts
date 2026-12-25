@@ -1,7 +1,18 @@
 import { generate, ident, parse, walk, type WalkOptions } from 'css-tree'
 
-const GROUP_RULES = new Set(['layer', 'media', 'supports', 'container', 'font-face'])
-const IMAGE_FUNCTIONS = new Set(['image', 'image-set', '-webkit-image-set', 'src'])
+const GROUP_RULES: ReadonlySet<string> = new Set([
+  'layer',
+  'media',
+  'supports',
+  'container',
+  'font-face',
+])
+const IMAGE_FUNCTIONS: ReadonlySet<string> = new Set([
+  'image',
+  'image-set',
+  '-webkit-image-set',
+  'src',
+])
 const MAX_INLINE_STYLE_BYTES = 16 * 1024
 // Saved pages inline fonts and icons as `data:` URIs with varied mime types
 // (`font/woff2`, `application/x-font-woff2`, `image/svg+xml;base64`, …);

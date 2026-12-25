@@ -234,7 +234,7 @@ function sortValueOf(sort: (typeof LIBRARY_SORTS)[number], direction: 'asc' | 'd
 }
 
 /** The sort select's decoder: only a listed value can reach the feed state. */
-const SORT_BY_VALUE = new Map(
+const SORT_BY_VALUE: ReadonlyMap<string, string> = new Map(
   SORT_OPTIONS.map((option) => [sortValueOf(option.sort, option.direction), option]),
 )
 

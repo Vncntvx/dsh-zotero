@@ -54,3 +54,31 @@ it('shares one stream per session and fences reconnect, revocation and late fram
   releaseB()
   await source.dispose()
 })
+
+it('isolates throwing subscribers so other stream observers still update', async () => {
+  const connected = createSnapshotStore(true)
+  const available = createSnapshotStore(true)
+  const access = createSnapshotStore(true)
+  const source = createBatchParseSource({
+    connected,
+    available,
+    access: () => access,
+    follow: async () => {},
+  })
+  const panel = source.observe('isolation')
+  const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    panel.subscribe(() => {
+      throw new Error('batch subscriber boom')
+    })
+    const seen = vi.fn()
+    panel.subscribe(seen)
+    connected.set(false)
+    expect(seen).toHaveBeenCalled()
+    expect(panel.getSnapshot().phase).toBe('offline')
+    expect(errorLog).toHaveBeenCalled()
+  } finally {
+    errorLog.mockRestore()
+    await source.dispose()
+  }
+})

@@ -12,7 +12,6 @@
  */
 
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { messageOf } from '../../error-text.ts'
 
 /** The locale keys a client-authored navigation failure can name. */
 type LibraryFailureKey =
@@ -49,7 +48,7 @@ export class LibraryFailure extends Error {
  * @returns the string a lane stores.
  */
 export function laneFailureOf(error: unknown): string {
-  return error instanceof LibraryFailure ? error.code : messageOf(error)
+  return error instanceof LibraryFailure ? error.code : 'libraryErrorUnknown'
 }
 
 /**
@@ -64,7 +63,7 @@ export function laneFailureOf(error: unknown): string {
  * @returns the text to render.
  */
 export function laneTextOf(message: string, t: TranslateNS<'zotero'>): string {
-  return message.startsWith('libraryError')
-    ? t(message as LibraryFailureKey)
-    : t('libraryErrorDetail', { message })
+  return message === 'libraryErrorUnknown' || message.startsWith('libraryError')
+    ? t(message === 'libraryErrorUnknown' ? 'errorUnknown' : (message as LibraryFailureKey))
+    : t('libraryErrorDetail', { message: t('errorUnknown') })
 }

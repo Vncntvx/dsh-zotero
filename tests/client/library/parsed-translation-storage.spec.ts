@@ -9,6 +9,7 @@ import {
   loadParsedTranslation,
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -95,13 +96,16 @@ it('leaves legacy localStorage records untouched across load, save, and clear', 
 
 it('reports unavailable when the browser has no IndexedDB', async () => {
   vi.stubGlobal('indexedDB', undefined)
-  const result = await saveParsedTranslation({
-    artifactId: 'paper',
-    fingerprint: 'version',
-    target: 'en',
-    engine: 'model',
-    text: 'Translated',
-  })
+  const result = await saveParsedTranslation(
+    {
+      artifactId: 'paper',
+      fingerprint: 'version',
+      target: 'en',
+      engine: 'model',
+      text: 'Translated',
+    },
+    createIndexedDbPersistence(),
+  )
   expect(result).toBe('unavailable')
 })
 

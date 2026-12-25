@@ -4,6 +4,7 @@
  * `resolveAttachment` when no local path is known yet.
  */
 
+import { userFacingErrorText } from '../../error-text.ts'
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
@@ -90,7 +91,7 @@ export function PdfReadButton({
     try {
       open()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(userFacingErrorText(err, t))
     }
   }
 
@@ -104,7 +105,7 @@ export function PdfReadButton({
       try {
         await onReadAttachment(targetRef)
       } catch (error) {
-        setError(error instanceof Error ? error.message : String(error))
+        setError(userFacingErrorText(error, t))
       } finally {
         setResolving(false)
       }
@@ -143,10 +144,10 @@ export function PdfReadButton({
             openWith(() => openExternalUrl(url))
           }
         } else {
-          setError(res.error.message)
+          setError(userFacingErrorText(res.error, t))
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
+        setError(userFacingErrorText(err, t))
       } finally {
         setResolving(false)
       }

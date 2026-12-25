@@ -20,7 +20,6 @@ import { canUseSessionActions } from '../session-actions.ts'
 import { pdfUrlOf } from '../actions/open-zotero.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import { readerAttachmentAddress, readerNavigationParams, readerTarget } from './address.ts'
-import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
 import { AnnotationColors } from './AnnotationColors.tsx'
 import { AnnotationComment } from './AnnotationComment.tsx'
 import { ReaderDetails } from './ReaderDetails.tsx'
@@ -116,6 +115,7 @@ export function ReaderTab(props: ReaderTabProps) {
       <ReaderTranslationPreferencesContext.Provider value={translationPreferences}>
         <div className={`${css.reader} ${css.standaloneNote}`}>
           <ReaderNote
+            drafts={props.drafts}
             key={`${address}:${tab.navigation.revision}`}
             t={props.t}
             refString={target.ref}
@@ -148,12 +148,13 @@ export function ReaderTab(props: ReaderTabProps) {
           key={`${address}:${tab.navigation.revision}`}
           t={props.t}
           refString={target.ref}
-          title={params?.title ?? readerTabTitle(address) ?? tab.title ?? props.t('title')}
+          title={params?.title ?? props.titles.get(address) ?? tab.title ?? props.t('title')}
           sessionId={props.sessionId}
           tabSignal={tab.signal}
           citation={params?.textCitation}
           read={props.readTextAttachment}
           history={props.history}
+          drafts={props.drafts}
           visits={visits}
           visible={tab.visible}
           details={canReadDetails ? props.details : undefined}
@@ -166,7 +167,7 @@ export function ReaderTab(props: ReaderTabProps) {
           resolve={props.resolve}
           onSwitch={({ ref, title, contentType }) => {
             const next = readerAttachmentAddress(props.sessionId, ref, contentType)
-            rememberReaderTabTitle(next, title)
+            props.titles.remember(next, title)
             tab.actions.openResource(next, { params: { title } })
           }}
           translate={
@@ -213,6 +214,8 @@ function ReaderDocument({
   resolve,
   read,
   history,
+  drafts,
+  titles,
   addReview,
   openParsedPassage,
   readParsedText,
@@ -259,7 +262,7 @@ function ReaderDocument({
     targetQuote?.contentFingerprint
   // A restored tab loses its opener params; the remembered title and the
   // host's persisted `tab.title` name captures, citations, and saved visits.
-  const rememberedTitle = readerTabTitle(tab.navigation.address) ?? tab.title
+  const rememberedTitle = titles.get(tab.navigation.address) ?? tab.title
   const documentTitle = useRef(params?.title ?? rememberedTitle)
   const fallbackTitle = useRef(t('title'))
   fallbackTitle.current = t('title')
@@ -1363,6 +1366,7 @@ function ReaderDocument({
               tabSignal={tabSignal}
               readTitle={canReadTitle ? readTitle : undefined}
               visits={visits}
+              persistence={history.persistenceOf(visits)}
               resetVisits={history.reset}
               rememberTitles={history.rememberTitles}
               notify={notify}
@@ -1370,7 +1374,7 @@ function ReaderDocument({
               switchingDisabled={annotationBusy}
               onSwitch={({ ref, title, contentType }) => {
                 const next = readerAttachmentAddress(sessionId, ref, contentType)
-                rememberReaderTabTitle(next, title)
+                titles.remember(next, title)
                 tab.actions.openResource(next, { params: { title } })
               }}
             />
@@ -1416,6 +1420,7 @@ function ReaderDocument({
                   tabSignal={tabSignal}
                   details={details}
                   rememberTitles={history.rememberTitles}
+                  drafts={drafts}
                   readNote={canReadNotes ? readNote : undefined}
                   readNoteImage={readNoteImage}
                   writeNote={userWriteEnabled ? writeNote : undefined}
@@ -1429,7 +1434,7 @@ function ReaderDocument({
                   switchingDisabled={annotationBusy}
                   onSwitch={({ ref, title, contentType }) => {
                     const next = readerAttachmentAddress(sessionId, ref, contentType)
-                    rememberReaderTabTitle(next, title)
+                    titles.remember(next, title)
                     tab.actions.openResource(next, { params: { title } })
                   }}
                 />

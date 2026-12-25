@@ -1,6 +1,7 @@
 /** User-submitted document parsing. Transport, permissions and jobs are host-owned. */
 import type { IJobs, JobView } from '@deepseek-ai/dsh-api-job-controller/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { refFieldsOf } from '../../ref-grammar.ts'
 import type {
@@ -654,6 +655,6 @@ export class DocumentParseController implements ParseSnapshotSource<DocumentPars
 
   private patch(patch: Partial<DocumentParseState>): void {
     this.state = { ...this.state, ...patch }
-    for (const listener of this.listeners) listener()
+    notifySubscribers(this.listeners, '[zotero-parse-controller]')
   }
 }

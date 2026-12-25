@@ -46,7 +46,27 @@ export type HistoricalCitation =
   | { readonly noteRef: string; readonly title: string; readonly noteVersion?: number }
 
 const MAX_CITATIONS = 32
-const cache = new WeakMap<UserMessageNode | SteeringMessageNode, readonly HistoricalCitation[]>()
+
+/** Citation parse memo owned by one reader scope. */
+export interface CitationHistoryCache {
+  get(message: UserMessageNode | SteeringMessageNode): readonly HistoricalCitation[] | undefined
+  set(
+    message: UserMessageNode | SteeringMessageNode,
+    citations: readonly HistoricalCitation[],
+  ): void
+  dispose(): void
+}
+
+export function createCitationHistoryCache(): CitationHistoryCache {
+  let cache = new WeakMap<UserMessageNode | SteeringMessageNode, readonly HistoricalCitation[]>()
+  return {
+    get: (message) => cache.get(message),
+    set: (message, citations) => cache.set(message, citations),
+    dispose: () => {
+      cache = new WeakMap()
+    },
+  }
+}
 
 function parsedTextLaneOf(value: unknown): ParsedTextLane | undefined {
   const record = asRecord(value)
@@ -205,7 +225,10 @@ function citationOf(value: unknown): HistoricalCitation | undefined {
   }
 }
 
-function messageCitations(message: UserMessageNode | SteeringMessageNode) {
+function messageCitations(
+  message: UserMessageNode | SteeringMessageNode,
+  cache: CitationHistoryCache,
+) {
   const existing = cache.get(message)
   if (existing) return existing
   const citations: HistoricalCitation[] = []
@@ -232,13 +255,20 @@ function messageCitations(message: UserMessageNode | SteeringMessageNode) {
   return citations
 }
 
-export function turnCitations(snapshot: ChatSnapshot, turn: number): HistoricalCitation[] {
+export function turnCitations(
+  snapshot: ChatSnapshot,
+  turn: number,
+  cache: CitationHistoryCache = createCitationHistoryCache(),
+): HistoricalCitation[] {
   const found: HistoricalCitation[] = []
   for (const key of snapshot.locations.getTurn(turn)) {
     const node = snapshot.nodes.get(key)
     if (node?.visibility !== 'visible' || (node.kind !== 'user' && node.kind !== 'steering'))
       continue
-    for (const citation of messageCitations(node.data as UserMessageNode | SteeringMessageNode)) {
+    for (const citation of messageCitations(
+      node.data as UserMessageNode | SteeringMessageNode,
+      cache,
+    )) {
       found.push(citation)
       if (found.length === MAX_CITATIONS) return found
     }

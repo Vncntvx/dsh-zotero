@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ReaderNote } from '../../../src/client/reader/ReaderNote.tsx'
+import { createNoteDraftRepository } from '../../../src/client/reader/note-draft.ts'
 import type { ZoteroReaderNoteView } from '../../../src/contract.ts'
 import { readerEn } from '../../../src/client/reader/locales.ts'
 import { deferred } from '../../helpers/sync.ts'
@@ -33,6 +34,7 @@ it.each([
     const inputActions = { insertQuote: vi.fn().mockReturnValue(inserted), persistDraft: vi.fn() }
     render(
       <ReaderNote
+        drafts={createNoteDraftRepository()}
         t={makeTranslate(readerEn)}
         refString={noteRef}
         sessionId={sessionId}
@@ -66,6 +68,7 @@ it('refreshes the note through the tab command and releases the command on unmou
   const read = vi.fn().mockResolvedValue(note)
   const view = render(
     <ReaderNote
+      drafts={createNoteDraftRepository()}
       t={makeTranslate(readerEn)}
       refString={noteRef}
       sessionId={sessionId}
@@ -99,6 +102,7 @@ function noteWithImages(readImage: NonNullable<Parameters<typeof ReaderNote>[0][
   })
   const view = render(
     <ReaderNote
+      drafts={createNoteDraftRepository()}
       t={makeTranslate(readerEn)}
       refString={noteRef}
       sessionId={sessionId}
@@ -224,6 +228,7 @@ it('closes an edit or delete mutation and restores focus to the initiating butto
   const write = vi.fn().mockResolvedValue({ kind: 'applied', message: 'Saved' })
   render(
     <ReaderNote
+      drafts={createNoteDraftRepository()}
       t={makeTranslate(readerEn)}
       refString={noteRef}
       sessionId={sessionId}

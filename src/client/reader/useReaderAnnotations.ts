@@ -9,7 +9,7 @@ import type {
 import { ZOTERO_CHILD_PAGE_ROWS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { messageOf } from '../error-text.ts'
+import { messageOf, userFacingErrorText } from '../error-text.ts'
 import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
 import { mergeReaderPage } from './page-rows.ts'
 import type { ReaderTabFace } from './reader-face.ts'
@@ -209,7 +209,7 @@ export function useReaderAnnotations({
         notify?.(
           approvalUnavailable
             ? t('writeApprovalUnavailable')
-            : t(failure, { message: messageOf(cause) }),
+            : t(failure, { message: userFacingErrorText(cause, t) }),
         )
         if (approvalUnavailable) return
         close()
@@ -303,7 +303,7 @@ export function useReaderAnnotations({
         notify?.(
           approvalUnavailable
             ? t('writeApprovalUnavailable')
-            : t('annotationSaveFailed', { message: messageOf(cause) }),
+            : t('annotationSaveFailed', { message: userFacingErrorText(cause, t) }),
         )
         if (approvalUnavailable) return
         setDraft(undefined)

@@ -1,3 +1,4 @@
+import { createNoteDraftRepository } from './note-draft.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
@@ -16,15 +17,14 @@ import { ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
 import type { TextRange } from '../../contract.ts'
-import { messageOf } from '../error-text.ts'
+import { messageOf, userFacingErrorText } from '../error-text.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import {
   noteDraftKey,
-  readNoteDraft,
-  writeNoteDraft,
   type NoteDraft,
   type NoteDraftRead,
+  type NoteDraftRepository,
   type NoteDraftRetention,
 } from './note-draft.ts'
 import { inertDocumentHtml } from './inert-document-html.tsx'
@@ -38,6 +38,7 @@ const IMAGE_KEY = new RegExp(`^${REF_KEY_SOURCE}$`)
 const IMAGE_COUNT = 8
 
 interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
+  readonly drafts: NoteDraftRepository
   readonly refString: string
   readonly sessionId: SessionId
   readonly tabSignal: AbortSignal
@@ -62,6 +63,7 @@ interface ReaderNoteProps extends PropsLocale<'zoteroReader'> {
 }
 
 export function ReaderNote({
+  drafts,
   t,
   refString,
   sessionId,
@@ -238,6 +240,7 @@ export function ReaderNote({
   ) {
     return (
       <ReaderNoteMutation
+        drafts={drafts}
         t={t}
         action={{ operation: 'edit', ref: note.ref, sessionId, expectedVersion: note.version }}
         initialRuns={note.editableRuns ?? []}
@@ -360,6 +363,7 @@ export function ReaderNote({
       )}
       {write && mutation === 'delete' && note.version !== undefined && (
         <ReaderNoteMutation
+          drafts={drafts}
           t={t}
           action={{ operation: 'delete', ref: note.ref, sessionId, expectedVersion: note.version }}
           signal={tabSignal}
@@ -462,6 +466,7 @@ type NoteAction =
     })
 
 export function ReaderNoteMutation({
+  drafts = createNoteDraftRepository(),
   t,
   action,
   signal,
@@ -473,6 +478,7 @@ export function ReaderNoteMutation({
   initialRuns = [],
   origin,
 }: PropsLocale<'zoteroReader'> & {
+  drafts: NoteDraftRepository
   action: NoteAction
   signal: AbortSignal
   write: ReaderTabFace['writeNote']
@@ -495,14 +501,14 @@ export function ReaderNoteMutation({
   const key = noteDraftKey(action.sessionId, action.ref, operation, origin)
   const checkpoint = useRef<{ timer: ReturnType<typeof setTimeout>; draft?: NoteDraft }>(null)
   const [{ draft, retention, readState }, setLocalDraft] = useState<LocalDraftState>(() => {
-    const read = readNoteDraft(key)
+    const read = drafts.read(key)
     if (read.kind === 'loaded')
       return { draft: read.draft, retention: read.retention, readState: 'loaded' }
     // Prefill only when no stored record exists. Persist it in the initializer
     // so a mount effect can never overwrite an edit made before it flushes.
     if (read.kind === 'missing' && operation === 'create' && initialMarkdown) {
       const prefill = { fields: { markdown: initialMarkdown } }
-      const retention = writeNoteDraft(key, prefill)
+      const retention = drafts.write(key, prefill)
       return { draft: prefill, retention, readState: 'loaded' }
     }
     return { readState: read.kind }
@@ -513,7 +519,7 @@ export function ReaderNoteMutation({
       if (!next) return
       checkpoint.current = null
       clearTimeout(next.timer)
-      writeNoteDraft(key, next.draft)
+      drafts.write(key, next.draft)
     }
     window.addEventListener('pagehide', flush)
     return () => {
@@ -530,7 +536,7 @@ export function ReaderNoteMutation({
     if (checkpoint.current) clearTimeout(checkpoint.current.timer)
     if (next === undefined) {
       checkpoint.current = null
-      setLocalDraft({ draft: undefined, retention: writeNoteDraft(key), readState: 'loaded' })
+      setLocalDraft({ draft: undefined, retention: drafts.write(key), readState: 'loaded' })
       return
     }
     setLocalDraft({ draft: next, readState: 'loaded' })
@@ -538,7 +544,7 @@ export function ReaderNoteMutation({
       draft: next,
       timer: setTimeout(() => {
         checkpoint.current = null
-        setLocalDraft({ draft: next, retention: writeNoteDraft(key, next), readState: 'loaded' })
+        setLocalDraft({ draft: next, retention: drafts.write(key, next), readState: 'loaded' })
       }, 300),
     }
   }
@@ -578,9 +584,9 @@ export function ReaderNoteMutation({
     setError(undefined)
     if (checkpoint.current) clearTimeout(checkpoint.current.timer)
     checkpoint.current = null
-    if (draft) writeNoteDraft(key, { ...draft, submitted: true })
+    if (draft) drafts.write(key, { ...draft, submitted: true })
     const finishDraft = (next?: NoteDraft) => {
-      const latest = readNoteDraft(key)
+      const latest = drafts.read(key)
       if (!draft || latest.kind !== 'loaded' || !latest.draft.submitted) return
       if (latest.draft.version !== draft.version) return
       const fields = Object.entries(draft.fields)
@@ -588,26 +594,25 @@ export function ReaderNoteMutation({
         fields.length === Object.keys(latest.draft.fields).length &&
         fields.every(([field, value]) => latest.draft.fields[field] === value)
       )
-        writeNoteDraft(key, next)
+        drafts.write(key, next)
     }
     try {
       const result = await write(request, writeSignal)
       if (writeSignal.aborted) return
       if (result.kind === 'applied') {
-        if (operation === 'delete')
-          writeNoteDraft(noteDraftKey(action.sessionId, action.ref, 'edit'))
+        if (operation === 'delete') drafts.write(noteDraftKey(action.sessionId, action.ref, 'edit'))
         else finishDraft()
         onApplied(result.message)
       } else {
         if (result.kind !== 'committed-unverified') finishDraft(draft)
-        setError(result.message)
+        setError(userFacingErrorText(result, t))
         setLocked(result.kind === 'committed-unverified' || result.kind === 'failed')
       }
     } catch (cause) {
       if (writeSignal.aborted) return
       const approvalUnavailable =
         asRecord(remoteErrorOf(cause)?.details)?.code === 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE'
-      setError(approvalUnavailable ? t('writeApprovalUnavailable') : messageOf(cause))
+      setError(approvalUnavailable ? t('writeApprovalUnavailable') : userFacingErrorText(cause, t))
       if (approvalUnavailable) finishDraft(draft)
       else setLocked(true)
     } finally {

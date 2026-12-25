@@ -7,6 +7,7 @@
  * change.
  */
 
+import { userFacingErrorText } from '../error-text.ts'
 import { useState, type ReactNode } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button, RiskConfirmation } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -47,7 +48,7 @@ export function WriteGrantAction({ t, probe, revoke }: WriteGrantActionProps): R
     try {
       const result = await revoke()
       if (!result.ok) {
-        setError(result.error.message)
+        setError(userFacingErrorText(result.error, t))
         return
       }
       setConfirming(false)

@@ -7,7 +7,6 @@
 
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import {
-  createIndexedDbPersistence,
   type ParsedTranslationEngine,
   type ParsedTranslationEntry,
   type ParsedTranslationPersistence,
@@ -36,14 +35,6 @@ export type ParsedTranslationLoadResult =
   | { readonly kind: 'saved'; readonly translation: SavedParsedTranslation }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'unavailable' }
-
-let defaultPersistence: ParsedTranslationPersistence | undefined
-
-function persistenceOf(explicit?: ParsedTranslationPersistence): ParsedTranslationPersistence {
-  if (explicit !== undefined) return explicit
-  defaultPersistence ??= createIndexedDbPersistence()
-  return defaultPersistence
-}
 
 /** A browser without IndexedDB has no saved translation; an unreadable store is unavailable. */
 function storeAbsent(persistence: ParsedTranslationPersistence | undefined): boolean {
@@ -132,9 +123,9 @@ export async function loadParsedTranslation(
     readonly target: string
     readonly revision?: string
   },
-  persistence?: ParsedTranslationPersistence,
+  persistence: ParsedTranslationPersistence,
 ): Promise<ParsedTranslationLoadResult> {
-  const store = persistenceOf(persistence)
+  const store = persistence
   try {
     if (storeAbsent(persistence)) return { kind: 'missing' }
     const entry = input.revision
@@ -162,9 +153,9 @@ export async function loadParsedTranslation(
  */
 export async function loadLatestParsedTranslation(
   input: { readonly artifactId: string; readonly fingerprint?: string },
-  persistence?: ParsedTranslationPersistence,
+  persistence: ParsedTranslationPersistence,
 ): Promise<ParsedTranslationLoadResult> {
-  const store = persistenceOf(persistence)
+  const store = persistence
   try {
     if (storeAbsent(persistence)) return { kind: 'missing' }
     const entries = await store.list(input.artifactId, input.fingerprint ?? '')
@@ -200,10 +191,10 @@ export async function saveParsedTranslation(
     readonly text: string
     readonly segments?: readonly SavedParsedTranslationSegment[]
   },
-  persistence?: ParsedTranslationPersistence,
+  persistence: ParsedTranslationPersistence,
 ): Promise<ParsedTranslationPersistenceResult> {
   if (translation.text.length > MAX_TEXT_CHARS) return 'too-large'
-  const store = persistenceOf(persistence)
+  const store = persistence
   const entry = entryOf(translation)
   try {
     await store.save(entry)
@@ -226,9 +217,9 @@ export async function clearParsedTranslation(
     readonly artifactId: string
     readonly fingerprint?: string
   },
-  persistence?: ParsedTranslationPersistence,
+  persistence: ParsedTranslationPersistence,
 ): Promise<void> {
-  const store = persistenceOf(persistence)
+  const store = persistence
   try {
     await store.remove(input.artifactId, input.fingerprint ?? '')
   } catch {

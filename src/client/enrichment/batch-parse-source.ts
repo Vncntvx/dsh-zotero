@@ -1,4 +1,4 @@
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { notifySubscribers, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ZoteroBatchParseFrame, ZoteroBatchParseSummary } from '../../contract.ts'
 import { messageOf } from '../error-text.ts'
 
@@ -54,7 +54,7 @@ export function createBatchParseSource(options: BatchParseSourceOptions) {
 
     publish(snapshot: BatchParseSnapshot) {
       this.snapshot = snapshot
-      for (const listener of this.listeners) listener()
+      notifySubscribers(this.listeners, '[zotero-batch-parse-source]')
     }
 
     stop() {

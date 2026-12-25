@@ -1,3 +1,4 @@
+import { createNoteDraftRepository } from './note-draft.ts'
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -54,6 +55,7 @@ interface Props extends PropsLocale<'zoteroReader'> {
   >
   readonly read: ReaderTabFace['readTextAttachment']
   readonly history?: ReaderTabFace['history']
+  readonly drafts?: ReaderTabFace['drafts']
   /** The published visits, selected at the slot root. */
   readonly visits?: readonly HistoryEntry[]
   readonly visible?: boolean
@@ -84,6 +86,7 @@ export function ReaderTextDocument({
   citation,
   read,
   history,
+  drafts = createNoteDraftRepository(),
   visits,
   visible = true,
   details,
@@ -807,6 +810,7 @@ export function ReaderTextDocument({
                 documentRef={refString}
                 details={details}
                 rememberTitles={history?.rememberTitles}
+                drafts={drafts}
                 readNote={readNote}
                 readNoteImage={readNoteImage}
                 writeNote={writeNote}
@@ -825,6 +829,7 @@ export function ReaderTextDocument({
                 sessionId={sessionId}
                 documentRef={refString}
                 visits={visits ?? []}
+                persistence={history.persistenceOf(visits ?? [])}
                 resetVisits={history.reset}
                 readTitle={readTitle}
                 rememberTitles={history.rememberTitles}

@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
-import { en } from '../../../src/client/locales.ts'
+import { en, zh } from '../../../src/client/locales.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 import { deferred } from '../../helpers/sync.ts'
 
@@ -51,11 +51,19 @@ it('loads the deferred panel and recovery action from its client chunk', async (
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('shows a persistent load failure for the library panel chunk', async () => {
+it('shows a persistent localized load failure for the library panel chunk', async () => {
   vi.mocked(loadLibraryPanel).mockRejectedValueOnce(new Error('chunk unavailable'))
-  render(createElement(LibraryPanelLoader, { t: makeTranslate(en) } as never))
+  const view = render(createElement(LibraryPanelLoader, { t: makeTranslate(en) } as never))
   await act(async () => {})
-  expect(screen.getByRole('alert').textContent).toContain('panel module failed to load')
+  expect(screen.getByRole('alert').textContent).toContain(
+    'The library panel module could not be loaded.',
+  )
+  view.unmount()
+  vi.mocked(loadLibraryPanel).mockRejectedValueOnce(new Error('chunk unavailable'))
+  render(createElement(LibraryPanelLoader, { t: makeTranslate(zh) } as never))
+  await act(async () => {})
+  expect(screen.getByRole('alert').textContent).toContain('文献面板模块未能加载')
+  expect(screen.getByRole('alert').textContent).not.toContain('panel module failed to load')
 })
 
 it('settles the deferred recovery action when the shared chunk fails to load', async () => {

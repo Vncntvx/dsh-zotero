@@ -7,6 +7,7 @@ import {
   clearParsedTranslation,
   saveParsedTranslation,
 } from '../../../src/client/components/library/parsed-translation-storage.ts'
+import { createIndexedDbPersistence } from '../../../src/client/components/library/parsed-translation-indexeddb.ts'
 import type { ResolvedReaderConfig } from '../../../src/contract.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { mockT } from '../helpers/mock-translate.ts'
@@ -23,10 +24,13 @@ afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
-  await clearParsedTranslation({
-    artifactId: METADATA.artifactId,
-    fingerprint: METADATA.fingerprint,
-  })
+  await clearParsedTranslation(
+    {
+      artifactId: METADATA.artifactId,
+      fingerprint: METADATA.fingerprint,
+    },
+    createIndexedDbPersistence(),
+  )
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -223,13 +227,16 @@ it('asks for a translation mode and follows the browser translation choice', asy
 })
 
 it('restores the last local translation and offers retranslation', async () => {
-  await saveParsedTranslation({
-    artifactId: METADATA.artifactId,
-    fingerprint: METADATA.fingerprint,
-    target: 'en',
-    engine: 'model',
-    text: '# Saved heading\n\nSaved paragraph 0.',
-  })
+  await saveParsedTranslation(
+    {
+      artifactId: METADATA.artifactId,
+      fingerprint: METADATA.fingerprint,
+      target: 'en',
+      engine: 'model',
+      text: '# Saved heading\n\nSaved paragraph 0.',
+    },
+    createIndexedDbPersistence(),
+  )
   const translate = await mount()
   expect(translate).not.toHaveBeenCalled()
   expect(await screen.findByText('Saved paragraph 0.')).toBeTruthy()
@@ -239,19 +246,25 @@ it('restores the last local translation and offers retranslation', async () => {
 it('opens the exact cited revision even when a newer translation has the same language', async () => {
   const artifact = { artifactId: METADATA.artifactId, fingerprint: METADATA.fingerprint }
   const revision = '647c80f9-9edd-4edc-a428-087a931a0612'
-  await saveParsedTranslation({
-    ...artifact,
-    target: 'en',
-    engine: 'model',
-    revision,
-    text: 'Cited words.',
-  })
-  await saveParsedTranslation({
-    ...artifact,
-    target: 'en',
-    engine: 'model',
-    text: 'Replacement words.',
-  })
+  await saveParsedTranslation(
+    {
+      ...artifact,
+      target: 'en',
+      engine: 'model',
+      revision,
+      text: 'Cited words.',
+    },
+    createIndexedDbPersistence(),
+  )
+  await saveParsedTranslation(
+    {
+      ...artifact,
+      target: 'en',
+      engine: 'model',
+      text: 'Replacement words.',
+    },
+    createIndexedDbPersistence(),
+  )
   const runtime = await parsedRuntime(documentRead('Source text.'))
   owned.push(runtime)
   runtime.mount({

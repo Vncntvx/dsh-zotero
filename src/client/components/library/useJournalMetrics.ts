@@ -28,7 +28,7 @@ interface PageMetrics {
   readonly scope: string
   readonly values: ReadonlyMap<string, ZoteroJournalMetricsView>
 }
-const EMPTY = new Map<string, ZoteroJournalMetricsView>()
+const EMPTY: ReadonlyMap<string, ZoteroJournalMetricsView> = new Map()
 
 /** The list and inspector track separate results; the host shares one request per journal. */
 export function useJournalMetrics(

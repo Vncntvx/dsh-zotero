@@ -9,7 +9,6 @@
  */
 
 export {
-  clearRefIdentityCacheForTesting,
   hasPdf,
   parseRefIdentity,
   pdfCapabilityOf,

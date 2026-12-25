@@ -163,7 +163,7 @@ export function createDocumentParseSurface(
       maxPages: accepted.status === 'ready' && !error ? limits.maxPages : 0,
       ...(error ? { error } : {}),
     }
-    for (const listener of listeners) listener()
+    notifySubscribers(listeners, '[zotero-parse-surface]')
   }
   update()
   const disposers = [

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   createReadingHistory,
   readingHistoryNoticeKey,
-  readingHistoryPersistenceOf,
   READING_HISTORY_KEY,
   type HistoryEntry,
 } from '../../../src/client/reader/reading-history.ts'
@@ -130,7 +129,7 @@ it('keeps a session position in memory when browser storage is unavailable', () 
   history.save(entry)
 
   expect(history.restore(REF, entry.fingerprint)).toEqual(entry)
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('memory')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('memory')
   expect(readingHistoryNoticeKey('memory')).toBe('historyMemoryNotice')
 })
 
@@ -162,7 +161,7 @@ it.each([
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   expect(history.restore(REF, entry.fingerprint)).toBeUndefined()
 })
 
@@ -176,12 +175,12 @@ it('keeps an unreadable stored record until the user resets it', () => {
   history.save({ ...entry, attachmentRef: OTHER_REF, format: 'markdown' })
 
   expect(localStorage.getItem(READING_HISTORY_KEY)).toBe(raw)
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   expect(history.visits.getSnapshot()).toMatchObject([{ attachmentRef: OTHER_REF }])
 
   history.reset()
 
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('stored')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('stored')
   expect(JSON.parse(localStorage.getItem(READING_HISTORY_KEY)!)).toMatchObject([
     { attachmentRef: OTHER_REF, format: 'markdown' },
   ])
@@ -194,7 +193,7 @@ it('reports corrupt without parsing a reading-history record above the storage s
 
   history.refresh()
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   expect(history.restore(REF, entry.fingerprint)).toBeUndefined()
   expect(parse).not.toHaveBeenCalled()
 })

@@ -48,13 +48,18 @@ import {
   type HistoryEntry,
   type ReadingVisits,
 } from './reading-history.ts'
-import { readerTabTitle, rememberReaderTabTitle } from './tab-title.ts'
+import { createReaderTabTitles } from './tab-title.ts'
 import type { LibraryPreferenceSource } from '../library-preferences.tsx'
 import type { ReaderTurnCitations } from './ReaderTurnCitations.tsx'
-import type { HistoricalCitation, HistoricalTextCitation } from './historical-citations.ts'
+import {
+  createCitationHistoryCache,
+  type HistoricalCitation,
+  type HistoricalTextCitation,
+} from './historical-citations.ts'
 import { attachmentTextFormat } from '../attachment-format.ts'
 import { parsedArtifactTabAddress } from '../parsed-tab.ts'
-import { openPdfFile } from './pdf-file.ts'
+import { createPdfWindowScheduler } from './pdf-file.ts'
+import { createNoteDraftRepository } from './note-draft.ts'
 
 const TAB_ID = 'dsh-zotero#reader'
 
@@ -111,13 +116,20 @@ export function registerReader(
   const visitStore = createSnapshotStore<readonly HistoryEntry[]>([])
   let rememberTitles: (titles: ReadonlyMap<string, string>) => void = () => {}
   let resetHistory: () => void = () => {}
+  let persistenceOf: ReadingVisits['persistenceOf'] = (snapshot) =>
+    snapshot.length === 0 ? 'empty' : 'stored'
   const visits: ReadingVisits = {
     getSnapshot: visitStore.getSnapshot,
     subscribe: visitStore.subscribe,
     rememberTitles: (titles) => rememberTitles(titles),
     reset: () => resetHistory(),
+    persistenceOf: (snapshot) => persistenceOf(snapshot),
   }
   ctx.inject(['remote:workspaceFiles'], (scope) => {
+    const readerDrafts = createNoteDraftRepository()
+    const readerTitles = createReaderTabTitles()
+    const readerCitations = createCitationHistoryCache()
+    const readerPdfFiles = createPdfWindowScheduler()
     scope.effect(() =>
       scope.configForms.whileServed([READER_SETTINGS_NAMESPACE], () => {
         const t = scope.locale.bind('zoteroReaderShell')
@@ -140,6 +152,7 @@ export function registerReader(
             },
           visitStore,
         )
+        persistenceOf = history.persistenceOf
         const historyFace: ReaderHistoryFace = {
           save: history.save,
           restore: history.restore,
@@ -147,6 +160,7 @@ export function registerReader(
           reset: history.reset,
           rememberTitles: history.rememberTitles,
           currentVisits: visitStore.getSnapshot,
+          persistenceOf: history.persistenceOf,
         }
         const reviewStore = createSnapshotStore<ReturnType<ReaderReviews['getSnapshot']>>(new Map())
         const reviewSource = reviewSourcesOf(reviewStore)
@@ -187,6 +201,9 @@ export function registerReader(
             review: reviewSource,
           },
           loadUi,
+          drafts: readerDrafts,
+          titles: readerTitles,
+          citations: readerCitations,
           shellText: t,
           contextMenus: scope.contextMenus,
           notify,
@@ -367,7 +384,7 @@ export function registerReader(
               'workspaceFiles/readBytes',
             )
             const unavailable = () => new Error(t('unavailable'))
-            return await openPdfFile(
+            return await readerPdfFiles.open(
               async (offset, length, request) => {
                 request.throwIfAborted()
                 if (!active || !access.getSnapshot()) throw unavailable()
@@ -438,7 +455,7 @@ export function registerReader(
           keepMounted: true,
           patterns: [READER_TAB_PATTERN],
           canOpen: (address) => readerTarget(address) !== undefined,
-          title: (address) => readerTabTitle(address) ?? t('title'),
+          title: (address) => readerTitles.get(address) ?? t('title'),
         })
         const disposeBody = scope.slots.inject('sidebar.right.pane.tab', () =>
           scope.slots.register(
@@ -465,7 +482,7 @@ export function registerReader(
               const params = readerNavigationParams(tab.navigation.address, tab.navigation.params)
               return (
                 params?.title ??
-                readerTabTitle(tab.navigation.address) ??
+                readerTitles.get(tab.navigation.address) ??
                 tab.title ??
                 props.t('title')
               )
@@ -513,7 +530,7 @@ export function registerReader(
               location.title.trim() && (!pdf || !/^pdf$/i.test(location.title.trim()))
                 ? location.title.trim()
                 : location.path.split(/[\\/]/).pop() || t('title')
-            rememberReaderTabTitle(address, title)
+            readerTitles.remember(address, title)
             bindDownloadedPdf?.(address)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination,
@@ -545,7 +562,7 @@ export function registerReader(
             signal.throwIfAborted()
             if (!active || !access.getSnapshot() || typeof ui?.ReaderTab !== 'function')
               return false
-            rememberReaderTabTitle(address, title)
+            readerTitles.remember(address, title)
             scope.sidebarRight.openResourceIn(sessionId, address, {
               destination: 'sidebar',
               params: { title, noteVersion, noteQuote, noteRange },
@@ -660,6 +677,7 @@ export function registerReader(
             ref: item.ref,
             title: item.title,
             Editor: ui.ReaderNoteMutation,
+            drafts: readerDrafts,
             t: scope.locale.bind('zoteroReader'),
             write: face.writeNote,
           }
@@ -674,6 +692,7 @@ export function registerReader(
                 loadUi,
                 openCitation,
                 prepareNote,
+                citationCache: readerCitations,
               }),
             },
             ReaderTurnCitationLoader,
@@ -683,6 +702,7 @@ export function registerReader(
           active = false
           rememberTitles = () => {}
           resetHistory = () => {}
+          persistenceOf = (snapshot) => (snapshot.length === 0 ? 'empty' : 'stored')
           open = undefined
           openNote = undefined
           stopConfig()
@@ -692,6 +712,10 @@ export function registerReader(
           disposeTitle()
           disposeBody()
           disposeTab()
+          readerPdfFiles.dispose()
+          readerCitations.dispose()
+          readerTitles.dispose()
+          readerDrafts.dispose()
           disposeUiLocale?.()
           disposeLocale()
         }

@@ -1,4 +1,5 @@
 /** Explicit recovery for URL PDF tabs after their temporary bytes expire. */
+import { userFacingErrorText } from '../../error-text.ts'
 import { useState } from 'react'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import noticeCss from '../notice.module.css'
@@ -34,7 +35,7 @@ export function ZoteroPdfRecoveryMenu(props: {
               () => props.dismiss(),
               (failure: unknown) => {
                 setLoading(false)
-                setError(failure instanceof Error ? failure.message : String(failure))
+                setError(userFacingErrorText(failure, props.t))
               },
             )
         }}
@@ -43,7 +44,7 @@ export function ZoteroPdfRecoveryMenu(props: {
       </MenuItemButton>
       {error && (
         <p role="alert" className={`${noticeCss.notice} ${noticeCss.noticeError}`}>
-          {props.t('libraryPdfDownloadError', { message: error })}
+          {props.t('libraryPdfDownloadError', { message: error ?? '' })}
         </p>
       )}
     </>

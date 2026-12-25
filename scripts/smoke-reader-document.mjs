@@ -16,8 +16,8 @@ if (!engine) throw new Error(`Unknown reader document browser: ${engineName}`)
 const worker = await build({
   stdin: {
     contents: `
-      import { textDocumentWorker } from './src/client/reader/text-document-bytes.ts'
-      addEventListener('message', textDocumentWorker)
+      import { createTextDocumentWorker } from './src/client/reader/text-document-bytes.ts'
+      addEventListener('message', createTextDocumentWorker())
     `,
     resolveDir: process.cwd(),
   },

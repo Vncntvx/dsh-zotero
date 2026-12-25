@@ -2,10 +2,10 @@ import { createElement, Fragment, type ReactNode } from 'react'
 import { neutralizeInlineStyle, snapshotInlineStyle } from './document-css.ts'
 
 const XHTML = 'http://www.w3.org/1999/xhtml'
-const VOID_CONTENT_TAGS = new Set(['br', 'col', 'hr', 'wbr'])
+const VOID_CONTENT_TAGS: ReadonlySet<string> = new Set(['br', 'col', 'hr', 'wbr'])
 
 /** Tags preserved in the reader snapshot; other elements contribute only their children. */
-export const DOCUMENT_CONTENT_TAGS = new Set([
+export const DOCUMENT_CONTENT_TAGS: ReadonlySet<string> = new Set([
   'a',
   'abbr',
   'address',
@@ -74,7 +74,7 @@ export const DOCUMENT_CONTENT_TAGS = new Set([
 ])
 
 /** Elements removed with their contents: active, embedded, or form controls. */
-const SKIP_TAGS = new Set([
+const SKIP_TAGS: ReadonlySet<string> = new Set([
   'area',
   'audio',
   'base',
@@ -108,7 +108,7 @@ const SKIP_TAGS = new Set([
 ])
 
 /** Attributes preserved when rebuilding the snapshot. */
-const DOCUMENT_ATTRIBUTES = new Set([
+const DOCUMENT_ATTRIBUTES: ReadonlySet<string> = new Set([
   'align',
   'class',
   'dir',

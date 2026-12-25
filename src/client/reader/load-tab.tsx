@@ -29,7 +29,7 @@ export function ReaderTurnCitationLoader({
   readonly loadUi: () => Promise<Awaited<ReturnType<typeof loadReaderTab>>> | undefined
 }) {
   const hasCitations = props.useChat(
-    (snapshot) => turnCitations(snapshot, props.turn.turn).length > 0,
+    (snapshot) => turnCitations(snapshot, props.turn.turn, props.citationCache).length > 0,
   )
   const { module: ui } = useLazyModule(loadUi, 'ReaderTurnCitations', hasCitations)
   return hasCitations && ui ? <ui.ReaderTurnCitations {...props} /> : null

@@ -159,6 +159,7 @@ export function createIndexedDbPersistence(
 
   return {
     async load(key) {
+      if (factory === undefined) return undefined
       const db = await database()
       const tx = db.transaction(STORE, 'readonly')
       const record = resultOf(tx.objectStore(STORE).get(key))
@@ -166,6 +167,7 @@ export function createIndexedDbPersistence(
       return entryOf(value)
     },
     async list(artifactId, fingerprint) {
+      if (factory === undefined) return []
       const db = await database()
       const tx = db.transaction(STORE, 'readonly')
       const records = resultOf(

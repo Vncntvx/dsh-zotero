@@ -5,6 +5,7 @@
  * action and no dialog.
  */
 
+import { userFacingErrorText } from '../../error-text.ts'
 import { useState } from 'react'
 import {
   Button,
@@ -53,7 +54,7 @@ export function PdfActions({
       await readPdf(ref)
       setPicking(false)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(userFacingErrorText(cause, t))
     } finally {
       setBusy(false)
     }

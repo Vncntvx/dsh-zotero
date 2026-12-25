@@ -19,7 +19,6 @@ import {
   emptyVisits,
   readingFormatOf,
   readingHistoryNoticeKey,
-  readingHistoryPersistenceOf,
   type HistoryEntry,
   type ReadingVisits,
 } from '../../reader/reading-history.ts'
@@ -80,7 +79,7 @@ export function LibraryRecentList({
   readTitle,
 }: LibraryRecentListProps) {
   const entries = useSyncExternalStore(visits.subscribe, visits.getSnapshot)
-  const persistence = readingHistoryPersistenceOf(entries)
+  const persistence = visits.persistenceOf(entries)
   const persistenceNoticeKey = readingHistoryNoticeKey(persistence)
   const { preferences } = useLibraryPreferences()
   const compact = preferences?.listDensity === 'compact'

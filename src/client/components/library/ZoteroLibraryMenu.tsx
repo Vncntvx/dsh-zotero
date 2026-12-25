@@ -2,6 +2,7 @@
  * Tab actions menu items contributed to `sidebar.right.tab.menu.item`.
  */
 
+import { userFacingErrorText } from '../../error-text.ts'
 import { useState } from 'react'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import noticeCss from '../notice.module.css'
@@ -45,8 +46,7 @@ function ZoteroLibraryMenuBody({
             .then(() => onClear?.(sessionId, tab.id!))
             .then(
               () => dismiss?.(),
-              (failure: unknown) =>
-                setError(failure instanceof Error ? failure.message : String(failure)),
+              (failure: unknown) => setError(userFacingErrorText(failure, t)),
             )
         }}
       >
@@ -54,7 +54,7 @@ function ZoteroLibraryMenuBody({
       </MenuItemButton>
       {error && (
         <p role="alert" className={`${noticeCss.notice} ${noticeCss.noticeError}`}>
-          {t('libraryPositionError', { message: error })}
+          {error ?? ''}
         </p>
       )}
       <MenuItemButton

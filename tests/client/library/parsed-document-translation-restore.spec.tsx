@@ -17,10 +17,13 @@ afterEach(async () => {
   cleanup()
   for (const runtime of owned.splice(0)) await runtime.dispose()
   window.localStorage.clear()
-  await clearParsedTranslation({
-    artifactId: METADATA.artifactId,
-    fingerprint: METADATA.fingerprint,
-  })
+  await clearParsedTranslation(
+    {
+      artifactId: METADATA.artifactId,
+      fingerprint: METADATA.fingerprint,
+    },
+    createIndexedDbPersistence(),
+  )
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -55,13 +58,16 @@ async function patchStoredTranslation(
 it('reports a stored translation it cannot read and keeps the original document', async () => {
   const artifact = { artifactId: METADATA.artifactId, fingerprint: METADATA.fingerprint }
   const revision = '647c80f9-9edd-4edc-a428-087a931a0612'
-  await saveParsedTranslation({
-    ...artifact,
-    target: 'en',
-    engine: 'model',
-    revision,
-    text: 'Cited words.',
-  })
+  await saveParsedTranslation(
+    {
+      ...artifact,
+      target: 'en',
+      engine: 'model',
+      revision,
+      text: 'Cited words.',
+    },
+    createIndexedDbPersistence(),
+  )
   // The record answers the requested key but names another target, so it does
   // not match the citation.
   await patchStoredTranslation(artifact.artifactId, artifact.fingerprint, { target: 'zh' })
@@ -81,7 +87,12 @@ it('reports a stored translation it cannot read and keeps the original document'
   expect(screen.queryByText('Cited words.')).toBeNull()
   expect(screen.getByText('Source text.')).toBeTruthy()
   // The unreadable record stays in place.
-  expect(await loadParsedTranslation({ ...artifact, target: 'en', revision })).toEqual({
+  expect(
+    await loadParsedTranslation(
+      { ...artifact, target: 'en', revision },
+      createIndexedDbPersistence(),
+    ),
+  ).toEqual({
     kind: 'invalid',
   })
 })
@@ -107,15 +118,21 @@ it('opens the exact translation revision named by the activity instead of the ne
     engine: 'model',
     revision,
   } as const
-  await saveParsedTranslation({ ...artifact, ...translation, text: 'Activity result.' })
+  await saveParsedTranslation(
+    { ...artifact, ...translation, text: 'Activity result.' },
+    createIndexedDbPersistence(),
+  )
   const otherRevision = '9a01060c-4b25-4e9a-a746-0440e55449e2'
-  await saveParsedTranslation({
-    ...artifact,
-    target: 'en',
-    engine: 'browser',
-    revision: otherRevision,
-    text: 'Other result.',
-  })
+  await saveParsedTranslation(
+    {
+      ...artifact,
+      target: 'en',
+      engine: 'browser',
+      revision: otherRevision,
+      text: 'Other result.',
+    },
+    createIndexedDbPersistence(),
+  )
   const runtime = await parsedRuntime(documentRead('Source text.'))
   owned.push(runtime)
   runtime.mount({ translation })

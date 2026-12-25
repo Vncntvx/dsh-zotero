@@ -5,7 +5,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { ZOTERO_WRITE_APPROVAL_UNAVAILABLE } from '../../../src/error-codes.ts'
 import { ReaderNoteMutation } from '../../../src/client/reader/ReaderNote.tsx'
 import { readerEn } from '../../../src/client/reader/locales.ts'
-import { noteDraftKey } from '../../../src/client/reader/note-draft.ts'
+import { createNoteDraftRepository, noteDraftKey } from '../../../src/client/reader/note-draft.ts'
 import { deferred } from '../../helpers/sync.ts'
 import { makeTranslate } from '../helpers/mock-translate.ts'
 
@@ -20,6 +20,7 @@ afterEach(() => {
 function props(overrides: Partial<Parameters<typeof ReaderNoteMutation>[0]> = {}) {
   return {
     t: makeTranslate(readerEn),
+    drafts: createNoteDraftRepository(),
     action: { operation: 'edit', sessionId: 'reader-session', ref, expectedVersion: 4 },
     initialRuns: [{ offset: 3, text: 'Zotero text' }],
     signal: new AbortController().signal,

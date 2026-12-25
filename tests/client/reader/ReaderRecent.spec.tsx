@@ -29,7 +29,10 @@ afterEach(() => {
 const t = makeTranslate(readerEn)
 const documentRef = `${current.ref}?server=instance-a`
 const ref = `${translated.ref}?server=instance-a`
-type VisitSource = Pick<SnapshotStore<readonly HistoryEntry[]>, 'subscribe' | 'getSnapshot'>
+type VisitSource = Pick<SnapshotStore<readonly HistoryEntry[]>, 'subscribe' | 'getSnapshot'> &
+  Partial<
+    Pick<import('../../../src/client/reader/reading-history.ts').ReadingVisits, 'persistenceOf'>
+  >
 const historyVisits = (history: ReturnType<typeof createReadingHistory>) => history.visits
 const visit = {
   attachmentRef: ref,
@@ -63,6 +66,9 @@ function mount(
     sessionId: 'reader-session',
     documentRef,
     tabSignal: new AbortController().signal,
+    persistence:
+      rest.persistence ??
+      ('persistenceOf' in visits ? visits.persistenceOf(visits.getSnapshot()) : 'stored'),
     readTitle: vi
       .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['readTitle']>>()
       .mockResolvedValue(details.title),
@@ -83,7 +89,8 @@ function RecentRail({
   ...props
 }: Omit<Parameters<typeof ReaderRecent>[0], 'visits'> & { visits: VisitSource }) {
   const snapshot = useVisitsSnapshot(visits)
-  return <ReaderRecent {...props} visits={snapshot} />
+  const persistence = visits.persistenceOf?.(snapshot) ?? props.persistence
+  return <ReaderRecent {...props} persistence={persistence} visits={snapshot} />
 }
 
 it('reopens a recent PDF from the same qualified library after resolving it again', async () => {

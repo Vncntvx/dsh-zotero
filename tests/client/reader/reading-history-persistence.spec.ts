@@ -8,7 +8,6 @@ import {
   createReadingHistory,
   emptyVisits,
   readingHistoryNoticeKey,
-  readingHistoryPersistenceOf,
   READING_HISTORY_KEY,
   type HistoryEntry,
 } from '../../../src/client/reader/reading-history.ts'
@@ -37,7 +36,7 @@ it('reports a genuinely empty history as empty, not as a failure', () => {
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('empty')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('empty')
   expect(readingHistoryNoticeKey('empty')).toBeUndefined()
 })
 
@@ -46,7 +45,7 @@ it('reports stored history after a successful save', () => {
 
   history.save(entry)
 
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('stored')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('stored')
   expect(readingHistoryNoticeKey('stored')).toBeUndefined()
 })
 
@@ -57,7 +56,7 @@ it('reports a malformed record as corrupt instead of empty history', () => {
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   expect(readingHistoryNoticeKey('corrupt')).toBe('historyCorruptNotice')
 })
 
@@ -68,7 +67,7 @@ it('reports a record with no valid visit as corrupt instead of empty history', (
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
 })
 
 it('reports unavailable when storage denies reads', () => {
@@ -80,7 +79,7 @@ it('reports unavailable when storage denies reads', () => {
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('unavailable')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('unavailable')
   expect(readingHistoryNoticeKey('unavailable')).toBe('historyUnavailableNotice')
 })
 
@@ -94,7 +93,7 @@ it('reports memory-only history while keeping the visit when a write fails', () 
 
   expect(history.visits.getSnapshot()).toEqual([entry])
   expect(history.restore(REF, entry.fingerprint)).toEqual(entry)
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('memory')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('memory')
   expect(readingHistoryNoticeKey('memory')).toBe('historyMemoryNotice')
 })
 
@@ -104,7 +103,7 @@ it('reports empty rather than a storage failure when persistence is disabled', (
   history.refresh()
 
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('empty')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('empty')
 })
 
 it.each([
@@ -134,7 +133,7 @@ it('resets to an empty history when persistence is disabled', () => {
   history.save(entry)
   history.reset()
   expect(history.visits.getSnapshot()).toEqual([])
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('empty')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('empty')
 })
 
 it('keeps the stored record when a reset removal is denied, so a retry can clear it', () => {
@@ -144,9 +143,9 @@ it('keeps the stored record when a reset removal is denied, so a retry can clear
   })
   const history = createReadingHistory(() => ({ historyLimit: 10, persistReadingState: true }))
   history.refresh()
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
   history.reset()
-  expect(readingHistoryPersistenceOf(history.visits.getSnapshot())).toBe('corrupt')
+  expect(history.persistenceOf(history.visits.getSnapshot())).toBe('corrupt')
 })
 
 it('ignores an empty title backfill', () => {

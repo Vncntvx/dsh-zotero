@@ -54,6 +54,25 @@ it('reports hardcoded copy attributes and JSX text while accepting translations 
   ])
 })
 
+it('reports hardcoded copy inside JSX expressions and translate interpolation values', () => {
+  const source = [
+    'export const View = ({ t }: { t: (key: string, vars?: Record<string, string>) => string }) => (',
+    '  <section>',
+    "    {'panel module failed to load'}",
+    '    {`Loading Panel`}',
+    "    <span>{t('libraryErrorDetail', { message: 'English detail' })}</span>",
+    "    <span>{t('libraryErrorDetail', { message: 'PDF' })}</span>",
+    "    <span>{t('detailsDoi')}</span>",
+    '  </section>',
+    ')',
+  ].join('\n')
+  expect(hardcodedCopyViolations([['View.tsx', source]])).toEqual([
+    { path: 'View.tsx', line: 3, text: 'panel module failed to load' },
+    { path: 'View.tsx', line: 4, text: 'Loading Panel' },
+    { path: 'View.tsx', line: 5, text: 'English detail' },
+  ])
+})
+
 it('keeps client sources free of hardcoded user-visible copy', () => {
   expect(hardcodedCopyViolations(clientLocaleSources(process.cwd()))).toEqual([])
 })

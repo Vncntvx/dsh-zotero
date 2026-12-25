@@ -20,7 +20,7 @@ import {
   fulltextSourceKeyOf,
   sourceLabelKeyOf,
 } from '../../evidence-labels.ts'
-import { messageOf } from '../../error-text.ts'
+import { messageOf, userFacingErrorText } from '../../error-text.ts'
 import { SourcePageControls } from './SourcePageControls.tsx'
 import type { SourcePager } from './useSourcePage.ts'
 import css from './workspace.module.css'
@@ -111,7 +111,7 @@ function PassageCard({ passage, item, openFile, openPdf, resolveAttachment, t }:
         throw new Error(t('libraryPdfReaderUnavailable'))
       }
     } catch (cause) {
-      setError(messageOf(cause))
+      setError(userFacingErrorText(cause, t))
     } finally {
       setOpening(false)
     }

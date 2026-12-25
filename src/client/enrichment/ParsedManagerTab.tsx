@@ -21,7 +21,7 @@ import type {
   ZoteroListParsedDocumentsResultView,
   ZoteroParsedDocumentRowView,
 } from '../../contract.ts'
-import { messageOf } from '../error-text.ts'
+import { messageOf, userFacingErrorText } from '../error-text.ts'
 import { parseParsedManagerTabAddress } from '../parsed-manager-tab.ts'
 import { typedRemoteResult } from './parse-controller.ts'
 import {
@@ -243,7 +243,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
           if (!signal.aborted) setList(typedRemoteResult(result))
         })
         .catch((cause: unknown) => {
-          if (!signal.aborted) setError(messageOf(cause))
+          if (!signal.aborted) setError(userFacingErrorText(cause, t))
         })
         .finally(() => {
           if (!signal.aborted) setBusy(false)
@@ -294,7 +294,8 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
       if (abort.signal.aborted || generation !== listGeneration.current) return
       setList(() => ({ rows: [...loaded, ...page.rows], total: page.total }))
     } catch (cause) {
-      if (!abort.signal.aborted && generation === listGeneration.current) setError(messageOf(cause))
+      if (!abort.signal.aborted && generation === listGeneration.current)
+        setError(userFacingErrorText(cause, t))
     } finally {
       if (moreAbort.current === abort) moreAbort.current = null
       if (!abort.signal.aborted && generation === listGeneration.current) setLoadingMore(false)
@@ -340,7 +341,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
             throw new Error('Unexpected parsed document deletion result.')
           seen.add(artifactId)
           if (result.kind === 'failed') {
-            setError(result.message)
+            setError(userFacingErrorText(result, t))
           } else {
             remaining.delete(artifactId)
             if (result.kind === 'discarded') {
@@ -354,7 +355,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
         }
       } catch (cause) {
         if (abort.signal.aborted || generation !== listGeneration.current) return
-        setError(messageOf(cause))
+        setError(userFacingErrorText(cause, t))
       }
       if (abort.signal.aborted || generation !== listGeneration.current) return
       setSelected(remaining)
@@ -372,7 +373,8 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
       if (removed > 0) setIndexRevision((previous) => previous + 1)
       await reloadWindow(Math.max(0, loaded - removed), abort.signal, generation)
     } catch (cause) {
-      if (!abort.signal.aborted && generation === listGeneration.current) setError(messageOf(cause))
+      if (!abort.signal.aborted && generation === listGeneration.current)
+        setError(userFacingErrorText(cause, t))
     } finally {
       discardAbort.current = null
       if (!abort.signal.aborted && generation === listGeneration.current) {

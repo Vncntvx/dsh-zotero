@@ -8,7 +8,37 @@ import {
   type HistoryEntry,
 } from '../../../src/client/reader/reading-history.ts'
 import { zh } from '../../../src/client/locales.ts'
-import { mountPanel, ITEM_DETAIL, searchPage } from '../helpers/library-panel-harness.tsx'
+import {
+  mountPanel as mountHarness,
+  ITEM_DETAIL,
+  searchPage,
+} from '../helpers/library-panel-harness.tsx'
+import type { ZoteroLibraryPanelProps } from '../../../src/client/components/library/ZoteroLibraryPanel.tsx'
+import type { ReadingVisits } from '../../../src/client/reader/reading-history.ts'
+
+function mountPanel(
+  overrides: Parameters<typeof mountHarness>[0],
+  sessions: Parameters<typeof mountHarness>[1],
+  surface: Partial<Omit<ZoteroLibraryPanelProps, 'readingVisits'>> & {
+    readingVisits?:
+      | ReadingVisits
+      | (Pick<
+          import('@deepseek-ai/dsh-client-store').SnapshotStore<readonly HistoryEntry[]>,
+          'getSnapshot' | 'subscribe'
+        > & { rememberTitles?: ReadingVisits['rememberTitles']; reset?: ReadingVisits['reset'] })
+  } = {},
+) {
+  const supplied = surface.readingVisits
+  const readingVisits =
+    supplied && !('persistenceOf' in supplied)
+      ? {
+          ...supplied,
+          persistenceOf: (snapshot: readonly HistoryEntry[]) =>
+            snapshot.length === 0 ? ('empty' as const) : ('stored' as const),
+        }
+      : supplied
+  return mountHarness(overrides, sessions, { ...surface, readingVisits })
+}
 
 // Clear the harness session key so each mount starts with the item list.
 beforeEach(() => localStorage.clear())
@@ -138,6 +168,7 @@ it('persists backfilled titles on the visit so remounts do not reread the item',
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     rememberTitles,
+    persistenceOf: () => 'stored' as const,
   }
   const item = vi.fn(async () => ({ ok: true as const, value: ITEM_DETAIL }))
   mountPanel({ item }, undefined, { readingVisits })

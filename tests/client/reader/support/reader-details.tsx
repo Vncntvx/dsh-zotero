@@ -6,6 +6,7 @@ import { ReaderDetails } from '../../../../src/client/reader/ReaderDetails.tsx'
 import { readerEn } from '../../../../src/client/reader/locales.ts'
 import { attachmentRef, itemRef } from '../../../helpers/server/keys.ts'
 import { makeTranslate } from '../../helpers/mock-translate.ts'
+import { createNoteDraftRepository } from '../../../../src/client/reader/note-draft.ts'
 
 export const current = { ref: attachmentRef(), title: 'Original', contentType: 'application/pdf' }
 export const translated = {
@@ -37,6 +38,7 @@ export function mount(overrides: Partial<Parameters<typeof ReaderDetails>[0]> = 
     documentRef: current.ref,
     tabSignal: tab.signal,
     details: vi.fn<Parameters<typeof ReaderDetails>[0]['details']>().mockResolvedValue(details),
+    drafts: createNoteDraftRepository(),
     resolve: vi.fn<Parameters<typeof ReaderDetails>[0]['resolve']>(),
     switchingDisabled: false,
     onSwitch: vi.fn(),

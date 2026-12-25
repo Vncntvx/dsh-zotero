@@ -56,6 +56,8 @@ function mount(
   const visits = options.visits ?? {
     ...createSnapshotStore(options.entries ?? [entry]),
     rememberTitles: vi.fn(),
+    persistenceOf: (snapshot: readonly HistoryEntry[]) =>
+      snapshot.length === 0 ? ('empty' as const) : ('stored' as const),
   }
   const selectItem = vi.fn()
   const view = render(
@@ -221,6 +223,7 @@ it('drops a title lookup that settles after the list unmounts', async () => {
   const visits = {
     ...createSnapshotStore([{ ...entry, itemTitle: undefined }]),
     rememberTitles: vi.fn(),
+    persistenceOf: () => 'stored' as const,
   }
   const { unmount } = mount({ visits, readTitle: () => pending.promise })
   unmount()

@@ -4,24 +4,15 @@
  * group-library support, plus the PDF capability of one source.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import {
-  clearRefIdentityCacheForTesting,
-  parseRefIdentity,
-  pdfUrlOf,
-  selectUrlOf,
-} from '../../../src/client/actions/open-zotero.ts'
+import { parseRefIdentity, pdfUrlOf, selectUrlOf } from '../../../src/client/actions/open-zotero.ts'
 import { createZoteroClientFace } from '../../../src/client/actions/client-face.ts'
 import { hasPdf, pdfCapabilityOf } from '../../../src/client/sources/source-capabilities.ts'
 import type { SourceAttachment } from '../../../src/sources/model.js'
 import { sourceOf } from '../helpers/source-fixtures.ts'
 
 describe('parseRefIdentity', () => {
-  beforeEach(() => {
-    clearRefIdentityCacheForTesting()
-  })
-
   it('parses personal-library item and attachment refs', () => {
     expect(parseRefIdentity('zotero://user/0/item/ABCDEFGH?server=S1')).toEqual({
       libraryType: 'user',
@@ -61,22 +52,15 @@ describe('parseRefIdentity', () => {
     expect(parseRefIdentity('zotero://user/0/item/ABC1234')).toBeNull()
   })
 
-  it('serves cached results and handles eviction at cache limit', () => {
+  it('parses repeated refs deterministically without shared module state', () => {
     const ref = 'zotero://user/0/item/CACHED01'
-    const first = parseRefIdentity(ref)
-    const second = parseRefIdentity(ref)
-    expect(first).toBe(second) // exact same cached object reference
-
-    // Fill cache past 500 limit to verify FIFO eviction does not crash or corrupt
-    for (let i = 0; i < 505; i++) {
-      parseRefIdentity(`zotero://user/0/item/ITEM${i.toString().padStart(4, '0')}`)
-    }
-
-    // Verify clearRefIdentityCacheForTesting clears cache
-    clearRefIdentityCacheForTesting()
-    const third = parseRefIdentity(ref)
-    expect(third).toEqual(first)
-    expect(third).not.toBe(first)
+    expect(parseRefIdentity(ref)).toEqual(parseRefIdentity(ref))
+    expect(parseRefIdentity(`zotero://user/0/item/ITEM0001`)).toEqual({
+      libraryType: 'user',
+      libraryId: '0',
+      kind: 'item',
+      key: 'ITEM0001',
+    })
   })
 })
 

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareTextDocument, createTextSearch } from '../../../src/client/reader/text-document.ts'
 import {
-  textDocumentWorker,
+  createTextDocumentWorker,
   type TextDocumentWorkerRequest,
 } from '../../../src/client/reader/text-document-bytes.ts'
 
@@ -11,6 +11,7 @@ class WorkerPort {
   onmessage?: (event: MessageEvent) => void
   onerror?: (error: Error) => void
   readonly terminate = vi.fn()
+  readonly handler = createTextDocumentWorker()
   readonly pendingSearches: TextDocumentWorkerRequest[] = []
   readonly requests: string[] = []
 
@@ -29,7 +30,7 @@ class WorkerPort {
     vi.stubGlobal('postMessage', (result: unknown, options?: StructuredSerializeOptions) =>
       this.onmessage?.({ data: structuredClone(result, options) } as MessageEvent),
     )
-    return textDocumentWorker({ data } as MessageEvent<TextDocumentWorkerRequest>)
+    return this.handler({ data } as MessageEvent<TextDocumentWorkerRequest>)
   }
 }
 

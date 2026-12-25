@@ -17,7 +17,7 @@ import type {
   ZoteroDocumentMaintenanceRemote,
   ZoteroStartBatchParseRequestView,
 } from '../../contract.ts'
-import { messageOf } from '../error-text.ts'
+import { messageOf, userFacingErrorText } from '../error-text.ts'
 import { documentParseText, typedRemoteResult } from './parse-controller.ts'
 import type { DocumentParseDeployment } from './parse-surface.tsx'
 import { batchDone } from './batch-done.ts'
@@ -110,7 +110,7 @@ export function BatchParseDialog({
         }
       })
       .catch((cause: unknown) => {
-        if (!abort.signal.aborted) setError(messageOf(cause))
+        if (!abort.signal.aborted) setError(userFacingErrorText(cause, t))
       })
     return () => abort.abort()
   }, [choosing, connected, libraries, refresh, remote, sessionId])
@@ -143,7 +143,7 @@ export function BatchParseDialog({
           setError(undefined)
         }
       } catch (cause) {
-        if (!abort.signal.aborted) setError(messageOf(cause))
+        if (!abort.signal.aborted) setError(userFacingErrorText(cause, t))
       } finally {
         if (!abort.signal.aborted) setLoading(false)
       }
@@ -188,7 +188,7 @@ export function BatchParseDialog({
       setReview(false)
       setChoosingAgain(false)
     } catch (cause) {
-      setError(messageOf(cause))
+      setError(userFacingErrorText(cause, t))
     } finally {
       setSubmitting(false)
     }
@@ -202,7 +202,7 @@ export function BatchParseDialog({
         await remote.cancelBatchParse({ sessionId, operationId: batch.operationId }),
       )
     } catch (cause) {
-      setError(messageOf(cause))
+      setError(userFacingErrorText(cause, t))
     } finally {
       setSubmitting(false)
     }

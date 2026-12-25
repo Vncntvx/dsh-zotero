@@ -75,7 +75,11 @@ export interface ChangesWithheldReason {
   readonly reason: 'not-served' | 'range-not-covered' | 'unreadable'
 }
 
-const CHANGE_WITHHELD_REASONS = new Set(['not-served', 'range-not-covered', 'unreadable'])
+const CHANGE_WITHHELD_REASONS: ReadonlySet<string> = new Set([
+  'not-served',
+  'range-not-covered',
+  'unreadable',
+])
 
 /**
  * The kinds this diff could not cover. `null` when the projection named none,

@@ -133,6 +133,72 @@ export function hardcodedCopyViolations(sources) {
       violations.push({ path, line: node.loc?.start?.line ?? 0, text: text.trim() })
     }
     /** @param {any} node */
+    const isTranslateCall = (node) => {
+      if (node?.type !== 'CallExpression') return false
+      if (node.callee?.type === 'Identifier')
+        return node.callee.name === 't' || /^[a-z][A-Za-z0-9]*T$/.test(node.callee.name)
+      if (node.callee?.type === 'MemberExpression' && !node.callee.computed)
+        return node.callee.property?.type === 'Identifier' && node.callee.property.name === 't'
+      return false
+    }
+    /** @param {any} node */
+    const literalText = (node) => {
+      if (node?.type === 'StringLiteral') return node.value
+      if (node?.type === 'TemplateLiteral') {
+        const quasis = node.quasis ?? []
+        if (node.expressions?.length === 0)
+          return quasis
+            .map((/** @type {any} */ quasi) => quasi.value.cooked ?? quasi.value.raw)
+            .join('')
+        return quasis
+          .map((/** @type {any} */ quasi) => quasi.value.cooked ?? quasi.value.raw)
+          .join(' ')
+      }
+      return undefined
+    }
+    /** Interpolation fields whose literal values are visible copy. */
+    const COPY_INTERPOLATIONS = new Set(['message', 'detail', 'reason', 'error', 'label', 'hint'])
+    /** Report string copy passed directly or in a copy interpolation field. @param {any} node */
+    const inspectCopyValue = (node) => {
+      if (!node || typeof node !== 'object') return
+      const text = literalText(node)
+      if (text !== undefined) {
+        report(node, text)
+        return
+      }
+      if (node.type === 'ConditionalExpression') {
+        inspectCopyValue(node.consequent)
+        inspectCopyValue(node.alternate)
+        return
+      }
+      if (node.type === 'LogicalExpression') {
+        inspectCopyValue(node.right)
+        return
+      }
+      if (node.type === 'TSAsExpression' || node.type === 'ParenthesizedExpression')
+        inspectCopyValue(node.expression)
+    }
+    /** @param {any} node */
+    const visitTranslationArgs = (node) => {
+      if (!node || typeof node !== 'object') return
+      if (node.type !== 'CallExpression' || !isTranslateCall(node)) return
+      for (const arg of (node.arguments ?? []).slice(1)) {
+        if (arg?.type === 'ObjectExpression') {
+          for (const property of arg.properties ?? []) {
+            if (property?.type !== 'ObjectProperty') continue
+            const name =
+              property.key?.type === 'Identifier'
+                ? property.key.name
+                : property.key?.type === 'StringLiteral'
+                  ? property.key.value
+                  : undefined
+            if (name !== undefined && COPY_INTERPOLATIONS.has(name))
+              inspectCopyValue(property.value)
+          }
+        } else inspectCopyValue(arg)
+      }
+    }
+    /** @param {any} node */
     const visit = (node) => {
       if (!node || typeof node !== 'object') return
       if (Array.isArray(node)) {
@@ -164,12 +230,28 @@ export function hardcodedCopyViolations(sources) {
               const quasis = expression.quasis
               report(
                 expression,
-                quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(''),
+                quasis
+                  .map((/** @type {any} */ quasi) => quasi.value.cooked ?? quasi.value.raw)
+                  .join(''),
               )
             }
           }
         }
       }
+      if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+        const tag =
+          node.type === 'JSXElement' && node.openingElement?.name?.type === 'JSXIdentifier'
+            ? node.openingElement.name.name
+            : undefined
+        if (tag !== 'style' && tag !== 'script') {
+          for (const child of node.children ?? []) {
+            if (child?.type !== 'JSXExpressionContainer') continue
+            const text = literalText(child.expression)
+            if (text !== undefined) report(child.expression, text)
+          }
+        }
+      }
+      if (isTranslateCall(node)) visitTranslationArgs(node)
       for (const [key, child] of Object.entries(node))
         if (
           ![
