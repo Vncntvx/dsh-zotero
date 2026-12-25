@@ -97,6 +97,17 @@ describe('rowStateOf', () => {
     expect(rowStateOf(settled({ isError: true, error: { name: 'E', code: 'interrupted' } }))).toBe(
       'stopped',
     )
+    const commitUnknown = settled({
+      isError: true,
+      error: { name: 'ZoteroWriteCommitUnknownError', code: 'ABORTED' },
+    })
+    expect(rowStateOf(commitUnknown)).toBe('error')
+    expect(errorSummaryOf(commitUnknown, 'Write result unknown. Do not retry.')).toBe(
+      'Write result unknown. Do not retry.',
+    )
+    expect(
+      rowStateOf(settled({ isError: true, error: { name: 'E', code: 'ABORTED_BEFORE_DISPATCH' } })),
+    ).toBe('stopped')
   })
 })
 

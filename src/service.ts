@@ -128,7 +128,7 @@ import type {
   ZoteroDeleteAnnotationRequest,
   ZoteroDeleteAnnotationResult,
 } from './types.js'
-import { bm25EvidenceRanker, type EvidenceRanker } from './local/evidence-ranker.js'
+import { createBm25EvidenceRanker, type EvidenceRanker } from './local/evidence-ranker.js'
 import { installParameterCorrection } from './parameter-correction.js'
 import { localProviderLimits } from './service-config.js'
 import { installServiceConfigLifecycle } from './service-lifecycle.js'
@@ -355,6 +355,7 @@ export class ZoteroService extends Service {
    * while the slot is empty; installing a strategy replaces it.
    */
   private installedEvidenceRanker: EvidenceRanker | undefined
+  private readonly bm25Ranker = createBm25EvidenceRanker()
   /**
    * Optional cross-document passage locator installed by the enrichment
    * component over its parsed Markdown index. The core owns the slot and falls
@@ -419,6 +420,7 @@ export class ZoteroService extends Service {
     )
     this.researchStore = new ResearchStore(ctx)
     ctx.effect(() => () => this.researchStore.close(), 'zotero: research store teardown')
+    ctx.effect(() => () => this.bm25Ranker.dispose(), 'zotero: lexical ranker teardown')
     ctx.on(
       'session/event',
       (session, event) => {
@@ -1325,7 +1327,7 @@ export class ZoteroService extends Service {
    * @returns the strategy `zotero_retrieve` must rank through.
    */
   evidenceRanker(): EvidenceRanker {
-    return this.installedEvidenceRanker ?? bm25EvidenceRanker
+    return this.installedEvidenceRanker ?? this.bm25Ranker
   }
 
   /**
@@ -1534,6 +1536,18 @@ export class ZoteroService extends Service {
    * Shared dispatch for personal library writes: capability and provider
    * checks, agent approval when applicable, and execution.
    */
+  /** Reject a write source whose switch is off before provider or approval work. */
+  private assertWriteSourceEnabled(source: ZoteroWriteCall['source']): void {
+    const owner = source === 'owner-submitted'
+    const agent = source === undefined || source === 'agent-approved'
+    const enabled = owner ? this.config.userWriteEnabled : agent ? this.config.writeEnabled : false
+    if (!enabled)
+      throw new ZoteroError(
+        'Zotero writes were disabled before the operation was sent.',
+        ZOTERO_CAPABILITY_UNAVAILABLE,
+      )
+  }
+
   private async dispatchWrite<M extends ZoteroWriteMethod>(
     call: ZoteroWriteCall,
     methodName: M,
@@ -1545,6 +1559,7 @@ export class ZoteroService extends Service {
     // the getter returns a new object after any config invalidation.
     const plannedConfig = this.config
     this.requireWriteSurface()
+    this.assertWriteSourceEnabled(call.source)
     const provider = this.resolveProvider()
     this.requireCapability(provider, 'write')
     // Method presence before the plan card: a provider that cannot serve the

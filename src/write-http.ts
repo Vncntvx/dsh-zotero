@@ -161,7 +161,7 @@ function commitUnknownOr(error: unknown, on: boolean): unknown {
 }
 
 /** Statuses whose response proves the write was refused before object commit. */
-const PRE_COMMIT_WRITE_STATUSES = new Set([
+const PRE_COMMIT_WRITE_STATUSES: ReadonlySet<number> = new Set([
   400, 401, 403, 404, 405, 409, 410, 412, 413, 415, 422, 426, 428, 429, 501,
 ])
 

@@ -114,4 +114,46 @@ describe('URL PDF egress through the installed proxy', () => {
     await response.text()
     expect(seen).toEqual(['http://papers.example/document.pdf', 'http://papers.example/again'])
   })
+
+  it('refuses trailing-dot internal names before the proxy or resolver runs', async () => {
+    const seen: string[] = []
+    const server = createServer((request, response) => {
+      seen.push(request.url ?? '')
+      response.writeHead(200, { 'content-type': 'application/pdf' })
+      response.end('%PDF-1.7\nbody')
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    servers.push(server)
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('no server address')
+    disposers.push(await installProxy(address.port))
+
+    const resolver = vi.fn<UrlPdfDependencies['resolver']>(async () => [
+      { address: '93.184.216.34', family: 4 },
+    ])
+    const dispatcher = vi.fn(() => ({ dispatcher: {} as never, close: vi.fn(async () => {}) }))
+    const fetch = vi.fn(async () => {
+      throw new Error('network fetch must not run for an internal name')
+    })
+    const reader = new UrlPdfReader({
+      allowed: () => true,
+      resolver,
+      dispatcher,
+      fetch: fetch as unknown as UrlPdfDependencies['fetch'],
+    })
+    for (const url of [
+      'http://printer.local./document.pdf',
+      'http://metadata.google.internal./document.pdf',
+      'http://intranet./document.pdf',
+      'http://localhost%2e/document.pdf',
+    ]) {
+      await expect(
+        reader.read({ ...attachment, url }, new AbortController().signal),
+      ).rejects.toThrow()
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    expect(resolver).not.toHaveBeenCalled()
+    expect(dispatcher).not.toHaveBeenCalled()
+    expect(seen).toEqual([])
+  })
 })

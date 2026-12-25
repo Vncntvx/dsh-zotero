@@ -155,7 +155,7 @@ describe('the open-access PDF arm', () => {
 
     await expect(
       http.bytes('https://198.18.0.1/paper.pdf', { allowPublicPdf: true }),
-    ).rejects.toThrow(/non-public address \(198\.18\.0\.1\)/)
+    ).rejects.toThrow(/not a valid public HTTP\(S\) address/)
     expect(fetchImpl).not.toHaveBeenCalled()
     await http.dispose()
   })

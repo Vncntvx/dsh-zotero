@@ -5,6 +5,7 @@ import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ZOTERO_CAPABILITY_UNAVAILABLE } from '../../../src/errors.js'
+import type { ZoteroWriteCall } from '../../../src/write-call.js'
 import { parseRef } from '../../../src/refs.js'
 import type { ZoteroProvider } from '../../../src/types.js'
 import { ZoteroLibraryService } from '../../../src/library/service.js'
@@ -41,6 +42,41 @@ it.each([
     await lane.ctx.plugin(ZoteroLibraryService, {})
     peer = new Peer(lane.ctx, { principal: { kind: 'owner' } })
     expect(lane.tool('zotero_create_note') !== undefined).toBe(writeEnabled)
+
+    const providerForGate = () => {
+      const provider = (
+        lane!.ctx.zotero as unknown as { resolveProvider(): ZoteroProvider }
+      ).resolveProvider()
+      vi.spyOn(provider, 'preflightWrite')
+      vi.spyOn(provider, 'updateCollection')
+      return provider
+    }
+    const agentCall: ZoteroWriteCall = {
+      exec: { signal: new AbortController().signal, name: 'zotero_update_collection' },
+      plan: '- plan',
+    }
+    if (!writeEnabled) {
+      const provider = providerForGate()
+      await expect(
+        lane.ctx.zotero.updateCollection(
+          { collection: parseRef('zotero://user/0/collection/COLL0001'), name: 'Would not run' },
+          agentCall,
+        ),
+      ).rejects.toMatchObject({ code: ZOTERO_CAPABILITY_UNAVAILABLE })
+      expect(provider.preflightWrite).not.toHaveBeenCalled()
+      expect(provider.updateCollection).not.toHaveBeenCalled()
+    }
+    if (!userWriteEnabled) {
+      const provider = providerForGate()
+      await expect(
+        lane.ctx.zotero.updateCollection(
+          { collection: parseRef('zotero://user/0/collection/COLL0001'), name: 'Would not run' },
+          { ...agentCall, source: 'owner-submitted' },
+        ),
+      ).rejects.toMatchObject({ code: ZOTERO_CAPABILITY_UNAVAILABLE })
+      expect(provider.preflightWrite).not.toHaveBeenCalled()
+      expect(provider.updateCollection).not.toHaveBeenCalled()
+    }
 
     if (userWriteEnabled) {
       const provider = (

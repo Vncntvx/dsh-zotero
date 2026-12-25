@@ -1,4 +1,5 @@
 /** Public URL lexical gate shared by user reading and scholarly requests. */
+import { isIP } from 'node:net'
 import { findInCauseChain } from '../cause-chain.js'
 
 /**
@@ -65,8 +66,47 @@ export function localAddressRejectionOf(error: unknown): PublicAddressError | un
   )
 }
 
-/** Loopback, link-local, and RFC1918 IPv4 ranges. */
-const PRIVATE_IP_REGEX = /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/
+/** Non-public IPv4 ranges: this host, private networks, documentation,
+ * benchmarking, carrier-grade NAT, multicast, and reserved space. */
+const NON_PUBLIC_IPV4_RANGES: readonly (readonly [number, number])[] = [
+  [0x00000000, 8],
+  [0x0a000000, 8],
+  [0x64400000, 10],
+  [0x7f000000, 8],
+  [0xa9fe0000, 16],
+  [0xac100000, 12],
+  [0xc0000000, 24],
+  [0xc0000200, 24],
+  [0xc0a80000, 16],
+  [0xc6120000, 15],
+  [0xc6336400, 24],
+  [0xcb007100, 24],
+  [0xe0000000, 4],
+  [0xf0000000, 4],
+]
+
+function isNonPublicIpv4(host: string): boolean {
+  const octets = host.split('.').map(Number)
+  const value = ((octets[0]! << 24) | (octets[1]! << 16) | (octets[2]! << 8) | octets[3]!) >>> 0
+  return NON_PUBLIC_IPV4_RANGES.some(([base, bits]) => {
+    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
+    return (value & mask) === (base & mask)
+  })
+}
+
+/**
+ * Canonical DNS hostname used by the lexical gate. A single trailing root dot
+ * is the same absolute FQDN and is removed; empty labels, multiple trailing
+ * dots, and IPv6 literals are refused before any suffix or address check.
+ */
+function canonicalHostOf(hostname: string): string | undefined {
+  let host = hostname.toLowerCase()
+  if (host.startsWith('[') || host.endsWith(']') || host.includes(':')) return undefined
+  if (host.endsWith('.')) host = host.slice(0, -1)
+  if (host === '' || host.startsWith('.') || host.endsWith('.') || host.includes('..'))
+    return undefined
+  return host
+}
 
 /**
  * Validates that a URL is a legitimate public web address, rejecting
@@ -110,19 +150,19 @@ export function isPublicUrl(urlString: string): boolean {
     // a non-standard port is how an SSRF probe reaches an internal service.
     if (url.port !== '' && url.port !== '80' && url.port !== '443') return false
 
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    const host = canonicalHostOf(url.hostname)
+    if (host === undefined) return false
     if (
       host === 'localhost' ||
       host.endsWith('.localhost') ||
       host.endsWith('.local') ||
       host.endsWith('.internal') ||
-      (!host.includes('.') && !host.includes(':'))
+      !host.includes('.')
     ) {
       return false
     }
-
-    if (PRIVATE_IP_REGEX.test(host)) return false
-    if (host.includes(':')) return false
+    if (isIP(host) === 4) return !isNonPublicIpv4(host)
+    if (isIP(host) === 6) return false
 
     return true
   } catch {

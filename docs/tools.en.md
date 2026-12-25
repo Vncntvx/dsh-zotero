@@ -1063,6 +1063,7 @@ These values are warnings in status views, not tool errors:
 | Status code                       | Meaning                                                                                                       |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `ZOTERO_SOURCE_PROJECTION_FAILED` | The full literature-trail projection failed to register; the panel degrades and local reads remain available. |
+| `ZOTERO_TRANSPORT_FAILED`         | The write transport surface failed to start or became unavailable; local reads remain available.              |
 
 ## Scholarly literature retrieval component tools (`dsh-zotero/scholarly`)
 

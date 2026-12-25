@@ -51,6 +51,7 @@ export function metaOf(block: ToolBlockLike): Record<string, unknown> | null {
 /** Lifecycle state derived from the frozen block, independent of meta. */
 export function rowStateOf(block: ToolBlockLike): ZoteroRowState {
   if (!isSettledTool(block)) return 'running'
+  if (block.error?.name === 'ZoteroWriteCommitUnknownError') return 'error'
   if (
     block.error?.code === 'interrupted' ||
     block.error?.code === 'ABORTED' ||
