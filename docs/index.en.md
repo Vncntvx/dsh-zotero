@@ -18,6 +18,7 @@ Read these in order to move from installation to daily use:
 - [Tool reference](tools.en.md): parameters, return values, and error codes for the 25 local tools and 7 scholarly retrieval tools
 - [Configuration reference](configuration.en.md): the five settings namespaces, field defaults, and hot-reload behavior
 - [Development guide](development.en.md): build, test, debug, and release workflow
+- [Evaluation and admission data](evaluation.en.md): parsed-search benchmarks, semantic admission tiers, and live model acceptance results
 
 ## Internal
 

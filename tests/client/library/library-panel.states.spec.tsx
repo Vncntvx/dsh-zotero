@@ -243,7 +243,7 @@ describe('lane states', () => {
         }
       }),
     })
-    expect(await screen.findByText('no groups')).toBeTruthy()
+    expect(await screen.findByText(new RegExp(zh.errorUnknown))).toBeTruthy()
   })
 
   it('renders the sparse inspector: a detail with no optional fields', async () => {
@@ -308,7 +308,7 @@ describe('lane states', () => {
       row.click()
     })
     expect(
-      await screen.findByText(mockT('libraryErrorDetail', { message: 'detail gone' })),
+      await screen.findByText(mockT('libraryErrorDetail', { message: zh.errorUnknown })),
     ).toBeTruthy()
   })
 
@@ -395,7 +395,7 @@ describe('lane states', () => {
       search: vi.fn(async () => ({ ok: false, error: { message: 'Zotero 未连接' } })),
     })
     expect(
-      await screen.findByText(mockT('libraryErrorDetail', { message: 'Zotero 未连接' })),
+      await screen.findByText(mockT('libraryErrorDetail', { message: zh.errorUnknown })),
     ).toBeTruthy()
   })
 
@@ -411,6 +411,6 @@ describe('lane states', () => {
       browse: vi.fn(async () => ({ ok: false, error: { message: 'listing failed' } })),
     })
     // Every browse lane (root tree and saved searches) reports the failure.
-    expect((await screen.findAllByText('listing failed')).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText(zh.errorUnknown)).length).toBeGreaterThanOrEqual(1)
   })
 })

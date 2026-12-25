@@ -174,7 +174,7 @@ describe('library inspector', () => {
       // A child-page failure from the wire is quoted inside the one wrapper
       // sentence; the child's own wording stays visible inside it.
       expect(within(section).getByRole('alert').textContent).toBe(
-        zh.libraryErrorDetail.replace('{message}', `${kind} failed`),
+        zh.libraryErrorDetail.replace('{message}', zh.errorUnknown),
       )
       fireEvent.click(within(section).getByRole('button', { name: zh.libraryRetry }))
       expect(retryChild).toHaveBeenCalledWith(kind)
@@ -302,7 +302,7 @@ describe('library inspector', () => {
     const attachButton = screen.getByRole('button', { name: 'paper.pdf' })
     fireEvent.click(attachButton)
     await vi.waitFor(() => {
-      expect(screen.getByRole('status').textContent).toBe('File not found on disk')
+      expect(screen.getByRole('status').textContent).toBe(zh.errorUnknown)
     })
   })
 

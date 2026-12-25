@@ -16,6 +16,8 @@ import type { ZoteroAttachmentLocationView, ZoteroUrlPdfView } from '../../contr
 import type { LibraryPreferences } from '../../library-preferences.ts'
 import type { PdfEvidenceTarget } from '../../contract.ts'
 import type { ReaderOpener } from '../reader/register.ts'
+import { ClientFailure } from '../error-text.ts'
+import type { ZoteroLocaleKey } from '../locales.ts'
 
 /** The subset of a surface face the evidence opener needs. */
 export interface EvidenceOpenPorts {
@@ -42,9 +44,9 @@ export interface EvidenceOpenPorts {
   readonly canReadUrlPdf: boolean
   readonly requireReader?: boolean
   readonly labels: {
-    readonly fileNotFound: string
-    readonly urlDisabled: string
-    readonly readerUnavailable: string
+    readonly fileNotFound: ZoteroLocaleKey
+    readonly urlDisabled: ZoteroLocaleKey
+    readonly readerUnavailable: ZoteroLocaleKey
   }
 }
 
@@ -68,25 +70,25 @@ export async function openEvidenceTarget(
 ): Promise<void> {
   const { openResource, resolveAttachment, openReader, labels } = ports
   if (openResource === undefined || resolveAttachment === undefined)
-    throw new Error(labels.readerUnavailable)
+    throw new ClientFailure(labels.readerUnavailable)
   signal.throwIfAborted()
   const location = await resolveAttachment(ref, signal)
   signal.throwIfAborted()
   if (!location.ok) throw location.error
   if (location.value.kind === 'file') {
-    if (!location.value.path) throw new Error(labels.fileNotFound)
+    if (!location.value.path) throw new ClientFailure(labels.fileNotFound)
     if (
       openReader !== undefined &&
       (await openReader(sessionId, location.value, 'sidebar', signal, { evidence }))
     )
       return
     signal.throwIfAborted()
-    if (ports.requireReader) throw new Error(labels.readerUnavailable)
+    if (ports.requireReader) throw new ClientFailure(labels.readerUnavailable)
     openResource(fileAddressFor(sessionId, cwd, location.value.path))
     return
   }
   const preferences = ports.libraryPreferences?.()
-  if (!preferences?.allowUrlPdfRead) throw new Error(labels.urlDisabled)
+  if (!preferences?.allowUrlPdfRead) throw new ClientFailure(labels.urlDisabled)
   const trackPdf = ports.trackPdf
   if (
     !ports.canReadUrlPdf ||
@@ -95,7 +97,7 @@ export async function openEvidenceTarget(
     ports.releaseUrlPdf === undefined ||
     (ports.requireReader && openReader === undefined)
   )
-    throw new Error(labels.readerUnavailable)
+    throw new ClientFailure(labels.readerUnavailable)
   const pdf = await ports.readUrlPdf({ ref }, signal)
   if (!pdf.ok) throw pdf.error
   let address: string | undefined
@@ -117,7 +119,7 @@ export async function openEvidenceTarget(
           address = target
         },
       })
-      if (!retained) throw new Error(labels.readerUnavailable)
+      if (!retained) throw new ClientFailure(labels.readerUnavailable)
     } else {
       const target = fileAddressFor(sessionId, cwd, pdf.value.path)
       trackPdf(target, pdf.value.lease, pdf.value.ref)

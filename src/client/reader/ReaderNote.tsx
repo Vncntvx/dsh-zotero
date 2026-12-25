@@ -17,7 +17,7 @@ import { ZOTERO_READER_NOTE_TEXT_CHARS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { REF_KEY_SOURCE, refFieldsOf } from '../../ref-grammar.ts'
 import type { TextRange } from '../../contract.ts'
-import { messageOf, userFacingErrorText } from '../error-text.ts'
+import { userFacingErrorText } from '../error-text.ts'
 import { composeQuote, insertReaderQuote } from './compose-quote.ts'
 import type { ReaderTabFace } from './reader-face.ts'
 import {
@@ -526,7 +526,7 @@ export function ReaderNoteMutation({
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [key])
+  }, [drafts, key])
   const blocked = draft?.submitted
     ? 'noteDraftUnverified'
     : draft && draft.version !== version

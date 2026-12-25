@@ -76,9 +76,7 @@ function ipv4OctetsOf(ip: string): readonly [number, number, number, number] | u
   if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) {
     return undefined
   }
-  const [a, b, c, d] = values
-  if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined
-  return [a, b, c, d]
+  return values as [number, number, number, number]
 }
 
 /**
@@ -165,9 +163,8 @@ function expandIpv6(ip: string): readonly number[] | undefined {
   }
   const parseTail = (group: string): readonly number[] | undefined => {
     if (!group.includes('.')) return undefined
-    const values = ipv4OctetsOf(group)
-    if (values === undefined) return undefined
-    return [(values[0]! << 8) | values[1]!, (values[2]! << 8) | values[3]!]
+    const values = ipv4OctetsOf(group)!
+    return [(values[0] << 8) | values[1], (values[2] << 8) | values[3]]
   }
   const left = halves[0] === '' ? [] : halves[0]!.split(':')
   const right = halves.length === 2 ? (halves[1] === '' ? [] : halves[1]!.split(':')) : []

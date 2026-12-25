@@ -61,7 +61,7 @@ describe('URL PDF recovery and parsed-document faces', () => {
     world.libraryScope.publish({ value: { allowUrlPdfRead: true } })
 
     world.openTabs.length = 0
-    await expect(menu.reload('s1', 't1', address)).rejects.toThrow('PDF tab closed.')
+    await expect(menu.reload('s1', 't1', address)).rejects.toThrow('errorPdfTabClosed')
     world.openTabs.push({ sessionId: 's1', tabId: 't1', kind: 'pdf', contentId: address })
     remote.readUrlPdf = async () => ({
       ok: false,
@@ -93,7 +93,7 @@ describe('URL PDF recovery and parsed-document faces', () => {
       world.openTabs.length = 0
       return success(request)
     }
-    await expect(menu.reload('s1', 't1', address)).rejects.toThrow('PDF tab closed.')
+    await expect(menu.reload('s1', 't1', address)).rejects.toThrow('errorPdfTabClosed')
 
     world.openTabs.push({ sessionId: 's1', tabId: 't1', kind: 'pdf', contentId: address })
     remote.readUrlPdf = async (request: { ref: string }) => {
@@ -116,7 +116,7 @@ describe('URL PDF recovery and parsed-document faces', () => {
     await Promise.resolve()
     world.openTabs.length = 0
     for (const listener of world.openTabListeners) listener()
-    await expect(pending).rejects.toThrow('PDF tab closed.')
+    await expect(pending).rejects.toThrow('errorPdfTabClosed')
   })
 
   it('forwards parsed-document translation, PDF lookup, notices and discard retirement', async () => {

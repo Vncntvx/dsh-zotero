@@ -298,7 +298,7 @@ it('releases a completed URL PDF if opening the host reader fails', async () => 
   try {
     fireEvent.click(await screen.findByText('FlashAttention-2'))
     fireEvent.click(await screen.findByRole('button', { name: zh.readPdf }))
-    expect(await screen.findByText('reader refused')).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     expect(releaseUrlPdf).toHaveBeenCalledExactlyOnceWith('lease')
     expect(forgetPdf).toHaveBeenCalledWith(expect.stringContaining('/tmp/reading.pdf'))
   } finally {

@@ -20,16 +20,16 @@ import { mockT } from '../helpers/mock-translate.ts'
 afterEach(cleanup)
 
 describe('lane failures', () => {
-  it('stores an authored failure as its code and a foreign one verbatim', () => {
+  it('stores an authored failure as its code and collapses a foreign one', () => {
     expect(laneFailureOf(new LibraryFailure('libraryErrorChanging'))).toBe('libraryErrorChanging')
-    expect(laneFailureOf(new Error('the host said no'))).toBe('the host said no')
-    expect(laneFailureOf('not an error')).toBe('not an error')
+    expect(laneFailureOf(new Error('the host said no'))).toBe('libraryErrorUnknown')
+    expect(laneFailureOf('not an error')).toBe('libraryErrorUnknown')
   })
 
-  it('translates a code and quotes a foreign message', () => {
+  it('translates a code and localizes a foreign message', () => {
     expect(laneTextOf('libraryErrorChanging', mockT)).toBe(zh.libraryErrorChanging)
     expect(laneTextOf('the host said no', mockT)).toBe(
-      zh.libraryErrorDetail.replace('{message}', 'the host said no'),
+      zh.libraryErrorDetail.replace('{message}', zh.errorUnknown),
     )
   })
 
@@ -50,7 +50,7 @@ describe('lane failures', () => {
     expect(alert.textContent).not.toMatch(/[A-Za-z]{4,}/)
   })
 
-  it('quotes an unknown failure inside the localized wrapper', () => {
+  it('wraps an unknown failure with localized generic text', () => {
     render(
       <ListingPager
         t={mockT}
@@ -59,7 +59,7 @@ describe('lane failures', () => {
       />,
     )
     expect(screen.getByRole('alert').textContent).toBe(
-      zh.libraryErrorDetail.replace('{message}', 'connection reset'),
+      zh.libraryErrorDetail.replace('{message}', zh.errorUnknown),
     )
   })
 

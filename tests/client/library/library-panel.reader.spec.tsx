@@ -106,7 +106,7 @@ describe('reading an attachment', () => {
     await act(async () => {
       read.click()
     })
-    expect(await screen.findByText('resolve failed')).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     expect(face.openResource).not.toHaveBeenCalled()
   })
 
@@ -147,7 +147,7 @@ describe('reading an attachment', () => {
     await act(async () => {
       read.click()
     })
-    expect(await screen.findByText(/no registered tab type claims/)).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     expect(face.openResource).toHaveBeenCalledTimes(1)
   })
 

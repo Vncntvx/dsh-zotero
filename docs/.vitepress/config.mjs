@@ -68,6 +68,7 @@ const sidebar = [
       { text: '工具参考', link: '/tools' },
       { text: '配置参考', link: '/configuration' },
       { text: '开发指南', link: '/development' },
+      { text: '评测与准入数据', link: '/evaluation' },
     ],
   },
   {
@@ -90,6 +91,7 @@ const sidebar = [
       { text: 'Tool Reference', link: '/tools.en' },
       { text: 'Configuration Reference', link: '/configuration.en' },
       { text: 'Development Guide', link: '/development.en' },
+      { text: 'Evaluation and admission data', link: '/evaluation.en' },
       { text: 'Development Notes', link: '/development-notes.en' },
       { text: 'Document Reader', link: '/reader.en' },
     ],

@@ -8,7 +8,7 @@
 
 ## 定位
 
-本页记录上游补丁：我们用到了 `deepseek-harness` 或外部工具的能力，而上游当前的缺陷、不完善或缺失迫使本仓库打补丁，并等待上游提供替换。已适配的上游破坏性变更不记录。内部架构约束由 `architecture.md` 拥有，测试与发布门禁由 `tests/README.md` 和 `development.md` 拥有。
+当 `deepseek-harness` 或外部工具提供的当前能力存在缺陷、不完整或缺失时，本仓库用上游补丁绕行并等待上游替换。已适配的上游破坏性变更不记录。内部架构约束由 `architecture.md` 拥有，测试与发布门禁由 `tests/README.md` 和 `development.md` 拥有。
 
 ## 记录要求
 

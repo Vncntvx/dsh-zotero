@@ -43,12 +43,16 @@ it('keeps the failed detail notice through a manual retry and clears it on succe
   const { rerender } = render(view({ phase: 'error', message: 'detail failed' }))
   const retryName = `${zh.libraryInspector}: ${zh.libraryRetry}`
   expect(screen.getAllByRole('alert')).toHaveLength(1)
-  expect(screen.getByRole('alert').textContent).toContain('detail failed')
+  expect(screen.getByRole('alert').textContent).toContain(
+    mockT('libraryErrorDetail', { message: zh.errorUnknown }),
+  )
   fireEvent.click(screen.getByRole('button', { name: retryName }))
   expect(retry).toHaveBeenCalledTimes(1)
 
   rerender(view({ phase: 'loading' }))
-  expect(screen.getByRole('alert').textContent).toContain('detail failed')
+  expect(screen.getByRole('alert').textContent).toContain(
+    mockT('libraryErrorDetail', { message: zh.errorUnknown }),
+  )
   const busy = screen.getByRole('button', { name: retryName }) as HTMLButtonElement
   expect(busy.disabled).toBe(true)
   expect(busy.getAttribute('aria-busy')).toBe('true')
@@ -73,5 +77,9 @@ it('announces one failed manual detail retry without losing the persistent notic
   })
   const alerts = screen.getAllByRole('alert')
   expect(alerts).toHaveLength(2)
-  expect(alerts.every((alert) => alert.textContent?.includes('detail failed'))).toBe(true)
+  expect(
+    alerts.every((alert) =>
+      alert.textContent?.includes(mockT('libraryErrorDetail', { message: zh.errorUnknown })),
+    ),
+  ).toBe(true)
 })

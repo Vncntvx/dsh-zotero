@@ -22,6 +22,37 @@ describe('client error text', () => {
     expect(zh.errorUnknown).not.toMatch(/Error|failed/)
   })
 
+  it('reads typed remote codes from details and maps approval and library failures', () => {
+    const t = translate(zh)
+    expect(
+      userFacingErrorText(
+        {
+          code: 'zotero/url-pdf',
+          message: 'Raw English',
+          details: { code: 'ZOTERO_URL_PDF_TIMEOUT' },
+        },
+        t,
+      ),
+    ).toBe('PDF 下载超时')
+    expect(userFacingErrorText({ code: 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE' }, t)).toBe(
+      '写入授权不可用',
+    )
+    expect(
+      userFacingErrorText(
+        {
+          code: 'zotero/write',
+          message: 'Raw English',
+          details: { code: 'ZOTERO_WRITE_APPROVAL_UNAVAILABLE' },
+        },
+        t,
+      ),
+    ).toBe('写入授权不可用')
+    expect(userFacingErrorText({ code: 'libraryErrorPagination', message: 'Raw English' }, t)).toBe(
+      zh.libraryErrorPagination,
+    )
+    expect(userFacingErrorText({ code: 4 }, t)).toBe(zh.errorUnknown)
+  })
+
   it('keeps client failures localizable at render time', () => {
     const failure = new ClientFailure('errorPdfTabClosed')
     expect(userFacingErrorText(failure, translate(en))).toBe('The PDF tab is closed.')

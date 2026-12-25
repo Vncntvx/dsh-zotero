@@ -118,7 +118,9 @@ export async function smokeArchiveWorker(root) {
       const typed =
         error instanceof Error &&
         (error instanceof SemanticBundleFailure || error.name === 'SemanticBundleFailure') &&
+        'code' in error &&
         error.code === 'ZOTERO_ENRICHMENT_SEMANTIC_UNAVAILABLE' &&
+        'kind' in error &&
         error.kind === 'missing'
       if (!typed) throw error
       refused = true

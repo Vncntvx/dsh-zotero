@@ -8,6 +8,7 @@
  * an explicit navigation parameter wins over the query after a restore.
  */
 import type { PdfArtifactRegion, TextRange } from '../contract.ts'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 /** The tab kind the parsed-document page registers under. */
 export const PARSED_TAB_KIND = 'zotero-parsed'

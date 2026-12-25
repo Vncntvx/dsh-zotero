@@ -89,7 +89,7 @@ export const SPEC_SIZE_BASELINE = Object.freeze({
   'tests/client/enrichment/enrichment-model-controller.spec.ts': 450,
   'tests/client/enrichment/enrichment-model-form.spec.tsx': 485,
   'tests/client/library/library-inspector.spec.tsx': 712,
-  'tests/client/library/library-panel.interaction.spec.tsx': 501,
+  'tests/client/library/library-panel.interaction.spec.tsx': 496,
   'tests/client/library/library-panel.states.spec.tsx': 416,
   'tests/client/library/library-tree.spec.tsx': 442,
   'tests/client/library/journal-metrics.spec.tsx': 425,

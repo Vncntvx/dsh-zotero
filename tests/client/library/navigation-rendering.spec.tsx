@@ -53,7 +53,7 @@ it('lets the user explicitly leave a missing collection for all items', async ()
   mountPanel({ search })
   fireEvent.click(await screen.findByText('LLM Papers'))
   expect(
-    await screen.findByText(mockT('libraryErrorDetail', { message: 'Collection deleted' })),
+    await screen.findByText(mockT('libraryErrorDetail', { message: zh.errorUnknown })),
   ).toBeTruthy()
   const buttons = screen.getAllByRole('button', { name: zh.libraryAllItems })
   fireEvent.click(buttons.at(-1)!)

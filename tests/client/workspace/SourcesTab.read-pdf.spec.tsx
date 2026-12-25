@@ -201,7 +201,7 @@ describe('SourcesTab readPdf flow', () => {
       fireEvent.click(jumpBtn)
     })
 
-    expect(screen.getByRole('alert').textContent).toContain('Attachment lookup failed')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
     expect(openResource).not.toHaveBeenCalled()
   })
 
@@ -325,7 +325,7 @@ describe('SourcesTab readPdf flow', () => {
 
     expect(forgetPdf).toHaveBeenCalledWith(expect.stringContaining('downloads/attention.pdf'))
     expect(releaseUrlPdf).toHaveBeenCalledWith('lease-999')
-    expect(screen.getByRole('alert').textContent).toContain('Viewer window could not open')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('alerts when readUrlPdf returns an error', async () => {
@@ -356,7 +356,7 @@ describe('SourcesTab readPdf flow', () => {
       fireEvent.click(jumpBtn)
     })
 
-    expect(screen.getByRole('alert').textContent).toContain('PDF fetch timed out')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUrlPdfTimeout'))
     expect(trackPdf).not.toHaveBeenCalled()
     expect(openResource).not.toHaveBeenCalled()
   })

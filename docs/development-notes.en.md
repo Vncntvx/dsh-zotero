@@ -8,7 +8,7 @@ Current host contract review: 2026-12-24, pin `0.4.0-alpha.1`. Every entry has b
 
 ## Position
 
-This page records upstream patches: we use a capability in `deepseek-harness` or an external tool, and an upstream defect, incompleteness, or missing capability forces a local patch until upstream offers a replacement. A breaking change we have already adapted to is not recorded. `architecture.md` owns internal architecture constraints; `tests/README.md` and `development.md` own the test and release gates.
+Upstream patches work around current defects, incompleteness, or missing capabilities in `deepseek-harness` or external tools while waiting for an upstream replacement. Breaking changes already adapted here are not recorded. `architecture.md` owns internal architecture constraints; `tests/README.md` and `development.md` own the test and release gates.
 
 ## Entry Requirements
 

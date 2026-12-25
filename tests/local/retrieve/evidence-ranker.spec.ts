@@ -14,8 +14,10 @@ import { describe, expect, it } from 'vitest'
 import { rankChunks } from '../../../src/evidence.js'
 import {
   createBm25EvidenceRanker,
+  createLexicalScorer,
   EVIDENCE_RRF_K,
   fuseEvidenceRoutes,
+  lexicalRouteScores,
   queryTermsAcross,
   queryTextsOf,
 } from '../../../src/local/evidence-ranker.js'
@@ -254,5 +256,25 @@ describe('fuseEvidenceRoutes', () => {
     expect(fused[0]!.score).toBe(1)
     expect(fused[1]!.score).toBeCloseTo((EVIDENCE_RRF_K + 1) / (EVIDENCE_RRF_K + 2), 12)
     expect(fused.every((entry) => entry.matchKind === 'semantic')).toBe(true)
+  })
+})
+
+describe('lexical route scores', () => {
+  it('scores query phrasings through an owned scorer and releases its cache', () => {
+    const scorer = createLexicalScorer()
+    try {
+      const scores = lexicalRouteScores(
+        ['trust', 'legitimacy'],
+        [
+          { text: 'institutional trust', index: 0 },
+          { text: 'unrelated', index: 1 },
+        ],
+        scorer,
+      )
+      expect(scores.get(0)).toBeGreaterThan(0)
+      expect(scores.has(1)).toBe(false)
+    } finally {
+      scorer.dispose()
+    }
   })
 })

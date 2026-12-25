@@ -188,7 +188,7 @@ it('surfaces a corrupt stored position for reset instead of overwriting it', asy
   localStorage.setItem(key, '{broken')
   const { result } = setupLibraryFeed()
   await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-  expect(result.current.storageError).toContain('Reset this conversation’s browsing position')
+  expect(result.current.storageError).toBe('libraryErrorUnknown')
   expect(result.current.q).toBe('')
   expect(result.current.sort).toBe('dateModified')
   // Data-loss protection: an unreadable record survives until the reset action.
@@ -204,9 +204,7 @@ it('surfaces the shape an older client left behind for reset', async () => {
   )
   const { result } = setupLibraryFeed()
   await waitFor(() => expect(result.current.list.phase).toBe('ready'))
-  expect(result.current.storageError).toContain(
-    'Stored browsing position is invalid or from an unsupported version.',
-  )
+  expect(result.current.storageError).toBe('libraryErrorUnknown')
   expect(result.current.q).toBe('')
 })
 it('reports browser write failure instead of claiming that the position was saved', async () => {
@@ -214,9 +212,9 @@ it('reports browser write failure instead of claiming that the position was save
     throw new Error('quota exhausted')
   })
   const { result } = setupLibraryFeed()
-  await waitFor(() => expect(result.current.storageError).toBe('quota exhausted'))
+  await waitFor(() => expect(result.current.storageError).toBe('libraryErrorUnknown'))
   act(() => result.current.clearPosition())
-  await waitFor(() => expect(result.current.storageError).toBe('quota exhausted'))
+  await waitFor(() => expect(result.current.storageError).toBe('libraryErrorUnknown'))
 })
 it('removes positions for one conversation across servers and preserves other conversations', () => {
   localStorage.setItem(libraryStorageKey('S1', 's1'), 'one')
@@ -354,7 +352,7 @@ it('writes scrolled positions on the scheduled frame and reports a later quota f
   })
   act(() => memory.scheduleScrollSave())
   act(scheduler.run)
-  expect(result.current.storageError).toBe('scroll quota')
+  expect(result.current.storageError).toBe('libraryErrorUnknown')
   signal.abort()
 })
 

@@ -17,7 +17,7 @@ import type {
   ZoteroDocumentMaintenanceRemote,
   ZoteroStartBatchParseRequestView,
 } from '../../contract.ts'
-import { messageOf, userFacingErrorText } from '../error-text.ts'
+import { userFacingErrorText } from '../error-text.ts'
 import { documentParseText, typedRemoteResult } from './parse-controller.ts'
 import type { DocumentParseDeployment } from './parse-surface.tsx'
 import { batchDone } from './batch-done.ts'
@@ -59,6 +59,8 @@ export function BatchParseDialog({
   onChooseAgain,
   t,
 }: Props) {
+  const tRef = useRef(t)
+  tRef.current = t
   const [libraries, setLibraries] = useState<readonly Library[]>()
   const [library, setLibrary] = useState<Library>()
   const [libraryMenu, setLibraryMenu] = useState(false)
@@ -110,7 +112,7 @@ export function BatchParseDialog({
         }
       })
       .catch((cause: unknown) => {
-        if (!abort.signal.aborted) setError(userFacingErrorText(cause, t))
+        if (!abort.signal.aborted) setError(userFacingErrorText(cause, tRef.current))
       })
     return () => abort.abort()
   }, [choosing, connected, libraries, refresh, remote, sessionId])
@@ -143,7 +145,7 @@ export function BatchParseDialog({
           setError(undefined)
         }
       } catch (cause) {
-        if (!abort.signal.aborted) setError(userFacingErrorText(cause, t))
+        if (!abort.signal.aborted) setError(userFacingErrorText(cause, tRef.current))
       } finally {
         if (!abort.signal.aborted) setLoading(false)
       }

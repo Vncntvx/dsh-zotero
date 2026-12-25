@@ -10,7 +10,7 @@ import type {
   ZoteroDocumentMaintenanceRemote,
   ZoteroParsedIndexStatusView,
 } from '../../../contract.ts'
-import { messageOf, userFacingErrorText } from '../../error-text.ts'
+import { userFacingErrorText } from '../../error-text.ts'
 import { IconButton } from '../../components/IconButton.tsx'
 import { typedRemoteResult, type DocumentParseJobs } from '../parse-controller.ts'
 import css from '../parsed-manager.module.css'
@@ -38,6 +38,8 @@ export function ParsedIndexStatus({
   notify,
   t,
 }: Props) {
+  const tRef = useRef(t)
+  tRef.current = t
   const [status, setStatus] = useState<ZoteroParsedIndexStatusView>()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
@@ -62,7 +64,7 @@ export function ParsedIndexStatus({
         )
           timer = setTimeout(() => void read(), 1500)
       } catch (cause) {
-        if (!abort.signal.aborted) setError(userFacingErrorText(cause, t))
+        if (!abort.signal.aborted) setError(userFacingErrorText(cause, tRef.current))
       }
     }
     void read()

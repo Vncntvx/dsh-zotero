@@ -78,7 +78,7 @@ describe('useItemTypeVocabulary', () => {
       .mockResolvedValueOnce({ ok: true, value: page() })
     const face = faceOf(browse)
     const { result } = renderHook(() => useItemTypeVocabulary(face, mockT, true))
-    await waitFor(() => expect(result.current.error).toBe('listing failed'))
+    await waitFor(() => expect(result.current.error).toBe(zh.errorUnknown))
     expect(result.current.rows).toEqual([])
     act(() => result.current.retry())
     await waitFor(() => expect(result.current.rows).toHaveLength(3))
@@ -111,7 +111,7 @@ describe('useItemTypeVocabulary', () => {
       .mockRejectedValueOnce(new Error('wire closed'))
     const face = faceOf(browse)
     const { result } = renderHook(() => useItemTypeVocabulary(face, mockT, true))
-    await waitFor(() => expect(result.current.error).toBe('wire closed'))
+    await waitFor(() => expect(result.current.error).toBe(zh.errorUnknown))
     expect(result.current.loading).toBe(false)
   })
 

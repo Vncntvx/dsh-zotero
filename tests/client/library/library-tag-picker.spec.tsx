@@ -158,9 +158,9 @@ describe('tag picker request lifetime', () => {
       })
       .mockRejectedValueOnce(new Error('disconnected'))
     mountPicker(browse)
-    expect((await screen.findByRole('alert')).textContent).toBe('tag failure')
+    expect((await screen.findByRole('alert')).textContent).toBe(zh.errorUnknown)
     fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
-    await screen.findByText('disconnected')
+    await screen.findAllByText(zh.errorUnknown)
     expect(screen.queryByText(zh.libraryLoading)).toBeNull()
   })
 
@@ -174,7 +174,7 @@ describe('tag picker request lifetime', () => {
       .mockResolvedValueOnce(tagPage('beta'))
     mountPicker(browse)
     fireEvent.click(await screen.findByRole('button', { name: zh.libraryLoadMore }))
-    expect((await screen.findByRole('alert')).textContent).toBe('page failed')
+    expect((await screen.findByRole('alert')).textContent).toBe(zh.errorUnknown)
     fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
     expect(await screen.findByRole('option', { name: 'beta' })).toBeTruthy()
     expect(browse).toHaveBeenLastCalledWith(

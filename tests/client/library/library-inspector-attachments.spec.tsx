@@ -143,7 +143,7 @@ it('shows the resolution failure in the attachment row', async () => {
     }),
   })
   fireEvent.click(await screen.findByRole('button', { name: 'paper.pdf' }))
-  expect((await screen.findByRole('status')).textContent).toBe('The attachment is unavailable.')
+  expect((await screen.findByRole('status')).textContent).toBe(mockT('errorUnknown'))
 })
 
 it('leaves unsupported attachments as plain rows', async () => {

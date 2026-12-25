@@ -122,7 +122,7 @@ describe('instance preferences', () => {
     const key = libraryStorageKey('S1', 'session-1')
     localStorage.setItem(key, '{broken')
     const { result } = setup()
-    await waitFor(() => expect(result.current.storageError).toContain('Reset this conversation'))
+    await waitFor(() => expect(result.current.storageError).toBe('libraryErrorUnknown'))
     // Data-loss protection: hydration failure leaves the unreadable bytes alone.
     expect(localStorage.getItem(key)).toBe('{broken')
     act(() => expect(result.current.clearPosition()).toBe(true))
@@ -278,7 +278,7 @@ describe('targeted recovery and refresh', () => {
     await waitFor(() =>
       expect(result.current.treeLane(undefined)).toMatchObject({
         phase: 'error',
-        message: 'tree disconnected',
+        message: 'libraryErrorUnknown',
         previous: { rows: ROOT_COLLECTIONS.items },
       }),
     )

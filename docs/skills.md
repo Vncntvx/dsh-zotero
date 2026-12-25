@@ -4,9 +4,7 @@
 
 技能是分阶段的指令。模型先从短目录选择技能，再通过 Harness 的 `skill` 工具加载完整 Markdown SOP；完整正文不进入常驻 system prompt。目录保留技能名称和短描述，仍会占用少量 Token。
 
-技能目录的 name 与 description 统一使用英文，中文提问由模型跨语言匹配，`tests/host/skill-contracts.spec.ts` 断言描述中不含中文字符。模型按所需交付物选择技能。
-
-所有研究 SOP 与组合工作流只对模型开放，注册时固定 `modelInvocable: true`、`userInvocable: false`，用户不得从 `/` 技能列表显式选择。`tests/host/skills.spec.ts` 断言目录中每个技能的调用策略。
+研究 SOP 与组合工作流由模型按交付物选择；注册时固定 `modelInvocable: true`、`userInvocable: false`，用户无需从 `/` 技能列表显式选择。`tests/host/skills.spec.ts` 断言目录中每个技能的调用策略。
 
 ## 选择技能
 
@@ -35,6 +33,8 @@ Scholarly 指 `dsh-zotero/scholarly` 组件。该组件未启用时，四个对�
 
 ## 复合工作流与协调
 
+### 复合工作流
+
 - `zotero-systematic-review` 保存协议、筛选决定、质量评价、提取、比较、综合和引文审计。
 - `zotero-research-proposal` 结合领域图和证据空白，提出竞争解释、预测和验证设计。
 - `zotero-manuscript-writing` 先建立论点和证据的关系，再起草并核查引文。
@@ -42,6 +42,8 @@ Scholarly 指 `dsh-zotero/scholarly` 组件。该组件未启用时，四个对�
 - `zotero-cross-study-analysis` 记录筛选、方法、数据、可比组及剩余分歧。
 
 `zotero-research-workflow` 是流程协调技能，负责路由复杂请求；五个模板不匹配时，可定义只包含叶级 SOP 的自定义阶段图。
+
+### 编排协议与记录
 
 复合流程在 Workspace 中自动保存。单步 SOP 默认留在会话；`promote` 提升到 Profile，`import` 复制到当前 Workspace。保存 `ResearchQuestion`，在 `protocol` 行写入 `workflow`、`question`、`scope`、学科档案和研究约束。自定义流程在协议提交中附上最多 20 个 `workflowPlan` 阶段，每阶段引用一个已注册叶级 SOP，阶段之间不得嵌套复合流程或形成循环。系统性综述及跨文献研究同时声明 `eligibility` 和 `extractionFields`。同行评议为每条意见设置稳定的 `issueId`。每个执行工作流的轮次都带协议 ID 与 `activate=true` 调用 `guide`，等待成功结算后再继续。指南列出精确的当前输入、已保存输出、流程状态及累计预算。默认跨轮次最多 3 次发现调用和 24 个不同阅读目标，每次发现至多 8 条，每个已激活轮次最多读取 12 个不同对象。批量读取按唯一文献计数，重复读取不重复消耗累计额度。用户同意改变范围后，可设 `searchLimit`（1–100）和 `readLimit`（1–500）。普通单轮请求直接查询即可。
 
@@ -66,7 +68,9 @@ Scholarly 指 `dsh-zotero/scholarly` 组件。该组件未启用时，四个对�
 | 真伪审查 | 固定疑点 → 注册库 → 交叉索引 → 报告           | 每批最多 40 条核验；最多 10 篇疑点各交叉查一次；索引失败不改写成“文献不存在”                                                                                 |
 | 文献入库 | 固定选择 → 核验去重 → 字段映射 → 审批落定     | 核验每批 40 条，匹配每批 50 条，以输入 ID 合并。宿主允许时并发执行独立核验批次。每批写操作经审批且至多 50 个，并遵守配置上限。部分提交或结果待核验时先对账。 |
 
-已知本地 refs 优先批量读取，每次最多 50 个唯一 refs，标准字段即可；外部指纹先批量本地匹配，每条必须有唯一 `inputId` 及 DOI 或标题。不要逐篇重复扫描 DOI 全库匹配。参数名错误只允许对照 schema 修正一次，不能换名试探。
+### 批处理与清理
+
+已知本地 refs 优先批量读取，每次最多 50 个唯一 refs，标准字段即可；外部指纹先批量本地匹配，每条必须有唯一 `inputId` 及 DOI 或标题，再做单条补查。参数名错误只允许对照 schema 修正一次，不能换名试探。
 
 清理解析器链接时，先完整分页枚举授权范围或已核实的保存搜索，再用 `zotero_get_batch` 获取实际 URL。按解析后的主机名和路径核对，例如 `go.exlibris.link` 和单段八位短码；不凭关键词命中判断。按实例、库和条目键去重，记录原值、版本和目标值。读取不完整时停止。逐批审阅[元数据更新](tools.md#zotero_batch_items)，遇冲突、拒绝、部分完成或未核验即停止并报告剩余范围。
 

@@ -86,7 +86,7 @@ describe('the item PDF actions', () => {
     fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
     fireEvent.click(screen.getByRole('button', { name: `${PDF.title} ${mockT('readPdf')}` }))
     await act(async () => {})
-    expect(screen.getByRole('alert').textContent).toBe('Zotero is closed')
+    expect(screen.getByRole('alert').textContent).toBe(mockT('errorUnknown'))
     expect(screen.getByRole('heading', { name: mockT('libraryPickPdfRead') })).toBeDefined()
   })
 
@@ -105,7 +105,7 @@ describe('the item PDF actions', () => {
     fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
     fireEvent.click(screen.getByRole('button', { name: `${PDF.title} ${mockT('readPdf')}` }))
     await act(async () => {})
-    expect(screen.getByRole('alert').textContent).toBe('plain failure')
+    expect(screen.getByRole('alert').textContent).toBe(mockT('errorUnknown'))
   })
 
   it('closes the read chooser without reading', async () => {

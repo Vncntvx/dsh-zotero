@@ -54,7 +54,7 @@ it('leaves a failed clear visible in the menu and keeps the position recoverable
   await act(async () =>
     fireEvent.click(screen.getByRole('menuitem', { name: zh.libraryClearPosition })),
   )
-  expect(screen.getByRole('alert').textContent).toContain('storage refused')
+  expect(screen.getByRole('alert').textContent).toContain(zh.errorUnknown)
   expect(dismiss).not.toHaveBeenCalled()
 })
 it('clears the mounted panel through its own tab binding', async () => {
@@ -83,8 +83,8 @@ it('propagates a mounted storage-clear failure to its menu caller', async () => 
   vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
     throw new Error('storage refused')
   })
-  act(() => expect(() => clear?.()).toThrow(zh.libraryPositionResetFailed))
-  expect(await screen.findByText(/storage refused/)).toBeTruthy()
+  act(() => expect(() => clear?.()).toThrow('libraryPositionResetFailed'))
+  expect((await screen.findByRole('alert')).textContent).toContain(zh.errorUnknown)
 })
 it('refreshes the mounted feed through the native tab command binding', async () => {
   let refresh: (() => void) | undefined

@@ -1,4 +1,4 @@
-import { userFacingErrorText } from '../../error-text.ts'
+import { ClientFailure, userFacingErrorText } from '../../error-text.ts'
 import { useLibraryPreferences, useLibraryScroll } from '../../library-preferences.tsx'
 import type { LibrarySection } from '../../../library-preferences.ts'
 /**
@@ -216,7 +216,7 @@ function AttachmentItem({
           else if (openFile) openFile(res.value.path)
         } else if (res.value.kind === 'url' && res.value.url) {
           const webUrl = webUrlOf(res.value.url)
-          if (webUrl === undefined) throw new Error(t('readErrorUrlBlocked'))
+          if (webUrl === undefined) throw new ClientFailure('readErrorUrlBlocked')
           window.open(webUrl, '_blank', 'noopener,noreferrer')
         }
       } else {

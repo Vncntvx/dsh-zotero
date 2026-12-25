@@ -68,7 +68,8 @@ function mount(
     tabSignal: new AbortController().signal,
     persistence:
       rest.persistence ??
-      ('persistenceOf' in visits ? visits.persistenceOf(visits.getSnapshot()) : 'stored'),
+      ('persistenceOf' in visits ? visits.persistenceOf?.(visits.getSnapshot()) : undefined) ??
+      'stored',
     readTitle: vi
       .fn<NonNullable<Parameters<typeof ReaderRecent>[0]['readTitle']>>()
       .mockResolvedValue(details.title),

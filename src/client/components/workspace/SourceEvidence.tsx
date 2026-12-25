@@ -20,7 +20,7 @@ import {
   fulltextSourceKeyOf,
   sourceLabelKeyOf,
 } from '../../evidence-labels.ts'
-import { messageOf, userFacingErrorText } from '../../error-text.ts'
+import { ClientFailure, userFacingErrorText } from '../../error-text.ts'
 import { SourcePageControls } from './SourcePageControls.tsx'
 import type { SourcePager } from './useSourcePage.ts'
 import css from './workspace.module.css'
@@ -101,14 +101,14 @@ function PassageCard({ passage, item, openFile, openPdf, resolveAttachment, t }:
       } else if (targetPdfRef && resolveAttachment) {
         const res = await resolveAttachment(targetPdfRef)
         if (!res.ok) throw res.error
-        if (res.value.kind !== 'file') throw new Error(t('libraryPdfReaderUnavailable'))
-        if (!res.value.path) throw new Error(t('pdfFileNotFound'))
-        if (!openFile) throw new Error(t('libraryNoSessionForOpen'))
+        if (res.value.kind !== 'file') throw new ClientFailure('libraryPdfReaderUnavailable')
+        if (!res.value.path) throw new ClientFailure('pdfFileNotFound')
+        if (!openFile) throw new ClientFailure('libraryNoSessionForOpen')
         openFile(res.value.path)
       } else if (filePath && openFile) {
         openFile(filePath)
       } else {
-        throw new Error(t('libraryPdfReaderUnavailable'))
+        throw new ClientFailure('libraryPdfReaderUnavailable')
       }
     } catch (cause) {
       setError(userFacingErrorText(cause, t))

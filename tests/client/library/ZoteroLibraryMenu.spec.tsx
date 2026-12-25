@@ -138,6 +138,6 @@ describe('ZoteroLibraryMenu', () => {
       />,
     )
     fireEvent.click(screen.getByRole('menuitem', { name: mockT('libraryClearPosition') }))
-    expect((await screen.findByRole('alert')).textContent).toContain('storage unavailable')
+    expect((await screen.findByRole('alert')).textContent).toContain(mockT('errorUnknown'))
   })
 })

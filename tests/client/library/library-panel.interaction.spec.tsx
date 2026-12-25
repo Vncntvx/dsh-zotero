@@ -11,7 +11,6 @@ import {
 } from '../helpers/library-panel-harness.tsx'
 import type { ZoteroLibraryBrowseRequestView } from '../../../src/client/remote.ts'
 import { zh } from '../../../src/client/locales.ts'
-import { mockT } from '../helpers/mock-translate.ts'
 
 beforeEach(() => {
   localStorage.clear()
@@ -429,7 +428,7 @@ describe('a rejecting wire face surfaces its lane error, then recovers', () => {
         return { ok: true, value: ROOT_COLLECTIONS }
       }),
     })
-    expect(await screen.findByText('libraries blew up')).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     act(() => {
       screen.getByRole('button', { name: zh.refresh }).click()
     })
@@ -447,7 +446,7 @@ describe('a rejecting wire face surfaces its lane error, then recovers', () => {
         return { ok: true, value: ROOT_COLLECTIONS }
       }),
     })
-    expect(await screen.findByText('root blew up')).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     act(() => {
       screen.getByRole('button', { name: zh.refresh }).click()
     })
@@ -463,9 +462,7 @@ describe('a rejecting wire face surfaces its lane error, then recovers', () => {
         return { ok: true, value: searchPage({ offset: request.offset }) }
       }),
     })
-    expect(
-      await screen.findByText(mockT('libraryErrorDetail', { message: 'search blew up' })),
-    ).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     // Recovery goes through a refresh, which re-issues the same page.
     act(() => {
       screen.getByRole('button', { name: zh.refresh }).click()
@@ -486,9 +483,7 @@ describe('a rejecting wire face surfaces its lane error, then recovers', () => {
     act(() => {
       row.click()
     })
-    expect(
-      await screen.findByText(mockT('libraryErrorDetail', { message: 'item blew up' })),
-    ).toBeTruthy()
+    expect(await screen.findByText(zh.errorUnknown)).toBeTruthy()
     act(() => {
       row.click()
     })

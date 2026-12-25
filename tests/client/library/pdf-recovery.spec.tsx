@@ -108,7 +108,7 @@ it('shows reload failure without dismissing or allowing duplicate downloads', as
   await act(async () => {})
   expect(screen.getByRole('menuitem').hasAttribute('disabled')).toBe(true)
   await act(async () => pending.reject(new Error('permission revoked')))
-  expect(screen.getByRole('alert').textContent).toContain('permission revoked')
+  expect(screen.getByRole('alert').textContent).toContain(zh.errorUnknown)
   expect(dismiss).not.toHaveBeenCalled()
   expect(reload).toHaveBeenCalledTimes(1)
 })
@@ -160,7 +160,7 @@ it('explains unreadable recovery data for a restored PDF without issuing another
     />,
   )
   await act(async () => fireEvent.click(screen.getByRole('menuitem')))
-  expect(screen.getByRole('alert').textContent).toContain('Browser storage denied')
+  expect(screen.getByRole('alert').textContent).toContain(zh.errorUnknown)
   expect(reload).not.toHaveBeenCalled()
   expect(dismiss).not.toHaveBeenCalled()
 })

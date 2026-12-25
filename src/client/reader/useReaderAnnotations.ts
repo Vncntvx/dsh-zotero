@@ -9,7 +9,7 @@ import type {
 import { ZOTERO_CHILD_PAGE_ROWS } from '../../constants.ts'
 import { asRecord } from '../../json.ts'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { messageOf, userFacingErrorText } from '../error-text.ts'
+import { ClientFailure, userFacingErrorText } from '../error-text.ts'
 import { annotationColorOf, DEFAULT_ANNOTATION_COLOR } from './annotation-color.ts'
 import { mergeReaderPage } from './page-rows.ts'
 import type { ReaderTabFace } from './reader-face.ts'
@@ -271,7 +271,7 @@ export function useReaderAnnotations({
           draft.selection.sourceIdentity?.version !== sourceIdentity.version ||
           draft.selection.sourceIdentity?.length !== sourceIdentity.length
         )
-          throw new Error(t('quoteAttachmentChanged'))
+          throw new ClientFailure('quoteAttachmentChanged')
         const result = await createAnnotations(
           {
             type: draft.type,

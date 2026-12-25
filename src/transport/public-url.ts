@@ -89,7 +89,7 @@ function isNonPublicIpv4(host: string): boolean {
   const octets = host.split('.').map(Number)
   const value = ((octets[0]! << 24) | (octets[1]! << 16) | (octets[2]! << 8) | octets[3]!) >>> 0
   return NON_PUBLIC_IPV4_RANGES.some(([base, bits]) => {
-    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
+    const mask = (0xffffffff << (32 - bits)) >>> 0
     return (value & mask) === (base & mask)
   })
 }
@@ -162,7 +162,6 @@ export function isPublicUrl(urlString: string): boolean {
       return false
     }
     if (isIP(host) === 4) return !isNonPublicIpv4(host)
-    if (isIP(host) === 6) return false
 
     return true
   } catch {

@@ -30,7 +30,7 @@ describe('feed read cancellation', () => {
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
         act(() => document.dispatchEvent(new Event('visibilitychange')))
       } else act(() => window.dispatchEvent(new Event('pagehide')))
-      expect(result.current.storageError).toContain('storage refused')
+      expect(result.current.storageError).toBe('libraryErrorUnknown')
     },
   )
   it('persists a burst of query edits once after debounce and flushes an unfinished draft on close', async () => {

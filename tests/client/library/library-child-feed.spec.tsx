@@ -148,7 +148,7 @@ describe('child feed selection, failures, and guards', () => {
     await waitFor(() =>
       expect(result.current.childStates.notes).toEqual({
         phase: 'error',
-        message: 'child disconnected',
+        message: 'libraryErrorUnknown',
       }),
     )
     expect(result.current.inspector).toEqual({ phase: 'ready', detail: ITEM_DETAIL })

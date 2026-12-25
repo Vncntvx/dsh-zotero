@@ -666,7 +666,6 @@ function registerPluginManagerSurfaces(ctx: ClientContext, surfaces: UiSurfaces)
 
 /** Native conversation context-menu entry for session evidence and explicit library lookup. */
 function registerChatEvidence(ctx: ClientContext, surfaces: UiSurfaces): void {
-  const t = ctx.locale.bind(NS)
   const face: ChatEvidenceFace = {
     locatePassage: (request, signal) => ctx.remote.zotero.locatePassage(request, signal),
     async openEvidence(sessionId, cwd, candidate, signal, canReadUrlPdf) {
@@ -705,11 +704,11 @@ function registerChatEvidence(ctx: ClientContext, surfaces: UiSurfaces): void {
           )
         )
           return
-        throw new Error(t('libraryPdfReaderUnavailable'))
+        throw new ClientFailure('libraryPdfReaderUnavailable')
       }
       if (candidate.source === 'abstract') {
         if (!sidebarEnabledOf(surfaces.libraryForm, 'rightSidebarEnabled'))
-          throw new Error(t('chatEvidenceLookupFailed'))
+          throw new ClientFailure('chatEvidenceLookupFailed')
         ctx.sidebarRight.openResourceIn(
           sessionId,
           abstractAddress(sessionId, candidate.sourceRef),
@@ -738,9 +737,9 @@ function registerChatEvidence(ctx: ClientContext, surfaces: UiSurfaces): void {
           canReadUrlPdf,
           requireReader: true,
           labels: {
-            fileNotFound: t('pdfFileNotFound'),
-            urlDisabled: t('libraryUrlPdfDisabled'),
-            readerUnavailable: t('libraryPdfReaderUnavailable'),
+            fileNotFound: 'pdfFileNotFound',
+            urlDisabled: 'libraryUrlPdfDisabled',
+            readerUnavailable: 'libraryPdfReaderUnavailable',
           },
         },
         sessionId,
@@ -1304,7 +1303,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               }
               const status = await probe()
               if (!status.ok) throw status.error
-              if (!status.value.serverId) throw new Error(panelT('libraryOffline'))
+              if (!status.value.serverId) throw new ClientFailure('libraryOffline')
               clearLibraryState(status.value.serverId, sessionId)
               viewStore.clearView(status.value.serverId, sessionId)
             },
@@ -1334,9 +1333,9 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                 recoveryError: pdfReaders.recoveryError,
                 reload: async (sessionId: string, tabId: string, address: string) => {
                   const ref = pdfReaders.source(address)
-                  if (!ref) throw new Error(panelT('libraryPdfSourceMissing'))
+                  if (!ref) throw new ClientFailure('libraryPdfSourceMissing')
                   if (!preferenceSource.getSnapshot().preferences?.allowUrlPdfRead)
-                    throw new Error(panelT('libraryUrlPdfDisabled'))
+                    throw new ClientFailure('libraryUrlPdfDisabled')
                   const controller = new AbortController()
                   const present = () =>
                     ctx.sidebarRight.openTabs
@@ -1353,7 +1352,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                   try {
                     if (!present()) throw new ClientFailure('errorPdfTabClosed')
                     const result = await ctx.remote.zotero.readUrlPdf({ ref }, controller.signal)
-                    if (!result.ok) throw new Error(result.error.message)
+                    if (!result.ok) throw result.error
                     const directory =
                       ctx.sessions.binding(sessionId as SessionId)?.session.workingDirectory() ??
                       listedWorkingDirectory(
@@ -1381,7 +1380,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
                       const released = await ctx.remote.zotero.releaseUrlPdf({
                         lease: result.value.lease,
                       })
-                      if (!released.ok) throw new Error(released.error.message)
+                      if (!released.ok) throw released.error
                       throw error
                     }
                   } finally {
@@ -1615,7 +1614,7 @@ function registerLibraryPanelSurfaces(ctx: ClientContext, surfaces: UiSurfaces):
               const status = await probe()
               if (!status.ok) throw status.error
               const address = libraryAddressForRef(target.ref, status.value.serverId)
-              if (!address) throw new Error(panelT('libraryOffline'))
+              if (!address) throw new ClientFailure('libraryOffline')
               ctx.sidebarRight.openResource(address)
             },
           },

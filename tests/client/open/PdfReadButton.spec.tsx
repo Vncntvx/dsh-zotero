@@ -128,7 +128,7 @@ describe('PdfReadButton', () => {
     })
     render(<PdfReadButton filePath="/storage/test.pdf" onOpenFile={onOpenFile} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
-    expect(screen.getByRole('alert').textContent).toContain('direct string error')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
     expect(screen.getByRole('button', { name: mockT('readPdf') })).toBeDefined()
     const resolveAttachment = vi.fn().mockRejectedValue('async string failure')
     render(
@@ -141,7 +141,7 @@ describe('PdfReadButton', () => {
     await act(async () => {
       fireEvent.click(screen.getAllByRole('button', { name: mockT('readPdf') }).at(-1)!)
     })
-    expect(screen.getAllByRole('alert').at(-1)?.textContent).toContain('async string failure')
+    expect(screen.getAllByRole('alert').at(-1)?.textContent).toContain(t('errorUnknown'))
     expect(screen.getAllByRole('button', { name: mockT('readPdf') }).at(-1)).toBeDefined()
   })
 
@@ -224,7 +224,7 @@ describe('PdfReadButton', () => {
       fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
     })
 
-    expect(screen.getByRole('alert').textContent).toContain('Attachment lookup error')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('displays error message when resolver throws an exception', async () => {
@@ -242,7 +242,7 @@ describe('PdfReadButton', () => {
       fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
     })
 
-    expect(screen.getByRole('alert').textContent).toContain('Network disconnected')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('displays string error when resolver throws a non-Error primitive', async () => {
@@ -260,7 +260,7 @@ describe('PdfReadButton', () => {
       fireEvent.click(screen.getByRole('button', { name: mockT('readPdf') }))
     })
 
-    expect(screen.getByRole('alert').textContent).toContain('Raw string rejection')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('falls back to window.open when resolved url has no onOpenUrl callback', async () => {

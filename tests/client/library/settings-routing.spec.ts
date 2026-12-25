@@ -192,7 +192,7 @@ it('cancels recovery when the source tab closes while downloading', async () => 
       signal!.addEventListener('abort', () => reject(signal!.reason), { once: true }),
     )
   })
-  const rejected = expect(reload('s1', 'reader', address)).rejects.toThrow('closed')
+  const rejected = expect(reload('s1', 'reader', address)).rejects.toThrow('errorPdfTabClosed')
   await started.promise
   inventory.set([])
   await rejected

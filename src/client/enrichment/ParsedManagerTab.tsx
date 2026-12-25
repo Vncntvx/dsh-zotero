@@ -21,7 +21,7 @@ import type {
   ZoteroListParsedDocumentsResultView,
   ZoteroParsedDocumentRowView,
 } from '../../contract.ts'
-import { messageOf, userFacingErrorText } from '../error-text.ts'
+import { userFacingErrorText } from '../error-text.ts'
 import { parseParsedManagerTabAddress } from '../parsed-manager-tab.ts'
 import { typedRemoteResult } from './parse-controller.ts'
 import {
@@ -88,7 +88,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
   const tab = props.useTabInfo().tab
   const target = parseParsedManagerTabAddress(tab.navigation.address)
   const sessionId = target?.sessionId ?? ''
-  const { management, parse, openParsed, discarded, notify } = props
+  const { management, parse, openParsed, discarded, notify, t } = props
   const listAllowed = props.useAccess('zotero/listParsedDocuments')
   const discardAllowed = props.useAccess('zotero/discardParsedDocuments')
   const startAllowed = props.useAccess('zotero/startDocumentParse')
@@ -249,7 +249,7 @@ export function ParsedManagerTab(props: ParsedManagerTabProps) {
           if (!signal.aborted) setBusy(false)
         })
     },
-    [management, sessionId, listAllowed, deployment.mounted, requestOf],
+    [management, sessionId, listAllowed, deployment.mounted, requestOf, t],
   )
 
   useEffect(() => {

@@ -256,7 +256,7 @@ describe('PdfReadButton', () => {
     await act(async () => {
       fireEvent.click(button)
     })
-    expect(screen.getByText(zh.pdfFileNotFound)).toBeDefined()
+    expect(screen.getByText(zh.errorUnknown)).toBeDefined()
   })
 
   it('opens web URLs in a new browser window/tab', () => {

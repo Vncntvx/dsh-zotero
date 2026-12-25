@@ -30,6 +30,7 @@ import {
   type VisibleFieldKey,
   type ZoteroCardState,
 } from './zotero-card-controller.ts'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ZoteroLocaleKey } from './locales.ts'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../contract.ts'
@@ -48,7 +49,7 @@ type ZoteroFormActions = Pick<SettingsFormActions, 'edit' | 'resetField'>
 /** What the form body needs from its surface: copy, snapshot, and actions. */
 interface ZoteroSettingsFormProps {
   /** Locale reader bound to the plugin dictionary. */
-  t: (key: ZoteroLocaleKey) => string
+  t: TranslateNS<'zotero'>
   /** The card snapshot, from the surface's bound selector. */
   state: ZoteroCardState
   actions: ZoteroFormActions
@@ -80,7 +81,7 @@ export function ZoteroSettingsForm(props: ZoteroSettingsFormProps) {
 }
 
 function renderGroupSection(
-  t: (key: ZoteroLocaleKey) => string,
+  t: TranslateNS<'zotero'>,
   state: ZoteroCardState,
   actions: ZoteroFormActions,
   groupKey: GroupKey,

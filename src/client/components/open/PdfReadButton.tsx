@@ -4,7 +4,7 @@
  * `resolveAttachment` when no local path is known yet.
  */
 
-import { userFacingErrorText } from '../../error-text.ts'
+import { ClientFailure, userFacingErrorText } from '../../error-text.ts'
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
@@ -77,7 +77,7 @@ export function PdfReadButton({
 
   const openExternalUrl = (url: string) => {
     const webUrl = webUrlOf(url)
-    if (webUrl === undefined) throw new Error(t('readErrorUrlBlocked'))
+    if (webUrl === undefined) throw new ClientFailure('readErrorUrlBlocked')
     if (onOpenUrl) onOpenUrl(webUrl)
     else window.open(webUrl, '_blank', 'noopener,noreferrer')
   }

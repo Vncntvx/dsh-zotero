@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE } from './library-model.ts'
-import { messageOf, userFacingErrorText } from '../../error-text.ts'
+import { userFacingErrorText } from '../../error-text.ts'
 
 /** One item-type row: the camelCase schema name and Zotero's localized name. */
 interface ItemTypeRow {

@@ -8,17 +8,17 @@
  */
 
 import { userFacingErrorText } from '../error-text.ts'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useState, type ReactNode } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button, RiskConfirmation } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ZoteroLocaleKey } from '../locales.ts'
 import type { ZoteroStatusView, ZoteroWriteGrantRevokeView } from '../../contract.ts'
 import { useZoteroProbe } from './useZoteroProbe.ts'
 import css from '../fields.module.css'
 
 /** What the row needs: locale copy and the two remote calls. */
 interface WriteGrantActionProps {
-  readonly t: (key: ZoteroLocaleKey) => string
+  readonly t: TranslateNS<'zotero'>
   readonly probe: () => Promise<RemoteResult<ZoteroStatusView>>
   readonly revoke: () => Promise<RemoteResult<ZoteroWriteGrantRevokeView>>
 }

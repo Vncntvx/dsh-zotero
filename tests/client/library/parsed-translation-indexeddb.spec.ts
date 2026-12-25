@@ -141,7 +141,7 @@ it('reports an unavailable store when the browser exposes no factory', async () 
   vi.stubGlobal('indexedDB', undefined)
   const persistence = createIndexedDbPersistence()
   await expect(persistence.load('key')).resolves.toBeUndefined()
-  await expect(persistence.list()).resolves.toEqual([])
+  await expect(persistence.list('paper', 'version')).resolves.toEqual([])
 })
 
 it('rejects an open whose factory throws synchronously', async () => {

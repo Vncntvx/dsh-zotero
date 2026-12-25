@@ -110,7 +110,7 @@ it('shows catalog errors and allows a refresh before choosing another library', 
   world({ maintenance: remote })
   fireEvent.click(screen.getByRole('button', { name: en.batchTitle }))
   const ui = within(await screen.findByRole('dialog', { name: en.batchTitle }))
-  await ui.findByText('Zotero unreachable')
+  await ui.findByText(en.errorUnknown)
   fireEvent.click(ui.getByRole('button', { name: en.parseReconnect }))
   await ui.findByRole('checkbox', { name: 'PDF 1' })
   fireEvent.click(ui.getByRole('button', { name: en.batchLibrary }))
@@ -145,7 +145,7 @@ it('reloads an expired selection snapshot before submitting another selection', 
     error: new RemoteError('gateway/internal', 'The PDF listing expired', {}),
   })
   fireEvent.click(ui.getByRole('button', { name: en.batchNext }))
-  await ui.findByText('The PDF listing expired')
+  await ui.findByText(en.errorUnknown)
   fireEvent.click(ui.getByRole('button', { name: en.batchReload }))
   await ui.findByRole('checkbox', { name: 'PDF 1' })
   expect(ui.queryByText('0 PDFs selected')).not.toBeNull()
@@ -260,7 +260,7 @@ it('surfaces a cancellation failure and then waits for a retried cancellation', 
     ok: false,
     error: new RemoteError('gateway/internal', 'Cannot cancel batch', {}),
   })
-  await ui.findByText('Cannot cancel batch')
+  await ui.findByText(en.errorUnknown)
   fireEvent.click(cancel)
   await ui.findByText(en.parseStopping)
   expect(cancel.disabled).toBe(true)
@@ -303,7 +303,7 @@ it('returns to a fresh listing after an ambiguous submission and finds a batch c
   fireEvent.click(await ui.findByRole('checkbox', { name: 'PDF 1' }))
   fireEvent.click(ui.getByRole('button', { name: en.batchReview }))
   fireEvent.click(ui.getByRole('button', { name: 'Submit 1 PDFs to MinerU' }))
-  await ui.findByText('Connection lost')
+  await ui.findByText(en.errorUnknown)
   fireEvent.click(ui.getByRole('button', { name: en.batchBack }))
   const checkbox = await ui.findByRole<HTMLInputElement>('checkbox', { name: 'PDF 1' })
   expect(checkbox.checked).toBe(false)

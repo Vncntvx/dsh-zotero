@@ -104,7 +104,3 @@ Both primary paths reach the local library through `ctx.zotero`. Agent external 
 - **Research and verify in chat**: Ask questions in chat → the agent queries the local library and extracts passages with page numbers → switch to the **literature trail** at the top to check search terms and original sources.
 - **Browse and cite in the sidebar**: Open the **literature panel** in the right sidebar to browse collections or filter items, and read PDFs; copy BibTeX or CSL citations from the action row, or click "Ask" to send the item into the composer.
 - **Find and save external literature**: Have the agent search external indexes and read open-access full text via the scholarly component; enable `writeEnabled` and confirm the save, after which selected papers appear in both the panel and the trail.
-
-## Literature panel interactions
-
-For navigation, filtering, reading, and parsing workflows, see the [Features](features.en.md) guide.

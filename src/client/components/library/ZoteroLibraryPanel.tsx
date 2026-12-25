@@ -16,6 +16,7 @@ import {
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { ClientFailure } from '../../error-text.ts'
 import clsx from 'clsx'
 import { fileAddressFor, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -75,6 +76,7 @@ import {
 import { LibraryInspector } from './LibraryInspector.tsx'
 import { LibraryFilters } from './LibraryFilters.tsx'
 import { LibraryTagPicker } from './LibraryTagPicker.tsx'
+import { laneTextOf } from './library-errors.ts'
 import type { ZoteroAttachmentRowView } from '../../../contract.ts'
 import css from './library.module.css'
 import noticeCss from '../notice.module.css'
@@ -234,7 +236,7 @@ function sortValueOf(sort: (typeof LIBRARY_SORTS)[number], direction: 'asc' | 'd
 }
 
 /** The sort select's decoder: only a listed value can reach the feed state. */
-const SORT_BY_VALUE: ReadonlyMap<string, string> = new Map(
+const SORT_BY_VALUE: ReadonlyMap<string, (typeof SORT_OPTIONS)[number]> = new Map(
   SORT_OPTIONS.map((option) => [sortValueOf(option.sort, option.direction), option]),
 )
 
@@ -453,16 +455,16 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   // workspace root is fine: `fileAddressFor` resolves absolute paths as-is.
   const openFile = useCallback(
     (path: string): void => {
-      if (!tabInfo?.tab.actions) throw new Error(t('libraryNoSessionForOpen'))
+      if (!tabInfo?.tab.actions) throw new ClientFailure('libraryNoSessionForOpen')
       tabInfo.tab.actions.openResource(fileAddressFor(props.sessionId, cwd, path), {
         destination: accepted.preferences?.localPdfOpenTarget === 'float' ? 'float' : 'sidebar',
       })
     },
-    [tabInfo?.tab.actions, t, props.sessionId, cwd, accepted.preferences?.localPdfOpenTarget],
+    [tabInfo?.tab.actions, props.sessionId, cwd, accepted.preferences?.localPdfOpenTarget],
   )
 
   const openAttachment = async (location: ZoteroAttachmentLocationView): Promise<void> => {
-    if (!location.path || !tab || sessionRemoved) throw new Error(t('libraryNoSessionForOpen'))
+    if (!location.path || !tab || sessionRemoved) throw new ClientFailure('libraryNoSessionForOpen')
     const destination = accepted.preferences?.localPdfOpenTarget === 'float' ? 'float' : 'sidebar'
     const opened = await openReader?.(props.sessionId, location, destination, tab.signal)
     tab.signal.throwIfAborted()
@@ -471,15 +473,15 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
 
   const readPdf = useCallback(
     async (ref: string): Promise<void> => {
-      if (!tab || sessionRemoved) throw new Error(t('libraryNoSessionForOpen'))
+      if (!tab || sessionRemoved) throw new ClientFailure('libraryNoSessionForOpen')
       const location = await resolveAttachment(ref)
-      if (!location.ok) throw new Error(location.error.message)
+      if (!location.ok) throw location.error
       if (location.value.kind === 'file') {
         if (accepted.preferences?.localPdfOpenTarget === 'zotero') {
           const { pdfUrlOf } = await import('../../actions/open-zotero.ts')
           const url = pdfUrlOf(ref)
           if (!url || !canOpenProtocol || !(await client.openProtocol(url)))
-            throw new Error(t('libraryPdfReaderUnavailable'))
+            throw new ClientFailure('libraryPdfReaderUnavailable')
         } else if (location.value.path) {
           const destination =
             accepted.preferences?.localPdfOpenTarget === 'float' ? 'float' : 'sidebar'
@@ -491,11 +493,12 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
           )
           tab.signal.throwIfAborted()
           if (!opened) openFile(location.value.path)
-        } else throw new Error(t('pdfFileNotFound'))
+        } else throw new ClientFailure('pdfFileNotFound')
         return
       }
-      if (!accepted.preferences?.allowUrlPdfRead) throw new Error(t('libraryUrlPdfDisabled'))
-      if (!canReadUrlPdf || !readUrlPdfRequest) throw new Error(t('libraryPdfReaderUnavailable'))
+      if (!accepted.preferences?.allowUrlPdfRead) throw new ClientFailure('libraryUrlPdfDisabled')
+      if (!canReadUrlPdf || !readUrlPdfRequest)
+        throw new ClientFailure('libraryPdfReaderUnavailable')
       const pdf = await readUrlPdfRequest({ ref }, tab.signal)
       if (!pdf.ok) throw pdf.error
       const address = fileAddressFor(props.sessionId, cwd, pdf.value.path)
@@ -514,7 +517,6 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
     [
       tab,
       sessionRemoved,
-      t,
       resolveAttachment,
       accepted.preferences,
       canOpenProtocol,
@@ -544,7 +546,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
   useEffect(() => {
     if (!tab || sessionRemoved) return
     return bindRefresh?.(props.sessionId, tab.id, refresh, () => {
-      if (!clearPosition()) throw new Error(t('libraryPositionResetFailed'))
+      if (!clearPosition()) throw new ClientFailure('libraryPositionResetFailed')
     })
   }, [bindRefresh, props.sessionId, tab, refresh, clearPosition, sessionRemoved, t])
   useEffect(() => {
@@ -761,7 +763,7 @@ function ZoteroLibraryPanelBody(props: ZoteroLibraryPanelProps) {
               {feed.storageError && (
                 <div className={noticeCss.noticeRow} role="alert">
                   <p className={`${noticeCss.notice} ${noticeCss.noticeError}`}>
-                    {t('libraryPositionError', { message: feed.storageError })}
+                    {t('libraryPositionError', { message: laneTextOf(feed.storageError, t) })}
                   </p>
                   <Button size="sm" onClick={feed.clearPosition}>
                     {t('libraryPositionReset')}
@@ -940,7 +942,7 @@ function LibrarySelect({
     return <span className={css.statusText}>{t('libraryLoading')}</span>
   }
   if (state.phase === 'error') {
-    return <span className={css.statusText}>{state.message}</span>
+    return <span className={css.statusText}>{laneTextOf(state.message, t)}</span>
   }
 
   const currentKey = libraryKeyOf(current)

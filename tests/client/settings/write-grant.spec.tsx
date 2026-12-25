@@ -98,7 +98,7 @@ describe('the write-grant revoke row', () => {
     fireEvent.click(await screen.findByLabelText(zh.writeGrantRevokeAcknowledge))
     fireEvent.click(screen.getByRole('button', { name: zh.writeGrantRevokeConfirm }))
     await waitFor(() => {
-      expect(screen.getByText('denied')).toBeDefined()
+      expect(screen.getByText(zh.errorUnknown)).toBeDefined()
     })
     expect(screen.queryByRole('button', { name: zh.writeGrantRevoke })).not.toBeNull()
   })

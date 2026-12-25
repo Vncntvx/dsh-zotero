@@ -115,7 +115,7 @@ it('shows a host download refusal without retaining a file lease', async () => {
   )
   fireEvent.click(await screen.findByText('FlashAttention-2'))
   fireEvent.click(await screen.findByRole('button', { name: zh.readPdf }))
-  expect(await screen.findByText('Host download refused')).toBeTruthy()
+  expect(await screen.findByText(zh.errorUrlPdfNetwork)).toBeTruthy()
   expect(trackPdf).not.toHaveBeenCalled()
   expect(face.openResource).not.toHaveBeenCalled()
 })

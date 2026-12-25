@@ -22,7 +22,7 @@ import {
 import type { SupportedLocalLibrary } from '../../../contract.ts'
 import type { LibraryFeedFace } from './library-feed-types.ts'
 import { LIBRARY_PAGE_SIZE, type LibraryFilters as Filters } from './library-model.ts'
-import { messageOf, userFacingErrorText } from '../../error-text.ts'
+import { userFacingErrorText } from '../../error-text.ts'
 import css from './library.module.css'
 import inspector from '../inspector/inspector.module.css'
 
@@ -118,6 +118,8 @@ export function LibraryTagPicker(props: TagPickerProps): ReactNode {
 }
 
 function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: TagPickerProps) {
+  const tRef = useRef(t)
+  tRef.current = t
   const { type, id } = library
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<readonly string[]>([])
@@ -160,14 +162,14 @@ function TagOptions({ t, face, library, value, change, enabled, tagsRefresh }: T
         )
         if (controller.signal.aborted) return
         if (!result.ok) {
-          setError(userFacingErrorText(result.error, t))
+          setError(userFacingErrorText(result.error, tRef.current))
           return
         }
         const tags = result.value.items.flatMap((row) => (row.kind === 'tag' ? [row.tag] : []))
         setRows((previous) => (offset > 0 ? [...previous, ...tags] : tags))
         setNextOffset(result.value.nextOffset)
       } catch (error) {
-        if (!controller.signal.aborted) setError(userFacingErrorText(error, t))
+        if (!controller.signal.aborted) setError(userFacingErrorText(error, tRef.current))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }

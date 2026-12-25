@@ -63,7 +63,7 @@ it('keeps the failure notice instead of loading or empty copy while a retry is p
     })
     .mockReturnValueOnce(pending.promise)
   mountPicker(browse)
-  expect((await screen.findByRole('alert')).textContent).toBe('tag failure')
+  expect((await screen.findByRole('alert')).textContent).toBe(zh.errorUnknown)
   fireEvent.click(screen.getByRole('button', { name: zh.libraryRetry }))
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   const busy = screen.getByRole('button', { name: zh.libraryRetry }) as HTMLButtonElement

@@ -164,7 +164,7 @@ describe('parsed document manager tab', () => {
     const failure: ListResult = { ok: false, error: new Error('disk refused') }
     const w = world({ list: failure })
     expect(
-      await screen.findByText(en.parsedManagerError.replace('{message}', 'disk refused')),
+      await screen.findByText(en.parsedManagerError.replace('{message}', en.errorUnknown)),
     ).toBeDefined()
     expect(screen.queryByRole('button', { name: en.parsedManagerOpen })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.parsedManagerRetry }))
@@ -289,7 +289,7 @@ describe('parsed document manager tab', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDelete })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: en.parsedManagerDeleteConfirm }).at(-1)!)
     expect(
-      await screen.findByText(en.parsedManagerError.replace('{message}', 'locked')),
+      await screen.findByText(en.parsedManagerError.replace('{message}', en.errorUnknown)),
     ).toBeDefined()
     expect(w.discarded).not.toHaveBeenCalled()
   })

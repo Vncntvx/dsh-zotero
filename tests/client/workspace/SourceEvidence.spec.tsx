@@ -199,7 +199,7 @@ describe('SourceEvidence component', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: t('jumpToPageInSidebar') }))
     })
-    expect(screen.getByRole('alert').textContent).toContain('attachment resolution refused')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('shows a missing resolved path instead of opening an empty reader', async () => {
@@ -286,7 +286,7 @@ describe('SourceEvidence component', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: t('jumpToPageInSidebar') }))
     })
-    expect(screen.getByRole('alert').textContent).toContain('reader refused the file')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('uses the combined opening operation once and shows its rejection', async () => {
@@ -300,7 +300,7 @@ describe('SourceEvidence component', () => {
       fireEvent.click(screen.getByRole('button', { name: t('jumpToPageInSidebar') }))
     })
     expect(openPdf).toHaveBeenCalledExactlyOnceWith('ref-combined')
-    expect(screen.getByRole('alert').textContent).toContain('combined PDF open refused')
+    expect(screen.getByRole('alert').textContent).toContain(t('errorUnknown'))
   })
 
   it('delegates jump to openPdf when provided and succeeds', async () => {

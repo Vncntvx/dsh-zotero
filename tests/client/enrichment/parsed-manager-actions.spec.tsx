@@ -309,7 +309,7 @@ describe('parsed document manager edge inputs', () => {
       />,
     )
     expect(
-      await screen.findByText(en.parsedManagerError.replace('{message}', 'gateway blip')),
+      await screen.findByText(en.parsedManagerError.replace('{message}', en.errorUnknown)),
     ).toBeDefined()
   })
 

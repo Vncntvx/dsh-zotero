@@ -175,7 +175,7 @@ it('submits only changed text against the displayed note version and preserves t
   fireEvent.change(input, { target: { value: 'My draft' } })
   fireEvent.click(screen.getByRole('button', { name: readerEn.noteSave }))
 
-  expect((await screen.findByRole('alert')).textContent).toBe('The note changed in Zotero.')
+  expect((await screen.findByRole('alert')).textContent).toBe(readerEn.errorWriteConflict)
   expect(input.value).toBe('My draft')
   expect(writeNote).toHaveBeenCalledExactlyOnceWith(
     {

@@ -210,12 +210,13 @@ Online documentation: <https://vncntvx.github.io/dsh-zotero/>
 
 ### Maintenance
 
-| Document                                            | Covers                                                                                  |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [Architecture](docs/architecture.en.md)             | Data flow, layer responsibilities, component boundaries, and design boundaries          |
-| [Tool reference](docs/tools.en.md)                  | Parameters, return values, and error codes for the 25 local tools and 7 scholarly tools |
-| [Configuration reference](docs/configuration.en.md) | Fields, defaults, and hot-reload behavior of each settings namespace                    |
-| [Development guide](docs/development.en.md)         | Build, test, debug, and release workflow                                                |
+| Document                                               | Covers                                                                                  |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [Architecture](docs/architecture.en.md)                | Data flow, layer responsibilities, component boundaries, and design boundaries          |
+| [Tool reference](docs/tools.en.md)                     | Parameters, return values, and error codes for the 25 local tools and 7 scholarly tools |
+| [Configuration reference](docs/configuration.en.md)    | Fields, defaults, and hot-reload behavior of each settings namespace                    |
+| [Development guide](docs/development.en.md)            | Build, test, debug, and release workflow                                                |
+| [Evaluation and admission data](docs/evaluation.en.md) | Parsed-search benchmarks, semantic admission tiers, and live model acceptance results   |
 
 ## License
 

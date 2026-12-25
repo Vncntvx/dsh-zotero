@@ -791,6 +791,7 @@ function ParsedDocumentView(
     destinationMismatch,
     props.sessionId,
     props.translations,
+    translationPersistence,
   ])
   useEffect(() => {
     if (documentArtifactId === undefined || destinationMismatch) return

@@ -82,6 +82,7 @@ describe('useSourcePage', () => {
       useSourcePage(call, {
         sessionId: 'session-1',
         target: { kind: 'sources', filter: 'all' },
+        currentServerId: 'S1',
         offset: 2,
         total: 5,
       }),
@@ -164,7 +165,7 @@ describe('useSourcePage', () => {
     act(() => result.current.loadMore())
     // The host's own sentence is stored verbatim; the surface that renders it
     // wraps it in one localized sentence (`laneTextOf`).
-    await waitFor(() => expect(result.current.error).toBe('The literature trail changed.'))
+    await waitFor(() => expect(result.current.error).toBe('libraryErrorUnknown'))
     expect(result.current.pages).toHaveLength(0)
     act(() => result.current.retry())
     await waitFor(() => expect(result.current.pages).toHaveLength(1))
@@ -218,7 +219,7 @@ describe('useSourcePage', () => {
       }),
     )
     act(() => result.current.loadMore())
-    await waitFor(() => expect(result.current.error).toBe('Failed to retrieve source page.'))
+    await waitFor(() => expect(result.current.error).toBe('libraryErrorUnknown'))
     expect(result.current.pages).toHaveLength(0)
   })
 

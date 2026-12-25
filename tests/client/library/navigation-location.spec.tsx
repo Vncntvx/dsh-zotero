@@ -121,7 +121,7 @@ it('reports a missing path without silently selecting all items', async () => {
       }),
     }),
   })
-  await waitFor(() => expect(result.current.locateError).toBe('Collection no longer exists'))
+  await waitFor(() => expect(result.current.locateError).toBe('libraryErrorUnknown'))
   expect(result.current.selection.kind).toBe('collection')
   act(() => result.current.selectScope({ kind: 'library' }))
   expect(result.current.selection.kind).toBe('library')
@@ -136,7 +136,7 @@ it('keeps a path transport failure retryable through the locate action', async (
       value: { library: { type: 'user', id: 0 }, libraryVersion: 1, path: [parent, target] },
     })
   const { result } = setupLibraryFeed({ browse: scripted(), collectionPath })
-  await waitFor(() => expect(result.current.locateError).toBe('disconnected'))
+  await waitFor(() => expect(result.current.locateError).toBe('libraryErrorUnknown'))
   act(() => result.current.locate())
   await waitFor(() => expect(result.current.locatedRef).toBe(target.ref))
   expect(result.current.narrowPane).toBe('tree')
@@ -177,7 +177,7 @@ it('stops locating at a failed child lane and leaves its retry available', async
   await waitFor(() => expect(result.current.locateError).toBe('libraryErrorPathFailed'))
   expect(result.current.treeLane(parent.ref)).toMatchObject({
     phase: 'error',
-    message: 'child down',
+    message: 'libraryErrorUnknown',
   })
 })
 

@@ -2,6 +2,8 @@
 
 # Document Reader
 
+The Document Reader opens PDFs, HTML snapshots, Markdown, plain text, and Zotero notes in the right-hand Document reading tab, with annotations, citations, and translation.
+
 ## Component and loading
 
 The Document Reader is the optional `dsh-zotero/reader` component, disabled by default. When enabled, the host registers the `zotero.reader*` endpoints and the browser registers a separate Document reading tab in the right sidebar. Opening the tab loads the Reader UI; opening a PDF then loads the PDF runtime and Worker. The Reader UI, PDF runtime, and parsed-document UI load on demand from `client.reader-ui.js`, `client.reader-pdf.js`, and `client.parsed-document.js`. An excerpt image containing math loads the shared `client.reader-math.js` font chunk on first use. Reading position, history, and translation caches stay in the browser; Zotero stores annotations and notes.
@@ -29,9 +31,15 @@ The browser stores PDF page position, zoom, fit mode and rotation or text-docume
 
 ## Annotations, coordinates and evidence
 
+### Annotations and coordinates
+
 The PDF.js viewport converts PDF coordinates and handles CropBox, rotation and zoom at display time. A cross-page selection keeps per-page geometry and becomes one native Zotero highlight or underline per physical page; each page carries up to 1,024 rectangles and a position JSON of at most 65,000 characters. Edits and deletion carry the version shown in the interface. The domain layer reads the current object from the locked Zotero instance and checks its type and version, refreshing the annotation list on a conflict. Tag changes share the versioned PATCH with scalar edits, and deletion is a single-item versioned DELETE. `tests/local/write/annotations.spec.ts` and `tests/host/write/reader-annotations.spec.ts` verify requests, stale versions and partial receipts.
 
+### Evidence sources and locating
+
 An evidence source records document identity, source type, physical page index, printed page label, quote, rectangles, text range, and content fingerprint, with geometry, text, and page precision; section-scoped quotes also record their first and last section names as provenance only, never for PDF location. Location first paints an explicit rectangle or a Literature Trail region. Without geometry it scans the current PDF text, jumps to the unique hit, and paints a temporary, non-interactive region; a cross-page hit stops at its starting page, and multiple candidate pages or an incomplete scan defer to the reader. Clearing the target or re-rendering the page removes the layer. MinerU output participates only when the attachment fingerprint and version match. See [Architecture](architecture.en.md) for the surrounding contracts and concurrency boundaries.
+
+### Citation scopes
 
 Citation scopes use distinct inputs: physical pages and in-page character ranges share a page-window read and retain the loaded text when switched; document-only, full-text, and bookmark scopes use their own fields. The popover stays below the reader header and shrinks into a scrollable form when space is limited, keeping the toolbar accessible.
 
@@ -48,6 +56,8 @@ Citation scopes use distinct inputs: physical pages and in-page character ranges
 | Batch citation            | 8 entries, 1,500 code units each              | The formatted citation, including provenance, is capped at 16,000 code units                            |
 | Region capture            | 4,000,000 pixels, 4,096 per edge              | Region text is capped at 16,000 code units                                                              |
 | Browser note drafts       | 16 per tab                                    | Kept in memory when storage is unavailable                                                              |
+
+### Full-document translation and storage
 
 Full-document translation runs four model chunk requests at a time by default (`translationConcurrency`, 1–8) and retries a failed chunk once after 500 ms. Model calls use the lowest reasoning effort offered by the route; reasoning tokens share the 8,192-token output cap with the translation. A dense formula chunk can exhaust that cap or the 60-second deadline, failing the document translation. Browser translation reuses one translator and processes chunks sequentially, with a five-minute deadline per chunk. Only the selected parsed-document view mounts Markdown, and each view restores its own scroll position. Verified Markdown becomes readable while figures decode. Figure decode failures surface separately and can be retried. Within a tab, successful chunks are reused when the target language, engine, section, and source text match. Browser IndexedDB stores completed translations by artifact, fingerprint, and target language, along with the engine. It retains up to six translations, each capped at 3,000,000 UTF-16 code units. On quota failure, it deletes the oldest record and retries once. If the retry fails, the document exceeds the limit, or IndexedDB is unavailable, the translation stays in memory and the panel reports that it will be lost on reload. Browser-engine excerpt translations are cached in the tab. A full-document translation can finish and save after its tab closes. Unloading the plugin cancels in-flight jobs.
 

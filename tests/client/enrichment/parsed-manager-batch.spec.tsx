@@ -242,7 +242,7 @@ describe('parsed document manager selection', () => {
     await screen.findByText(TITLE)
     fireEvent.click(screen.getByRole('button', { name: en.parsedManagerShowMore }))
     expect(
-      await screen.findByText(en.parsedManagerError.replace('{message}', 'more broke')),
+      await screen.findByText(en.parsedManagerError.replace('{message}', en.errorUnknown)),
     ).toBeDefined()
   })
 

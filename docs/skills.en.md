@@ -4,9 +4,7 @@
 
 Skills are phased instructions. The model selects a skill from a short catalog and loads the full Markdown SOP with the Harness `skill` tool. Full bodies stay out of the standing system prompt; names and short descriptions remain in the catalog, which still uses some tokens.
 
-The catalog uses English names and descriptions. The model selects a skill by the requested deliverable.
-
-Every research SOP and composite workflow is model-invocable only: registration fixes `modelInvocable: true` and `userInvocable: false`, so users cannot pick one explicitly from the `/` skill list. `tests/host/skills.spec.ts` asserts the invocation policy for every catalog entry.
+The model selects research SOPs and composite workflows by requested deliverable; registration fixes `modelInvocable: true` and `userInvocable: false`, so users do not need to select one explicitly from the `/` skill list. `tests/host/skills.spec.ts` asserts the invocation policy for every catalog entry.
 
 ## Selecting a skill
 
@@ -35,6 +33,8 @@ Scholarly means the `dsh-zotero/scholarly` component. Its four skills are absent
 
 ## Composite workflows and coordination
 
+### Composite workflows
+
 - `zotero-systematic-review` records a protocol, screening decisions, appraisal, extraction, comparison, synthesis and citation audit.
 - `zotero-research-proposal` connects a field map and evidence gaps to rival explanations, predictions and verification designs.
 - `zotero-manuscript-writing` connects claims to evidence before drafting and audits the completed draft.
@@ -42,6 +42,8 @@ Scholarly means the `dsh-zotero/scholarly` component. Its four skills are absent
 - `zotero-cross-study-analysis` records screening, methods, extracted values, comparable groups and remaining disagreements.
 
 `zotero-research-workflow` is the workflow coordinator. It routes complex requests and defines a custom graph using leaf SOPs when none of the five templates fits.
+
+### Orchestration protocols and records
 
 Composite workflows save automatically to the current Workspace. A standalone SOP defaults to the session; `promote` copies an artifact to Profile and `import` copies it to the current Workspace. Save a `ResearchQuestion` with a `protocol` row containing `workflow`, `question`, `scope`, the discipline profile and research constraints. Custom workflows attach a `workflowPlan` of up to 20 stages to the protocol; each stage uses one registered leaf SOP, and stages neither nest composite workflows nor form cycles. Systematic-review and cross-study protocols also define `eligibility` and `extractionFields`. Peer-review protocols assign each issue a stable `issueId`. In each turn that performs workflow research, call `guide` with the protocol ID and `activate=true` and wait for it to settle. The guide lists exact current inputs, saved outputs, workflow status and cumulative budget. Default scope is three discovery calls with at most eight results each and 24 distinct read targets across turns, with at most 12 unique works per active turn. Batch reads count unique works, and rereading a work does not consume the cumulative allowance again. Set `searchLimit` (1–100) and `readLimit` (1–500) after the user approves a scope change. Ordinary single-turn queries run outside this budget.
 
@@ -66,7 +68,9 @@ SOPs provide ordered phases, recipe examples, failure rules, and output contract
 | Integrity        | Suspects → registry → cross-index → report                       | Verification batches of 40; one cross-index check each for at most 10 suspects; index failure never means the paper does not exist                                                                                                                                                    |
 | Intake           | Selection → verify/deduplicate → field mapping → approval/settle | Verify in batches of 40, match in batches of 50 and rejoin by input ID. Run independent verification batches concurrently where supported. Use at most 50 write operations per reviewed batch, subject to configuration. Reconcile any partial or uncertain commit before proceeding. |
 
-Prefer batch metadata for known local refs: up to 50 unique refs, standard fields. Match external fingerprints in batches, each with a unique `inputId` and DOI or title; avoid repeating a full-library DOI scan per paper. Correct a parameter name once against the schema rather than guessing repeatedly.
+### Batching and cleanup
+
+Prefer batch metadata for known local refs: up to 50 unique refs, standard fields. Match external fingerprints in batches, each with a unique `inputId` and DOI or title, then use single lookups. Correct a parameter name once against the schema rather than guessing repeatedly.
 
 For resolver cleanup, page through the entire authorized scope or verified saved search before writing. Read actual URLs with `zotero_get_batch`. Match the parsed hostname and path, for example `go.exlibris.link` with one eight-character code, not keyword hits. Deduplicate by instance, library and key; record old values, versions and intended values. Stop on incomplete reads. Review [metadata updates](tools.en.md#zotero_batch_items) batch by batch. Stop and report remaining scope on conflict, refusal, partial completion or uncertainty.
 

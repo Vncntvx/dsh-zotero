@@ -265,9 +265,9 @@ function SourcesTabBody({
               libraryPreferences,
               canReadUrlPdf,
               labels: {
-                fileNotFound: t('pdfFileNotFound'),
-                urlDisabled: t('libraryUrlPdfDisabled'),
-                readerUnavailable: t('libraryPdfReaderUnavailable'),
+                fileNotFound: 'pdfFileNotFound',
+                urlDisabled: 'libraryUrlPdfDisabled',
+                readerUnavailable: 'libraryPdfReaderUnavailable',
               },
             },
             sessionId,
