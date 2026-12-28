@@ -314,7 +314,7 @@ it('refreshes the open panel and shows saved metrics alongside a refresh failure
     act(() => source.journalRefreshFinished())
     expect(await info.findByText(zh.journalMetricsQuotaExceeded)).toBeTruthy()
     expect(within(header).getByText('JCR Q1')).toBeTruthy()
-    expect(notifySurface).toHaveBeenCalledExactlyOnceWith(zh.journalMetricsQuotaExceeded)
+    await expect.poll(() => notifySurface.mock.calls).toEqual([[zh.journalMetricsQuotaExceeded]])
   } finally {
     view.unmount()
     source.dispose()

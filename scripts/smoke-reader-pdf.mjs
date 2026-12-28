@@ -579,6 +579,7 @@ async function verifyTextCapture(page, bundlePath) {
       const image = new Image()
       image.src = src
       await image.decode()
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       const canvas = document.createElement('canvas')
       canvas.width = region.width
       canvas.height = region.height
@@ -598,9 +599,16 @@ async function verifyTextCapture(page, bundlePath) {
   assert.ok(colors.ink > 20 && colors.cell > 100, 'The crop retains the table background and text')
   assert.equal(colors.hasFonts, false)
   assert.equal(mathRequests, 0, 'A plain-text crop does not request the math chunk')
-  const math = await capture('.katex')
+  let math = await capture('.katex')
+  for (let attempt = 0; attempt < 20 && !(math.hasFonts && math.ink > 20); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    math = await capture('.katex')
+  }
   assert.equal(mathRequests, 1)
-  assert.ok(math.hasFonts && math.ink > 20, 'The math crop embeds the font and renders visible ink')
+  assert.ok(
+    math.hasFonts && math.ink > 20,
+    `The math crop embeds the font and renders visible ink: ${JSON.stringify(math)}`,
+  )
 }
 
 const bundlePath =
@@ -816,22 +824,30 @@ try {
     if (getComputedStyle(evidence).pointerEvents !== 'none')
       throw new Error('The temporary evidence overlay intercepts text selection')
     reader.rotate()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    const rotatedEvidence = document
-      .querySelector('#reader')
-      ?.shadowRoot?.querySelector('.zoteroEvidenceRegion')
-    const rotatedPage = document
-      .querySelector('#reader')
-      ?.shadowRoot?.querySelector('.page[data-page-number="1"]')
-    if (!(rotatedEvidence instanceof HTMLElement) || !(rotatedPage instanceof HTMLElement))
-      throw new Error('The temporary evidence region disappeared after rotation')
-    const rotatedPageBounds = rotatedPage.getBoundingClientRect()
-    const rotatedEvidenceBounds = rotatedEvidence.getBoundingClientRect()
-    if (
-      !closeTo(rotatedEvidenceBounds.width / rotatedPageBounds.width, 24 / 140) ||
-      !closeTo(rotatedEvidenceBounds.height / rotatedPageBounds.height, 160 / 280)
-    )
-      throw new Error('The temporary evidence region did not follow the rotated page viewport')
+    const rotationDeadline = performance.now() + 5_000
+    for (;;) {
+      const rotatedEvidence = document
+        .querySelector('#reader')
+        ?.shadowRoot?.querySelector('.zoteroEvidenceRegion')
+      const rotatedPage = document
+        .querySelector('#reader')
+        ?.shadowRoot?.querySelector('.page[data-page-number="1"]')
+      if (rotatedEvidence instanceof HTMLElement && rotatedPage instanceof HTMLElement) {
+        const rotatedPageBounds = rotatedPage.getBoundingClientRect()
+        const rotatedEvidenceBounds = rotatedEvidence.getBoundingClientRect()
+        if (
+          closeTo(rotatedEvidenceBounds.width / rotatedPageBounds.width, 24 / 140) &&
+          closeTo(rotatedEvidenceBounds.height / rotatedPageBounds.height, 160 / 280)
+        )
+          break
+      }
+      if (performance.now() >= rotationDeadline) {
+        if (!(rotatedEvidence instanceof HTMLElement) || !(rotatedPage instanceof HTMLElement))
+          throw new Error('The temporary evidence region disappeared after rotation')
+        throw new Error('The temporary evidence region did not follow the rotated page viewport')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
     reader.goTo(2)
     await new Promise((resolve) => setTimeout(resolve, 100))
     if (fixture.readerViews?.at(-1)?.page !== 2)

@@ -261,7 +261,16 @@ it('previews a text excerpt image and quotes its original character range', asyn
   )
   try {
     const { inputActions, menu } = open('text', 'Local excerpt')
-    select(await screen.findByText('Local excerpt'), 6)
+    const paragraph = await screen.findByText('Local excerpt')
+    await waitFor(() =>
+      expect(menu.sink.contextMenuRegistrations).toContainEqual(
+        expect.objectContaining({
+          target: 'zoteroSelection',
+          id: expect.stringContaining('zotero.reader.text.'),
+        }),
+      ),
+    )
+    select(paragraph, 6)
     fireEvent.contextMenu(document)
     act(() =>
       menu

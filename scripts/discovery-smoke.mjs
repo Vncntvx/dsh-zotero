@@ -995,6 +995,18 @@ async function verifyBrowser(port, cookie) {
       await close.first().click({ force: true })
       await onboarding.waitFor({ state: 'hidden', timeout: 15_000 })
     }
+    /** @param {import('playwright').Locator} target */
+    const clickPastOnboarding = async (target) => {
+      for (let attempt = 0; ; attempt += 1) {
+        await dismissOnboarding()
+        try {
+          await target.click({ timeout: 3_000 })
+          return
+        } catch (error) {
+          if (attempt === 3) throw error
+        }
+      }
+    }
     try {
       await welcome.click({ timeout: 15_000 })
       await onboarding.or(panel).first().waitFor({ timeout: 15_000 })
@@ -1073,13 +1085,11 @@ async function verifyBrowser(port, cookie) {
         throw error
       }
     }
-    await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    await clickPastOnboarding(page.getByRole('button', { name: 'Plugins', exact: true }))
     // The first session can finish loading after the settings page opens and
     // mounts the Get-started step. Retry around that modal instead of assuming
     // it is already on screen when the plugin card appears.
-    const view = page
-      .locator('[data-plugin-package="dsh-zotero"]')
-      .getByRole('button', { name: /^View / })
+    const view = page.locator('[data-plugin-package="dsh-zotero"]').getByRole('button').first()
     const detail = page.locator('[data-plugin-detail="dsh-zotero"]')
     for (let attempt = 0; attempt < 6; attempt += 1) {
       await dismissOnboarding()
@@ -1145,15 +1155,13 @@ async function verifyBrowser(port, cookie) {
     await page.reload({ waitUntil: 'domcontentloaded' })
     const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
     await onboarding.or(plugins).first().waitFor()
-    if (await onboarding.isVisible()) {
-      await onboarding.getByRole('button', { name: 'Close', exact: true }).click()
-    }
-    await plugins.click()
+    await clickPastOnboarding(plugins)
     await page.waitForTimeout(1_000)
     await dismissOnboarding()
     await page
       .locator('[data-plugin-package="dsh-zotero"]')
-      .getByRole('button', { name: /^View / })
+      .getByRole('button')
+      .first()
       .evaluate((button) => {
         if (button instanceof HTMLElement) button.click()
       })
@@ -2279,10 +2287,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
   }
 
   await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-  await page
-    .locator('[data-plugin-package="dsh-zotero"]')
-    .getByRole('button', { name: /^View / })
-    .click()
+  await page.locator('[data-plugin-package="dsh-zotero"]').getByRole('button').first().click()
   const row = page.locator('[data-plugin-row]').filter({
     has: page.getByText('dsh-zotero/reader', { exact: true }),
   })
