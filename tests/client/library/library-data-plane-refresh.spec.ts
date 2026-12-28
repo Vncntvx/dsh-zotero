@@ -1,14 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { createLibraryDataPlane } from '../../../src/client/components/library/library-data-plane.ts'
 import type { LibraryPanelWireFace } from '../../../src/client/components/library/library-feed-types.ts'
-import { itemViewOf, searchViewOf } from '../../../src/library-views.ts'
-import { itemDetail, searchResult } from '../../helpers/library-fixtures.js'
+import { itemViewFixture, searchViewFixture } from '../helpers/library-wire-fixtures.ts'
 import { deferred } from '../../helpers/sync.js'
 
 it('retires an invalidated wire read once its final cancellable waiter leaves', async () => {
   const item = vi.fn<LibraryPanelWireFace['item']>(async () => ({
     ok: true,
-    value: itemViewOf(itemDetail()),
+    value: itemViewFixture(),
   }))
   const stale = deferred<Awaited<ReturnType<LibraryPanelWireFace['item']>>>()
   item.mockReturnValueOnce(stale.promise)
@@ -32,14 +31,14 @@ it('retires an invalidated wire read once its final cancellable waiter leaves', 
   await rightRejected
   expect(wire.aborted).toBe(true)
   expect(report.mock.calls).toEqual([['refreshWireOverlap'], ['staleFlightAborted']])
-  stale.resolve({ ok: true, value: itemViewOf(itemDetail({ title: 'Old title' })) })
+  stale.resolve({ ok: true, value: itemViewFixture({ title: 'Old title' }) })
   expect(await plane.item(request)).toEqual(fresh)
 })
 
 it('serves identical reads from the cache until the two-second deadline', async () => {
   const search = vi.fn<LibraryPanelWireFace['search']>(async () => ({
     ok: true,
-    value: searchViewOf(searchResult(), 50),
+    value: searchViewFixture(),
   }))
   const plane = createLibraryDataPlane({ search } as unknown as LibraryPanelWireFace)
   const request = {
@@ -66,7 +65,7 @@ it('serves identical reads from the cache until the two-second deadline', async 
 it('retains 128 of 400 reads when revisited in reverse order', async () => {
   const search = vi.fn<LibraryPanelWireFace['search']>(async () => ({
     ok: true,
-    value: searchViewOf(searchResult(), 50),
+    value: searchViewFixture(),
   }))
   const plane = createLibraryDataPlane({ search } as unknown as LibraryPanelWireFace)
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
