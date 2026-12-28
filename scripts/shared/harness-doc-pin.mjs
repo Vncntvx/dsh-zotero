@@ -1,4 +1,3 @@
-import { harnessUpperBoundOf } from './harness-version.mjs'
 /** Living installation examples follow the manifest pin; historical notes keep their original dates. */
 export const HARNESS_PIN_DOCS = [
   'README.md',
@@ -9,12 +8,16 @@ export const HARNESS_PIN_DOCS = [
   'docs/skills.en.md',
 ]
 const version = String.raw`\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?`
-const hostRange = new RegExp('dsh (?:≥ ' + version + '|`>=' + version + ' <' + version + '`)', 'g')
+// Match bounded and legacy ranges so the writer normalizes them to the lower-bound-only form.
+const hostRange = new RegExp(
+  'dsh (?:≥ ' + version + '|`>=' + version + '(?: <' + version + ')?`)',
+  'g',
+)
 /**
  * @param {string} pin - the exact harness pin.
  * @returns {string} the rendered host compatibility range.
  */
-const hostRangeText = (pin) => 'dsh `>=' + pin + ' <' + harnessUpperBoundOf(pin) + '`'
+const hostRangeText = (pin) => 'dsh `>=' + pin + '`'
 
 /**
  * @param {string} path - document path; picks the living marker pattern.

@@ -1,12 +1,12 @@
 {
   "package": "@deepseek-ai/dsh-client-ui-primitives",
-  "version": "0.4.0-alpha.1",
+  "version": "0.4.0-rc.1",
   "sources": {
     "katex.tsx": "6dad773395b2b519b3eeaa0f202f0245bc329a30bbaed76524a957dcf9e330d5",
     "math.ts": "8bb90a2f442d057326f0b65561fab311a17689d7df59aaa605dc3d472a550d8f"
   },
   "generated": {
-    "host-math.ts": "6ff7237add94d8d397a550a901ca57dd212a082f52902b787807254d27af3f01",
-    "host-tex-parses.ts": "802d498b7f8a3270d1e9c8ed8db38cd10d5ed8feabcc562a6de14cc6259f5b27"
+    "host-math.ts": "c297423f387bcb8a4b103e84e2c9bdbcbde7408c7ea66d893276b5f4f4be357d",
+    "host-tex-parses.ts": "302d5dc0056a4581c2e182642c09eca10db56080b3c256bf6bb7c36317583be6"
   }
 }

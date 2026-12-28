@@ -41,13 +41,19 @@ describe('living installation pin', () => {
     expect(harnessDocPinProblems('README.md', next, '0.2.2-rc.3')).toEqual([])
   })
 
-  it('rewrites both sides of the host engine range for a future pin', () => {
+  it('normalizes the host engine range to the lower bound for a future pin', () => {
     const next = withHarnessDocPin(
       'docs/getting-started.en.md',
       'Host dsh `>=0.2.2-rc.3 <0.3.0`.',
       '9.9.9',
     )
-    expect(next).toBe('Host dsh `>=9.9.9 <9.10.0-0`.')
+    expect(next).toBe('Host dsh `>=9.9.9`.')
+    expect(withHarnessDocPin('docs/getting-started.en.md', 'Host dsh `>=9.9.9`.', '9.9.9')).toBe(
+      'Host dsh `>=9.9.9`.',
+    )
+    expect(
+      harnessDocPinProblems('docs/getting-started.en.md', 'Host dsh `>=9.9.9`.', '9.9.9'),
+    ).toEqual([])
     expect(
       harnessDocPinProblems('docs/getting-started.en.md', 'Host dsh `>=9.9.9 <10.0.0`.', '9.9.9'),
     ).toHaveLength(1)
@@ -56,13 +62,13 @@ describe('living installation pin', () => {
     ).toHaveLength(1)
     expect(
       harnessDocPinProblems('docs/getting-started.en.md', 'Host dsh `>=9.9.9 <9.10.0-0`.', '9.9.9'),
-    ).toEqual([])
+    ).toHaveLength(1)
   })
   it('rewrites and gates the README host engine range', () => {
     const readme = ['dsh-v0.2.2-rc.2', 'The plugin supports dsh `>=0.2.2-rc.2 <0.3.0`.'].join('\n')
     expect(harnessDocPinProblems('README.en.md', readme, '0.2.2-rc.3')).toHaveLength(1)
     const next = withHarnessDocPin('README.en.md', readme, '0.2.2-rc.3')
-    expect(next).toContain('The plugin supports dsh `>=0.2.2-rc.3 <0.3.0-0`.')
+    expect(next).toContain('The plugin supports dsh `>=0.2.2-rc.3`.')
     expect(harnessDocPinProblems('README.en.md', next, '0.2.2-rc.3')).toEqual([])
   })
   it('requires explicit reviewed evidence when the harness pin changes', () => {

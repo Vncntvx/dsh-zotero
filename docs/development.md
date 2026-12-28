@@ -39,7 +39,7 @@ npm run harness:check
 
 本地验证时，将 sibling 检出到 `dsh-v<pin>` 后再运行 `npm run link:local-harness`；链接后运行 `node scripts/harness-state.mjs --strict`，确认没有过期产物并查看 sibling HEAD 的对齐提示。
 
-`engines.dsh` 的上界是下一 minor 的首个预发布（`<X.Y.0-0`，由 `harnessUpperBoundOf` 生成），例如 `>=0.4.0-alpha.1 <0.5.0-0`。DSH 使用 `includePrerelease: true` 评估范围；写成 `<0.4.0` 会误收 `0.4.0-rc.1`，因此上界必须保留 `-0`。
+`engines.dsh` 接受 pin 及之后的版本（`>=<pin>`，例如 `>=0.4.0-rc.1`），因此后续 dsh 版本（包括下一 minor 的预发布）仍可安装；`peerDependencies` 使用同一范围供包管理器解析。DSH 按 `includePrerelease: true` 评估该范围。
 
 升级时还要复核本仓库镜像的上游语义。
 

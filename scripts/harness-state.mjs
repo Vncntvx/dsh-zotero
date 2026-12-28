@@ -4,8 +4,7 @@ import {
   withPackageDocVersion,
   packageDocVersionProblems,
 } from './shared/package-doc-version.mjs'
-import { harnessUpperBoundOf } from './shared/harness-version.mjs'
-export { harnessUpperBoundOf } from './shared/harness-version.mjs'
+
 /**
  * The single place that keeps this repo's harness dependency state coherent.
  *
@@ -14,8 +13,8 @@ export { harnessUpperBoundOf } from './shared/harness-version.mjs'
  * 1. **The pin.** `package.json` carries one harness line:
  *    every `@deepseek-ai/dsh-*` in `dependencies` / `devDependencies` /
  *    `overrides` pins the exact tested version. `engines.dsh` is declared as
- *    `>=` the pin and below the next minor's first prerelease (`-0` suffix)
- *    and is the primary runtime compatibility gate (harness
+ *    `>=` the pin without an upper bound so newer dsh releases remain
+ *    installable; it is the primary runtime compatibility gate (harness
  *    `evaluatePluginCompatibility` evaluates `engines.dsh` first, with
  *    `includePrerelease: true`).
  *    `peerDependencies` is declared as `>=` the pin for package manager
@@ -394,30 +393,12 @@ function isExactPinFace(value, pin) {
 
 /**
  * Whether a declared compatibility face is >= the exact pin.
- * @param {string} value - the declared string.
+ * @param {string | undefined} value - the declared string.
  * @param {string} pin - the exact pin.
  * @returns {boolean} true when the value is >=pin.
  */
 function isGtePinFace(value, pin) {
   return value === `>=${pin}`
-}
-
-/**
- * Whether `engines.dsh` states the tested line: >= the pin and below the next
- * minor's first prerelease (`<X.Y.0-0`), which is the only range this plugin's
- * mirrored client dependencies were read against. The `-0` suffix is required
- * because DSH evaluates the range with `includePrerelease: true`: `<0.4.0`
- * admits `0.4.0-rc.1`, while `<0.4.0-0` rejects every prerelease of the next
- * minor. The unbounded `>=pin` form is refused: it accepts a host whose client
- * contract this bundle was never built against, and the bundle resolves the
- * host's own copies of those modules.
- * @param {string | undefined} value - the declared string.
- * @param {string} pin - the exact pin.
- * @returns {boolean} true when the value is the bounded tested line.
- */
-function isEngineFace(value, pin) {
-  const bound = harnessUpperBoundOf(pin)
-  return bound !== undefined && value === `>=${pin} <${bound}`
 }
 
 /**
@@ -443,7 +424,7 @@ function exactPinProblem(section, name, value, pin) {
  * Human-readable reason a compatibility face is not >= the exact pin.
  * @param {string} section - the manifest section.
  * @param {string | undefined} name - the package name, when the face is an entry.
- * @param {string} value - the declared string.
+ * @param {string | undefined} value - the declared string.
  * @param {string} pin - the exact pin.
  * @returns {string} the human-readable problem.
  */
@@ -498,18 +479,8 @@ export function collectPinFaceProblems(manifest, pin) {
       found.push(`peerDependencies is missing "${pkg}" declared in dsh.client.inject`)
     }
   }
-  if (!isEngineFace(manifest.engines?.dsh, pin)) {
-    const bound = harnessUpperBoundOf(pin)
-    const expected = bound === undefined ? `>=${pin}` : `>=${pin} <${bound}`
-    const where = 'engines.dsh'
-    const value = manifest.engines?.dsh
-    if (typeof value !== 'string' || value.length === 0) {
-      found.push(`${where} is missing; expected "${expected}"`)
-    } else if (value.includes('||') || /^[~^]|^<| - /.test(value)) {
-      found.push(`${where} is "${value}"; expected "${expected}" (no caret ranges, no dual arms)`)
-    } else {
-      found.push(`${where} is "${value}", expected "${expected}"`)
-    }
+  if (!isGtePinFace(manifest.engines?.dsh, pin)) {
+    found.push(gtePinProblem('engines.dsh', undefined, manifest.engines?.dsh, pin))
   }
   if (manifest.dsh?.harnessRange !== undefined) {
     // Self-invented face: the runtime never read it and it was removed on
@@ -1297,8 +1268,8 @@ function collectClientDepsMirrorProblems(pin, manifest) {
 
 /**
  * Rewrite every harness face of a manifest to the pin. Mutates
- * `manifest` in place. Dev and overrides take the exact pin; peers take
- * `>=pin` and `engines.dsh` takes the bounded tested line `>=pin <bound>`.
+ * `manifest` in place. Dev and overrides take the exact pin; peers and
+ * `engines.dsh` take `>=pin` with no upper bound.
  * The manifest carries no other derived face: `dsh.harnessRange` was a
  * self-invented field the runtime never read. Do not reintroduce it.
  * @param {PackageManifest} manifest - parsed package.json (mutated in place).
@@ -1322,7 +1293,7 @@ export function applyPinToManifest(manifest, version, lockedPackageNames = []) {
   for (const name of Object.keys(manifest.peerDependencies ?? {})) {
     if (isDshPackage(name)) manifest.peerDependencies[name] = `>=${version}`
   }
-  manifest.engines = { ...manifest.engines, dsh: `>=${version} <${harnessUpperBoundOf(version)}` }
+  manifest.engines = { ...manifest.engines, dsh: `>=${version}` }
   return manifest
 }
 

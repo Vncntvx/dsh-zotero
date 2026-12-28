@@ -1,5 +1,5 @@
 {
-  "harness": "0.4.0-alpha.1",
+  "harness": "0.4.0-rc.1",
   "dsw": [
     "--dsw-alias-appearance-selected-border",
     "--dsw-alias-appearance-selected-fill",
