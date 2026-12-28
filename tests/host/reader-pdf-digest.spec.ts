@@ -70,7 +70,11 @@ async function fixture(dir: string) {
     ctx.typertGateway.invoke({
       namespace: 'workspaceFiles',
       method: 'readBytes',
-      args: { workspaceFileScopeId: sessionId, path, options: { range: { offset, length } } },
+      args: {
+        workspaceFileScopeId: sessionId,
+        location: { path },
+        options: { range: { offset, length } },
+      },
       peer,
     })
   const { absolutePath, version } = (await read(owner, 0, 65536)) as {

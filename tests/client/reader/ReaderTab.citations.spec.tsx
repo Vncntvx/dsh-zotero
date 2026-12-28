@@ -71,7 +71,7 @@ it('combines preselected PDF scopes across tabs in one review draft', async () =
         keyedHooks: { review: reviewSourcesOf(reviews.store) },
         addReview: reviews.addReview,
         load: async () => runtime,
-        resolve: async () => ({ path: 'papers/paper.pdf', ref, contentType: 'application/pdf' }),
+        resolve: async () => ({ path: '/papers/paper.pdf', ref, contentType: 'application/pdf' }),
       },
       readerAddress(SESSION, ref),
     )

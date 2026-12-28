@@ -105,7 +105,7 @@ it('reopens a recent PDF from the same qualified library after resolving it agai
     visits,
     resolve: vi.fn().mockResolvedValue({
       ref,
-      path: 'fixtures/translated.pdf',
+      path: '/fixtures/translated.pdf',
       contentType: 'application/pdf',
     }),
   })

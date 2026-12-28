@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { READER_SETTINGS_NAMESPACE } from '../../src/settings-namespace.ts'
 import { applyEntry, fakeWorld, type FakeApplyWorld } from './helpers/apply-world.ts'
 

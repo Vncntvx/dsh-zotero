@@ -40,7 +40,7 @@ export async function readerPdfDigest(
           method: 'readBytes',
           args: {
             workspaceFileScopeId: sessionId,
-            path,
+            location: { path },
             options: { range: { offset, length: size } },
           },
           peer,

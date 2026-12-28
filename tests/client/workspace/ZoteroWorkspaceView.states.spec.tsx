@@ -255,6 +255,20 @@ describe('evidence overview', () => {
   })
 })
 
+describe('workspace view mark', () => {
+  it('owns the workspace view mark instead of the removed composer overlay mark', () => {
+    const workspace = mixedFixture()
+    const { view } = mountView(workspace)
+    expect(view.container.querySelector('[data-zotero-workspace-view]')).not.toBeNull()
+    expect(view.container.querySelector('[data-conversation-composer-overlay]')).toBeNull()
+    const total = workspace.evidencePassageTotal
+    fireEvent.click(screen.getByText(zh.evidenceEntryLabel.replace('{count}', String(total))))
+    expect(view.container.querySelector('[data-zotero-workspace-view]')).not.toBeNull()
+    expect(view.container.querySelector('[data-conversation-composer-overlay]')).toBeNull()
+    view.unmount()
+  })
+})
+
 describe('exports lens count', () => {
   it('counts distinct exported documents across calls and formats', () => {
     const REF = 'zotero://user/0/item/QRST3456'

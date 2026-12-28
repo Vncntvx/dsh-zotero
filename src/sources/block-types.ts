@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 
 /** Lazy argument view: the two reads the source decoders perform. */
 export interface ArgsView {

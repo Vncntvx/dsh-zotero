@@ -83,7 +83,12 @@ it('opens a note without loading the PDF worker and stops opening after revocati
 it('reads only a complete, local raster attachment belonging to the selected note', async () => {
   const reader = register()
   const note = `${itemRef(NOTE_KEY)}?server=instance-a`
-  const image = { ...ATTACHMENT, parentRef: note, contentType: 'image/png', path: 'image.png' }
+  const image = {
+    ...ATTACHMENT,
+    parentRef: note,
+    contentType: 'image/png',
+    path: '/tests/image.png',
+  }
   const resolve = reader.zotero.resolveAttachment
   const read = () => reader.face?.readNoteImage?.(SESSION, note, REF, SIGNAL)
   for (const value of [
@@ -102,7 +107,7 @@ it('reads only a complete, local raster attachment belonging to the selected not
   await expect(read()).resolves.toMatchObject({ type: 'image/png', size: 3 })
   expect(reader.readBytes).toHaveBeenLastCalledWith(
     SESSION,
-    image.path,
+    { path: image.path },
     { range: { length: 2 * 1024 * 1024 } },
     SIGNAL,
   )
@@ -113,7 +118,7 @@ it('reads only a complete, local raster attachment belonging to the selected not
 
 it('opens a local snapshot and reads the whole attachment', async () => {
   const reader = register()
-  const snapshot = { ...ATTACHMENT, path: 'tests/snapshot.html', contentType: 'text/html' }
+  const snapshot = { ...ATTACHMENT, path: '/tests/snapshot.html', contentType: 'text/html' }
   reader.zotero.resolveAttachment.mockResolvedValue({ ok: true, value: snapshot })
   await expect(reader.open(SESSION, snapshot, 'sidebar', SIGNAL)).resolves.toBe(true)
   expect(loadPdf).not.toHaveBeenCalled()
@@ -127,7 +132,12 @@ it('opens a local snapshot and reads the whole attachment', async () => {
     data: reader.bytes,
     eof: true,
   })
-  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, snapshot.path, {}, SIGNAL)
+  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
+    SESSION,
+    { path: snapshot.path },
+    {},
+    SIGNAL,
+  )
   reader.zotero.resolveAttachment.mockResolvedValue({
     ok: true,
     value: { ...snapshot, ref: REF.replace('instance-a', 'instance-b') },

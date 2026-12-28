@@ -19,7 +19,7 @@ it('binds workspace bytes to the exact attachment instance and rejects a partial
   })
   expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
     SESSION,
-    ATTACHMENT.path,
+    { path: ATTACHMENT.path },
     { range: { offset: 0, length: 65536 } },
     SIGNAL,
   )

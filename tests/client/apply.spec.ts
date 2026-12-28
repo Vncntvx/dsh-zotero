@@ -73,6 +73,7 @@ describe('the browser-half entry', () => {
       'sidebar.right.pane.tab',
       'zotero.research.origin.conversation',
       'conversation.user.text.node',
+      'conversation.input.reference.icon',
       'conversation.session.panel.section',
       'conversation.session.panel.activity.icon',
       'conversation.session.panel.activity.icon',
@@ -95,7 +96,6 @@ describe('the browser-half entry', () => {
       'sidebar.right.pane.tab',
     ])
   })
-
   it('wires each enable-notice overlay to its own component card store', async () => {
     const world = fakeWorld()
     await applyEntry(world)

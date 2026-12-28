@@ -237,7 +237,7 @@ it('switches only after the new PDF resolves', async () => {
   expect(onSwitch).not.toHaveBeenCalled()
   await act(async () =>
     result.resolve({
-      path: 'fixtures/translated.pdf',
+      path: '/fixtures/translated.pdf',
       ref: translated.ref,
       contentType: 'application/pdf',
     }),
@@ -259,7 +259,7 @@ it('opens a readable text attachment from the details list', async () => {
     details: read,
     resolve: vi
       .fn()
-      .mockResolvedValue({ path: 'fixtures/paper.html', ref: html.ref, contentType: 'text/html' }),
+      .mockResolvedValue({ path: '/fixtures/paper.html', ref: html.ref, contentType: 'text/html' }),
   })
   const section = await screen.findByRole('region', {
     name: readerEn.detailsAttachments.replace('{count}', '2'),

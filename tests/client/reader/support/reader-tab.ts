@@ -138,7 +138,7 @@ export function propsOf(
     titles: createReaderTabTitles(),
     citations: createCitationHistoryCache(),
     resolve: vi.fn<ReaderTabFace['resolve']>(async () => ({
-      path: 'papers/paper.pdf',
+      path: '/papers/paper.pdf',
       ref: REF,
       contentType: 'application/pdf',
     })),

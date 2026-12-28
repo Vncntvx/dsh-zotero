@@ -8,7 +8,7 @@ import type {
   StartedToolCall,
   ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import { describe, expect, it } from 'vitest'
 import {
   argsViewOf,

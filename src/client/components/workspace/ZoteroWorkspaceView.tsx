@@ -333,7 +333,7 @@ export function ZoteroWorkspaceView({
 
   if (evidenceOpen) {
     return (
-      <div className={css.view} data-conversation-composer-overlay>
+      <div className={css.view} data-zotero-workspace-view>
         <WorkspaceToolbar
           connection={connection}
           onRefresh={onRefresh}
@@ -360,7 +360,7 @@ export function ZoteroWorkspaceView({
   return (
     <div
       className={css.view}
-      data-conversation-composer-overlay
+      data-zotero-workspace-view
       onKeyDown={(event) => {
         // Esc in the narrow detail pane returns to the list. On wide
         // surfaces the pane state is inert, so the key does nothing.

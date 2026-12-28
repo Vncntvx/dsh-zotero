@@ -4,7 +4,7 @@ import { deferred } from '../../helpers/sync.ts'
 
 it('rejects queued and completed PDF ranges after workspace byte access is revoked', async () => {
   const reader = register()
-  const pdf = await reader.face!.read(SESSION, 'paper.pdf', SIGNAL)
+  const pdf = await reader.face!.read(SESSION, '/tests/paper.pdf', SIGNAL)
   if (pdf instanceof Uint8Array) throw new Error('Expected a versioned PDF range source')
   reader.readAccess.mockReturnValue(false)
   await expect(pdf.read(0, 1, SIGNAL)).rejects.toThrow('unavailable')
@@ -35,14 +35,23 @@ it.each([
     const reader = register()
     reader.zotero.resolveAttachment.mockResolvedValue({
       ok: true,
-      value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain' },
+      value: { ...ATTACHMENT, path: '/tests/paper.txt', contentType: 'text/plain' },
     })
     reader.readBytes.mockResolvedValueOnce({ ok: true, value: { ...reader.fileWindow, ...change } })
     await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toMatchObject({
       code: 'zotero/text-attachment-changed',
     })
-    expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, 'tests/paper.txt', {}, SIGNAL)
-    expect(reader.stat).toHaveBeenCalledExactlyOnceWith(SESSION, 'tests/paper.txt', SIGNAL)
+    expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
+      SESSION,
+      { path: '/tests/paper.txt' },
+      {},
+      SIGNAL,
+    )
+    expect(reader.stat).toHaveBeenCalledExactlyOnceWith(
+      SESSION,
+      { path: '/tests/paper.txt' },
+      SIGNAL,
+    )
     reader.dispose()
   },
 )
@@ -51,7 +60,7 @@ it('preserves Host read and stat errors for text attachments', async () => {
   const reader = register()
   reader.zotero.resolveAttachment.mockResolvedValue({
     ok: true,
-    value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain' },
+    value: { ...ATTACHMENT, path: '/tests/paper.txt', contentType: 'text/plain' },
   })
   const oversized = Object.assign(new Error('Attachment exceeds the Host limit'), {
     code: 'workspace-file/too-large',
@@ -70,7 +79,7 @@ it('does not read a text attachment if resolution returns a different ref or an 
   const resolved = {
     ...ATTACHMENT,
     ref: REF.replace('ABCD1234', 'TEXT1234'),
-    path: 'tests/paper.txt',
+    path: '/tests/paper.txt',
     contentType: 'text/plain',
   }
   reader.zotero.resolveAttachment.mockResolvedValueOnce({ ok: true, value: resolved })
@@ -78,7 +87,7 @@ it('does not read a text attachment if resolution returns a different ref or an 
 
   reader.zotero.resolveAttachment.mockResolvedValueOnce({
     ok: true,
-    value: { ...ATTACHMENT, path: 'tests/supplement.zip', contentType: 'application/zip' },
+    value: { ...ATTACHMENT, path: '/tests/supplement.zip', contentType: 'application/zip' },
   })
   await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toThrow('unavailable')
   expect(reader.readBytes).not.toHaveBeenCalled()
@@ -91,7 +100,7 @@ it('accepts a complete text attachment when the Host can verify its version but 
   const parentRef = 'zotero://user/0/item/PARENT01?server=instance-a'
   reader.zotero.resolveAttachment.mockResolvedValueOnce({
     ok: true,
-    value: { ...ATTACHMENT, path: 'tests/paper.txt', contentType: 'text/plain', parentRef },
+    value: { ...ATTACHMENT, path: '/tests/paper.txt', contentType: 'text/plain', parentRef },
   })
   reader.stat.mockResolvedValueOnce({
     ok: true,
@@ -112,7 +121,7 @@ it('refuses unsupported attachments, revoked access, and failed reader reads', a
     ...ATTACHMENT,
     ref: REF.replace('ABCD1234', 'TEXT1234'),
     contentType: 'text/markdown',
-    path: 'notes.md',
+    path: '/notes.md',
   }
   await expect(
     reader.open(SESSION, { ...ATTACHMENT, kind: 'url' }, 'sidebar', SIGNAL),
@@ -143,18 +152,20 @@ it('refuses unsupported attachments, revoked access, and failed reader reads', a
   await expect(reader.face!.resolve(REF, SIGNAL)).rejects.toThrow()
 
   reader.readBytes.mockResolvedValueOnce({ ok: false, error: new Error('read refused') })
-  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow('read refused')
+  await expect(reader.face!.read(SESSION, '/tests/paper.pdf', SIGNAL)).rejects.toThrow(
+    'read refused',
+  )
   reader.readBytes.mockResolvedValueOnce({
     ok: true,
     value: { ...reader.fileWindow, offset: 1 },
   })
-  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow()
+  await expect(reader.face!.read(SESSION, '/tests/paper.pdf', SIGNAL)).rejects.toThrow()
   reader.readBytes.mockResolvedValueOnce({
     ok: true,
     value: { ...reader.fileWindow, eof: false },
   })
-  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).rejects.toThrow()
-  await expect(reader.face!.read(SESSION, 'paper.pdf', SIGNAL)).resolves.toMatchObject({
+  await expect(reader.face!.read(SESSION, '/tests/paper.pdf', SIGNAL)).rejects.toThrow()
+  await expect(reader.face!.read(SESSION, '/tests/paper.pdf', SIGNAL)).resolves.toMatchObject({
     length: reader.bytes.length,
     initialData: reader.bytes,
   })

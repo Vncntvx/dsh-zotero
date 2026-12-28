@@ -7,7 +7,7 @@ import type {
 import type {
   InputTriggerPick,
   InputTriggerSource,
-} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+} from '@deepseek-ai/dsh-client-input-trigger/client'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps, ComponentType } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -33,7 +33,10 @@ function setup(allowed = new Set(['zotero/search', 'zotero/item'])) {
       openRef: (ref: string) => void
     }
   >
-  const registered = vi.fn((_options: unknown, _view: Node) => () => {})
+  type Icon = ComponentType<{ reference: string; size: number; className?: string }>
+  const registered = vi.fn(
+    (_options: { name: string; key?: string }, _view: Node | Icon) => () => {},
+  )
   const ctx = {
     locale: { bind: () => mockT },
     remote: { zotero: { search: lookup, item } },
@@ -50,6 +53,9 @@ function setup(allowed = new Set(['zotero/search', 'zotero/item'])) {
   const open = vi.fn(async (_url: string) => true)
   const failed = vi.fn()
   const openRef = registerPaperReferences(ctx as unknown as Context, open, failed)
+  const calls = registered.mock.calls as unknown as Array<[{ name: string; key?: string }, unknown]>
+  const registration = (name: string) => calls.find(([options]) => options.name === name)
+  const icon = registration('conversation.input.reference.icon')
   return {
     lookup,
     item,
@@ -58,7 +64,9 @@ function setup(allowed = new Set(['zotero/search', 'zotero/item'])) {
     openRef,
     source: source.mock.calls[0]?.[0],
     rule: text.mock.calls[0]![0],
-    Chip: registered.mock.calls[0]![1],
+    Chip: registration('conversation.user.text.node')![1] as Node,
+    Icon: icon?.[1] as Icon,
+    iconKey: icon?.[0].key,
   }
 }
 
@@ -121,6 +129,16 @@ it('fetches only the paper trigger and revalidates the chip when sending or open
   await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2))
   lookup.mockResolvedValueOnce({ ok: false, value: { items: [] } })
   await expect(candidates('paper')).rejects.toThrow()
+})
+
+it('registers the paper source icon at the official keyed reference slot', () => {
+  const { Icon, iconKey } = setup()
+  expect(iconKey).toBe('dsh-zotero:paper')
+  const { container } = render(<Icon reference={ref} size={14} className="chip-icon" />)
+  const svg = container.querySelector('svg')!
+  expect(svg.getAttribute('width')).toBe('14')
+  expect(svg.getAttribute('height')).toBe('14')
+  expect(svg.getAttribute('class')).toBe('chip-icon')
 })
 
 it('keeps the user message readable with controls gated on current access', () => {

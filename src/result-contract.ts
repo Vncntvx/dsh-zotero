@@ -1,7 +1,7 @@
 /** Complete result file receipts shared across host publication and browser tests. */
 import { z } from 'zod'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 type FileAttachmentRef = Extract<ContentBlock, { type: 'file' }>['attachment']
 
 /**

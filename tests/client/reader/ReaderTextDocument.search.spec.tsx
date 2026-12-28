@@ -21,7 +21,7 @@ function documentRead() {
   return vi.fn().mockResolvedValue({
     data: new TextEncoder().encode('Methods text'),
     eof: true,
-    path: 'tests/methods.md',
+    path: '/tests/methods.md',
     parentRef: 'zotero://user/0/item/ITEM',
     format: 'markdown',
   })

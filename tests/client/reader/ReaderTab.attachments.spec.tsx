@@ -22,8 +22,8 @@ it('opens a text attachment from the details list in a text reader tab', async (
   })
   const resolve = vi.fn<ReaderTabFace['resolve']>(async (ref) =>
     ref === html.ref
-      ? { path: 'files/snapshot.html', ref, contentType: 'text/html' }
-      : { path: 'papers/paper.pdf', ref, contentType: 'application/pdf' },
+      ? { path: '/files/snapshot.html', ref, contentType: 'text/html' }
+      : { path: '/papers/paper.pdf', ref, contentType: 'application/pdf' },
   )
   const openResource = vi.fn()
   const props = propsOf({

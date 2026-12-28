@@ -51,7 +51,6 @@ import type {} from '@deepseek-ai/dsh-api-job-controller/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import {
   createDocumentParseSurface,
-  type DocumentParseClientContext,
   type DocumentParseSurfacePort,
 } from './enrichment/parse-surface.tsx'
 // Type-only Context merges: locale (ctx.locale) arrives through its package's
@@ -1813,7 +1812,7 @@ function registerUi(ctx: ClientContext): void {
       ),
     'dsh-zotero: parsed document resources',
   )
-  const connection: DocumentParseClientContext['connection'] = ctx.get('connection')
+  const connection = ctx.get('connection') as ConnectionHandle
   const batchAvailability = createSnapshotStore(false)
   const batches = createBatchParseSource({
     available: batchAvailability,

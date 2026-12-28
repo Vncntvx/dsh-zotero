@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import type { LlmResolvedModelInfo, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   ZOTERO_READER_TRANSLATION_LANGUAGES,
@@ -17,7 +18,7 @@ import {
   invalid,
 } from '../errors.js'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface LlmRequestPurposeMap {
     'zotero-reader-translation': true
   }

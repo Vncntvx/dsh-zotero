@@ -21,7 +21,7 @@ export const ATTACHMENT = {
   ref: REF,
   title: 'A research paper',
   kind: 'file',
-  path: 'tests/paper.pdf',
+  path: '/tests/paper.pdf',
   contentType: 'application/pdf',
 } satisfies ZoteroAttachmentLocationView
 export const SIGNAL = new AbortController().signal

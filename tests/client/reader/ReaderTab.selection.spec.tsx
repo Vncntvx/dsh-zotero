@@ -321,7 +321,7 @@ it('reports a declined highlight without trying to verify or resubmit the write'
       type: 'highlight',
       pages: selection.pages,
       file: {
-        path: 'papers/paper.pdf',
+        path: '/papers/paper.pdf',
         absolutePath: '/library/papers/paper.pdf',
         version: 'v1',
         length: 128,

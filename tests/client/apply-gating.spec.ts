@@ -126,6 +126,7 @@ describe('the browser-half entry behind the webEnabled gate', () => {
       'plugins.detail.section',
       'zotero.research.origin.conversation',
       'conversation.user.text.node',
+      'conversation.input.reference.icon',
       'conversation.session.panel.section',
       'conversation.session.panel.activity.icon',
       'conversation.session.panel.activity.icon',

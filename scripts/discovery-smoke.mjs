@@ -2252,7 +2252,7 @@ async function verifyReaderFlow(page, fixtureTitle) {
       await page.getByRole('button', { name: 'More conversation views', exact: true }).click()
       await clickMenuItem(page, 'Literature trail')
     }
-    const sources = page.locator('[data-conversation-composer-overlay]')
+    const sources = page.locator('[data-zotero-workspace-view]')
     const sourceEntry = sources.locator('[role="option"]').first()
     await sourceEntry.click()
     await page.getByRole('button', { name: 'Locate page in sidebar →', exact: true }).click()

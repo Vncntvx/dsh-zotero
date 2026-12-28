@@ -331,7 +331,12 @@ export function registerReader(
               throw new Error(t('unavailable'))
             const length = 2 * 1024 * 1024
             const { data, eof, offset } = await readerValue(
-              scope.remote.workspaceFiles.readBytes(sessionId, path, { range: { length } }, signal),
+              scope.remote.workspaceFiles.readBytes(
+                sessionId,
+                { path },
+                { range: { length } },
+                signal,
+              ),
             )
             check()
             if (!eof || offset !== 0 || data.length === 0 || data.length > length)
@@ -391,7 +396,7 @@ export function registerReader(
                 const data = await readerValue(
                   scope.remote.workspaceFiles.readBytes(
                     sessionId,
-                    path,
+                    { path },
                     { range: { offset, length } },
                     request,
                   ),
@@ -424,11 +429,16 @@ export function registerReader(
             if (kind !== 'file' || !path || resolvedRef !== ref || !format)
               throw new Error(t('unavailable'))
             // Read the whole attachment; the Host enforces `maxFileBytes`.
-            const result = await scope.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)
+            const result = await scope.remote.workspaceFiles.readBytes(
+              sessionId,
+              { path },
+              {},
+              signal,
+            )
             signal.throwIfAborted()
             if (!result.ok) throw result.error
             const file = result.value
-            const current = await scope.remote.workspaceFiles.stat(sessionId, path, signal)
+            const current = await scope.remote.workspaceFiles.stat(sessionId, { path }, signal)
             signal.throwIfAborted()
             if (!current.ok) throw current.error
             if (

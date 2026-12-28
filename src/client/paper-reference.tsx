@@ -4,9 +4,10 @@ import type {
   UserTextNodeProps,
   UserTextRule,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Button, UserTextRun } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { ZoteroLibraryIcon } from './components/library/ZoteroLibraryIcon.tsx'
 import { refFieldsOf, REF_PATTERN } from '../ref-grammar.js'
 import { ZOTERO_REMOTE_PACKAGE } from '../contract.js'
 import { selectUrlOf } from './actions/open-zotero.ts'
@@ -71,6 +72,13 @@ function PaperReference({ node, raw, interactive, openRef, t, useAccess }: Props
       Zotero · {node.data.label}
     </Button>
   )
+}
+
+function PaperReferenceIcon({
+  size,
+  className,
+}: PropsRuntime<'conversation.input.reference.icon'>) {
+  return <ZoteroLibraryIcon size={size} className={className} />
 }
 
 function paperSource(
@@ -175,6 +183,19 @@ export function registerPaperReferences(
             inject: () => ({ openRef }),
           },
           PaperReference,
+        ),
+      ),
+    )
+    scope.effect(() =>
+      scope.slots.inject('conversation.input.reference.icon', () =>
+        scope.slots.register(
+          {
+            name: 'conversation.input.reference.icon',
+            key: SOURCE,
+            registrant: ZOTERO_REMOTE_PACKAGE,
+            inject: () => ({}),
+          },
+          PaperReferenceIcon,
         ),
       ),
     )

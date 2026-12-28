@@ -164,7 +164,7 @@ it('retains per-page receipts and forwards versioned annotation writes without r
     sessionId: SESSION,
     ref: REF,
     file: {
-      path: 'papers/paper.pdf',
+      path: '/papers/paper.pdf',
       absolutePath: '/library/papers/paper.pdf',
       version: 'v1',
       length: 128,
@@ -204,7 +204,12 @@ it('retains per-page receipts and forwards versioned annotation writes without r
 it('stops an inline note image read when the workspace grant expires during attachment resolution', async () => {
   const reader = register()
   const noteRef = `${itemRef(NOTE_KEY)}?server=instance-a`
-  const image = { ...ATTACHMENT, parentRef: noteRef, contentType: 'image/png', path: 'figure.png' }
+  const image = {
+    ...ATTACHMENT,
+    parentRef: noteRef,
+    contentType: 'image/png',
+    path: '/papers/figure.png',
+  }
   const pending = deferred<{ ok: true; value: typeof image }>()
   reader.zotero.resolveAttachment.mockReturnValueOnce(pending.promise)
   const reading = reader.face!.readNoteImage!(SESSION, noteRef, REF, SIGNAL)
@@ -218,7 +223,7 @@ it('stops an inline note image read when the workspace grant expires during atta
 
 it('preserves workspace errors while reading the whole text attachment', async () => {
   const reader = register()
-  const location = { ...ATTACHMENT, path: 'papers/fixture.md', contentType: 'text/markdown' }
+  const location = { ...ATTACHMENT, path: '/papers/fixture.md', contentType: 'text/markdown' }
   reader.zotero.resolveAttachment.mockResolvedValue({ ok: true, value: location })
   const error = { code: 'workspace/unauthorized', message: 'File access revoked' }
   reader.readBytes.mockResolvedValueOnce({ ok: false, error })
@@ -226,7 +231,7 @@ it('preserves workspace errors while reading the whole text attachment', async (
   await expect(read()).rejects.toBe(error)
   await expect(read()).resolves.toMatchObject({ format: 'markdown', data: reader.bytes })
   expect(reader.readBytes.mock.calls).toEqual(
-    Array.from({ length: 2 }, () => [SESSION, location.path, {}, SIGNAL]),
+    Array.from({ length: 2 }, () => [SESSION, { path: location.path }, {}, SIGNAL]),
   )
   reader.dispose()
 })
@@ -235,13 +240,13 @@ it('rejects a full text read whose workspace version changed before verification
   const reader = register()
   reader.zotero.resolveAttachment.mockResolvedValue({
     ok: true,
-    value: { ...ATTACHMENT, path: 'papers/paper.md', contentType: 'application/octet-stream' },
+    value: { ...ATTACHMENT, path: '/papers/paper.md', contentType: 'application/octet-stream' },
   })
   reader.stat.mockResolvedValueOnce({ ok: true, value: { ...reader.fileWindow, version: '2' } })
   await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toMatchObject({
     code: 'zotero/text-attachment-changed',
   })
-  expect(reader.stat).toHaveBeenCalledExactlyOnceWith(SESSION, 'papers/paper.md', SIGNAL)
+  expect(reader.stat).toHaveBeenCalledExactlyOnceWith(SESSION, { path: '/papers/paper.md' }, SIGNAL)
   reader.dispose()
 })
 
@@ -255,14 +260,19 @@ it.each([
   const reader = register()
   reader.zotero.resolveAttachment.mockResolvedValue({
     ok: true,
-    value: { ...ATTACHMENT, path: 'papers/source', contentType },
+    value: { ...ATTACHMENT, path: '/papers/source', contentType },
   })
 
   await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).resolves.toMatchObject({
     format,
     data: reader.bytes,
   })
-  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(SESSION, 'papers/source', {}, SIGNAL)
+  expect(reader.readBytes).toHaveBeenCalledExactlyOnceWith(
+    SESSION,
+    { path: '/papers/source' },
+    {},
+    SIGNAL,
+  )
   reader.dispose()
 })
 
@@ -272,7 +282,7 @@ it.each(['application/pdf', 'application/octet-stream', 'application/json', 'ima
     const reader = register()
     reader.zotero.resolveAttachment.mockResolvedValue({
       ok: true,
-      value: { ...ATTACHMENT, path: 'papers/source', contentType },
+      value: { ...ATTACHMENT, path: '/papers/source', contentType },
     })
 
     await expect(reader.face!.readTextAttachment(SESSION, REF, SIGNAL)).rejects.toThrow()

@@ -221,7 +221,7 @@ it('opens the resolved local file in native preview after a viewer failure', asy
   fireEvent.click(screen.getByRole('button', { name: readerZh.native }))
   expect(props.read).not.toHaveBeenCalled()
   expect(openResource).toHaveBeenCalledExactlyOnceWith(
-    fileAddressFor(SESSION, '/workspace/projected', 'papers/paper.pdf'),
+    fileAddressFor(SESSION, '/workspace/projected', '/papers/paper.pdf'),
     { replaceTab: true },
   )
 })
