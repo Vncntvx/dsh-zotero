@@ -12,6 +12,7 @@ import { lstat, mkdir, open, readdir, realpath, rm } from 'node:fs/promises'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { join } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import type {} from '../job-kinds.js'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type {} from '@deepseek-ai/dsh-workspace'
@@ -85,13 +86,6 @@ import {
   type ParseTarget,
 } from './parse-target.js'
 import type { ParseSourceInput } from './types.js'
-
-declare module '@deepseek-ai/dsh-jobs' {
-  interface JobKindMap {
-    'zotero-enrichment': 'zotero-enrichment'
-    'zotero-index': 'zotero-index'
-  }
-}
 
 export const PARSE_JOB_KIND = 'zotero-enrichment'
 /**
@@ -623,13 +617,25 @@ export class EnrichmentParseJobs {
       },
       { prepend: true },
     )
-    const stopForArchive = ({ sessionId }: { sessionId: SessionId }): void => {
+    const stopForSession = (sessionId: SessionId): void => {
       const batch = this.batches.get(sessionId)
       if (batch !== undefined) this.stopBatch(batch)
     }
-    ctx.on('workspace/session-stop', stopForArchive)
+    ctx.on('workspace/session-stop', ({ sessionIds }) => {
+      for (const sessionId of sessionIds) stopForSession(sessionId)
+    })
     // A new batch can enter while the archive's durable write is pending.
-    ctx.on('workspace/session-archived', stopForArchive)
+    ctx.on('workspace/session-archived', ({ sessionId }) => stopForSession(sessionId))
+    ctx.on('workspace/session-deleted', ({ sessionIds }) => {
+      for (const sessionId of sessionIds) {
+        const batch = this.batches.get(sessionId)
+        this.batches.delete(sessionId)
+        this.rebuildResults.delete(sessionId)
+        if (batch !== undefined) this.stopBatch(batch)
+        if (this.activeRebuild?.owner === sessionId) this.activeRebuild.cancel()
+        this.publishBatch(sessionId)
+      }
+    })
   }
 
   private open(): void {

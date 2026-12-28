@@ -113,7 +113,7 @@ it('reports one batch instead of its active child and accounts for publication d
     expect(
       await world.ctx.waterfall('workspace/session-activity', { sessionId }, async () => []),
     ).toEqual([{ kind: 'job', items: [{ id: operationId, label: 'Zotero · MinerU (2 PDFs)' }] }])
-    await world.ctx.parallel('workspace/session-stop', { sessionId })
+    await world.ctx.parallel('workspace/session-stop', { sessionIds: [sessionId] })
     release.resolve()
     await vi.waitFor(() =>
       expect(world.helper.batchParseStatus(sessionId, 0, world.ctx)).toMatchObject({
@@ -124,6 +124,56 @@ it('reports one batch instead of its active child and accounts for publication d
       }),
     )
     expect(execute).toHaveBeenCalledTimes(1)
+  } finally {
+    release.resolve()
+    await world.dispose()
+  }
+})
+
+it('stops every batch named by one session-stop request', async () => {
+  let running = 0
+  const bothRunning = deferred<void>()
+  const release = deferred<void>()
+  const execute = vi.fn(
+    async (
+      request: Parameters<Awaited<ReturnType<typeof parseJobsFixture>>['deps']['execute']>[0],
+    ) => {
+      running++
+      if (running === 2) bothRunning.resolve()
+      await release.promise
+      return parsedResult(request)
+    },
+  )
+  const world = await parseJobsFixture({ execute })
+  const other = SessionId('parse-other')
+  const otherTargets = [
+    { ref: attachmentRef('ATTACH03'), title: 'Third PDF' },
+    { ref: attachmentRef('ATTACH04'), title: 'Fourth PDF' },
+  ]
+  try {
+    await world.helper.startBatchParse(
+      sessionId,
+      randomUUID(),
+      'binding',
+      () => targets,
+      parseSignal(),
+      world.ctx,
+    )
+    await world.helper.startBatchParse(
+      other,
+      randomUUID(),
+      'binding',
+      () => otherTargets,
+      parseSignal(),
+      world.ctx,
+    )
+    await bothRunning.promise
+    await world.ctx.parallel('workspace/session-stop', { sessionIds: [sessionId, other] })
+    release.resolve()
+    await vi.waitFor(() => {
+      expect(world.helper.batchParseStatus(sessionId, 0, world.ctx)?.state).toBe('cancelled')
+      expect(world.helper.batchParseStatus(other, 0, world.ctx)?.state).toBe('cancelled')
+    })
   } finally {
     release.resolve()
     await world.dispose()
@@ -216,6 +266,97 @@ it('leaves a second session’s matching parse running when archiving the batch 
     })
   } finally {
     release.resolve()
+    await world.dispose()
+  }
+})
+
+it('clears batch and rebuild state when a session is permanently deleted', async () => {
+  const release = deferred<void>()
+  const bothEntered = deferred<void>()
+  const rebuildEntered = deferred<void>()
+  const rebuildAborted = deferred<void>()
+  const signals: AbortSignal[] = []
+  let rebuildSignal: AbortSignal | undefined
+  const world = await parseJobsFixture({
+    execute: async (request) => {
+      signals.push(request.signal)
+      if (signals.length === 2) bothEntered.resolve()
+      await release.promise
+      return parsedResult(request)
+    },
+  })
+  const other = SessionId('parse-other')
+  const otherTargets = [{ ref: attachmentRef('ATTACH03'), title: 'Third PDF' }]
+  const watchAbort = new AbortController()
+  let watcher: AsyncIterator<{ batch: unknown }> | undefined
+  try {
+    await world.helper.startBatchParse(
+      sessionId,
+      randomUUID(),
+      'binding',
+      () => targets,
+      parseSignal(),
+      world.ctx,
+    )
+    await world.helper.startBatchParse(
+      other,
+      randomUUID(),
+      'binding',
+      () => otherTargets,
+      parseSignal(),
+      world.ctx,
+    )
+    await bothEntered.promise
+    const { jobId } = await world.helper.startIndexRebuild(
+      sessionId,
+      'current-root',
+      async (signal) => {
+        rebuildSignal = signal
+        rebuildEntered.resolve()
+        await new Promise<never>((_, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              rebuildAborted.resolve()
+              reject(signal.reason)
+            },
+            { once: true },
+          )
+        })
+      },
+      parseSignal(),
+      world.ctx,
+    )
+    await rebuildEntered.promise
+    watcher = world.helper
+      .watchBatchParse(sessionId, watchAbort.signal, world.ctx)
+      [Symbol.asyncIterator]()
+    const first = await watcher.next()
+    expect(first.value.batch).not.toBeNull()
+
+    await world.ctx.parallel('workspace/session-deleted', { sessionIds: [sessionId] })
+
+    expect(world.helper.batchParseStatus(sessionId, 0, world.ctx)).toBeNull()
+    expect(world.helper.indexRebuildStatus(sessionId, 'current-root')).toBeUndefined()
+    expect(signals).toHaveLength(2)
+    expect(signals.filter((signal) => signal.aborted)).toHaveLength(1)
+    expect(signals.some((signal) => !signal.aborted)).toBe(true)
+    expect(world.helper.batchParseStatus(other, 0, world.ctx)?.state).toBe('running')
+    await rebuildAborted.promise
+    expect(rebuildSignal?.aborted).toBe(true)
+    await expect(world.ctx.jobs.wait(JobId(jobId), 5000, sessionId)).resolves.toMatchObject({
+      status: 'killed',
+    })
+    await expect(watcher.next()).resolves.toMatchObject({ value: { batch: null } })
+
+    const unknown = SessionId('parse-unknown')
+    await world.ctx.parallel('workspace/session-deleted', { sessionIds: [unknown] })
+    expect(world.helper.batchParseStatus(unknown, 0, world.ctx)).toBeNull()
+    expect(world.helper.batchParseStatus(other, 0, world.ctx)?.state).toBe('running')
+  } finally {
+    release.resolve()
+    watchAbort.abort()
+    await watcher?.return?.()
     await world.dispose()
   }
 })
