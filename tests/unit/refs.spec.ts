@@ -226,6 +226,23 @@ describe('requireSupportedLibraryOfRef', () => {
       'Resolved scope carries a ref outside the local contract',
     )
   })
+
+  it('accepts a positive group id and rejects zero or imprecise group ids', () => {
+    expect(requireSupportedLibraryOfRef('zotero://group/42/collection/ABCD1234')).toEqual({
+      type: 'group',
+      id: 42,
+    })
+    for (const value of [
+      'zotero://group/0/collection/ABCD1234',
+      'zotero://group/9007199254740992/collection/ABCD1234',
+    ]) {
+      expectRejected(
+        () => requireSupportedLibraryOfRef(value),
+        ZOTERO_UNEXPECTED,
+        'outside the local contract',
+      )
+    }
+  })
 })
 
 describe('relationTargetRef', () => {

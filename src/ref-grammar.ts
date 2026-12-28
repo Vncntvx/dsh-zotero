@@ -8,6 +8,8 @@
  * that shifts with the grammar.
  */
 
+import type { SupportedLocalLibrary } from './types.js'
+
 /** The object-key source: 8 uppercase alphanumerics. */
 export const REF_KEY_SOURCE = '[A-Z0-9]{8}'
 
@@ -91,4 +93,14 @@ const ITEM_TYPE_IDENTIFIER_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/
 
 export function isItemTypeIdentifier(value: string): boolean {
   return ITEM_TYPE_IDENTIFIER_PATTERN.test(value)
+}
+
+/** Return the supported local library a ref names, or undefined when the ref is outside the local contract. */
+export function supportedLibraryOfRef(value: string): SupportedLocalLibrary | undefined {
+  const fields = refFieldsOf(value)
+  if (fields === undefined) return undefined
+  const id = Number(fields.libraryId)
+  if (fields.libraryType === 'user') return id === 0 ? { type: 'user', id: 0 } : undefined
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined
+  return { type: 'group', id }
 }

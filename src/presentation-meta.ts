@@ -29,7 +29,7 @@ import type {
   ZoteroRetrieveResult,
   ZoteroSearchResult,
 } from './types.js'
-import { supportedLibraryOfRef } from './refs.js'
+import { supportedLibraryOfRef } from './ref-grammar.js'
 
 /** UTF-8 byte budget for one tool's presentation meta. */
 export const MAX_PRESENTATION_META_BYTES = 8192

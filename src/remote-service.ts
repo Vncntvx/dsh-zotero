@@ -3,9 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { ZOTERO_SETTINGS_NAMESPACE } from './contract.js'
 import { zoteroRemoteError } from './errors.js'
-import { ZOTERO_COMMON_INVOCATIONS } from './wire-schemas.js'
-
-export const remoteImplementationOf = (method: string): string => `wire_${method}`
+import { remoteImplementationOf, ZOTERO_COMMON_INVOCATIONS } from './wire-schemas.js'
 
 export abstract class ZoteroRemoteService extends TypertRemoteService {
   protected constructor(ctx: Context, service: string) {

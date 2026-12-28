@@ -22,6 +22,7 @@ import {
 import { isObjectKey } from './json.js'
 import {
   REF_PATTERN,
+  supportedLibraryOfRef,
   ZOTERO_GROUP_ITEM_PATH_PATTERN,
   ZOTERO_USER_ITEM_PATH_PATTERN,
 } from './ref-grammar.js'
@@ -300,7 +301,6 @@ export function relationTargetRef(
 ): string | undefined {
   const parsed = parseZoteroRelationUri(uri)
   if (parsed === null) return undefined
-  if (!isObjectKey(parsed.key)) return undefined
   if (parsed.library.type === 'group') {
     if (!Number.isSafeInteger(parsed.library.id) || parsed.library.id <= 0) return undefined
     if (options.personalContext === true) {
@@ -333,25 +333,6 @@ export function assertPublicationsSupported(library: SupportedLocalLibrary | und
   if (library?.type === 'group') {
     throw new ZoteroError(PUBLICATIONS_GROUP_UNSUPPORTED_MESSAGE, ZOTERO_INVALID_ARGUMENT)
   }
-}
-
-/**
- * The supported local library a ref string provably names, or undefined when
- * the string does not parse or names an unsupported library. Single authority
- * for the `library`/`publications` fast path plus the `parseRef` +
- * `isSupportedLocalLibrary` composition the resolved-scope readers share.
- * Group ids pass through, personal aliases collapse to canonical `user/0`.
- */
-export function supportedLibraryOfRef(value: string): SupportedLocalLibrary | undefined {
-  let parsed: ZoteroObjectRef
-  try {
-    parsed = parseRef(value)
-  } catch {
-    return undefined
-  }
-  if (!isSupportedLocalLibrary(parsed.library)) return undefined
-  if (parsed.library.type === 'group') return { type: 'group', id: parsed.library.id }
-  return { type: 'user', id: 0 }
 }
 
 /**

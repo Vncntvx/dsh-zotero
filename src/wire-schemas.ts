@@ -209,6 +209,9 @@ import {
   ZOTERO_CREATABLE_ITEM_TYPES,
 } from './constants.js'
 
+/** Return the host Typert remote service method name for a wire method. */
+export const remoteImplementationOf = (method: string): string => `wire_${method}`
+
 /** Memoize each boundary only when it is first parsed or reflected. */
 function lazySchema<S extends z.ZodType>(factory: () => S): z.ZodLazy<S> {
   let schema: S | undefined
