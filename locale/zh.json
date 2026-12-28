@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-zotero",
+    "description": "插件主体：连接本机 Zotero 文献库。Agent 在对话中检索条目、定位原文片段、核对参考文献并导出引用；会话顶部的文献轨迹记录查询条件、出处与导出结果。写入需在设置中开启，每次提交前经会话审批。",
+    "detail": "docs/plugin-detail.md"
+  }
+}
